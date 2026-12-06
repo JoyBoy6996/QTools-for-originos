@@ -24,7 +24,7 @@ class QStatsModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(2)
+        .version(3)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -79,6 +79,16 @@ class QStatsModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     @ReactMethod
     fun captureFrameTimes(packageName: String, promise: Promise) =
         withService(promise) { it.captureFrameTimes(packageName.trim()) }
+
+    @ReactMethod
+    fun startMonitoring(packageName: String, promise: Promise) =
+        withService(promise) { it.startMonitoring(packageName.trim()) }
+
+    @ReactMethod
+    fun monitorSnapshot(promise: Promise) = withService(promise) { it.monitorSnapshot() }
+
+    @ReactMethod
+    fun stopMonitoring(promise: Promise) = withService(promise) { it.stopMonitoring() }
 
     private fun isAuthorized() = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
 
