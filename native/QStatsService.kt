@@ -5,14 +5,20 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 class QStatsService : IQStatsService.Stub() {
+    private val runner = DumpRunner()
+    @Volatile private var cpuStartMs = 0L
     private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
-        return monitor.start(packageName).asJson()
+        val started = monitor.start(packageName)
+        cpuStartMs = android.os.Process.getElapsedCpuTime()
+        return started.asJson()
     }
     override fun startAutoMonitoring(gamePackages: Array<String>): String {
         require(gamePackages.all { PACKAGE_NAME.matches(it) }) { "Invalid game package." }
-        return monitor.startAuto(gamePackages.toSet()).asJson()
+        val started = monitor.startAuto(gamePackages.toSet())
+        cpuStartMs = android.os.Process.getElapsedCpuTime()
+        return started.asJson()
     }
 
     private fun foregroundPackage(): String? =
@@ -73,21 +79,12 @@ class QStatsService : IQStatsService.Stub() {
 
     private fun surfaceFlinger(vararg args: String): String = dump("SurfaceFlinger", *args)
 
-    private fun dump(service: String, vararg args: String): String {
-        val process = ProcessBuilder("/system/bin/dumpsys", "-t", "3", service, *args)
-            .redirectErrorStream(true)
-            .start()
-        try {
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            check(process.waitFor() == 0) { output.ifBlank { "$service command failed." } }
-            return output
-        } finally {
-            process.destroy()
-        }
-    }
+    private fun dump(service: String, vararg args: String): String =
+        runner.run(listOf("/system/bin/dumpsys", "-t", "3", service) + args)
 
     override fun destroy() {
         monitor.close()
+        runner.close()
         kotlin.system.exitProcess(0)
     }
 
@@ -113,6 +110,13 @@ class QStatsService : IQStatsService.Stub() {
         .put("gameSwitches", gameSwitches)
         .put("lastRenderingLayer", lastRenderingLayer ?: JSONObject.NULL)
         .put("sampledAtNs", sampledAtNs)
+        .put("readCount", readCount)
+        .put("meanReadMs", meanReadMs)
+        .put("bufferSpanMs", bufferSpanMs)
+        .put("nextDelayMs", nextDelayMs)
+        .put("idleSamples", idleSamples)
+        .put("slowReads", slowReads)
+        .put("serviceCpuMs", (android.os.Process.getElapsedCpuTime() - cpuStartMs).coerceAtLeast(0))
         .put("frameTimes", JSONArray(frameTimes))
         .put("error", error ?: JSONObject.NULL)
         .toString()
