@@ -55,33 +55,8 @@ class QStatsService : IQStatsService.Stub() {
         error("No new presentation timestamps for $packageName. Keep the game actively rendering during capture.")
     }
 
-    private fun findLayers(packageName: String): List<String> {
-        val packageToken = Regex(
-            "(?<![a-zA-Z0-9_.])" + Regex.escape(packageName) + "(?![a-zA-Z0-9_.])"
-        )
-        return layers().lineSequence()
-            .map(::layerName)
-            .filter { packageToken.containsMatchIn(it) }
-            .filter { it.contains("SurfaceView", ignoreCase = true) || it.startsWith("VRI-") }
-            .distinct()
-            .sortedByDescending { candidate ->
-                when {
-                    candidate.contains("SurfaceView", ignoreCase = true) &&
-                        candidate.contains("BLAST", ignoreCase = true) -> 2
-                    candidate.contains("SurfaceView", ignoreCase = true) -> 1
-                    else -> 0
-                }
-            }
-            .take(6)
-            .toList()
-    }
-
-    private fun layerName(line: String): String {
-        val name = line.trim()
-        if (!name.startsWith("RequestedLayerState{")) return name
-        return name.removePrefix("RequestedLayerState{").removeSuffix("}")
-            .replace(LAYER_METADATA, "")
-    }
+    private fun findLayers(packageName: String): List<String> =
+        RenderingLayers.candidates(layers(), packageName)
 
     private fun presentationTimes(layer: String): List<Long> =
         surfaceFlinger("--latency", layer).lineSequence()
@@ -141,7 +116,6 @@ class QStatsService : IQStatsService.Stub() {
 
     private companion object {
         val PACKAGE_NAME = Regex("[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)+")
-        val LAYER_METADATA = Regex("(?: (?:parentId|relativeParentId|z)=-?\\d+)+$")
         val WHITESPACE = Regex("\\s+")
     }
 }
