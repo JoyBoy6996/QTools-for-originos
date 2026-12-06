@@ -11,7 +11,7 @@ internal class SessionCheckpoint {
 
     fun record(value: String): String {
         val next = JSONObject(value)
-        require(next.getString("state") in setOf("searching", "warming", "monitoring", "idle", "unavailable", "stopped", "error"))
+        require(next.getString("state") in setOf("waiting_game", "paused", "searching", "warming", "monitoring", "idle", "unavailable", "stopped", "error"))
         raw = next.toString()
         return raw
     }
