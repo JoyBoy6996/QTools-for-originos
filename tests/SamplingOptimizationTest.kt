@@ -46,6 +46,66 @@ class SamplingOptimizationTest {
         assertEquals(min, tracker.minimum)
     }
 
+    @Test fun adaptiveSchedulerDoesNotDuplicateCandidateReadsOrRunAfterStop() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val focus = java.util.concurrent.atomic.AtomicReference<String?>("game.example")
+        val monitor = LiveMonitor({ listOf("SurfaceView-test") }, {
+            val n = calls.getAndIncrement()
+            (n*20..n*20+62).map { 1_000_000_000L + it * 6_944_444L }
+        }, 0, 200, { focus.get() }, 20)
+        fun await(predicate: (MonitorSnapshot) -> Boolean): MonitorSnapshot {
+            val end = System.nanoTime() + 5_000_000_000L
+            while (System.nanoTime() < end) {
+                val snapshot = monitor.current()
+                if (predicate(snapshot)) return snapshot
+                Thread.sleep(5)
+            }
+            error("Timed out: " + monitor.current())
+        }
+        try {
+            monitor.startAuto(setOf("game.example"))
+            val live = await { it.state == "monitoring" && it.frames >= 40 }
+            assertEquals(live.frames / 20 + 1, live.readCount)
+            assertTrue(live.nextDelayMs in 50..193)
+            assertEquals(144.0, live.average!!, 0.001)
+            focus.set("launcher.app")
+            val paused = await { it.state == "paused" }
+            assertEquals(400L, paused.nextDelayMs)
+            val count = calls.get()
+            Thread.sleep(850)
+            assertEquals(count, calls.get())
+            focus.set("game.example")
+            await { it.state == "monitoring" && it.frames > paused.frames }
+            val stopped = monitor.stop()
+            Thread.sleep(450)
+            assertEquals(stopped, monitor.current())
+        } finally { monitor.close() }
+    }
+
+    @Test fun timeStatsDoesNotCombineOrLeakOtherLayerRecords() {
+        val dump = """
+            layerName = SurfaceView[game.example/.Main](BLAST)#11
+            packageName =
+            uid = 101
+            totalFrames = 200
+            averageFPS = 120.3
+            presentToPresent histogram:
+            8ms=190 9ms=10
+            postToPresent histogram:
+            4ms=200
+            layerName = SurfaceView[game.example.other/.Main](BLAST)#12
+            totalFrames = 9999
+            averageFPS = 60
+        """.trimIndent()
+        val report = TimeStatsDiagnostic.report(dump, "game.example")
+        assertTrue(report.contains("120.3"))
+        assertTrue(report.contains("8ms=190"))
+        assertFalse(report.contains("4ms=200"))
+        assertFalse(report.contains("9999"))
+        assertFalse(report.contains("game.example.other"))
+        assertTrue(TimeStatsDiagnostic.report(dump, "missing.game").contains("No matching"))
+    }
+
     @Test fun commandDeadlineAndBoundedOutput() {
         DumpRunner(deadlineMs = 200, maxChars = 16).use { runner ->
             assertEquals("ok", runner.run(listOf("sh", "-c", "printf ok")))
