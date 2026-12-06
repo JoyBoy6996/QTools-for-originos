@@ -2,6 +2,12 @@ package com.qstats.originos
 
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.util.Base64
+import android.os.SystemClock
+import java.io.ByteArrayOutputStream
+import java.util.UUID
 import android.provider.Settings
 import android.net.Uri
 import android.content.pm.ApplicationInfo
@@ -30,6 +36,10 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private val worker = Executors.newSingleThreadScheduledExecutor()
     // These fields belong to the worker thread, not the React Native UI.
     private val checkpoint = SessionCheckpoint()
+    private val historyStore = HistoryStore(context)
+    private val history = HistoryJournal(historyStore::save)
+    private var historyCursor = -1
+    private var historyError: String? = null
     private var overlayToken = 0L
     private var monitorRemote: IQStatsService? = null
     private var checkpointTask: ScheduledFuture<*>? = null
@@ -39,7 +49,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(7)
+        .version(8)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -143,6 +153,64 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     @ReactMethod
+    fun listHistory(offset: Int, promise: Promise) = submitCheckpoint(promise) { historyStore.list(offset) }
+
+    @ReactMethod
+    fun historyDetail(id: String, promise: Promise) = submitCheckpoint(promise) { historyStore.detail(id) }
+
+    @ReactMethod
+    fun deleteHistory(id: String, promise: Promise) = submitCheckpoint(promise) {
+        historyStore.delete(id)
+        "Deleted"
+    }
+
+    @ReactMethod
+    fun appIcon(packageName: String, promise: Promise) = submitCheckpoint(promise) {
+        val drawable = context.packageManager.getApplicationIcon(packageName)
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            drawable.setBounds(0, 0, 64, 64)
+            drawable.draw(Canvas(bitmap))
+            val bytes = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+            "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+        } finally { bitmap.recycle() }
+    }
+
+    private fun historySample(raw: JSONObject): HistorySample? {
+        val pkg = raw.optString("packageName").takeUnless { it.isBlank() || it == "null" } ?: return null
+        return HistorySample(pkg, raw.optInt("gameSwitches", 0), raw.optLong("frames"),
+            raw.optDouble("observedMs", 0.0), raw.optDouble("fps", Double.NaN).takeIf { it.isFinite() },
+            raw.toString())
+    }
+
+    private fun safelyHistory(action: () -> Unit) {
+        try { action(); historyError = null }
+        catch (error: Exception) { historyError = "Session history: " + (error.message ?: error.javaClass.simpleName) }
+    }
+
+    private fun recordHistory(raw: String, remote: IQStatsService) = safelyHistory {
+        val j = JSONObject(raw)
+        val segment = j.optInt("gameSwitches", 0)
+        val wall = System.currentTimeMillis()
+        val clock = SystemClock.elapsedRealtime()
+        if (segment > historyCursor + 1) {
+            val archived = JSONArray(remote.completedSegments(historyCursor, segment))
+            for (i in 0 until archived.length()) {
+                historySample(archived.getJSONObject(i))?.let { history.accept(it, wall, clock, "switched") }
+            }
+            historyCursor = segment - 1
+        }
+        val terminal = when (j.optString("state")) {
+            "stopped" -> "completed"
+            "error", "disconnected" -> "interrupted"
+            else -> null
+        }
+        historySample(j)?.let { history.accept(it, wall, clock, terminal) }
+        if (terminal != null) history.finish(terminal)
+    }
+
+    @ReactMethod
     fun startAutoMonitoring(extraPackages: ReadableArray, promise: Promise) {
         val extras = (0 until extraPackages.size()).mapNotNull { extraPackages.getString(it) }.toSet()
         withService(promise) { remote ->
@@ -188,6 +256,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private fun beginCheckpoint(remote: IQStatsService, response: String): String {
         context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
         val started = checkpoint.record(response)
+        historyCursor = -1
+        safelyHistory { history.begin(UUID.randomUUID().toString()) }
         checkpointTask?.cancel(false)
         monitorRemote = remote
         val token = OverlayRuntime.begin(started) { requestedToken ->
@@ -211,7 +281,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun monitorSnapshot(promise: Promise) {
         submitCheckpoint(promise) {
-            JSONObject(refreshCheckpoint()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL).toString()
+            JSONObject(refreshCheckpoint()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
+                .put("historyError", historyError ?: JSONObject.NULL).toString()
         }
     }
 
@@ -226,8 +297,10 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             try {
                 check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
                 checkpoint.record(remote.stopMonitoring())
+                recordHistory(checkpoint.current(), remote)
             } catch (_: Exception) {
                 checkpoint.disconnect()
+                safelyHistory { history.finish("interrupted") }
             } finally {
                 endCheckpointPolling()
             }
@@ -252,9 +325,11 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
             checkpoint.record(remote.monitorSnapshot())
             OverlayRuntime.publish(overlayToken, checkpoint.current())
+            recordHistory(checkpoint.current(), remote)
             if (!checkpoint.isActive()) endCheckpointPolling()
         } catch (_: Exception) {
             checkpoint.disconnect()
+            safelyHistory { history.finish("interrupted") }
             endCheckpointPolling()
         }
         return checkpoint.current()
@@ -324,7 +399,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             } catch (_: Exception) {
                 // Shizuku may already be disconnected.
             }
-            try { worker.execute { stopSession() } } catch (_: Exception) {}
+            try { worker.execute { stopSession(); historyStore.close() } } catch (_: Exception) {}
             worker.shutdown()
         }
         super.invalidate()
