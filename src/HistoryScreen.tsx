@@ -1,6 +1,8 @@
 import React, {useEffect, useState, useCallback, useRef} from 'react';
 import {Alert, AppState, NativeModules, Pressable, Share, StyleSheet, Text, View} from 'react-native';
 import {GameIcon} from './GameIcon';
+import Svg, {Path, Defs, LinearGradient, Stop, Line, Circle, Text as SvgText} from 'react-native-svg';
+import {timelineBins,splitRuns} from './GraphModel';
 
 export type Session = {id: string; packageName: string; startedAt: number; updatedAt: number;
   historyStatus: string; average?: number | null; minimum?: number | null; maximum?: number | null;
@@ -13,83 +15,91 @@ const duration = (ms = 0) => {const sec = Math.max(0, Math.round(ms / 1000)); re
 const titleFor = (pkg: string, labels: Record<string, string>) => labels[pkg] ?? pkg;
 const statusLabel = (status: string) => status === 'switched' ? 'Game switched' : status === 'interrupted' ? 'Interrupted' : 'Completed';
 
-/** Draw actual samples as line segments, never interpolate across missing buckets. */
-function LineGraph({values, unit, elapsed, bucketLabel}: {values:(number|null)[];unit:string;elapsed?:number;bucketLabel?:string}) {
+/** Render one continuous SVG path per measured run, with gaps left unconnected. */
+function LineGraph({values,unit,elapsed,bucketWidth,bucketLabel,reference}: {
+  values:(number|null)[];unit:string;elapsed?:number;bucketWidth?:number;bucketLabel?:string;reference?:number|null;
+}) {
   const [chosen,setChosen]=useState<number|null>(null);
   const [width,setWidth]=useState(0);
-  const height=156, left=38, right=10, top=8, bottom=24;
-  const plotW=Math.max(1,width-left-right), plotH=height-top-bottom;
-  const valid=values.filter((v):v is number=>v!=null&&Number.isFinite(v)&&v>=0);
-  const max=Math.max(unit==='FPS'?60:20,...valid);
-  const step=Math.pow(10,Math.floor(Math.log10(max/4)));
-  const tick=Math.ceil(max/4/step)*step;
+  const height=214,left=38,right=20,top=20,bottom=40;
+  const plotW=Math.max(1,width-left-right),plotH=height-top-bottom,base=height-bottom;
+  const runs=splitRuns(values);
+  const valid=runs.flat().map(i=>values[i]!);
+  const ref=typeof reference==='number'&&Number.isFinite(reference)&&reference>=0?reference:null;
+  const max=Math.max(unit==='FPS'?60:20,ref??0,...valid);
+  const order=Math.pow(10,Math.floor(Math.log10(max/4)));
+  const tick=([1,2,2.5,5,10].find(n=>n*order>=max/4)??10)*order;
   const peak=tick*4;
-  const x=(i:number)=>left+(i+.5)/Math.max(1,values.length)*plotW;
+  const start=(i:number)=>elapsed!=null&&bucketWidth!=null?Math.min(elapsed,i*bucketWidth):i;
+  const end=(i:number)=>elapsed!=null&&bucketWidth!=null?Math.min(elapsed,(i+1)*bucketWidth):i+1;
+  const total=elapsed??values.length;
+  const x=(i:number)=>left+(start(i)+end(i))/2/Math.max(1,total)*plotW;
   const y=(v:number)=>top+plotH*(1-v/peak);
   const time=(ms:number)=>{
     const sec=Math.max(0,Math.round(ms/1000));
     if(sec<60)return sec+'s';
-    return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+    const h=Math.floor(sec/3600),m=Math.floor(sec/60)%60;
+    return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec%60).padStart(2,'0');
   };
-  function pick(px:number) {
-    setChosen(Math.max(0,Math.min(values.length-1,Math.floor((px-left)/plotW*values.length))));
+  const selection=chosen!=null&&chosen<values.length?chosen:null;
+  function pick(px:number){
+    const pos=Math.max(0,Math.min(1,(px-left)/plotW))*total;
+    setChosen(Math.max(0,Math.min(values.length-1,Math.floor(pos/(bucketWidth??1)))));
   }
   if(!valid.length)return <Text style={s.muted}>No chart samples captured.</Text>;
   return <View style={s.chartCard}>
-    <Text style={s.muted}>{chosen==null?'Touch or drag to inspect':(elapsed==null?'Interval '+(chosen+1):time(elapsed*chosen/values.length)+'–'+time(elapsed*(chosen+1)/values.length))+' · '+(values[chosen]==null?'No sample':fmt(values[chosen])+' '+unit)}</Text>
+    <Text style={s.muted}>{selection==null?'Touch or drag to inspect':(elapsed==null?'Interval '+(selection+1):time(start(selection))+'–'+time(end(selection)))+' · '+(values[selection]==null?'No sample':fmt(values[selection])+' '+unit)}</Text>
     <View onLayout={e=>setWidth(e.nativeEvent.layout.width)} style={{height}} accessible accessibilityRole="adjustable"
-      accessibilityLabel={unit+' line graph'} accessibilityValue={{min:1,max:values.length,now:(chosen??0)+1,text:chosen==null?'Select a sample':fmt(values[chosen])+' '+unit}}
+      accessibilityLabel={unit+' line graph'} accessibilityValue={{min:1,max:values.length,now:(selection??0)+1,text:selection==null?'Select a sample':values[selection]==null?'No sample':fmt(values[selection])+' '+unit}}
       accessibilityActions={[{name:'increment'},{name:'decrement'}]}
       onAccessibilityAction={e=>setChosen(old=>Math.max(0,Math.min(values.length-1,(old??0)+(e.nativeEvent.actionName==='increment'?1:-1))))}
       onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true}
-      onResponderGrant={e=>pick(e.nativeEvent.locationX)} onResponderMove={e=>pick(e.nativeEvent.locationX)}
-      onResponderTerminationRequest={()=>true}>
-      {width>0?<View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {Array.from({length:5},(_,i)=>{const v=tick*i;return <React.Fragment key={i}>
-          <Text style={[s.axisText,{position:'absolute',left:0,top:y(v)-7,width:left-4,textAlign:'right'}]}>{Number(v.toFixed(2))}</Text>
-          <View style={{position:'absolute',left,top:y(v),width:plotW,height:1,backgroundColor:'#304253'}}/>
-        </React.Fragment>;})}
-        {Array.from({length:6},(_,i)=>{const at=left+plotW*i/5;return <React.Fragment key={i}>
-          <View style={{position:'absolute',left:at,top,width:1,height:plotH,backgroundColor:'#405369'}}/>
-          <Text style={[s.axisText,{position:'absolute',left:Math.max(0,Math.min(width-42,at-21)),top:height-bottom+5,width:42,textAlign:'center'}]}>{elapsed==null?Math.round(values.length*i/5):time(elapsed*i/5)}</Text>
-        </React.Fragment>;})}
-        {values.map((v,i)=>{
-          if(v==null||!Number.isFinite(v))return null;
-          const prev=values[i-1];
-          if(prev==null||!Number.isFinite(prev))return <View key={i} style={{position:'absolute',left:x(i)-2,top:y(v)-2,width:4,height:4,borderRadius:2,backgroundColor:'#81e6bd'}}/>;
-          const dx=x(i)-x(i-1),dy=y(v)-y(prev),len=Math.hypot(dx,dy);
-          return <View key={i} style={{position:'absolute',left:(x(i)+x(i-1)-len)/2,top:(y(v)+y(prev))/2-1,width:len,height:2,borderRadius:1,backgroundColor:'#81e6bd',transform:[{rotate:Math.atan2(dy,dx)+'rad'}]}}/>;
-        })}
-        {chosen!=null?<><View style={{position:'absolute',left:x(chosen),top,width:1,height:plotH,backgroundColor:'#e6f1ff'}}/>
-        {values[chosen]!=null?<View style={{position:'absolute',left:x(chosen)-4,top:y(values[chosen]!)-4,width:8,height:8,borderRadius:4,backgroundColor:'#fff'}}/>:null}</>:null}
+      onResponderGrant={e=>pick(e.nativeEvent.locationX)} onResponderMove={e=>pick(e.nativeEvent.locationX)} onResponderTerminationRequest={()=>true}>
+      {width>left+right?<View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Svg width={width} height={height}>
+          <Defs><LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#81e6bd" stopOpacity={0.24}/><Stop offset="1" stopColor="#81e6bd" stopOpacity={0}/></LinearGradient></Defs>
+          <SvgText x={left} y={12} fill="#99aabb" fontSize={10}>{unit==='FPS'?'FPS':'Frame interval (ms)'}</SvgText>
+          {Array.from({length:5},(_,i)=>{const v=tick*i;return <React.Fragment key={i}>
+            <SvgText x={left-6} y={y(v)+3} fontSize={10} fill="#99aabb" textAnchor="end">{Number(v.toFixed(2))}</SvgText>
+            <Line x1={left} x2={left+plotW} y1={y(v)} y2={y(v)} stroke="#304253" strokeWidth={1}/>
+          </React.Fragment>;})}
+          {Array.from({length:6},(_,i)=>{const at=left+plotW*i/5;return <React.Fragment key={i}>
+            <Line x1={at} x2={at} y1={top} y2={base} stroke="#405369" strokeWidth={1}/>
+            <SvgText x={at} y={base+15} fill="#99aabb" fontSize={10} textAnchor={i===5?'end':i===0?'start':'middle'}>{elapsed==null?Math.round(values.length*i/5):time(elapsed*i/5)}</SvgText>
+          </React.Fragment>;})}
+          {runs.map(run=>{
+            const d=run.map((i,k)=>(k?'L':'M')+x(i)+' '+y(values[i]!)).join(' ');
+            return run.length>1?<Path key={'fill'+run[0]} d={d+' L'+x(run[run.length-1])+' '+base+' L'+x(run[0])+' '+base+' Z'} fill="url(#shade)"/>:null;
+          })}
+          {ref!=null?<Line x1={left} x2={left+plotW} y1={y(ref)} y2={y(ref)} stroke="#ffd166" strokeWidth={1} strokeDasharray="5 4"/>:null}
+          {runs.map(run=>run.length===1?<Circle key={run[0]} cx={x(run[0])} cy={y(values[run[0]]!)} r={2} fill="#81e6bd"/>:
+            <Path key={run[0]} d={run.map((i,k)=>(k?'L':'M')+x(i)+' '+y(values[i]!)).join(' ')} stroke="#81e6bd" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none"/>)}
+          {selection!=null?<><Line x1={x(selection)} x2={x(selection)} y1={top} y2={base} stroke="#e6f1ff" strokeWidth={1}/>
+            {values[selection]!=null?<Circle cx={x(selection)} cy={y(values[selection]!)} r={4} fill="#fff"/>:null}</>:null}
+          <SvgText x={left+plotW/2} y={height-5} fontSize={10} textAnchor="middle" fill="#99aabb">{elapsed==null?'Recent interval index':'Elapsed time'}</SvgText>
+        </Svg>
       </View>:null}
     </View>
-    <Text style={s.muted}>{unit} · {elapsed==null?'Recent interval index':'Elapsed time · five equal sections'}{bucketLabel?' · '+bucketLabel:''}</Text>
+    {ref!=null?<Text style={{color:'#ffd166',fontSize:12}}>– –  Average {fmt(ref)} {unit}</Text>:null}
+    <Text style={s.muted}>{elapsed==null?'Latest measured intervals':'Five equal time sections'}{bucketLabel?' · '+bucketLabel:''}</Text>
   </View>;
 }
 
 function Chart({values,unit}: {values:number[];unit:string}) {
-  return <LineGraph values={values.map(v=>Number.isFinite(v)&&v>=0?v:null)} unit={unit}/>;
+  const valid=values.filter(v=>Number.isFinite(v)&&v>=0);
+  return <LineGraph values={values.map(v=>Number.isFinite(v)&&v>=0?v:null)} unit={unit} reference={valid.length?valid.reduce((a,b)=>a+b,0)/valid.length:null}/>;
 }
 
 function Timeline({item,interval=false}: {item:Session;interval?:boolean}) {
   const elapsed=item.recordingElapsedMs??item.observedMs??0;
-  // Match bucket resolution to the stored timeline; finer bins would create false gaps.
-  const count=Math.max(1,Math.min(120,Math.ceil(elapsed/(item.bucketMs??Math.max(1,elapsed/60)))));
-  const bins=Array.from({length:count},()=>({count:0,ms:0}));
-  for(const p of item.points??[]){
-    if(!Number.isFinite(p.ms)||!Number.isFinite(p.fps)||p.fps<=0||elapsed<=0)continue;
-    const i=Math.max(0,Math.min(count-1,Math.floor(p.ms/elapsed*count)));
-    const n=p.count??1,ms=p.observedMs??1000/p.fps*n;
-    if(!Number.isFinite(n)||!Number.isFinite(ms)||n<=0||ms<=0)continue;
-    bins[i].count+=n;bins[i].ms+=ms;
-  }
+  const {bins,width}=timelineBins(item.points??[],elapsed,item.bucketMs);
   const values=bins.map(b=>b.count===0?null:interval?b.ms/b.count:b.count*1000/b.ms);
-  return <LineGraph values={values} unit={interval?'ms':'FPS'} elapsed={elapsed}
+  const reference=interval?(item.average&&item.average>0?1000/item.average:null):item.average;
+  return <LineGraph values={values} unit={interval?'ms':'FPS'} elapsed={elapsed} bucketWidth={width} reference={reference}
     bucketLabel={item.recordingElapsedMs==null?'Legacy observed-time samples':item.bucketMs?'Stored resolution '+(item.bucketMs/1000)+'s; missing samples left blank':undefined}/>;
 }
 
-export function HistoryScreen({labels, running}: {labels: Record<string, string>; running: boolean}) {
+export function HistoryScreen({labels, running, revision}: {labels: Record<string, string>; running: boolean; revision?: string}) {
   const [rows, setRows] = useState<Session[]>([]);
   const [selected, setSelected] = useState<Session | null>(null);
   const [comparing, setComparing] = useState(false);
@@ -98,9 +108,10 @@ export function HistoryScreen({labels, running}: {labels: Record<string, string>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const activeRequest = useRef(false);
+  const reloadPending = useRef(false);
   const mounted = useRef(true);
   const load = useCallback(async (offset = 0) => {
-    if (activeRequest.current) return;
+    if (activeRequest.current) {if(offset===0)reloadPending.current=true;return;}
     activeRequest.current = true; setBusy(true); setError('');
     try {
       const next = JSON.parse(await native.listHistory(offset)) as Session[];
@@ -112,7 +123,8 @@ export function HistoryScreen({labels, running}: {labels: Record<string, string>
     finally {activeRequest.current = false; if (mounted.current) setBusy(false);}
   }, []);
   useEffect(() => {mounted.current = true; void load(); const sub=AppState.addEventListener('change',state=>{if(state==='active')void load();}); return () => {mounted.current = false;sub.remove();};}, [load]);
-  useEffect(()=>{if(!running)void load();},[running,load]);
+  useEffect(()=>{if(!running)void load();},[running,revision,load]);
+  useEffect(()=>{if(!busy&&reloadPending.current){reloadPending.current=false;void load();}},[busy,load]);
   async function open(id: string) {
     if (activeRequest.current) return;
     activeRequest.current = true; setBusy(true); setError('');
@@ -207,9 +219,4 @@ const s = StyleSheet.create({
   flex:{flex:1}, heading:{fontSize:21,fontWeight:'700',color:'#edf5ff'}, label:{color:'#edf5ff',fontWeight:'600'},
   muted:{color:'#99aabb',fontSize:12}, accent:{color:'#a9e8ce',fontWeight:'700'}, danger:{color:'#fca5a5'},
   hero:{fontSize:38,fontWeight:'700',color:'#a9e8ce'}, chartCard:{backgroundColor:'#151e29',borderRadius:14,padding:12,gap:8},
-  chart:{height:104,flexDirection:'row',alignItems:'flex-end',borderBottomColor:'#425267',borderBottomWidth:1},
-  timeline:{height:116,flexDirection:'row',borderBottomWidth:1,borderBottomColor:'#425267'},
-  timelineSection:{flex:1,flexDirection:'row'},timelineDivider:{borderLeftWidth:1,borderLeftColor:'#526279'},
-  timelineLabels:{flexDirection:'row',justifyContent:'space-between'},axisText:{fontSize:10,color:'#99aabb'},
-  barSlot:{flex:1,height:'100%',justifyContent:'flex-end',alignItems:'center'},
 });

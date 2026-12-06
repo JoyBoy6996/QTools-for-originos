@@ -62,7 +62,7 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
                 val item = JSONObject(cursor.getString(5))
                 item.remove("points"); item.remove("frameTimes")
                 out.put(item.put("id", cursor.getString(0)).put("packageName", cursor.getString(1))
-                    .put("startedAt",cursor.getLong(2)).put("updatedAt",cursor.getLong(3)).put("historyStatus",cursor.getString(4)))
+                    .put("startedAt",cursor.getLong(2)).put("updatedAt",cursor.getLong(3)).put("historyStatus",cursor.getString(4)).put("active",false))
             }
         }
         return out.toString()
@@ -72,7 +72,7 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
             "id = ? AND status != ?", arrayOf(id,"recording"), null,null,null,"1").use { c ->
             check(c.moveToFirst()) { "Session not found" }
             return JSONObject(c.getString(5)).put("id",c.getString(0)).put("packageName",c.getString(1))
-                .put("startedAt",c.getLong(2)).put("updatedAt",c.getLong(3)).put("historyStatus",c.getString(4)).toString()
+                .put("startedAt",c.getLong(2)).put("updatedAt",c.getLong(3)).put("historyStatus",c.getString(4)).put("active",false).toString()
         }
     }
     fun delete(id: String) {

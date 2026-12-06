@@ -156,6 +156,7 @@ internal class LiveMonitor(
                         lastEpoch = reading.epoch
                     }
                     if (eligible == null) {
+                        failures = 0
                         publishCurrent(if (selectedPackage == null) "waiting_game" else "paused")
                         return@Runnable
                     }

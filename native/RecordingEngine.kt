@@ -78,19 +78,23 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
                 if (n == 1) counts.remove(old) else counts[old] = n - 1
             }
             recent.addLast(delta); counts[delta] = (counts[delta] ?: 0) + 1
-            // Coarsen the entire timeline, never discard its beginning.
-            while ((frameAt - startTimer).coerceAtLeast(0) / widthNs >= capacity) {
-                val merged = TreeMap<Long, Bucket>()
-                for ((key, value) in bins) {
-                    val index = key / 2
-                    val old = merged[index] ?: Bucket(0,0.0)
-                    merged[index] = Bucket(old.frames + value.frames, old.ns + value.ns)
-                }
-                bins.clear(); bins.putAll(merged); widthNs *= 2
-            }
+            coarsen((frameAt - startTimer).coerceAtLeast(0))
             val index = (frameAt - startTimer).coerceAtLeast(0) / widthNs
             val old = bins[index] ?: Bucket(0,0.0)
             bins[index] = Bucket(old.frames + 1, old.ns + delta)
+        }
+    }
+
+    // Include idle tails in the resolution limit; retain every populated bucket.
+    private fun coarsen(elapsedNs: Long) {
+        while (elapsedNs / widthNs >= capacity) {
+            val merged = TreeMap<Long, Bucket>()
+            for ((key, value) in bins) {
+                val index = key / 2
+                val old = merged[index] ?: Bucket(0,0.0)
+                merged[index] = Bucket(old.frames + value.frames, old.ns + value.ns)
+            }
+            bins.clear(); bins.putAll(merged); widthNs *= 2
         }
     }
 
@@ -107,6 +111,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         val now = timerClock()
         expire(now)
         val elapsed = ((if (active) now else end) - startTimer).coerceAtLeast(0) / 1_000_000
+        coarsen(elapsed * 1_000_000)
         val low = if (recent.size < 100) null else {
             val n = ceil(recent.size * .01).toInt()
             var remaining = n

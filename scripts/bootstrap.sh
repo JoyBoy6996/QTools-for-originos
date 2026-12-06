@@ -3,10 +3,10 @@ set -euo pipefail
 ROOT="$(pwd)"
 npx --yes @react-native-community/cli@18.0.0 init QTools --version 0.79.5 --directory generated --skip-git-init --pm npm
 cd generated
-npm install --save-exact react-native-safe-area-context@5.4.0
+npm install --save-exact react-native-safe-area-context@5.4.0 react-native-svg@15.13.0
 mkdir -p android/app/src/test/java/com/qtools
 for f in "$ROOT"/tests/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/test/java/com/qtools/$(basename "$f")"; done
-cp "$ROOT"/src/*.tsx .
+cp "$ROOT"/src/*.tsx "$ROOT"/src/*.ts .
 mkdir -p android/app/src/main/res/drawable-nodpi
 cp "$ROOT/assets/qtools_icon.jpg" android/app/src/main/res/drawable-nodpi/qtools_icon.jpg
 PKG=android/app/src/main/java/com/qtools

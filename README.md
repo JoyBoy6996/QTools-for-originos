@@ -85,3 +85,7 @@ Acceptance: verify no history row from monitoring alone, switch between launcher
 ## QTools brand and session line charts
 
 The application ID is `com.qtools.originos`. This is a fresh installation with separate local history and permissions. No migration is performed. Stop the prior app's monitor before starting QTools. The supplied logo is used for the launcher icon. Session FPS and interval charts draw measured line segments, retain five equal elapsed-time divisions, and allow touch inspection; missing buckets are not interpolated. Uptime and thermal status are human-readable. Existing GitHub repository hosting is unchanged until the owner renames it in repository settings.
+
+## Graph and Settings polish
+
+Session graphs use continuous SVG paths with a separate path for each uninterrupted run of stored samples. The five time divisions are independent of the recording bucket grid. Original bucket widths are preserved wherever practical; older unusually long sparse timelines are coarsened using integer multiples of their stored width. Empty buckets remain empty. The shaded area, labeled axes, weighted average reference and touch inspection do not change the original FPS calculation. Settings now shows permission status and About; technical measurements and capture tools are on Advanced diagnostics. Home remains the only hardware dashboard. The recording indicator occupies a separate strip, and long idle tails are included in timeline coarsening. The Node graph-model regression tests run before Android compilation.

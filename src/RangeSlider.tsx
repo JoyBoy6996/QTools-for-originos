@@ -6,7 +6,7 @@ export function RangeSlider({label,value,onCommit,disabled=false}: {label:string
   const [draft,setDraft] = useState(value);
   const dragging = useRef(false);
   const latest = useRef(value);
-  useEffect(()=>{if(!dragging.current){latest.current=value;setDraft(value);}},[value]);
+  useEffect(()=>{if(!dragging.current){latest.current=value;setDraft(value);}},[value,disabled]);
   function update(event:GestureResponderEvent) {
     const next = Math.max(0,Math.min(100,Math.round(event.nativeEvent.locationX/Math.max(1,width)*100)));
     latest.current=next;setDraft(next);

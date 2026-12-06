@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.util.Base64
 import android.os.SystemClock
 import java.io.ByteArrayOutputStream
-import java.util.UUID
 import android.provider.Settings
 import android.net.Uri
 import android.content.pm.ApplicationInfo
@@ -55,7 +54,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qtools")
-        .version(11)
+        .version(12)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -112,6 +111,15 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     @ReactMethod
+    fun connectionStatus(promise: Promise) {
+        try {
+            val connected = Shizuku.pingBinder()
+            promise.resolve(JSONObject().put("connected",connected)
+                .put("authorized",connected && isAuthorized()).toString())
+        } catch (error: Exception) { promise.reject("SHIZUKU",error) }
+    }
+
+    @ReactMethod
     fun status(promise: Promise) {
         try {
             promise.resolve(when {
@@ -147,11 +155,18 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     @ReactMethod
-    fun layers(promise: Promise) = withService(promise) { it.layers() }
+    fun layers(promise: Promise) = withService(promise) {
+        check(!checkpoint.isActive()) { "Stop monitoring before listing layers." }
+        val dump = it.layers()
+        if (dump.length > 24000) dump.take(24000) + "\n[Output truncated]" else dump
+    }
 
     @ReactMethod
     fun captureFrameTimes(packageName: String, promise: Promise) =
-        withService(promise) { it.captureFrameTimes(packageName.trim()) }
+        withService(promise) {
+            check(!checkpoint.isActive()) { "Stop monitoring before manual capture." }
+            it.captureFrameTimes(packageName.trim())
+        }
 
     private data class Launchable(val pkg: String, val label: String, val game: Boolean)
 
@@ -276,7 +291,8 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         val updated = JSONObject(checkpoint.current()).put("recording", record ?: JSONObject.NULL)
         checkpoint.record(updated.toString())
         OverlayRuntime.publish(overlayToken, compactSnapshot())
-        return compactSnapshot()
+        return JSONObject(compactSnapshot()).put("historyError",historyError ?: JSONObject.NULL)
+            .put("appCpuMs",appCpuMs() ?: JSONObject.NULL).toString()
     }
 
     @ReactMethod
@@ -388,7 +404,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     @ReactMethod
     fun stopMonitoring(promise: Promise) {
-        submitCheckpoint(promise) { JSONObject(stopSession()).put("historyError", historyError ?: JSONObject.NULL).put("appCpuMs", appCpuMs() ?: JSONObject.NULL).toString() }
+        submitCheckpoint(promise) { stopSession(); JSONObject(compactSnapshot()).put("historyError", historyError ?: JSONObject.NULL).put("appCpuMs", appCpuMs() ?: JSONObject.NULL).toString() }
     }
 
     private fun stopSession(): String {
@@ -480,13 +496,13 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     private fun dispatch(remote: IQToolsService, request: ServiceRequest) {
-        worker.execute {
+        try { worker.execute {
             try {
                 request.promise.resolve(request.call(remote))
             } catch (error: Exception) {
                 request.promise.reject("DUMP_FAILED", error)
             }
-        }
+        } } catch (error: Exception) { request.promise.reject("CLOSED",error) }
     }
 
     override fun invalidate() {

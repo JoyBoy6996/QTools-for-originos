@@ -19,6 +19,7 @@ import {RangeSlider} from './RangeSlider';
 
 type Diagnostics = {
   status(): Promise<string>;
+  connectionStatus(): Promise<string>;
   deviceDiagnostics(): Promise<string>;
   timeStats(packageName: string): Promise<string>;
   overlaySettings(): Promise<string>;
@@ -82,7 +83,7 @@ type Snapshot = {
   error?: string | null;
 };
 const active = (s: string) => !['stopped', 'error', 'disconnected'].includes(s);
-const format = (v?: number | null) => v == null ? '—' : v.toFixed(2);
+const format = (v?: number | null) => typeof v !== 'number' || !Number.isFinite(v) ? '—' : v.toFixed(2);
 
 const thermalLabel = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 6 ? ['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v] : 'Unavailable';
 const uptimeLabel = (v: unknown) => {
@@ -91,11 +92,6 @@ const uptimeLabel = (v: unknown) => {
   return (d?d+'d ':'')+(d||h?h+'h ':'')+m+'m '+sec%60+'s';
 };
 const native = NativeModules.QTools as Diagnostics | undefined;
-const actions = [
-  ['Check Shizuku', 'status'],
-  ['Grant permission', 'authorize'],
-  ['List rendering layers', 'layers'],
-] as const;
 
 export default function App() {
   return <SafeAreaProvider style={styles.root}><StatusBar barStyle="light-content" /><MonitorScreen /></SafeAreaProvider>;
@@ -103,6 +99,7 @@ export default function App() {
 
 function MonitorScreen() {
   const [output, setOutput] = useState('Ready');
+  const [diagnosticOutput,setDiagnosticOutput]=useState('');
   const [device, setDevice] = useState<Record<string, any> | null>(null);
   const [deviceError, setDeviceError] = useState('');
   async function refreshDevice() {
@@ -110,7 +107,7 @@ function MonitorScreen() {
     try { setDevice(JSON.parse(await native.deviceDiagnostics())); setDeviceError(''); }
     catch (error) { setDeviceError(String(error)); }
   }
-  const [tab, setTab] = useState<'Home' | 'Tools' | 'Games' | 'FPS' | 'Overlay' | 'Settings'>('Home');
+  const [tab, setTab] = useState<'Home' | 'Tools' | 'Games' | 'FPS' | 'Overlay' | 'Settings' | 'Diagnostics'>('Home');
   useEffect(() => {
     if (tab !== 'Home') return;
     let disposed = false;
@@ -122,7 +119,7 @@ function MonitorScreen() {
     void update();
     return () => {disposed = true; if(timer)clearTimeout(timer);};
   }, [tab]);
-  const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
+  const [gamePackage, setGamePackage] = useState('');
   const [busy, setBusy] = useState(false);
   const [overlay, setOverlay] = useState<OverlayConfig>(defaultOverlay);
   const [overlayBusy, setOverlayBusy] = useState(false);
@@ -160,6 +157,11 @@ function MonitorScreen() {
     try { await native.requestOverlayPermission(); }
     catch (error) { setOverlayError(String(error)); }
   }
+  const [connection,setConnection]=useState<{connected:boolean;authorized:boolean}|null>(null);
+  const [connectionError,setConnectionError]=useState('');
+  const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);
+  const [connectionBusy,setConnectionBusy]=useState(false);
+  const connectionAction=useRef(false);
   const [automatic, setAutomatic] = useState(true);
   const [apps, setApps] = useState<Launchable[]>([]);
   const [extraGames, setExtraGames] = useState<string[]>([]);
@@ -169,7 +171,7 @@ function MonitorScreen() {
   const [appsLoading, setAppsLoading] = useState(true);
   const [appsError, setAppsError] = useState('');
   const included = apps.filter(app => app.game || extraGames.includes(app.packageName));
-  const labels: Record<string, string> = Object.fromEntries(apps.map(app => [app.packageName, app.label]));
+  const labels: Record<string, string> = {...Object.fromEntries(apps.map(app => [app.packageName, app.label])), 'com.qtools.originos':'QTools'};
   const unclassified = apps.filter(app => !app.game &&
     (app.label + ' ' + app.packageName).toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -202,6 +204,40 @@ function MonitorScreen() {
   const inAction = useRef(false);
   const running = active(snapshot.state);
   const monitoringRequested = useRef(false);
+  useEffect(()=>{
+    if(tab!=='Settings')return;
+    let disposed=false;
+    let refreshing=false;
+    async function update(){
+      if(!native||disposed||refreshing||AppState.currentState!=='active')return;
+      refreshing=true;
+      try{
+        const status=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean};
+        const allowed=Platform.OS!=='android'||Number(Platform.Version)<33||await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        if(!disposed){setConnection(status);setNotificationAllowed(allowed);setConnectionError('');}
+        if(!disposed)void refreshOverlay();
+      }catch(error){if(!disposed){setConnection(null);setConnectionError(String(error));}}
+      finally{refreshing=false;}
+    }
+    void update();
+    const timer=setInterval(()=>void update(),2000);
+    const sub=AppState.addEventListener('change',state=>{if(state==='active')void update();});
+    return()=>{disposed=true;clearInterval(timer);sub.remove();};
+  },[tab]);
+  async function requestConnection(action:'shizuku'|'overlay'|'notifications'){
+    if(connectionAction.current||!native)return;
+    connectionAction.current=true;setConnectionBusy(true);setConnectionError('');
+    try{
+      if(action==='shizuku')await native.authorize();
+      else if(action==='overlay')await native.requestOverlayPermission();
+      else if(Platform.OS==='android'&&Number(Platform.Version)>=33){
+        const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        setNotificationAllowed(result===PermissionsAndroid.RESULTS.GRANTED);
+        if(result===PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)setConnectionError('Enable notifications from Android app settings.');
+      }
+    }catch(error){setConnectionError(String(error));}
+    finally{connectionAction.current=false;setConnectionBusy(false);}
+  }
   useEffect(() => {
     let disposed = false;
     let initial = true;
@@ -302,14 +338,14 @@ function MonitorScreen() {
     inAction.current = true;
     operation.current++;
     setBusy(true);
-    setOutput(message);
+    setDiagnosticOutput(message);
     try {
       if (!native) {
         throw new Error('Native bridge unavailable');
       }
-      setOutput(await action(native));
+      setDiagnosticOutput(await action(native));
     } catch (error) {
-      setOutput(error instanceof Error ? error.message : String(error));
+      setDiagnosticOutput(error instanceof Error ? error.message : String(error));
     } finally {
       inAction.current = false;
       setBusy(false);
@@ -399,7 +435,7 @@ function MonitorScreen() {
           <Pressable style={styles.gameRow} onPress={() => setTab('Overlay')}><View style={styles.gameText}><Text style={styles.label}>Overlay customization</Text><Text style={styles.secondary}>Size, opacity, colour & touch mode</Text></View><Text style={styles.accent}>›</Text></Pressable>
           {snapshot.error || snapshot.overlayError || snapshot.historyError || overlayError ? <Text style={styles.warning}>{snapshot.error || snapshot.overlayError || snapshot.historyError || overlayError}</Text> : null}
           <Text selectable style={styles.secondary}>{output}</Text>
-          <HistoryScreen labels={labels} running={Boolean(snapshot.recording?.active)}/>
+          <HistoryScreen labels={labels} running={Boolean(snapshot.recording?.active)} revision={snapshot.recording?.id}/>
         </>}
         {tab === 'Overlay' && <>
           <Pressable style={styles.button} onPress={() => setTab('FPS')}><Text style={styles.label}>‹ FPS</Text></Pressable>
@@ -435,31 +471,39 @@ function MonitorScreen() {
 
         </>}
         {tab === 'Settings' && <>
-          <Text style={styles.section}>Connection & diagnostics</Text>
+          <Text style={styles.section}>Settings</Text>
+          <Text style={styles.eyebrow}>PERMISSIONS</Text>
+          <View style={styles.hero}>
+            {([
+              ['Shizuku',connection==null?'Checking…':!connection.connected?'Not running':connection.authorized?'Connected':'Permission required',connection?.connected&&!connection.authorized?'Grant':'', 'shizuku'],
+              ['Display over other apps',overlay.permitted?'Allowed':'Not allowed',overlay.permitted?'':'Grant','overlay'],
+              ['Notifications',notificationAllowed==null?'Checking…':notificationAllowed?'Allowed':'Not allowed',notificationAllowed===false?'Grant':'','notifications']
+            ] as const).map(([label,status,action,key])=><View key={key} style={styles.settingsRow}>
+              <View style={styles.gameText}><Text style={styles.label}>{label}</Text><Text style={styles.secondary}>{status}</Text></View>
+              {action?<Pressable accessibilityRole="button" disabled={connectionBusy} style={styles.smallButton} onPress={()=>void requestConnection(key)}><Text style={styles.accent}>{action}</Text></Pressable>:null}
+            </View>)}
+            {connection?.connected===false?<Text style={styles.secondary}>Start Shizuku in its app, then return here.</Text>:null}
+            {connectionError?<Text style={styles.warning}>{connectionError}</Text>:null}
+          </View>
+          <Text style={styles.eyebrow}>APP</Text>
+          <Pressable style={styles.gameRow} onPress={()=>setTab('Diagnostics')}><View style={styles.gameText}><Text style={styles.label}>Advanced diagnostics</Text><Text style={styles.secondary}>FPS engine, rendering layers & debug tools</Text></View><Text style={styles.accent}>›</Text></Pressable>
+          <View style={styles.hero}><Text style={styles.label}>QTools</Text><Text style={styles.secondary}>Version 1.0 · com.qtools.originos</Text><Text style={styles.secondary}>Local utilities · no root · no ads</Text></View>
+        </>}
+        {tab === 'Diagnostics' && <>
+          <Pressable style={styles.button} onPress={()=>setTab('Settings')}><Text style={styles.label}>‹ Settings</Text></Pressable>
+          <Text style={styles.section}>Advanced diagnostics</Text>
         <Text style={styles.label}>Sampling efficiency · current app</Text>
         <Text style={styles.secondary}>Latency reads: {snapshot.readCount ?? 0} · Mean read: {format(snapshot.meanReadMs)} ms</Text>
         <Text style={styles.secondary}>Last buffer span: {format(snapshot.bufferSpanMs)} ms · Next delay: {snapshot.nextDelayMs ?? '—'} ms</Text>
         <Text style={styles.secondary}>Reads exceeding their observed buffer span: {snapshot.slowReads ?? 0} · No-new-frame samples: {snapshot.idleSamples ?? 0}</Text>
         <Text style={styles.secondary}>CPU time for monitoring run (excludes dumpsys child processes): app {format(snapshot.appCpuMs == null ? null : snapshot.appCpuMs / 1000)} s · privileged service {format(snapshot.serviceCpuMs == null ? null : snapshot.serviceCpuMs / 1000)} s</Text>
         <Text style={styles.secondary}>Idle samples do not lower the active minimum. Actual long presentation intervals still affect average and 1% low.</Text>
-        <Text style={styles.section}>Device status</Text>
-        <Pressable style={styles.button} onPress={() => void refreshDevice()}><Text style={styles.label}>Refresh device readings</Text></Pressable>
-        {device ? <View style={styles.metrics}>
-          {([['Battery temperature',device.batteryC,' °C'],['Battery current',device.batteryMa,' mA'],['Charge level',device.batteryPercent,'%'],['Display refresh here',device.dashboardDisplayHz,' Hz'],['Thermal status',device.thermalStatus,'']] as const).map(([label,value,unit]) =>
-            <View key={label} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{label === 'Thermal status' ? thermalLabel(value) : value == null ? 'Unavailable' : format(value)+unit}</Text></View>)}
-        </View> : null}
-        <Text style={styles.secondary}>Battery current is device-wide (negative = discharging). Thermal status is Android's 0–6 severity code. Display refresh is measured here, not in-game FPS. GPU utilization and CPU die temperature are not verified on this device.</Text>
-        {deviceError ? <Text style={styles.warning}>{deviceError}</Text> : null}
-        {actions.map(([label, action]) => (
-          <Pressable key={action} disabled={busy || running} style={styles.button}
-            onPress={() => run(diagnostics => diagnostics[action]())}>
-            <Text style={styles.label}>{label}</Text>
-          </Pressable>
-        ))}
-        <Pressable disabled={busy || running} style={styles.button} onPress={() => run(diagnostics => diagnostics.timeStats(snapshot.packageName ?? gamePackage.trim()))}>
+        <Text style={styles.section}>Debug tools</Text>
+        <Pressable disabled={busy || running} style={styles.button} onPress={()=>void run(n=>n.layers())}><Text style={styles.label}>List rendering layers</Text></Pressable>
+        <Pressable disabled={busy || running || !(snapshot.packageName || gamePackage.trim())} style={styles.button} onPress={() => run(diagnostics => diagnostics.timeStats(snapshot.packageName || gamePackage.trim()))}>
           <Text style={styles.label}>Inspect existing OS TimeStats</Text>
         </Pressable>
-        <Text style={styles.secondary}>For the last measured game (or manual package). Read-only; cumulative OS data, not the current QTools session or an independent accuracy guarantee.</Text>
+        <Text style={styles.secondary}>For the last measured app (or manual package). Read-only; cumulative OS data, not the current QTools session or an independent accuracy guarantee.</Text>
         <Text style={styles.label}>State: {snapshot.state}</Text>
         {snapshot.automatic ? <>
           <Text style={styles.secondary}>Foreground: {snapshot.foregroundPackage ?? 'Unknown or unavailable'}</Text>
@@ -467,7 +511,7 @@ function MonitorScreen() {
           {snapshot.state === 'waiting_game' || snapshot.state === 'paused' ? <Text style={styles.secondary}>Waiting for a foreground app. Last collected statistics are retained.</Text> : null}
         </> : null}
         {snapshot.packageName ? <Text style={styles.secondary}>Target: {snapshot.packageName}</Text> : null}
-        {snapshot.state === 'idle' ? <Text style={styles.secondary}>No new presented frames. The game may be paused or in the background.</Text> : null}
+        {snapshot.state === 'idle' ? <Text style={styles.secondary}>No new presented frames. The app may be idle or in the background.</Text> : null}
         {snapshot.error ? <Text style={styles.secondary}>{snapshot.error}</Text> : null}
         {snapshot.overlayError ? <Text selectable style={styles.secondary}>Overlay diagnostic: {snapshot.overlayError}</Text> : null}
         {snapshot.state === 'disconnected' ? <Text style={styles.secondary}>Last available statistics (incomplete session). Restart Shizuku and start a new session when ready.</Text> : null}
@@ -480,9 +524,9 @@ function MonitorScreen() {
         {snapshot.layer ? <Text selectable style={styles.secondary}>Rendering layer: {snapshot.layer}</Text> :
           snapshot.lastRenderingLayer ? <Text selectable style={styles.secondary}>Last measured layer: {snapshot.lastRenderingLayer}</Text> : null}
         {!running ? <>
-          <Text style={styles.label}>Manual capture package</Text>
-          <TextInput accessibilityLabel="Package for diagnostics" value={gamePackage} onChangeText={setGamePackage} autoCorrect={false} autoCapitalize="none" style={styles.input}/>
-          <Text style={styles.secondary}>Open the game first. After starting capture, switch back within 8 seconds, play for at least 12 seconds, then return.</Text>
+          <Text style={styles.label}>Target app package</Text>
+          <TextInput accessibilityLabel="Package for diagnostics" placeholder="com.example.app" placeholderTextColor="#91a4b9" value={gamePackage} onChangeText={setGamePackage} autoCorrect={false} autoCapitalize="none" style={styles.input}/>
+          <Text style={styles.secondary}>Open the target app first. Start capture, switch back within 8 seconds, keep it rendering for at least 12 seconds, then return.</Text>
           <Pressable disabled={busy || running || !gamePackage.trim()}
             onPress={() => run(diagnostics => diagnostics.captureFrameTimes(gamePackage.trim()), 'Capture scheduled. Switch to the game now.')}
             style={styles.button}>
@@ -491,13 +535,13 @@ function MonitorScreen() {
         </> : null}
 
           {snapshot.historyError ? <Text selectable style={styles.warning}>{snapshot.historyError}</Text> : null}
-        <Text selectable style={styles.output}>{output}</Text>
+        {diagnosticOutput ? <Text selectable style={styles.output}>{diagnosticOutput}</Text> : null}
 
         </>}
       </ScrollView>
       <View style={styles.nav}>{(['Home','Tools','FPS','Settings'] as const).map((name,index) => (
-        <Pressable accessibilityRole="tab" accessibilityState={{selected:tab===name || (tab==='Games' && name==='Tools') || (tab==='Overlay' && name==='FPS')}} key={name} style={[styles.navItem,(tab===name || (tab==='Games' && name==='Tools') || (tab==='Overlay' && name==='FPS')) && styles.navActive]} onPress={() => setTab(name)}>
-          <Text style={[styles.navIcon,tab===name && styles.accent]}>{['⌂','▦','◷','⚙'][index]}</Text>
+        <Pressable accessibilityRole="tab" accessibilityState={{selected:tab===name || (tab==='Games' && name==='Tools') || (tab==='Overlay' && name==='FPS') || (tab==='Diagnostics' && name==='Settings')}} key={name} style={[styles.navItem,(tab===name || (tab==='Games' && name==='Tools') || (tab==='Overlay' && name==='FPS') || (tab==='Diagnostics' && name==='Settings')) && styles.navActive]} onPress={() => setTab(name)}>
+          <Text style={[styles.navIcon,(tab===name || (tab==='Games' && name==='Tools') || (tab==='Overlay' && name==='FPS') || (tab==='Diagnostics' && name==='Settings')) && styles.accent]}>{['⌂','▦','◷','⚙'][index]}</Text>
           <Text style={[styles.navText,tab===name && styles.accent]}>{name}</Text>
         </Pressable>
       ))}</View>
@@ -529,6 +573,8 @@ const styles = StyleSheet.create({
   previewLine: {height:3,width:120,backgroundColor:'#a9e8ce'},
   gameRow: {flexDirection:'row',alignItems:'center',gap:12,backgroundColor:'#151e29',borderRadius:14,padding:12},
   gameText: {flex:1,gap:3},
+  settingsRow:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:5},
+  smallButton:{backgroundColor:'#223142',paddingHorizontal:12,paddingVertical:10,borderRadius:10},
   nav: {flexDirection:'row',backgroundColor:'#141d28',borderTopColor:'#263344',borderTopWidth:1,padding:6,gap:3},
   navItem: {flex:1,alignItems:'center',paddingVertical:9,borderRadius:12,gap:3},
   navActive: {backgroundColor:'#233548'},

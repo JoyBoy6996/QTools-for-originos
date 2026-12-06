@@ -49,6 +49,21 @@ class RecordingEngineTest {
         assertEquals(finished,recorder.stop("interrupted"))
     }
 
+    @Test fun longIdleTailCoarsensTimelineWithoutInventingFrames() {
+        var now = 1_000_000_000L
+        val recorder = RecordingEngine({now},{1000L},capacity=8)
+        recorder.start("game.first",0)
+        val from = now
+        now += 10_000_000
+        recorder.accept("game.first",from,now)
+        now += 1_500_000_000_000L
+        val record = recorder.stop()!!
+        assertEquals(1L,record.frames)
+        assertEquals(1L,record.points.sumOf { it.count })
+        assertTrue(record.elapsedMs / record.bucketMs < 8)
+        assertEquals(10.0,record.observedMs,0.001)
+    }
+
     @Test fun coarseningPreservesBeginningCountsAndDuration() {
         var now = 1_000_000_000L
         val recorder = RecordingEngine({now},{1000L},capacity=8)

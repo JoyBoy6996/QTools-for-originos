@@ -7,23 +7,27 @@ import org.json.JSONArray
 class QToolsService : IQToolsService.Stub() {
     private val runner = DumpRunner()
     @Volatile private var cpuStartMs = 0L
+    @Volatile private var cpuEndMs: Long? = null
     private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
         val started = monitor.start(packageName)
         cpuStartMs = android.os.Process.getElapsedCpuTime()
+        cpuEndMs = null
         return started.asJson()
     }
     override fun startAutoMonitoring(gamePackages: Array<String>): String {
         require(gamePackages.all { PACKAGE_NAME.matches(it) }) { "Invalid game package." }
         val started = monitor.startAuto(gamePackages.toSet())
         cpuStartMs = android.os.Process.getElapsedCpuTime()
+        cpuEndMs = null
         return started.asJson()
     }
 
     override fun startSystemMonitoring(): String {
         val started = monitor.startSystem()
         cpuStartMs = android.os.Process.getElapsedCpuTime()
+        cpuEndMs = null
         return started.asJson()
     }
 
@@ -33,7 +37,11 @@ class QToolsService : IQToolsService.Stub() {
     override fun recordingStart(minutes: Int): String = monitor.recordingStart(minutes).asJson().toString()
     override fun recordingStop(): String = monitor.recordingStop()?.asJson()?.toString() ?: "null"
     override fun monitorSnapshot(): String = monitor.current().asJson()
-    override fun stopMonitoring(): String = monitor.stop().asJson()
+    override fun stopMonitoring(): String {
+        val stopped = monitor.stop()
+        if (cpuEndMs == null) cpuEndMs = android.os.Process.getElapsedCpuTime()
+        return stopped.asJson()
+    }
     override fun completedSegments(after: Int, before: Int): String = JSONArray(monitor.completedSince(after, before).map { JSONObject(it.asJson()) }).toString()
 
     override fun layers(): String = surfaceFlinger("--list")
@@ -130,7 +138,8 @@ class QToolsService : IQToolsService.Stub() {
         .put("nextDelayMs", nextDelayMs)
         .put("idleSamples", idleSamples)
         .put("slowReads", slowReads)
-        .put("serviceCpuMs", (android.os.Process.getElapsedCpuTime() - cpuStartMs).coerceAtLeast(0))
+        .put("serviceCpuMs", if (cpuStartMs == 0L) JSONObject.NULL else
+            ((cpuEndMs ?: android.os.Process.getElapsedCpuTime()) - cpuStartMs).coerceAtLeast(0))
         .put("frameTimes", JSONArray(frameTimes))
         .put("error", error ?: JSONObject.NULL)
         .toString()

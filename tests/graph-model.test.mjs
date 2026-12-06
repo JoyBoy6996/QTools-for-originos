@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {timelineBins,splitRuns} from '../src/GraphModel.ts';
+
+const full=Array.from({length:66},(_,i)=>({ms:i*1000+500,fps:60,count:60,observedMs:1000}));
+let {bins,width}=timelineBins(full,66010,1000);
+assert.equal(width,1000);
+assert.equal(bins.length,67);
+assert.ok(bins.slice(0,66).every(b=>b.count===60));
+assert.deepEqual(splitRuns(bins.map(b=>b.count?60:null)),[Array.from({length:66},(_,i)=>i)]);
+const sparse=full.filter((_,i)=>i!==33);
+({bins}=timelineBins(sparse,66010,1000));
+assert.equal(bins[33].count,0);
+assert.equal(splitRuns(bins.map(b=>b.count?60:null)).length,2);
+assert.equal(bins.reduce((n,b)=>n+b.count,0),3900);
+({bins,width}=timelineBins([{ms:500,fps:60,count:60,observedMs:1000}],25*60*1000,1000));
+assert.equal(width,4000);
+assert.equal(bins.length,375);
+assert.equal(bins.filter(b=>b.count>0).length,1);
+assert.equal(bins[0].count,60);
+({bins}=timelineBins([{ms:66000,fps:60,count:2,observedMs:33.333}],66000,1000));
+assert.equal(bins[65].count,2);
+assert.deepEqual(splitRuns([null,60,61,null,0,NaN,59]),[[1,2],[4],[6]]);
+assert.deepEqual(timelineBins([],0,1000).bins,[]);
+assert.equal(timelineBins([{ms:-1,fps:60},{ms:500,fps:NaN},{ms:500,fps:60,count:-1}],1000,1000).bins[0].count,0);
+console.log('PASS: exact stored buckets, genuine gaps, long idle tails, endpoint and invalid samples');
