@@ -80,6 +80,7 @@ internal class LiveMonitor(
         val token = ++generation
         startedNs = System.nanoTime()
         completed.clear()
+        recorder.clear()
         var tracker = FrameTracker()
         var selectedPackage = packageName
         val automatic = autoGames != null
