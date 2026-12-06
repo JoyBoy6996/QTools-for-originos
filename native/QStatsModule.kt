@@ -153,6 +153,31 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     @ReactMethod
+    fun startOverlayMonitoring(extraPackages: ReadableArray, promise: Promise) {
+        val extras = (0 until extraPackages.size()).mapNotNull { extraPackages.getString(it) }.toSet()
+        withService(promise) { remote ->
+            check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
+            val previous = OverlaySettings.load(context)
+            if (monitorRemote != null && checkpoint.isActive()) {
+                OverlaySettings.save(context, previous.copy(enabled = true))
+                refreshCheckpoint()
+            } else {
+                val games = launchables().filter { it.game || it.pkg in extras }.map { it.pkg }.toTypedArray()
+                require(games.isNotEmpty()) { "No games found. Add an installed game first." }
+                val response = remote.startAutoMonitoring(games)
+                try {
+                    OverlaySettings.save(context, previous.copy(enabled = true))
+                    beginCheckpoint(remote, response)
+                } catch (error: Exception) {
+                    OverlaySettings.save(context, previous)
+                    try { remote.stopMonitoring() } catch (_: Exception) {}
+                    throw error
+                }
+            }
+        }
+    }
+
+    @ReactMethod
     fun startMonitoring(packageName: String, promise: Promise) =
         withService(promise) { remote ->
             beginCheckpoint(remote, remote.startMonitoring(packageName.trim()))
