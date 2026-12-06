@@ -20,7 +20,11 @@ internal class SessionCheckpoint {
 
     fun disconnect(): String {
         if (isActive()) {
-            raw = JSONObject(raw)
+            val value = JSONObject(raw)
+            value.optJSONObject("recording")?.let { recording ->
+                if (recording.optBoolean("active")) recording.put("active",false).put("historyStatus","interrupted")
+            }
+            raw = value
                 .put("state", "disconnected")
                 .put("fps", JSONObject.NULL)
                 .put("error", "Shizuku disconnected. Showing the last saved session snapshot.")
