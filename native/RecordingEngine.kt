@@ -14,13 +14,14 @@ internal data class RecordingSnapshot(val id: String, val pkg: String, val apps:
 
 /** Independent user-initiated recorder. Uses the existing sampler's accepted intervals only. */
 internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
-    private val wall: () -> Long = System::currentTimeMillis, private val capacity: Int = 240) {
+    private val wall: () -> Long = System::currentTimeMillis, private val capacity: Int = 240, private val timerClock: () -> Long = clock) {
     private data class Bucket(val frames: Long, val ns: Double)
     private var id = ""
     private var pkg = ""
     private val apps = linkedSetOf<String>()
     private var start = 0L
     private var startWall = 0L
+    private var startTimer = 0L
     private var end = 0L
     private var minutes = 0
     @Volatile var active = false
@@ -45,14 +46,14 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         id = UUID.randomUUID().toString()
         pkg = packageName.orEmpty()
         apps.clear()
-        start = clock(); startWall = wall(); end = start; minutes = duration
+        start = clock(); startTimer = timerClock(); startWall = wall(); end = startTimer; minutes = duration
         last = start; frames = 0; total = 0.0; minimum = null; maximum = null
         recent.clear(); counts.clear(); bins.clear(); widthNs = 1_000_000_000L
         status = "recording"; active = true
         return snapshot()!!
     }
 
-    private fun deadline(): Long = if (minutes == 0) Long.MAX_VALUE else start + minutes * 60_000_000_000L
+    private fun deadline(): Long = if (minutes == 0) Long.MAX_VALUE else startTimer + minutes * 60_000_000_000L
     private fun expire(now: Long) {
         if (active && now >= deadline()) { end = deadline(); active = false; status = "completed" }
     }
@@ -60,7 +61,10 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     @Synchronized fun accept(packageName: String, from: Long, to: Long) {
         // Ignore pre-start, overlapping, unknown-gap and post-deadline intervals.
         if (!active) return
-        if (from >= start && from >= last && to > from && to <= deadline() && to <= clock()) {
+        val now = clock()
+        val timerNow = timerClock()
+        val frameAt = timerNow - (now - to)
+        if (from >= start && from >= last && to > from && frameAt <= deadline() && to <= now) {
             if (pkg.isBlank()) pkg = packageName
             apps.add(packageName)
             last = to
@@ -75,7 +79,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             }
             recent.addLast(delta); counts[delta] = (counts[delta] ?: 0) + 1
             // Coarsen the entire timeline, never discard its beginning.
-            while ((to - start) / widthNs >= capacity) {
+            while ((frameAt - startTimer).coerceAtLeast(0) / widthNs >= capacity) {
                 val merged = TreeMap<Long, Bucket>()
                 for ((key, value) in bins) {
                     val index = key / 2
@@ -84,24 +88,25 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
                 }
                 bins.clear(); bins.putAll(merged); widthNs *= 2
             }
-            val index = (to - start) / widthNs
+            val index = (frameAt - startTimer).coerceAtLeast(0) / widthNs
             val old = bins[index] ?: Bucket(0,0.0)
             bins[index] = Bucket(old.frames + 1, old.ns + delta)
         }
     }
 
     @Synchronized fun stop(reason: String = "completed"): RecordingSnapshot? {
+        expire(timerClock())
         if (active) {
-            end = minOf(clock(), deadline()); active = false; status = reason
+            end = minOf(timerClock(), deadline()); active = false; status = reason
         }
         return snapshot()
     }
 
     @Synchronized fun snapshot(): RecordingSnapshot? {
         if (id.isEmpty()) return null
-        val now = clock()
+        val now = timerClock()
         expire(now)
-        val elapsed = ((if (active) now else end) - start).coerceAtLeast(0) / 1_000_000
+        val elapsed = ((if (active) now else end) - startTimer).coerceAtLeast(0) / 1_000_000
         val low = if (recent.size < 100) null else {
             val n = ceil(recent.size * .01).toInt()
             var remaining = n
@@ -112,11 +117,15 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             }
             n * 1e9 / sum
         }
+        val graph = ArrayList<Double>(120)
+        val iterator = recent.descendingIterator()
+        while (iterator.hasNext() && graph.size < 120) graph.add(iterator.next()/1e6)
+        graph.reverse()
         return RecordingSnapshot(id, pkg.ifBlank { "android" }, apps.toList(), startWall, startWall + elapsed,
             elapsed, minutes, active, status, frames, total / 1e6,
             if (frames > 0) frames * 1e9 / total else null, minimum, maximum, low,
             bins.map { (key,value) -> RecordingPoint(minOf(elapsed.toDouble(), (key + .5) * widthNs / 1e6),
                 value.frames * 1e9 / value.ns, value.frames, value.ns / 1e6) },
-            recent.toList().takeLast(120).map { it / 1e6 }, widthNs / 1_000_000)
+            graph, widthNs / 1_000_000)
     }
 }
