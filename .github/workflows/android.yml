@@ -2,7 +2,7 @@ name: Android test APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, phase2-engine]
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,12 @@ jobs:
           java-version: '17'
       - name: Generate Android project
         run: bash scripts/bootstrap.sh
+      - name: Run TypeScript checks
+        working-directory: generated
+        run: npx tsc --noEmit
+      - name: Run Kotlin regression tests
+        working-directory: generated/android
+        run: ./gradlew testReleaseUnitTest -PreactNativeArchitectures=arm64-v8a --no-daemon
       - name: Build standalone ARM64 APK
         working-directory: generated/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
