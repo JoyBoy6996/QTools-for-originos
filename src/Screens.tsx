@@ -7,26 +7,14 @@ import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph} from './Design';
 import {useQ,OverlayConfig} from './Controller';
 import {duration,numberText,percent,LivePoint,modes,accents,palette} from './UIModel';
-import type {Routes,HardwareGroup} from './Routes';
+import type {Routes} from './Routes';
+export {HardwareDetails as HardwarePage} from './HardwareDetails';
 import {GameIcon} from './GameIcon';
 import {RangeSlider} from './RangeSlider';
 import {SessionList,PageScroll} from './HistoryScreen';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
-const groups:Record<HardwareGroup,{title:string;icon:string;items:string[][];note:string}>={
- processor:{title:'Processor & graphics',icon:'cpu',items:[['CPU usage','cpuUsage','%'],['Available CPU cores','cpuCores',''],['Highest readable CPU frequency','cpuFrequency',' MHz'],['GPU usage','gpuUsage','%'],['GPU frequency','gpuFrequency',' MHz'],['CPU temperature','cpuTemperature',' °C'],['GPU temperature','gpuTemperature',' °C']],note:'Android restricts some CPU and GPU sensors. Unavailable means the system did not expose a reliable reading.'},
- memory:{title:'Memory & storage',icon:'memory',items:[['RAM used','ramUsed',' GiB'],['RAM total','ramTotal',' GiB'],['Storage used','storageUsed',' GiB'],['Storage total','storageTotal',' GiB']],note:'Available physical memory and app data partition capacity differ from advertised device capacity.'},
- battery:{title:'Battery & thermal',icon:'battery',items:[['Battery','batteryPercent','%'],['Battery temperature','batteryC',' °C'],['Battery current','batteryMa',' mA'],['Battery voltage','batteryVoltage',' V'],['Battery health status','batteryHealth',''],['Charging','charging',''],['Thermal severity','thermalStatus','']],note:'Battery current is device-wide; negative means discharging. Battery health is Android’s reported condition, not remaining capacity.'},
- display:{title:'Display & system',icon:'display',items:[['Refresh rate','dashboardDisplayHz',' Hz'],['Resolution','resolution',''],['Uptime','uptimeSeconds',' s'],['Device model','device',''],['SoC','soc',''],['Android version','os','']],note:'Display refresh rate is not the measured presentation FPS.'},
- network:{title:'Network',icon:'network',items:[['Connection','connection',''],['Receive','rxKBps',' kB/s'],['Send','txKBps',' kB/s']],note:'Transfer rates are device-wide, not per-app readings.'}
-};
 const thermal=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=6?['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v]:'Unavailable';
-function valueOf(device:Record<string,any>|null,key:string,unit:string){
- const v=device?.[key];if(v==null)return 'Unavailable';
- if(key==='thermalStatus')return thermal(v);
- if(key==='uptimeSeconds')return duration(v*1000);
- return typeof v==='boolean'?(v?'Yes':'No'):typeof v==='number'?numberText(v,key==='cpuCores'||key==='batteryPercent'?0:1)+unit:String(v);
-}
 function useVisible(name:string){const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab(name);},[setTab,name]));}
 function Meter({label,value,icon,amount,onPress}:{label:string;value:string;icon:string;amount:number|null;onPress:()=>void}){
  const {p,tap}=useUI();
@@ -47,7 +35,7 @@ function Home({nav}:{nav:Nav}){
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
    <Meter label="Battery" value={device?.batteryPercent==null?'—':numberText(device.batteryPercent,0)+'%'} icon="battery" amount={percent(device?.batteryPercent,100)} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
    <Meter label="Memory" value={ram==null?'—':numberText(ram,0)+'%'} icon="memory" amount={ram} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
-   <Meter label="Storage" value={storage==null?'—':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
+   <Meter label="Storage" value={storage==null?'—':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'storage'})}/>
    <Meter label="Battery temp" value={device?.batteryC==null?'—':numberText(device.batteryC)+'°C'} icon="thermal" amount={null} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
  </View>
  <Surface><Row title="Processor & graphics" icon="cpu" subtitle={device?.cpuFrequency==null?'Open hardware details':numberText(device.cpuFrequency/1000,2)+' GHz · highest readable core'} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/>
@@ -55,14 +43,6 @@ function Home({nav}:{nav:Nav}){
  <Row title="Network" icon="network" subtitle={device?.connection??'Connection details'} onPress={()=>nav.navigate('Hardware',{group:'network'})}/></Surface>
  <ErrorText text={deviceError}/>{deviceError?<Action title="Retry device readings" onPress={()=>void refreshDevice()}/>:null}
  <Copy muted style={{fontSize:12}}>Updates while this dashboard or a hardware detail page is visible.</Copy></PageScroll>;
-}
-export function HardwarePage({route,navigation}:NativeStackScreenProps<Routes,'Hardware'>){
- useVisible('Hardware');const {device,deviceError,refreshDevice}=useQ();const group=groups[route.params.group];useEffect(()=>{navigation.setOptions({title:group.title});},[navigation,group.title]);const available=group.items.filter(([,key])=>device?.[key]!=null),unavailable=group.items.filter(([,key])=>device?.[key]==null);const [expanded,setExpanded]=useState(false);
- return <PageScroll><Glyph name={group.icon} size={34}/><Section>{group.title}</Section>
- {!device&&!deviceError?<Loading/>:null}
- {available.length?<Surface>{available.map(([label,key,unit],i)=><React.Fragment key={key}>{i>0?<Divider/>:null}<Row title={label} tail={<Copy style={{fontWeight:'700',flexShrink:1,maxWidth:'52%',textAlign:'right'}}>{valueOf(device,key,unit)}</Copy>}/></React.Fragment>)}</Surface>:null}
- {unavailable.length>0&&device?<Surface><Row title="Unavailable readings" subtitle={unavailable.length+' metrics'} icon="info" onPress={()=>setExpanded(v=>!v)}/>{expanded?unavailable.map(([label,key])=><Row key={key} title={label} tail={<Copy muted>Unavailable</Copy>}/>):null}</Surface>:null}
- <Copy muted>{group.note}</Copy><ErrorText text={deviceError}/>{deviceError?<Action title="Retry" onPress={()=>void refreshDevice()}/>:null}</PageScroll>;
 }
 const LiveGraph=React.memo(function LiveGraph({points}:{points:LivePoint[]}){
  const {p}=useUI();const end=points[points.length-1]?.at??0,start=end-30000;
@@ -146,12 +126,13 @@ export function GamesPage(){
 export function OverlayPage(){
  useVisible('Overlay');const q=useQ(),{p}=useUI(),o=q.overlay;
  const [draft,setDraft]=useState<Partial<OverlayConfig>>({});
+ const [dragging,setDragging]=useState(false);
  useEffect(()=>{void q.refreshOverlay();},[]);
  const preview={...o,...draft},scale=.75+.75*preview.size/100;
  const color=preview.color==='white'?'#fff':preview.color==='amber'?'#ffd166':preview.color==='cyan'?'#67e8f9':'#a9e8ce';
  const disabled=q.busy||q.overlayBusy;
  async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
- return <PageScroll>
+ return <PageScroll scrollEnabled={!dragging}>
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
  <View style={{backgroundColor:'#0F141B',borderRadius:10,padding:10,opacity:preview.opacity/100,minWidth:86*scale}}><Copy style={{color,fontSize:24*scale,fontWeight:'700'}}>120.0 <Copy style={{color,fontSize:10*scale}}>FPS</Copy></Copy>{preview.detailed?<Copy style={{color:'#fff',fontSize:11*scale}}>AVG 119.8    1% 96.0</Copy>:null}
  {preview.graph?<Svg width={90*scale} height={25*scale} viewBox="0 0 90 25"><Path d="M0 18 L10 12 L20 15 L30 5 L40 11 L50 8 L60 15 L70 9 L90 12" fill="none" stroke={color} strokeWidth={1.5}/></Svg>:null}</View></Surface>
@@ -159,8 +140,8 @@ export function OverlayPage(){
  <Row title="Detailed mode" tail={<Switch accessibilityLabel="Detailed mode" disabled={disabled} value={o.detailed} onValueChange={detailed=>void commit({detailed})} trackColor={{true:p.accent}}/>}/><Divider/>
  <Row title="Frame-time graph" tail={<Switch accessibilityLabel="Frame-time graph" disabled={disabled} value={o.graph} onValueChange={graph=>void commit({graph})} trackColor={{true:p.accent}}/>}/><Divider/>
  <Row title="Touch-through" subtitle={o.locked?'Use notification or FPS page to record':'Tap to record · drag to move'} tail={<Switch accessibilityLabel="Touch-through" disabled={disabled} value={o.locked} onValueChange={locked=>void commit({locked})} trackColor={{true:p.accent}}/>}/></Surface>
- <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onPreview={size=>setDraft({size})} onCommit={size=>void commit({size})}/><Divider/>
- <RangeSlider label="Opacity" value={o.opacity} disabled={disabled} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>void commit({opacity})}/>
+ <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={setDragging} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
+ <RangeSlider label="Opacity" value={o.opacity} disabled={disabled} onDrag={setDragging} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
  <Copy muted style={{fontSize:12}}>0% opacity removes the widget. Android limits touch-through opacity.</Copy></Surface>
  <Section>Overlay colour</Section><Surface>{['white','mint','cyan','amber'].map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled} onPress={()=>void commit({color:c})} tail={o.color===c?<Glyph name="check"/>:null}/>)}</Surface>
  <ErrorText text={q.overlayError}/></PageScroll>;

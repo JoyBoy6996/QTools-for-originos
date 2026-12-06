@@ -1,0 +1,153 @@
+package com.qtools.originos
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONObject
+import org.json.JSONArray
+import rikka.shizuku.Shizuku
+
+/** Used only by the hardware metrics worker. Binding is independent of FPS monitoring. */
+internal class HardwareAccess(private val context: Context,private val api:DeviceMetrics) {
+    private val direct=HardwareProbe(SystemClock::elapsedRealtime,"Direct")
+    private val main=Handler(Looper.getMainLooper())
+    private val args=Shizuku.UserServiceArgs(ComponentName(context.packageName,HardwareService::class.java.name))
+        .tag("qtools_hardware").processNameSuffix("hardware").daemon(false).version(1)
+    @Volatile private var remote:IHardwareService?=null
+    @Volatile private var state="Not connected"
+    @Volatile private var closed=false
+    private var connection:ServiceConnection?=null
+    private var nextBind=0L
+    private val idle=Runnable { release() }
+    private var publicCache:JSONObject?=null
+    private var publicAt=-1L
+    private var publicGroup=""
+    private fun authorized():Boolean = try { Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED } catch(_:Exception){false}
+
+    private fun release(){
+        main.removeCallbacks(idle)
+        val old=connection
+        connection=null;remote=null;state="Not connected"
+        if(old!=null)try { Shizuku.unbindUserService(args,old,true) } catch(_:Exception) {}
+    }
+    private fun touch() {
+        main.post {
+            if(closed)return@post
+            if(!authorized()){release();state="Shizuku unavailable or not authorized";return@post}
+            main.removeCallbacks(idle);main.postDelayed(idle,10000)
+            if(remote?.asBinder()?.isBinderAlive==true)return@post
+            if(remote!=null){release();main.postDelayed(idle,10000)}
+            if(connection!=null||SystemClock.elapsedRealtime()<nextBind)return@post
+            val c=object:ServiceConnection{
+                override fun onServiceConnected(name:ComponentName,binder:IBinder){
+                    if(connection!==this||closed)return
+                    remote=IHardwareService.Stub.asInterface(binder);state="Connected"
+                }
+                override fun onServiceDisconnected(name:ComponentName){
+                    if(connection!==this)return
+                    remote=null;connection=null;state="Disconnected";nextBind=SystemClock.elapsedRealtime()+5000
+                }
+            }
+            connection=c;state="Connecting"
+            try {
+                Shizuku.bindUserService(args,c)
+                main.postDelayed({if(connection===c&&remote==null){release();state="Connection timed out";nextBind=SystemClock.elapsedRealtime()+5000}},5000)
+            } catch(_:Exception) {
+                release();state="Connection failed";nextBind=SystemClock.elapsedRealtime()+5000
+            }
+        }
+    }
+    fun close(){closed=true;main.post { release() }}
+
+    private fun merge(target:JSONObject,from:JSONObject) {
+        val values=target.getJSONObject("values"); val sources=target.getJSONObject("sources");val statuses=target.getJSONObject("status")
+        val v=from.getJSONObject("values");val s=from.getJSONObject("sources");val status=from.getJSONObject("status")
+        for(key in v.keys()) {
+            if(key=="cores"||key=="thermalSensors")continue
+            if(values.isNull(key)&&!v.isNull(key)){
+                values.put(key,v.get(key));sources.put(key,s.optString(key,"Shizuku"));statuses.remove(key)
+            }else if(values.isNull(key)&&!status.isNull(key)){
+                val local=statuses.optString(key)
+                val other=status.optString(key)
+                statuses.put(key,if(other=="Waiting for samples")other else if(local=="Permission denied"||other=="Permission denied")"Permission denied" else other)
+            }
+        }
+        // Prefer a complete paired capacity reading over mixing two battery supplies.
+        if(!v.isNull("batteryHealthPercent")&&!s.isNull("batteryHealthPercent")&&sources.optString("batteryHealthPercent")==s.optString("batteryHealthPercent")) {
+            for(key in listOf("batteryFullMah","batteryDesignMah","batterySupply"))if(!v.isNull(key)){values.put(key,v.get(key));sources.put(key,s.optString(key,"Shizuku"));statuses.remove(key)}
+        }
+        val a=values.optJSONArray("cores");val b=v.optJSONArray("cores")
+        if(b!=null){
+            val cores=sortedMapOf<Int,JSONObject>()
+            if(a!=null)for(i in 0 until a.length()){val c=a.getJSONObject(i);cores[c.getInt("id")]=c}
+            for(i in 0 until b.length()){
+                val c=b.getJSONObject(i);val id=c.getInt("id");val existing=cores[id]
+                if(existing==null){cores[id]=c;continue}
+                for(k in listOf("online","minMHz","maxMHz","usage","policy"))if(existing.isNull(k)&&!c.isNull(k))existing.put(k,c.get(k))
+                if(existing.isNull("mhz")&&!c.isNull("mhz")&&existing.opt("online")!=false){
+                    existing.put("mhz",c.get("mhz")).put("source",c.opt("source")?:JSONObject.NULL).put("status","Live")
+                }else if(existing.isNull("mhz")&&existing.opt("online")!=false&&c.optString("status")=="Permission denied")existing.put("status","Permission denied")
+                if(existing.opt("online")==false)existing.put("mhz",JSONObject.NULL).put("usage",JSONObject.NULL).put("status","Offline")
+            }
+            values.put("cores",JSONArray(cores.values.toList()))
+            values.put("cpuCores",cores.size)
+            val max=cores.values.mapNotNull { it.optDouble("mhz",Double.NaN).takeIf { f->f.isFinite() } }.maxOrNull()
+            values.put("cpuFrequency",max?:JSONObject.NULL)
+            if(max!=null){sources.put("cpuFrequency","Direct / Shizuku · core samples");statuses.remove("cpuFrequency");sources.put("cpuCores","Direct / Shizuku · CPU topology")}
+        }
+        val thermal=v.optJSONArray("thermalSensors")
+        if(thermal!=null){
+            val combined=linkedMapOf<String,JSONObject>()
+            for(arr in listOfNotNull(values.optJSONArray("thermalSensors"),thermal))for(i in 0 until arr.length()){
+                val item=arr.getJSONObject(i);val key=item.optString("kind")+":"+item.optString("name")
+                if(!combined.containsKey(key))combined[key]=item
+            }
+            values.put("thermalSensors",JSONArray(combined.values.toList()))
+        }
+    }
+    fun snapshot(group:String):JSONObject {
+        require(group in setOf("processor","memory","storage","battery","display","network"))
+        val now=SystemClock.elapsedRealtime()
+        val interval=when(group){"processor"->2000L;"storage"->5000L;else->1000L}
+        val publicMetrics=if(publicCache==null||publicGroup!=group||now-publicAt>=interval){
+            api.snapshot(false,group=="battery").also { publicCache=it;publicAt=now;publicGroup=group }
+        }else publicCache!!
+        val result=direct.collect(group)
+        val values=result.getJSONObject("values");val sources=result.getJSONObject("sources");val statuses=result.getJSONObject("status")
+        val fields=when(group) {
+            "processor" -> listOf("soc","device","os")
+            "memory" -> listOf("ramUsed","ramTotal","ramLow","ramThreshold")
+            "storage" -> listOf("storageTotal","storageUsed","storageAvailable")
+            "battery" -> listOf("batteryC","batteryMa","batteryPercent","batteryVoltage","batteryHealth","charging","thermalStatus","batteryCycles","batteryChargeMah","batteryTechnology","batteryStatus","batteryPowerW","batteryCurrentAverageMa","thermalHeadroom")
+            "display" -> listOf("dashboardDisplayHz","resolution","uptimeSeconds","device","soc","os")
+            else -> listOf("connection","rxKBps","txKBps")
+        }
+        for(key in fields){
+            val item=publicMetrics.opt(key)
+            if(item!=null&&item!=JSONObject.NULL){values.put(key,item);sources.put(key,"Android API");statuses.remove(key)}
+            else if(values.isNull(key)){values.put(key,JSONObject.NULL);if(!statuses.has(key))statuses.put(key,"Not exposed or unreadable")}
+        }
+        val cores=values.optJSONArray("cores")
+        val missingCore=cores!=null&&(0 until cores.length()).any { i-> val c=cores.getJSONObject(i);c.opt("online")!=false&&(c.isNull("mhz")||c.isNull("usage")||c.isNull("maxMHz")) }
+        val missingThermal=values.optJSONArray("thermalSensors")?.length()==0
+        val needsShell=(values.keys().asSequence().any { values.isNull(it) }||missingCore||missingThermal)
+        if(group in setOf("processor","memory","storage","battery")&&needsShell&&authorized()) {
+            touch()
+            val service=remote
+            if(service!=null&&service.asBinder().isBinderAlive)try {
+                val shell=JSONObject(service.snapshot(group,!values.isNull("gpuUsage")))
+                merge(result,shell)
+            }catch(_:Exception){main.post { if(remote===service){release();nextBind=SystemClock.elapsedRealtime()+3000;state="Read failed"} }}
+        }else if(group in setOf("processor","memory","storage","battery")&&!authorized()){
+            main.post {release();state="Shizuku unavailable or not authorized"}
+        }
+        // Capacity health is derived only in the probe from a matched pair on one battery supply.
+        // Never combine capacity measurements from different sources to calculate health.
+        return result.put("shell",if(!needsShell) "Direct readings sufficient" else if(authorized()) state else "Shizuku unavailable or not authorized").put("sampledAt",SystemClock.elapsedRealtime())
+    }
+}

@@ -1,32 +1,47 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {View, Text, StyleSheet, GestureResponderEvent} from 'react-native';
 import {useUI} from './Design';
+import {sliderPercent} from './HardwareModel';
 
-export function RangeSlider({label,value,onCommit,onPreview,disabled=false}: {label:string;value:number;onCommit:(value:number)=>void;onPreview?:(value:number)=>void;disabled?:boolean}) {
+export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=false}: {label:string;value:number;onCommit:(value:number)=>void|Promise<void>;onPreview?:(value:number)=>void;onDrag?:(active:boolean)=>void;disabled?:boolean}) {
   const {p,tap}=useUI();
   const [width,setWidth] = useState(1);
   const [draft,setDraft] = useState(value);
   const dragging = useRef(false);
   const latest = useRef(value);
-  useEffect(()=>{if(!dragging.current){latest.current=value;setDraft(value);}},[value,disabled]);
+  const origin = useRef(0);
+  const [saving,setSaving]=useState(false);
+  const pending=useRef(false);
+  const locked=disabled||saving;
+  useEffect(()=>{if(!dragging.current&&!pending.current){latest.current=value;setDraft(value);}},[value,disabled,saving]);
+  async function commit(){
+    if(pending.current)return;
+    pending.current=true;setSaving(true);
+    try{await onCommit(latest.current);}catch{/* Parent reports save failure; reconcile with saved value. */}finally{pending.current=false;setSaving(false);}
+  }
   function update(event:GestureResponderEvent) {
-    const next = Math.max(0,Math.min(100,Math.round(event.nativeEvent.locationX/Math.max(1,width)*100)));
+    if(!dragging.current)return;
+    const next=sliderPercent(event.nativeEvent.pageX,origin.current,width);
+    if(next==null)return;
     latest.current=next;setDraft(next);onPreview?.(next);
   }
   return <View style={s.wrap}>
-    <View style={s.row}><Text style={[s.label,{color:p.ink}]}>{label}</Text><Text style={s.label}>{draft}%</Text></View>
+    <View style={s.row}><Text style={[s.label,{color:p.ink}]}>{label}</Text><Text style={[s.label,{color:p.ink}]}>{draft}%</Text></View>
     <View accessible accessibilityRole="adjustable" accessibilityLabel={label}
-      accessibilityValue={{min:0,max:100,now:draft}} accessibilityState={{disabled}}
+      accessibilityValue={{min:0,max:100,now:draft}} accessibilityState={{disabled:locked}}
       accessibilityActions={[{name:'increment'},{name:'decrement'}]}
-      onAccessibilityAction={e=>{if(disabled)return;const n=Math.max(0,Math.min(100,latest.current+(e.nativeEvent.actionName==='increment'?1:-1)));latest.current=n;setDraft(n);onPreview?.(n);tap();onCommit(n);}}
+      onAccessibilityAction={e=>{if(locked||pending.current)return;const n=Math.max(0,Math.min(100,latest.current+(e.nativeEvent.actionName==='increment'?1:-1)));latest.current=n;setDraft(n);onPreview?.(n);tap();void commit();}}
       onLayout={e=>setWidth(e.nativeEvent.layout.width)}
-      onStartShouldSetResponder={()=>!disabled} onMoveShouldSetResponder={()=>!disabled}
-      onResponderGrant={e=>{dragging.current=true;update(e);}}
+      onTouchStart={()=>{if(!locked)onDrag?.(true);}}
+      onTouchEnd={()=>{if(!dragging.current)onDrag?.(false);}}
+      onTouchCancel={()=>{if(!dragging.current)onDrag?.(false);}}
+      onStartShouldSetResponderCapture={()=>!locked} onStartShouldSetResponder={()=>!locked} onMoveShouldSetResponder={()=>false}
+      onResponderGrant={e=>{if(locked||pending.current){onDrag?.(false);return;}origin.current=e.nativeEvent.pageX-e.nativeEvent.locationX;dragging.current=true;onDrag?.(true);update(e);}}
       onResponderMove={update}
-      onResponderRelease={()=>{dragging.current=false;tap();onCommit(latest.current);}}
+      onResponderRelease={e=>{if(!dragging.current)return;update(e);dragging.current=false;onDrag?.(false);tap();void commit();}}
       onResponderTerminationRequest={()=>false}
-      onResponderTerminate={()=>{dragging.current=false;latest.current=value;setDraft(value);onPreview?.(value);}}
-      style={[s.touch,{opacity:disabled ? 0.5 : 1}]}>
+      onResponderTerminate={()=>{if(!dragging.current)return;dragging.current=false;onDrag?.(false);void commit();}}
+      style={[s.touch,{opacity:locked ? 0.6 : 1}]}>
       <View pointerEvents="none" style={[s.track,{backgroundColor:p.line}]}>
         <View style={[s.fill,{backgroundColor:p.accent,width:(draft+'%') as `${number}%`}]}/>
         <View style={[s.knob,{backgroundColor:p.accent,left:(draft+'%') as `${number}%`}]}/>
@@ -35,7 +50,7 @@ export function RangeSlider({label,value,onCommit,onPreview,disabled=false}: {la
   </View>;
 }
 const s=StyleSheet.create({
-  wrap:{gap:3},row:{flexDirection:'row',justifyContent:'space-between'},label:{color:'#edf5ff',fontWeight:'600'},
-  touch:{height:44,justifyContent:'center',marginHorizontal:10},track:{height:5,borderRadius:5,backgroundColor:'#34465c'},
-  fill:{height:5,borderRadius:5,backgroundColor:'#a9e8ce'},knob:{position:'absolute',top:-7,width:19,height:19,marginLeft:-9.5,borderRadius:12,backgroundColor:'#a9e8ce'}
+  wrap:{gap:3},row:{flexDirection:'row',justifyContent:'space-between'},label:{fontWeight:'600'},
+  touch:{height:56,justifyContent:'center',marginHorizontal:10},track:{height:5,borderRadius:5},
+  fill:{height:5,borderRadius:5},knob:{position:'absolute',top:-7,width:19,height:19,marginLeft:-9.5,borderRadius:12}
 });

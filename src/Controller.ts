@@ -84,7 +84,7 @@ function useController() {
   const [tab,setTab]=useState<string>('Home');
   const visible=useRef(tab);visible.current=tab;
   useEffect(() => {
-    if (tab !== 'Home' && tab !== 'Hardware') return;
+    if (tab !== 'Home') return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function update() {

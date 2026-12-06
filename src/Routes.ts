@@ -1,4 +1,4 @@
-export type HardwareGroup='processor'|'memory'|'battery'|'display'|'network';
+export type HardwareGroup='processor'|'memory'|'storage'|'battery'|'display'|'network';
 export type GraphKind='fps'|'interval'|'recent';
 export type Routes={
   Root:undefined; Hardware:{group:HardwareGroup}; Games:undefined; Session:{id:string};

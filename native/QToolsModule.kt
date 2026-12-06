@@ -120,7 +120,16 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
 
     private val metrics = DeviceMetrics(context)
+    private val hardware = HardwareAccess(context,metrics)
     private val metricsWorker = Executors.newSingleThreadExecutor()
+
+    @ReactMethod
+    fun hardwareDetails(group: String, promise: Promise) {
+        try { metricsWorker.execute {
+            try { promise.resolve(hardware.snapshot(group).toString()) }
+            catch(error:Exception) { promise.reject("HARDWARE",error) }
+        } } catch(error:Exception) { promise.reject("CLOSED",error) }
+    }
 
     @ReactMethod
     fun deviceDiagnostics(promise: Promise) {
@@ -561,6 +570,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
                     main.post { try { Shizuku.unbindUserService(args, connection, true) } catch (_: Exception) {} }
                 }
             } } catch (_: Exception) {}
+            hardware.close()
             metricsWorker.shutdownNow()
             iconWorker.shutdownNow()
             worker.shutdown()

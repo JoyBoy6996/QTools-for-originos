@@ -18,6 +18,8 @@ import org.json.JSONObject
 import java.io.File
 
 internal class DeviceMetrics(private val context: Context) {
+    private var headroomAt=-10000L
+    private var headroom:Float?=null
     private var lastCpu: Pair<Long,Long>? = null
     private var lastNetwork: Triple<Long,Long,Long>? = null
     private fun read(path: String): String? = try { File(path).bufferedReader().use { it.readLine() } } catch (_: Exception) { null }
@@ -34,7 +36,7 @@ internal class DeviceMetrics(private val context: Context) {
         return (100.0 * (1.0 - (idle-old.second).toDouble()/(total-old.first))).coerceIn(0.0,100.0)
     }
 
-    fun snapshot(): JSONObject {
+    fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false): JSONObject {
         val j = JSONObject()
         fun put(key: String, value: Any?) { j.put(key,value ?: JSONObject.NULL) }
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -58,26 +60,49 @@ internal class DeviceMetrics(private val context: Context) {
             else -> null
         })
         put("charging",manager?.isCharging)
+        // Public broadcast extra is absent on unsupported versions/devices.
+        put("batteryCycles",battery?.getIntExtra("android.os.extra.CYCLE_COUNT",-1)?.takeIf { it>=0 })
+        put("batteryChargeMah",manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)?.takeIf { it>=0 }?.div(1000.0))
+        put("batteryCurrentAverageMa",manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)?.takeIf { it!=Int.MIN_VALUE }?.div(1000.0))
+        put("batteryTechnology",battery?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() })
+        put("batteryStatus",when(battery?.getIntExtra(BatteryManager.EXTRA_STATUS,0)) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Discharging"
+            BatteryManager.BATTERY_STATUS_FULL -> "Full"
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not charging"
+            else -> null
+        })
+        val v=j.optDouble("batteryVoltage",Double.NaN);val ma=j.optDouble("batteryMa",Double.NaN)
+        put("batteryPowerW",(v*ma/1000.0).takeIf { it.isFinite() })
         put("thermalStatus",if(Build.VERSION.SDK_INT>=29) power?.currentThermalStatus else null)
+        if(includeHeadroom && Build.VERSION.SDK_INT>=30) {
+            val now=SystemClock.elapsedRealtime()
+            if(now-headroomAt>=10000) {
+                headroomAt=now
+                headroom=try { power?.getThermalHeadroom(0)?.takeIf { it.isFinite()&&it>=0 } } catch(_:Exception){null}
+            }
+            put("thermalHeadroom",headroom?.toDouble())
+        }
         put("dashboardDisplayHz",display?.refreshRate?.toDouble())
         put("resolution",display?.mode?.let { "${it.physicalWidth} × ${it.physicalHeight}" })
+        if(includeProcessor) {
         put("cpuUsage",cpuUsage())
         put("cpuCores",Runtime.getRuntime().availableProcessors())
         val frequencies = (0 until Runtime.getRuntime().availableProcessors().coerceAtMost(32)).mapNotNull {
             read("/sys/devices/system/cpu/cpu$it/cpufreq/scaling_cur_freq")?.trim()?.toLongOrNull()?.takeIf { v -> v > 0 }
         }
         put("cpuFrequency",frequencies.maxOrNull()?.let { it/1000.0 })
-        put("gpuUsage",null)
-        put("gpuFrequency",read("/sys/class/kgsl/kgsl-3d0/gpuclk")?.trim()?.toLongOrNull()?.takeIf { it>0 }?.let { it/1e6 })
-        put("cpuTemperature",null)
-        put("gpuTemperature",null)
+        }
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memory)
         put("ramTotal",memory.totalMem.takeIf { it>0 }?.let { it/1073741824.0 })
         put("ramUsed",memory.totalMem.takeIf { it>0 }?.let { (it-memory.availMem).coerceAtLeast(0)/1073741824.0 })
+        put("ramLow",memory.lowMemory)
+        put("ramThreshold",memory.threshold.takeIf { it>0 }?.div(1073741824.0))
         val storage = StatFs(context.filesDir.absolutePath)
         put("storageTotal",storage.totalBytes/1073741824.0)
         put("storageUsed",(storage.totalBytes-storage.availableBytes)/1073741824.0)
+        put("storageAvailable",storage.availableBytes/1073741824.0)
         put("uptimeSeconds",SystemClock.elapsedRealtime()/1000)
         put("device",Build.MANUFACTURER + " " + Build.MODEL)
         put("os","Android " + Build.VERSION.RELEASE)

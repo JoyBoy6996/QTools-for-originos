@@ -12,7 +12,7 @@ cp "$ROOT/assets/qtools_icon.jpg" android/app/src/main/res/drawable-nodpi/qtools
 PKG=android/app/src/main/java/com/qtools
 mkdir -p "$PKG" android/app/src/main/aidl/com/qtools
 for f in "$ROOT"/native/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "$PKG/$(basename "$f")"; done
-sed 's/com.qtools.originos/com.qtools/g' "$ROOT/native/IQToolsService.aidl" > android/app/src/main/aidl/com/qtools/IQToolsService.aidl
+for f in "$ROOT"/native/*.aidl; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/main/aidl/com/qtools/$(basename "$f")"; done
 python3 - <<'PY'
 from pathlib import Path
 p=Path('android/app/src/main/java/com/qtools/MainApplication.kt')

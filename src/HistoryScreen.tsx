@@ -182,7 +182,7 @@ function useSession(id:string){
   },[id,attempt]);
   return {item,error,busy,retry:()=>retry(n=>n+1)};
 }
-export function PageScroll({children}:{children:React.ReactNode}){const inset=useSafeAreaInsets();return <ScrollView contentContainerStyle={{padding:20,gap:14,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
+export function PageScroll({children,scrollEnabled=true}:{children:React.ReactNode;scrollEnabled?:boolean}){const inset=useSafeAreaInsets();return <ScrollView scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:14,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
 function Report({item,labels}:{item:Session;labels:Record<string,string>}){
   const {p}=useUI(),[show,setShow]=useState(false);
   const elapsed=item.recordingElapsedMs;
