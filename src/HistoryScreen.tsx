@@ -25,7 +25,7 @@ function Chart({values, unit, times}: {values: number[]; unit: string; times?: n
     <Text style={s.muted}>{fmt(scale)} {unit}</Text>
     <View style={s.chart}>{bars.map(({value, i}) => <Pressable key={i}
       accessibilityLabel={fmt(value) + ' ' + unit} onPress={() => setChosen(i)}
-      style={s.barSlot}><View style={{height: Math.max(1, value / scale * 100) + '%', backgroundColor: selected === i ? '#ffffff' : '#81e6bd', width:'85%', borderRadius:2}} /></Pressable>)}</View>
+      style={s.barSlot}><View style={{height: (Math.max(1, value / scale * 100) + '%') as `${number}%`, backgroundColor: selected === i ? '#ffffff' : '#81e6bd', width:'85%', borderRadius:2}} /></Pressable>)}</View>
     <Text style={s.muted}>0 · {times ? 'Observed interval time' : 'Recent frame intervals'} · {step > 1 ? 'Sampled for display' : 'Tap to inspect'}</Text>
   </View>;
 }
