@@ -1,6 +1,7 @@
 package com.qstats.originos
 
 import kotlin.math.ceil
+import java.util.ArrayDeque
 
 /** One tracker per session; accessed only by the sampler thread. */
 internal class FrameTracker {
@@ -25,7 +26,7 @@ internal class FrameTracker {
         val n = ceil(recent.size * 0.01).toInt()
         return 1e9 / recent.sortedDescending().take(n).average()
     }
-    val graph: List<Double> get() = recent.takeLast(120).map { it / 1e6 }
+    val graph: List<Double> get() = recent.toList().takeLast(120).map { it / 1e6 }
 
     fun resetLayer() {
         if (previous != null) gaps++
@@ -47,7 +48,7 @@ internal class FrameTracker {
             fps = null
             return
         }
-        var last = old
+        var last: Long = old
         var duration = 0.0
         for (time in fresh) {
             val delta = time - last
