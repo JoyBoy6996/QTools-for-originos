@@ -38,8 +38,9 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     // These fields belong to the worker thread, not the React Native UI.
     private val checkpoint = SessionCheckpoint()
     private val historyStore = HistoryStore(context)
-    private val history = HistoryJournal(historyStore::save)
-    private var historyCursor = -1
+    private var lastRecordingWrite = 0L
+    private var lastRecordingId = ""
+    private var savedFinalId = ""
     private var historyError: String? = null
     private var overlayToken = 0L
     private var appCpuStartMs = 0L
@@ -54,7 +55,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(10)
+        .version(11)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -238,37 +239,68 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         } finally { bitmap.recycle() }
     }
 
-    private fun historySample(raw: JSONObject): HistorySample? {
-        val pkg = raw.optString("packageName").takeUnless { it.isBlank() || it == "null" } ?: return null
-        return HistorySample(pkg, raw.optInt("gameSwitches", 0), raw.optLong("frames"),
-            raw.optDouble("observedMs", 0.0), raw.optDouble("fps", Double.NaN).takeIf { it.isFinite() },
-            raw.toString())
+    private fun persistRecording(raw: JSONObject?, interrupted: Boolean = false) {
+        val record = raw ?: return
+        val id = record.optString("id")
+        if (id.isBlank() || id == savedFinalId) return
+        val terminal = interrupted || !record.optBoolean("active")
+        val now = SystemClock.elapsedRealtime()
+        if (!terminal && id == lastRecordingId && now - lastRecordingWrite < 5000) return
+        try {
+            val status = if (interrupted && record.optBoolean("active")) "interrupted" else record.optString("historyStatus", "completed")
+            // Empty explicitly requested recordings remain visible, with unavailable FPS.
+            val copy = JSONObject(record.toString()).put("active", !terminal).put("historyStatus", status)
+            historyStore.saveRecording(copy, status)
+            lastRecordingId = id; lastRecordingWrite = now
+            if (terminal) savedFinalId = id
+            historyError = null
+        } catch (error: Exception) {
+            historyError = "Session history: " + (error.message ?: error.javaClass.simpleName)
+        }
     }
 
-    private fun safelyHistory(action: () -> Unit) {
-        try { action(); historyError = null }
-        catch (error: Exception) { historyError = "Session history: " + (error.message ?: error.javaClass.simpleName) }
+    private fun persistCheckpoint(interrupted: Boolean = false) {
+        persistRecording(JSONObject(checkpoint.current()).optJSONObject("recording"), interrupted)
     }
 
-    private fun recordHistory(raw: String, remote: IQStatsService) = safelyHistory {
-        val j = JSONObject(raw)
-        val segment = j.optInt("gameSwitches", 0)
-        val wall = System.currentTimeMillis()
-        val clock = SystemClock.elapsedRealtime()
-        if (segment > historyCursor + 1) {
-            val archived = JSONArray(remote.completedSegments(historyCursor, segment))
-            for (i in 0 until archived.length()) {
-                historySample(archived.getJSONObject(i))?.let { history.accept(it, wall, clock, "switched") }
+    private fun recordingCommand(minutes: Int): String {
+        val remote = monitorRemote ?: error("Start FPS monitoring first")
+        check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
+        if (minutes >= 0) {
+            // Flush the last completed record before replacing it.
+            val current = JSONObject(remote.monitorSnapshot()).optJSONObject("recording")
+            persistRecording(current)
+            check(current == null || current.optBoolean("active") || savedFinalId == current.optString("id")) {
+                "Previous recording could not be saved. Retry after storage is available."
             }
-            historyCursor = segment - 1
+            check(current?.optBoolean("active") != true) { "Recording already active" }
         }
-        val terminal = when (j.optString("state")) {
-            "stopped" -> "completed"
-            "error", "disconnected" -> "interrupted"
-            else -> null
+        val result = if (minutes < 0) remote.recordingStop() else remote.recordingStart(minutes)
+        val record = if (result == "null") null else JSONObject(result)
+        persistRecording(record)
+        val updated = JSONObject(checkpoint.current()).put("recording", record ?: JSONObject.NULL)
+        checkpoint.record(updated.toString())
+        OverlayRuntime.publish(overlayToken, checkpoint.current())
+        return checkpoint.current()
+    }
+
+    @ReactMethod
+    fun controlRecording(minutes: Int, promise: Promise) = submitCheckpoint(promise) { recordingCommand(minutes) }
+
+    @ReactMethod
+    fun startSystemMonitoring(promise: Promise) = withService(promise) { remote ->
+        check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
+        check(!checkpoint.isActive()) { "Stop the current monitor first." }
+        val previous = OverlaySettings.load(context)
+        val response = remote.startSystemMonitoring()
+        try {
+            OverlaySettings.save(context, previous.copy(enabled = true))
+            beginCheckpoint(remote, response)
+        } catch (error: Exception) {
+            OverlaySettings.save(context, previous)
+            try { remote.stopMonitoring() } catch (_: Exception) {}
+            throw error
         }
-        historySample(j)?.let { history.accept(it, wall, clock, terminal) }
-        if (terminal != null) history.finish(terminal)
     }
 
     @ReactMethod
@@ -319,14 +351,19 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         val started = checkpoint.record(response)
         appCpuStartMs = android.os.Process.getElapsedCpuTime()
         appCpuEndMs = null
-        historyCursor = -1
-        safelyHistory { history.begin(UUID.randomUUID().toString()) }
+        lastRecordingWrite = 0L
+        lastRecordingId = ""
         checkpointTask?.cancel(false)
         monitorRemote = remote
-        val token = OverlayRuntime.begin(started) { requestedToken ->
+        val token = OverlayRuntime.begin(started, { requestedToken ->
             try { worker.execute { if (overlayToken == requestedToken) stopSession() } }
             catch (_: Exception) {}
-        }
+        }, { requestedToken, minutes ->
+            try { worker.execute {
+                if (overlayToken == requestedToken) try { recordingCommand(minutes) }
+                catch (error: Exception) { historyError = error.message ?: "Recording command failed" }
+            } } catch (_: Exception) {}
+        })
         overlayToken = token
         try {
             context.startForegroundService(Intent(context, FpsOverlayService::class.java)
@@ -361,10 +398,10 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             try {
                 check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
                 checkpoint.record(remote.stopMonitoring())
-                recordHistory(checkpoint.current(), remote)
+                persistCheckpoint()
             } catch (_: Exception) {
                 checkpoint.disconnect()
-                safelyHistory { history.finish("interrupted") }
+                persistCheckpoint(true)
             } finally {
                 endCheckpointPolling()
             }
@@ -389,11 +426,11 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
             checkpoint.record(remote.monitorSnapshot())
             OverlayRuntime.publish(overlayToken, checkpoint.current())
-            recordHistory(checkpoint.current(), remote)
+            persistCheckpoint()
             if (!checkpoint.isActive()) endCheckpointPolling()
         } catch (_: Exception) {
             checkpoint.disconnect()
-            safelyHistory { history.finish("interrupted") }
+            persistCheckpoint(true)
             endCheckpointPolling()
         }
         return checkpoint.current()
