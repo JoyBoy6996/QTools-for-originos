@@ -334,7 +334,7 @@ function MonitorScreen() {
           {!app.game && !running ? <Pressable disabled={busy || gamesBusy || appsLoading} onPress={() => void toggleExtra(app.packageName)}><Text style={styles.accent}>Remove</Text></Pressable> : null}
         </View>)}
           {appsError ? <Text style={styles.secondary}>{appsError}</Text> : null}
-          {<>
+          {!running ? <>
             <Pressable disabled={busy || appsLoading || gamesBusy || running} onPress={() => void loadApps()} style={styles.button}>
               <Text style={styles.label}>{appsLoading ? 'Finding apps…' : 'Refresh installed games'}</Text>
             </Pressable>
