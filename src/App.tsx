@@ -26,6 +26,8 @@ type Diagnostics = {
   captureFrameTimes(packageName: string): Promise<string>;
   startMonitoring(packageName: string): Promise<string>;
   listLaunchableApps(): Promise<string>;
+  getIncludedGames(): Promise<string>;
+  saveIncludedGames(raw: string): Promise<string>;
   startAutoMonitoring(extraPackages: string[]): Promise<string>;
   startOverlayMonitoring(extraPackages: string[]): Promise<string>;
   monitorSnapshot(): Promise<string>;
@@ -123,6 +125,8 @@ function MonitorScreen() {
   const [automatic, setAutomatic] = useState(true);
   const [apps, setApps] = useState<Launchable[]>([]);
   const [extraGames, setExtraGames] = useState<string[]>([]);
+  const changingGames = useRef(false);
+  const [gamesBusy, setGamesBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [appsLoading, setAppsLoading] = useState(true);
   const [appsError, setAppsError] = useState('');
@@ -138,12 +142,23 @@ function MonitorScreen() {
     try {
       const next = JSON.parse(await native.listLaunchableApps()) as Launchable[];
       setApps(next);
-      setExtraGames(old => old.filter(pkg => next.some(app => app.packageName === pkg && !app.game)));
+      const saved = JSON.parse(await native.getIncludedGames()) as string[];
+      setExtraGames(saved.filter(pkg => next.some(app => app.packageName === pkg && !app.game)));
     } catch (error) {
       setAppsError(error instanceof Error ? error.message : String(error));
     } finally { setAppsLoading(false); }
   }
   useEffect(() => { void loadApps(); }, []);
+  async function toggleExtra(pkg: string) {
+    if (!native || changingGames.current || busy || running || appsLoading) return;
+    changingGames.current = true;
+    setGamesBusy(true); setAppsError('');
+    try {
+      const next = extraGames.includes(pkg) ? extraGames.filter(x => x !== pkg) : [...extraGames, pkg];
+      setExtraGames(JSON.parse(await native.saveIncludedGames(JSON.stringify(next))) as string[]);
+    } catch (error) { setAppsError(String(error)); }
+    finally { changingGames.current = false; setGamesBusy(false); }
+  }
   const [snapshot, setSnapshot] = useState<Snapshot>({state: 'stopped'});
   const operation = useRef(0);
   const inAction = useRef(false);
@@ -186,7 +201,7 @@ function MonitorScreen() {
   }, []);
 
   async function control(start: boolean, enableOverlay = false) {
-    if (inAction.current || overlayChanging.current || !native) return;
+    if (inAction.current || overlayChanging.current || changingGames.current || !native) return;
     if (enableOverlay && !overlay.permitted) {
       setOverlayError('Grant overlay permission first, then tap Enable overlay.');
       await overlayPermission();
@@ -276,7 +291,7 @@ function MonitorScreen() {
 
             <Text style={styles.secondary}>{snapshot.state.replace('_', ' ')} · {automatic ? 'Automatic' : 'Manual'} monitoring</Text>
           </View>
-        <Pressable disabled={busy || overlayBusy || (!running && (automatic ? appsLoading || included.length === 0 : !gamePackage.trim()))}
+        <Pressable disabled={busy || overlayBusy || gamesBusy || (!running && (automatic ? appsLoading || included.length === 0 : !gamePackage.trim()))}
           onPress={() => control(!running)} style={styles.button}>
           <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start monitoring'}</Text>
         </Pressable>
@@ -286,7 +301,7 @@ function MonitorScreen() {
         {!overlay.permitted ? <Pressable disabled={busy || overlayBusy} onPress={() => void overlayPermission()} style={styles.button}>
           <Text style={styles.label}>Grant overlay permission</Text>
         </Pressable> : null}
-        <Pressable disabled={overlayBusy || busy || (!running && appsLoading)} onPress={() => {
+        <Pressable disabled={overlayBusy || busy || gamesBusy || (!running && appsLoading)} onPress={() => {
           if (!running) void control(true, true);
           else if (overlay.enabled) void changeOverlay({enabled: false});
           else if (!overlay.permitted) void overlayPermission();
@@ -318,7 +333,7 @@ function MonitorScreen() {
           <Text style={styles.secondary}>{included.length} included games · {apps.length} launchable apps</Text>
         {included.map(app => <View key={app.packageName} style={styles.gameRow}>
           <GameIcon pkg={app.packageName} label={app.label}/><View style={styles.gameText}><Text style={styles.label}>{app.label}</Text><Text style={styles.secondary}>{app.game ? 'Recognized game' : 'Manually included'}</Text></View>
-          {!app.game && !running ? <Pressable disabled={busy} onPress={() => setExtraGames(old => old.filter(pkg => pkg !== app.packageName))}><Text style={styles.accent}>Remove</Text></Pressable> : null}
+          {!app.game && !running ? <Pressable disabled={busy || gamesBusy || appsLoading} onPress={() => void toggleExtra(app.packageName)}><Text style={styles.accent}>Remove</Text></Pressable> : null}
         </View>)}
         <Text style={styles.label}>Monitoring mode</Text>
         <View style={styles.metrics}>
@@ -334,7 +349,7 @@ function MonitorScreen() {
           <Text style={styles.secondary}>Recognized games: {included.length}. Monitoring pauses outside these apps. Switching games starts new game statistics.</Text>
           {appsError ? <Text style={styles.secondary}>{appsError}</Text> : null}
           {!running ? <>
-            <Pressable disabled={busy || appsLoading} onPress={() => void loadApps()} style={styles.button}>
+            <Pressable disabled={busy || appsLoading || gamesBusy} onPress={() => void loadApps()} style={styles.button}>
               <Text style={styles.label}>{appsLoading ? 'Finding apps…' : 'Refresh installed games'}</Text>
             </Pressable>
             {included.length === 0 ? <Text style={styles.secondary}>No recognized games. Search below to add one.</Text> : null}
@@ -344,10 +359,10 @@ function MonitorScreen() {
               onChangeText={setSearch} style={styles.input} />
             {search.trim() ? unclassified.slice(0, 12).map(app => {
               const selected = extraGames.includes(app.packageName);
-              return <Pressable key={app.packageName} disabled={busy || appsLoading}
+              return <Pressable key={app.packageName} disabled={busy || appsLoading || gamesBusy}
                 accessibilityRole="button" accessibilityState={{selected, disabled: busy || appsLoading}}
                 style={[styles.button, selected && styles.selected]}
-                onPress={() => setExtraGames(old => selected ? old.filter(pkg => pkg !== app.packageName) : [...old, app.packageName])}>
+                onPress={() => void toggleExtra(app.packageName)}>
                 <View style={styles.gameRow}><GameIcon pkg={app.packageName} label={app.label}/><View style={styles.gameText}><Text style={styles.label}>{selected ? 'Remove' : 'Add'} · {app.label}</Text><Text style={styles.secondary}>{app.packageName}</Text></View></View>
               </Pressable>;
             }) : null}
@@ -375,7 +390,7 @@ function MonitorScreen() {
         {!overlay.permitted ? <Pressable disabled={busy || overlayBusy} onPress={() => void overlayPermission()} style={styles.button}>
           <Text style={styles.label}>Grant overlay permission</Text>
         </Pressable> : null}
-        <Pressable disabled={overlayBusy || busy || (!running && appsLoading)} onPress={() => {
+        <Pressable disabled={overlayBusy || busy || gamesBusy || (!running && appsLoading)} onPress={() => {
           if (!running) void control(true, true);
           else if (overlay.enabled) void changeOverlay({enabled: false});
           else if (!overlay.permitted) void overlayPermission();
