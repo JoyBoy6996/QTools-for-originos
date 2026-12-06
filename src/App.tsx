@@ -210,13 +210,21 @@ function MonitorScreen() {
         setAutomatic(Boolean(next.automatic));
         await refreshOverlay();
       }
-      setOutput(start
+      setOutput(start && !active(next.state)
+        ? (next.error ?? 'Monitoring ended before startup completed.')
+        : start
         ? (enableOverlay ? 'Overlay armed. Open an included game to see FPS.' : automatic ? 'Automatic monitoring armed. Open an included game.' : 'Monitoring started. Switch to the game.')
         : 'Monitoring stopped.');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setOutput(message);
       if (enableOverlay) { setOverlayError(message); await refreshOverlay(); }
+      // Reconcile a session that ended or failed while the start request was pending.
+      try {
+        const next = JSON.parse(await native.monitorSnapshot()) as Snapshot;
+        setSnapshot(next);
+        monitoringRequested.current = active(next.state);
+      } catch (_) { /* Preserve the last known snapshot on bridge failure. */ }
     } finally {
       inAction.current = false;
       setBusy(false);
