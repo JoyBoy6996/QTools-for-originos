@@ -3,6 +3,7 @@ set -euo pipefail
 ROOT="$(pwd)"
 npx --yes @react-native-community/cli@18.0.0 init QStats --version 0.79.5 --directory generated --skip-git-init --pm npm
 cd generated
+npm install --save-exact react-native-safe-area-context@5.4.0
 mkdir -p android/app/src/test/java/com/qstats
 for f in "$ROOT"/tests/*.kt; do sed 's/com.qstats.originos/com.qstats/g' "$f" > "android/app/src/test/java/com/qstats/$(basename "$f")"; done
 cp "$ROOT/src/App.tsx" App.tsx
@@ -19,7 +20,7 @@ assert needle in s
 p.write_text(s.replace(needle,needle+'\n              add(QStatsPackage())'))
 p=Path('android/app/build.gradle')
 s=p.read_text()
-s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"',1)
+s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"',1)
 s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
 s=s.replace('applicationId "com.qstats"','applicationId "com.qstats.originos"')
 p.write_text(s)
