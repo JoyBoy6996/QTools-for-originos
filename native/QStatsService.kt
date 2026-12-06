@@ -7,7 +7,7 @@ import org.json.JSONArray
 class QStatsService : IQStatsService.Stub() {
     private val runner = DumpRunner()
     @Volatile private var cpuStartMs = 0L
-    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage)
+    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
         val started = monitor.start(packageName)
