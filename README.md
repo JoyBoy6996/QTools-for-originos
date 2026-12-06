@@ -8,7 +8,7 @@ Device validation is required before claiming compatibility.
 
 ## Phase 2 — native live sampler
 
-Development branch: phase2-engine. Choose a package manually, start live monitoring, switch to the game within eight seconds, then return to stop and inspect the session. The Shizuku UserService samples SurfaceFlinger every 500 ms plus command processing time; the JS UI polls snapshots only while active. Phase 1 diagnostics remain available. Build standalone ARM64 APKs through Actions; TypeScript and Kotlin JVM tests gate artifact upload.
+Development and builds use the main branch. Choose a package manually, start live monitoring, switch to the game within eight seconds, then return to stop and inspect the session. The Shizuku UserService samples SurfaceFlinger every 500 ms plus command processing time; the JS UI polls snapshots only while active. Phase 1 diagnostics remain available. Build standalone ARM64 APKs through Actions; TypeScript and Kotlin JVM tests gate artifact upload.
 
 Metrics: current FPS is new valid presentation intervals divided by their elapsed presentation time. Zero means no new frames in a valid buffer, not necessarily an active-game freeze. Average uses observed complete intervals; min/max are sample FPS including zero. The 1% low is 1000 divided by the mean of the slowest 1% of up to 6000 recent frame times in ms (minimum 100 samples). The graph shows the last 120 intervals. Layer changes and missing buffer overlap break continuity; counts exclude missing or unobserved intervals. No automatic foreground tracking, persistent session history, foreground service or overlay yet. Do not treat background idle samples as gameplay-only statistics.
 
