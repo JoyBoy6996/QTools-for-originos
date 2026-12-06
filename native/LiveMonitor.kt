@@ -20,7 +20,9 @@ internal data class MonitorSnapshot(
     val overlapLosses: Int = 0,
     val layerChanges: Int = 0,
     val bufferFrames: Int = 0,
-    val maxReadMs: Long = 0
+    val maxReadMs: Long = 0,
+    val elapsedMs: Long = 0,
+    val observedMs: Double = 0.0
 )
 
 /** Samples in the privileged process, not the React Native event loop. */
@@ -33,11 +35,13 @@ internal class LiveMonitor(
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private var task: ScheduledFuture<*>? = null
     private var generation = 0L
+    private var startedNs = 0L
     @Volatile private var snapshot = MonitorSnapshot("stopped")
 
     @Synchronized fun start(packageName: String): MonitorSnapshot {
         check(task == null) { "Stop the current session first." }
         val token = ++generation
+        startedNs = System.nanoTime()
         val tracker = FrameTracker()
         var layer: String? = null
         var ticks = 0
@@ -118,10 +122,11 @@ internal class LiveMonitor(
     @Synchronized fun stop(): MonitorSnapshot = stopWithState("stopped")
 
     private fun stopWithState(state: String): MonitorSnapshot {
+        val elapsed = if (task != null) (System.nanoTime() - startedNs) / 1_000_000 else snapshot.elapsedMs
         generation++
         task?.cancel(true)
         task = null
-        snapshot = snapshot.copy(state = state, fps = null)
+        snapshot = snapshot.copy(state = state, fps = null, elapsedMs = elapsed)
         return snapshot
     }
 
@@ -137,7 +142,8 @@ internal class LiveMonitor(
             if (state == "monitoring" || state == "idle") tracker.fps else null,
             tracker.average, tracker.minimum, tracker.maximum, tracker.low,
             tracker.frames, tracker.gaps, tracker.graph, error,
-            tracker.overlapLosses, tracker.layerChanges, bufferFrames, maxReadMs
+            tracker.overlapLosses, tracker.layerChanges, bufferFrames, maxReadMs,
+            (System.nanoTime() - startedNs) / 1_000_000, tracker.observedMs
         )
     }
 }
