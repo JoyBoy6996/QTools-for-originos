@@ -162,8 +162,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         val started = checkpoint.record(response)
         checkpointTask?.cancel(false)
         monitorRemote = remote
-        val token = OverlayRuntime.begin(started) {
-            try { worker.execute { if (overlayToken == OverlayRuntime.reading?.token) stopSession() } }
+        val token = OverlayRuntime.begin(started) { requestedToken ->
+            try { worker.execute { if (overlayToken == requestedToken) stopSession() } }
             catch (_: Exception) {}
         }
         overlayToken = token
