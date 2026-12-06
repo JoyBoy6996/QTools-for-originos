@@ -18,11 +18,17 @@ type Diagnostics = {
   layers(): Promise<string>;
   captureFrameTimes(packageName: string): Promise<string>;
   startMonitoring(packageName: string): Promise<string>;
+  listLaunchableApps(): Promise<string>;
+  startAutoMonitoring(extraPackages: string[]): Promise<string>;
   monitorSnapshot(): Promise<string>;
   stopMonitoring(): Promise<string>;
 };
 
+type Launchable = {packageName: string; label: string; game: boolean};
 type Snapshot = {
+  automatic?: boolean;
+  foregroundPackage?: string | null;
+  gameSwitches?: number;
   state: string;
   packageName?: string;
   layer?: string | null;
@@ -60,6 +66,29 @@ function MonitorScreen() {
   const [output, setOutput] = useState('Ready');
   const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
   const [busy, setBusy] = useState(false);
+  const [automatic, setAutomatic] = useState(true);
+  const [apps, setApps] = useState<Launchable[]>([]);
+  const [extraGames, setExtraGames] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+  const [appsLoading, setAppsLoading] = useState(true);
+  const [appsError, setAppsError] = useState('');
+  const included = apps.filter(app => app.game || extraGames.includes(app.packageName));
+  const unclassified = apps.filter(app => !app.game &&
+    (app.label + ' ' + app.packageName).toLowerCase().includes(search.trim().toLowerCase()));
+
+  async function loadApps() {
+    if (!native) { setAppsError('Native bridge unavailable'); setAppsLoading(false); return; }
+    setAppsLoading(true);
+    setAppsError('');
+    try {
+      const next = JSON.parse(await native.listLaunchableApps()) as Launchable[];
+      setApps(next);
+      setExtraGames(old => old.filter(pkg => next.some(app => app.packageName === pkg && !app.game)));
+    } catch (error) {
+      setAppsError(error instanceof Error ? error.message : String(error));
+    } finally { setAppsLoading(false); }
+  }
+  useEffect(() => { void loadApps(); }, []);
   const [snapshot, setSnapshot] = useState<Snapshot>({state: 'stopped'});
   const operation = useRef(0);
   const inAction = useRef(false);
@@ -80,7 +109,10 @@ function MonitorScreen() {
             setSnapshot(next);
             monitoringRequested.current = active(next.state);
             if (next.state === 'disconnected') setOutput('Monitoring interrupted. Restart Shizuku to begin a new session.');
-            if (monitoringRequested.current && next.packageName) setGamePackage(next.packageName);
+            if (monitoringRequested.current) {
+              setAutomatic(Boolean(next.automatic));
+              if (!next.automatic && next.packageName) setGamePackage(next.packageName);
+            }
           }
         } catch (error) {
           if (!disposed && version === operation.current && !inAction.current) {
@@ -104,10 +136,14 @@ function MonitorScreen() {
     operation.current++;
     setBusy(true);
     try {
-      const raw = start ? await native.startMonitoring(gamePackage.trim()) : await native.stopMonitoring();
+      const raw = start
+        ? (automatic ? await native.startAutoMonitoring(extraGames) : await native.startMonitoring(gamePackage.trim()))
+        : await native.stopMonitoring();
       setSnapshot(JSON.parse(raw) as Snapshot);
       monitoringRequested.current = start;
-      setOutput(start ? 'Monitoring started. Switch to the game.' : 'Monitoring stopped.');
+      setOutput(start
+        ? (automatic ? 'Automatic monitoring armed. Open an included game.' : 'Monitoring started. Switch to the game.')
+        : 'Monitoring stopped.');
     } catch (error) {
       setOutput(error instanceof Error ? error.message : String(error));
     } finally {
@@ -139,29 +175,64 @@ function MonitorScreen() {
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>QStats</Text>
-        <Text style={styles.secondary}>OriginOS · Phase 2 live monitor</Text>
+        <Text style={styles.secondary}>OriginOS · Phase 3 automatic monitoring</Text>
         {actions.map(([label, action]) => (
           <Pressable key={action} disabled={busy || running} style={styles.button}
             onPress={() => run(diagnostics => diagnostics[action]())}>
             <Text style={styles.label}>{label}</Text>
           </Pressable>
         ))}
-        <Text style={styles.label}>Game package name</Text>
-        <TextInput
-          accessibilityLabel="Game package name"
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={!busy && !running}
-          onChangeText={setGamePackage}
-          style={styles.input}
-          value={gamePackage}
-        />
-        <Pressable disabled={busy || (!running && !gamePackage.trim())}
+        <Text style={styles.label}>Monitoring mode</Text>
+        <View style={styles.metrics}>
+          {([true, false] as const).map(mode => (
+            <Pressable key={String(mode)} disabled={busy || running}
+              accessibilityRole="button" accessibilityState={{selected: automatic === mode, disabled: busy || running}}
+              style={[styles.metric, automatic === mode && styles.selected]} onPress={() => setAutomatic(mode)}>
+              <Text style={styles.label}>{mode ? 'Automatic' : 'Manual'}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {automatic ? <>
+          <Text style={styles.secondary}>Recognized games: {included.length}. Monitoring pauses outside these apps. Switching games starts new game statistics.</Text>
+          {appsError ? <Text style={styles.secondary}>{appsError}</Text> : null}
+          {!running ? <>
+            <Pressable disabled={busy || appsLoading} onPress={() => void loadApps()} style={styles.button}>
+              <Text style={styles.label}>{appsLoading ? 'Finding apps…' : 'Refresh installed games'}</Text>
+            </Pressable>
+            {included.length ? <Text style={styles.secondary}>{included.map(app => app.label).join(', ')}</Text> : null}
+            <Text style={styles.label}>Add an unclassified game (optional)</Text>
+            <TextInput accessibilityLabel="Find an installed app" autoCorrect={false} editable={!busy && !appsLoading}
+              placeholder="Search installed apps" placeholderTextColor="#a5b0c0" value={search}
+              onChangeText={setSearch} style={styles.input} />
+            {search.trim() ? unclassified.slice(0, 12).map(app => {
+              const selected = extraGames.includes(app.packageName);
+              return <Pressable key={app.packageName} disabled={busy || appsLoading}
+                accessibilityRole="button" accessibilityState={{selected, disabled: busy || appsLoading}}
+                style={[styles.button, selected && styles.selected]}
+                onPress={() => setExtraGames(old => selected ? old.filter(pkg => pkg !== app.packageName) : [...old, app.packageName])}>
+                <Text style={styles.label}>{selected ? 'Remove' : 'Add'} · {app.label}</Text>
+                <Text style={styles.secondary}>{app.packageName}</Text>
+              </Pressable>;
+            }) : null}
+            {search.trim() && unclassified.length === 0 ? <Text style={styles.secondary}>No matching unclassified apps.</Text> : null}
+            {extraGames.length > 0 ? <Text style={styles.secondary}>Added: {apps.filter(app => extraGames.includes(app.packageName)).map(app => app.label).join(', ')}</Text> : null}
+          </> : null}
+        </> : <>
+          <Text style={styles.label}>Game package name</Text>
+          <TextInput accessibilityLabel="Game package name" autoCapitalize="none" autoCorrect={false}
+            editable={!busy && !running} onChangeText={setGamePackage} style={styles.input} value={gamePackage} />
+        </>}
+        <Pressable disabled={busy || (!running && (automatic ? appsLoading || included.length === 0 : !gamePackage.trim()))}
           onPress={() => control(!running)} style={styles.button}>
-          <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start live monitoring'}</Text>
+          <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start monitoring'}</Text>
         </Pressable>
-        <Text style={styles.secondary}>Start monitoring and switch to the game within 8 seconds. Return to QStats to stop and inspect the session. No floating overlay yet.</Text>
+        <Text style={styles.secondary}>{automatic ? 'Start monitoring, then open any included game. Return here to view the last game’s statistics or stop. No overlay yet.' : 'Start monitoring and switch to the game within 8 seconds. Return here to stop and inspect the session.'}</Text>
         <Text style={styles.label}>State: {snapshot.state}</Text>
+        {snapshot.automatic ? <>
+          <Text style={styles.secondary}>Foreground: {snapshot.foregroundPackage ?? 'Unknown or unavailable'}</Text>
+          <Text style={styles.secondary}>Game switches: {snapshot.gameSwitches ?? 0}</Text>
+          {snapshot.state === 'waiting_game' || snapshot.state === 'paused' ? <Text style={styles.secondary}>Waiting for an included foreground game. Last collected statistics are retained.</Text> : null}
+        </> : null}
         {snapshot.packageName ? <Text style={styles.secondary}>Target: {snapshot.packageName}</Text> : null}
         {snapshot.state === 'idle' ? <Text style={styles.secondary}>No new presented frames. The game may be paused or in the background.</Text> : null}
         {snapshot.error ? <Text style={styles.secondary}>{snapshot.error}</Text> : null}
@@ -179,7 +250,7 @@ function MonitorScreen() {
         <Text style={styles.secondary}>Counted frame intervals: {snapshot.frames ?? 0} · Discontinuities: {snapshot.gaps ?? 0}</Text>
         <Text style={styles.secondary}>Buffer overlap losses: {snapshot.overlapLosses ?? 0} · Layer/reset gaps: {snapshot.layerChanges ?? 0}</Text>
         <Text style={styles.secondary}>Largest frame buffer: {snapshot.bufferFrames ?? 0} · Slowest latency read: {snapshot.maxReadMs ?? 0} ms</Text>
-        <Text style={styles.secondary}>Session elapsed (including 8 s startup): {((snapshot.elapsedMs ?? 0) / 1000).toFixed(2)} s · Observed interval time: {((snapshot.observedMs ?? 0) / 1000).toFixed(2)} s</Text>
+        <Text style={styles.secondary}>Monitoring elapsed {snapshot.automatic ? '(all games and pauses)' : '(including 8 s startup)'}: {((snapshot.elapsedMs ?? 0) / 1000).toFixed(2)} s · Observed interval time: {((snapshot.observedMs ?? 0) / 1000).toFixed(2)} s</Text>
         {(snapshot.observedMs ?? 0) > (snapshot.elapsedMs ?? 0) + 1000 ? <Text style={styles.secondary}>Timing mismatch: observed intervals exceed elapsed session time. Statistics may be unreliable.</Text> : null}
         {(snapshot.gaps ?? 0) > 0 ? <Text style={styles.secondary}>Incomplete intervals: statistics exclude unobserved gaps.</Text> : null}
         {snapshot.layer ? <Text selectable style={styles.secondary}>{snapshot.layer}</Text> : null}
@@ -190,19 +261,14 @@ function MonitorScreen() {
           ))}
         </View>
         <Text style={styles.secondary}>Bar height capped at 80 ms. Average uses observed complete intervals; 1% low uses up to 6,000 recent intervals and needs 100.</Text>
-        <Text style={styles.secondary}>
-          Open the game first. After starting capture, switch back to the game within 8 seconds,
-          play for at least 12 seconds, then return to QStats.
-        </Text>
-        <Pressable
-          disabled={busy || running || !gamePackage.trim()}
-          onPress={() => run(
-            diagnostics => diagnostics.captureFrameTimes(gamePackage.trim()),
-            'Capture scheduled. Switch to the game now.',
-          )}
-          style={styles.button}>
-          <Text style={styles.label}>Capture frame timestamps</Text>
-        </Pressable>
+        {!automatic ? <>
+          <Text style={styles.secondary}>Open the game first. After starting capture, switch back within 8 seconds, play for at least 12 seconds, then return.</Text>
+          <Pressable disabled={busy || running || !gamePackage.trim()}
+            onPress={() => run(diagnostics => diagnostics.captureFrameTimes(gamePackage.trim()), 'Capture scheduled. Switch to the game now.')}
+            style={styles.button}>
+            <Text style={styles.label}>Capture frame timestamps</Text>
+          </Pressable>
+        </> : null}
         <Text selectable style={styles.output}>{output}</Text>
       </ScrollView>
     </SafeAreaView>
@@ -220,6 +286,7 @@ const styles = StyleSheet.create({
   fps: {fontSize: 42, fontWeight: '700', color: '#a9e8ce'},
   metrics: {flexDirection: 'row', flexWrap: 'wrap', gap: 12},
   metric: {width: '45%', backgroundColor: '#253449', padding: 12, borderRadius: 10},
+  selected: {borderColor: '#a9e8ce', borderWidth: 1},
   graph: {height: 80, flexDirection: 'row', alignItems: 'flex-end', gap: 1, backgroundColor: '#253449'},
   output: {color: '#a9e8ce', fontFamily: 'monospace', fontSize: 12},
 });
