@@ -46,6 +46,13 @@ internal class LiveMonitor(
     private val foregroundIntervalMs: Long = 750,
     private val adaptive: Boolean = intervalMs == 200L
 ) {
+    private val recorder = RecordingEngine()
+    @Synchronized fun recordingStart(minutes: Int): RecordingSnapshot {
+        check(task != null) { "Start FPS monitoring first" }
+        return recorder.start(snapshot.foregroundPackage ?: snapshot.packageName, minutes)
+    }
+    fun recordingStop(): RecordingSnapshot? = recorder.stop()
+    fun recordingSnapshot(): RecordingSnapshot? = recorder.snapshot()
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private val foregroundExecutor = Executors.newSingleThreadScheduledExecutor()
     private var foregroundTask: ScheduledFuture<*>? = null
@@ -215,7 +222,7 @@ internal class LiveMonitor(
                         }
                     }
                     if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
-                    tracker.accept(times)
+                    tracker.accept(times, if (recorder.active) { from, to -> recorder.accept(pkg, from, to) } else null)
                     if (tracker.fps != null && tracker.fps != 0.0) lastRenderingLayer = target
                     latest = maxOf(latest, times.lastOrNull() ?: 0L)
                     stale = if (times.isEmpty() || tracker.fps == null || tracker.fps == 0.0) stale + 1 else 0
@@ -268,6 +275,7 @@ internal class LiveMonitor(
 
     private fun stopWithState(state: String): MonitorSnapshot {
         val elapsed = if (task != null) (System.nanoTime() - startedNs) / 1_000_000 else snapshot.elapsedMs
+        recorder.stop(if (state == "stopped") "completed" else "interrupted")
         generation++
         foregroundTask?.cancel(true)
         foregroundTask = null
