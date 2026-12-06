@@ -29,7 +29,6 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import org.json.JSONObject
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -83,7 +82,7 @@ class FpsOverlayService : Service() {
         if (OverlayRuntime.reading?.token != incoming || incoming == 0L) {
             if (token == 0L) {
                 // Fulfil startForegroundService's deadline even if start was cancelled before delivery.
-                startForegroundCompat(notification("Session ended"))
+                try { startForegroundCompat(notification("Session ended")) } catch (_: Exception) {}
                 terminate(false)
             }
             return START_NOT_STICKY
@@ -143,7 +142,9 @@ class FpsOverlayService : Service() {
         val permission = Settings.canDrawOverlays(this)
         val screenOn = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
             !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
-        val age = SystemClock.elapsedRealtime() - reading.receivedMs
+        val sampleNs = json.optLong("sampledAtNs", 0L)
+        val sampleAge = if (sampleNs > 0) (System.nanoTime() - sampleNs) / 1_000_000 else Long.MAX_VALUE
+        val age = max(SystemClock.elapsedRealtime() - reading.receivedMs, sampleAge)
         val show = OverlayPolicy.visible(config.enabled, permission, screenOn, state, target, foreground, age)
         val status = when {
             !permission && config.enabled -> "Overlay permission required • monitoring continues"
@@ -196,8 +197,8 @@ class FpsOverlayService : Service() {
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            if (config.locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
-        val maximum = if (Build.VERSION.SDK_INT >= 31) getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch else 1f
+            (if (config.locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
+        val maximum = if (Build.VERSION.SDK_INT >= 31) (getSystemService(InputManager::class.java)?.maximumObscuringOpacityForTouch ?: 0.8f) else 1f
         p.alpha = OverlayPolicy.opacity(config.opacity / 100f, config.locked, maximum)
     }
 
@@ -220,7 +221,7 @@ class FpsOverlayService : Service() {
         val p = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
         p.gravity = Gravity.TOP or Gravity.LEFT
-        p.title = "QStats FPS"
+        p.setTitle("QStats FPS")
         sizeAndFlags(p)
         restorePosition(p)
         v.setOnTouchListener { _, event ->
