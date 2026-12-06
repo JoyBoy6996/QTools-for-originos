@@ -1,6 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   AppState,
+  PermissionsAndroid,
+  Platform,
   NativeModules,
   View,
   Pressable,
@@ -14,6 +16,9 @@ import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 
 type Diagnostics = {
   status(): Promise<string>;
+  overlaySettings(): Promise<string>;
+  saveOverlaySettings(raw: string): Promise<string>;
+  requestOverlayPermission(): Promise<string>;
   authorize(): Promise<string>;
   layers(): Promise<string>;
   captureFrameTimes(packageName: string): Promise<string>;
@@ -24,6 +29,12 @@ type Diagnostics = {
   stopMonitoring(): Promise<string>;
 };
 
+type OverlayConfig = {
+  enabled: boolean; locked: boolean; detailed: boolean; graph: boolean;
+  size: number; opacity: number; color: string; permitted: boolean;
+};
+const defaultOverlay: OverlayConfig = {enabled:false, locked:true, detailed:false,
+  graph:false, size:100, opacity:75, color:'mint', permitted:false};
 type Launchable = {packageName: string; label: string; game: boolean};
 type Snapshot = {
   automatic?: boolean;
@@ -67,6 +78,42 @@ function MonitorScreen() {
   const [output, setOutput] = useState('Ready');
   const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
   const [busy, setBusy] = useState(false);
+  const [overlay, setOverlay] = useState<OverlayConfig>(defaultOverlay);
+  const [overlayBusy, setOverlayBusy] = useState(false);
+  const [overlayError, setOverlayError] = useState('');
+  const overlayChanging = useRef(false);
+  const overlayVersion = useRef(0);
+  async function refreshOverlay() {
+    if (!native || overlayChanging.current) return;
+    const version = overlayVersion.current;
+    try {
+      const next = JSON.parse(await native.overlaySettings()) as OverlayConfig;
+      if (!overlayChanging.current && version === overlayVersion.current) setOverlay(next);
+    } catch (error) { setOverlayError(String(error)); }
+  }
+  useEffect(() => {
+    void refreshOverlay();
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshOverlay();
+    });
+    return () => sub.remove();
+  }, []);
+  async function changeOverlay(patch: Partial<OverlayConfig>) {
+    if (!native || overlayChanging.current) return;
+    overlayChanging.current = true;
+    overlayVersion.current++;
+    setOverlayBusy(true); setOverlayError('');
+    try {
+      const next = JSON.parse(await native.saveOverlaySettings(JSON.stringify({...overlay, ...patch}))) as OverlayConfig;
+      setOverlay(next);
+    } catch (error) { setOverlayError(String(error)); }
+    finally { overlayChanging.current = false; setOverlayBusy(false); }
+  }
+  async function overlayPermission() {
+    if (!native) return;
+    try { await native.requestOverlayPermission(); }
+    catch (error) { setOverlayError(String(error)); }
+  }
   const [automatic, setAutomatic] = useState(true);
   const [apps, setApps] = useState<Launchable[]>([]);
   const [extraGames, setExtraGames] = useState<string[]>([]);
@@ -137,6 +184,15 @@ function MonitorScreen() {
     operation.current++;
     setBusy(true);
     try {
+      if (start && Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+        const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+        if (!(await PermissionsAndroid.check(permission))) {
+          const result = await PermissionsAndroid.request(permission);
+          if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+            setOverlayError('Notification permission denied. Monitoring can run, but notification controls may not be visible.');
+          }
+        }
+      }
       const raw = start
         ? (automatic ? await native.startAutoMonitoring(extraGames) : await native.startMonitoring(gamePackage.trim()))
         : await native.stopMonitoring();
@@ -176,13 +232,52 @@ function MonitorScreen() {
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>QStats</Text>
-        <Text style={styles.secondary}>OriginOS · Phase 3 automatic monitoring</Text>
+        <Text style={styles.secondary}>OriginOS · Phase 4 floating FPS overlay</Text>
         {actions.map(([label, action]) => (
           <Pressable key={action} disabled={busy || running} style={styles.button}
             onPress={() => run(diagnostics => diagnostics[action]())}>
             <Text style={styles.label}>{label}</Text>
           </Pressable>
         ))}
+        <Text style={styles.label}>Floating FPS overlay</Text>
+        <Text style={styles.secondary}>{overlay.permitted ? 'Display over other apps: granted' : 'Display over other apps: permission needed'}</Text>
+        {!overlay.permitted ? <Pressable disabled={busy || overlayBusy} onPress={() => void overlayPermission()} style={styles.button}>
+          <Text style={styles.label}>Grant overlay permission</Text>
+        </Pressable> : null}
+        <Pressable disabled={overlayBusy || busy} onPress={() => void changeOverlay({enabled: !overlay.enabled})} style={styles.button}>
+          <Text style={styles.label}>{overlay.enabled ? 'Overlay enabled · tap to hide' : 'Overlay disabled · tap to enable'}</Text>
+        </Pressable>
+        <View style={styles.metrics}>
+          {([
+            ['Mode', overlay.detailed ? 'Detailed' : 'Compact', {detailed: !overlay.detailed}],
+            ['Touch', overlay.locked ? 'Touch-through' : 'Drag to move', {locked: !overlay.locked}],
+            ['Graph', overlay.graph ? 'On' : 'Off', {graph: !overlay.graph}],
+          ] as [string, string, Partial<OverlayConfig>][]).map(([label, value, patch]) =>
+            <Pressable key={label} disabled={overlayBusy || busy} style={styles.metric} onPress={() => void changeOverlay(patch)}>
+              <Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{value}</Text>
+            </Pressable>
+          )}
+        </View>
+        <Text style={styles.secondary}>Unlock to drag the widget in-game. Lock touches again from the notification. Touch-through opacity is capped by Android.</Text>
+        <Text style={styles.label}>Overlay size · {overlay.size}%</Text>
+        <View style={styles.metrics}>{[75,100,125,150].map(size =>
+          <Pressable key={size} disabled={overlayBusy || busy} style={[styles.metric, overlay.size === size && styles.selected]} onPress={() => void changeOverlay({size})}>
+            <Text style={styles.label}>{size}%</Text>
+          </Pressable>
+        )}</View>
+        <Text style={styles.label}>Window opacity · {overlay.opacity}%</Text>
+        <View style={styles.metrics}>{[35,55,75,100].map(opacity =>
+          <Pressable key={opacity} disabled={overlayBusy || busy} style={[styles.metric, overlay.opacity === opacity && styles.selected]} onPress={() => void changeOverlay({opacity})}>
+            <Text style={styles.label}>{opacity}%</Text>
+          </Pressable>
+        )}</View>
+        <Text style={styles.label}>Accent colour</Text>
+        <View style={styles.metrics}>{['mint','white','amber','cyan'].map(color =>
+          <Pressable key={color} disabled={overlayBusy || busy} style={[styles.metric, overlay.color === color && styles.selected]} onPress={() => void changeOverlay({color})}>
+            <Text style={styles.label}>{color}</Text>
+          </Pressable>
+        )}</View>
+        {overlayError ? <Text style={styles.secondary}>{overlayError}</Text> : null}
         <Text style={styles.label}>Monitoring mode</Text>
         <View style={styles.metrics}>
           {([true, false] as const).map(mode => (
@@ -227,7 +322,7 @@ function MonitorScreen() {
           onPress={() => control(!running)} style={styles.button}>
           <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start monitoring'}</Text>
         </Pressable>
-        <Text style={styles.secondary}>{automatic ? 'Start monitoring, then open any included game. Return here to view the last game’s statistics or stop. No overlay yet.' : 'Start monitoring and switch to the game within 8 seconds. Return here to stop and inspect the session.'}</Text>
+        <Text style={styles.secondary}>{automatic ? 'Start monitoring, then open any included game. The overlay appears over an included game when enabled and permitted. Return here or use the notification to stop.' : 'Start monitoring and switch to the game within 8 seconds. Return here to stop and inspect the session.'}</Text>
         <Text style={styles.label}>State: {snapshot.state}</Text>
         {snapshot.automatic ? <>
           <Text style={styles.secondary}>Foreground: {snapshot.foregroundPackage ?? 'Unknown or unavailable'}</Text>
