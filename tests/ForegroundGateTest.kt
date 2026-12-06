@@ -93,6 +93,11 @@ class ForegroundGateTest {
             focus.set("game.second")
             val second = await(m) { it.state == "monitoring" && it.packageName == "game.second" }
             assertEquals(1,second.gameSwitches)
+            val archived = m.completedSince(-1, 1).single()
+            assertEquals("game.first", archived.packageName)
+            assertTrue(archived.frames >= paused.frames)
+            assertEquals(60.0, archived.average!!, 0.001)
+            assertTrue(m.completedSince(0, 1).isEmpty())
             assertEquals("SurfaceView-game.second",second.lastRenderingLayer)
             assertEquals(144.0,second.average!!,0.001)
             assertTrue(second.frames < paused.frames)
