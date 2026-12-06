@@ -41,6 +41,7 @@ type Snapshot = {
   foregroundPackage?: string | null;
   gameSwitches?: number;
   lastRenderingLayer?: string | null;
+  overlayError?: string | null;
   state: string;
   packageName?: string;
   layer?: string | null;
@@ -332,6 +333,7 @@ function MonitorScreen() {
         {snapshot.packageName ? <Text style={styles.secondary}>Target: {snapshot.packageName}</Text> : null}
         {snapshot.state === 'idle' ? <Text style={styles.secondary}>No new presented frames. The game may be paused or in the background.</Text> : null}
         {snapshot.error ? <Text style={styles.secondary}>{snapshot.error}</Text> : null}
+        {snapshot.overlayError ? <Text selectable style={styles.secondary}>Overlay diagnostic: {snapshot.overlayError}</Text> : null}
         {snapshot.state === 'disconnected' ? <Text style={styles.secondary}>Last available statistics (incomplete session). Restart Shizuku and start a new session when ready.</Text> : null}
         <Text style={styles.fps}>{format(snapshot.fps)} FPS</Text>
         <View style={styles.metrics}>
