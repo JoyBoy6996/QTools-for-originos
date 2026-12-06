@@ -29,6 +29,17 @@ class SessionCheckpointTest {
         assertTrue(cache.isActive())
         assertFalse(JSONObject(cache.current()).has("frames"))
     }
+    @Test fun automaticWaitingAndPausedSnapshotsAreValid() {
+        val cache = SessionCheckpoint()
+        cache.record("""{"state":"waiting_game","automatic":true}""")
+        assertTrue(cache.isActive())
+        cache.record("""{"state":"paused","automatic":true,"packageName":"game.first","frames":120}""")
+        assertTrue(cache.isActive())
+        val result = JSONObject(cache.disconnect())
+        assertEquals("disconnected",result.getString("state"))
+        assertEquals(120,result.getInt("frames"))
+        assertTrue(result.getBoolean("automatic"))
+    }
     @Test fun stoppingDoesNotBecomeDisconnected() {
         val cache = SessionCheckpoint()
         val stopped = cache.record("""{"state":"stopped","frames":100}""")
