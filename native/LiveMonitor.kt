@@ -45,6 +45,7 @@ internal class LiveMonitor(
     private var task: ScheduledFuture<*>? = null
     private var generation = 0L
     private var startedNs = 0L
+    private val completed = java.util.ArrayDeque<MonitorSnapshot>()
     @Volatile private var snapshot = MonitorSnapshot("stopped")
 
     @Synchronized fun start(packageName: String): MonitorSnapshot = startSession(packageName, null)
@@ -59,6 +60,7 @@ internal class LiveMonitor(
         check(task == null) { "Stop the current session first." }
         val token = ++generation
         startedNs = System.nanoTime()
+        completed.clear()
         var tracker = FrameTracker()
         var selectedPackage = packageName
         val automatic = autoGames != null
@@ -107,7 +109,10 @@ internal class LiveMonitor(
                         return@scheduleWithFixedDelay
                     }
                     if (selectedPackage != eligible) {
-                        if (selectedPackage != null) gameSwitches++
+                        if (selectedPackage != null) {
+                            archiveSegment(token, gameSwitches)
+                            gameSwitches++
+                        }
                         selectedPackage = eligible
                         tracker = FrameTracker()
                         lastRenderingLayer = null
@@ -194,6 +199,15 @@ internal class LiveMonitor(
     }
 
     fun current(): MonitorSnapshot = snapshot
+
+    @Synchronized private fun archiveSegment(token: Long, segment: Int) {
+        if (token != generation || snapshot.gameSwitches != segment || snapshot.frames <= 0) return
+        if (completed.size >= 64) completed.removeFirst()
+        completed.addLast(snapshot.copy(fps = null))
+    }
+
+    @Synchronized fun completedSince(after: Int, before: Int): List<MonitorSnapshot> =
+        completed.filter { it.gameSwitches > after && it.gameSwitches < before }
 
     @Synchronized fun stop(): MonitorSnapshot = stopWithState("stopped")
 
