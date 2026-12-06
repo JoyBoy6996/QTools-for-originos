@@ -1,4 +1,4 @@
-name: Android debug APK
+name: Android test APK
 on:
   workflow_dispatch:
   push:
@@ -20,11 +20,33 @@ jobs:
           java-version: '17'
       - name: Generate Android project
         run: bash scripts/bootstrap.sh
-      - name: Build APK
+      - name: Build standalone ARM64 APK
         working-directory: generated/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: Verify APK contents and signature
+        env:
+          APK_PATH: generated/android/app/build/outputs/apk/release/app-release.apk
+        run: |
+          python3 - "$APK_PATH" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apk = Path(sys.argv[1])
+          with ZipFile(apk) as archive:
+              bundle = archive.getinfo('assets/index.android.bundle')
+              if bundle.file_size == 0:
+                  raise SystemExit('The JavaScript bundle is empty')
+              abis = {name.split('/')[1] for name in archive.namelist()
+                      if name.startswith('lib/') and name.endswith('.so')}
+              if abis != {'arm64-v8a'}:
+                  raise SystemExit(f'Expected only arm64-v8a, found {sorted(abis)}')
+              print(f'APK: {apk.stat().st_size:,} bytes, JavaScript bundled, ARM64 only')
+          PY
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$apksigner" verify "$APK_PATH"
       - uses: actions/upload-artifact@v4
         with:
-          name: QStats-debug
-          path: generated/android/app/build/outputs/apk/debug/app-debug.apk
+          name: QStats-arm64
+          path: generated/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
