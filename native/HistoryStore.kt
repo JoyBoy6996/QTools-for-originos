@@ -39,6 +39,20 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qstat
             "Unable to save history"
         }
     }
+    fun saveRecording(payload: JSONObject, status: String) {
+        val values = ContentValues().apply {
+            put("id", payload.getString("id"))
+            put("package_name", payload.getString("packageName"))
+            put("started_at", payload.getLong("startedAt"))
+            put("updated_at", payload.getLong("updatedAt"))
+            put("status", status)
+            put("payload", payload.toString())
+        }
+        check(ready().insertWithOnConflict("sessions", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
+            "Unable to save recording"
+        }
+    }
+
     fun list(offset: Int): String {
         val out = JSONArray()
         ready().query("sessions", arrayOf("id","package_name","started_at","updated_at","status","payload"),
