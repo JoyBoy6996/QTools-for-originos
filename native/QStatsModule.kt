@@ -159,8 +159,10 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
             val previous = OverlaySettings.load(context)
             if (monitorRemote != null && checkpoint.isActive()) {
+                val current = refreshCheckpoint()
+                check(checkpoint.isActive()) { "Monitoring ended. Tap Enable overlay again to start a new session." }
                 OverlaySettings.save(context, previous.copy(enabled = true))
-                refreshCheckpoint()
+                current
             } else {
                 val games = launchables().filter { it.game || it.pkg in extras }.map { it.pkg }.toTypedArray()
                 require(games.isNotEmpty()) { "No games found. Add an installed game first." }
