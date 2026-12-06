@@ -19,6 +19,7 @@ import {HistoryScreen} from './HistoryScreen';
 type Diagnostics = {
   status(): Promise<string>;
   deviceDiagnostics(): Promise<string>;
+  timeStats(packageName: string): Promise<string>;
   overlaySettings(): Promise<string>;
   saveOverlaySettings(raw: string): Promise<string>;
   requestOverlayPermission(): Promise<string>;
@@ -470,6 +471,10 @@ function MonitorScreen() {
             <Text style={styles.label}>{label}</Text>
           </Pressable>
         ))}
+        <Pressable disabled={busy || running} style={styles.button} onPress={() => run(diagnostics => diagnostics.timeStats(snapshot.packageName ?? gamePackage.trim()))}>
+          <Text style={styles.label}>Inspect existing OS TimeStats</Text>
+        </Pressable>
+        <Text style={styles.secondary}>For the last measured game (or manual package). Read-only; cumulative OS data, not the current QStats session or an independent accuracy guarantee.</Text>
         <Text style={styles.label}>State: {snapshot.state}</Text>
         {snapshot.automatic ? <>
           <Text style={styles.secondary}>Foreground: {snapshot.foregroundPackage ?? 'Unknown or unavailable'}</Text>
