@@ -75,26 +75,15 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
 
     override fun getName() = "QStats"
 
+    private val metrics = DeviceMetrics(context)
+    private val metricsWorker = Executors.newSingleThreadExecutor()
+
     @ReactMethod
     fun deviceDiagnostics(promise: Promise) {
-        main.post {
-            try {
-                val battery = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                val manager = context.getSystemService(android.os.BatteryManager::class.java)
-                val temp = battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-                val current = manager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-                val level = manager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                val power = context.getSystemService(android.os.PowerManager::class.java)
-                val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-                promise.resolve(JSONObject()
-                    .put("batteryC", temp?.takeIf { it != Int.MIN_VALUE }?.let { it / 10.0 } ?: JSONObject.NULL)
-                    .put("batteryMa", current?.takeIf { it != Int.MIN_VALUE }?.let { it / 1000.0 } ?: JSONObject.NULL)
-                    .put("batteryPercent", level?.takeIf { it in 0..100 } ?: JSONObject.NULL)
-                    .put("thermalStatus", if (Build.VERSION.SDK_INT >= 29) power?.currentThermalStatus ?: JSONObject.NULL else JSONObject.NULL)
-                    .put("dashboardDisplayHz", display?.refreshRate?.toDouble() ?: JSONObject.NULL)
-                    .toString())
-            } catch (error: Exception) { promise.reject("DEVICE_DIAGNOSTICS", error) }
-        }
+        try { metricsWorker.execute {
+            try { promise.resolve(metrics.snapshot().toString()) }
+            catch (error: Exception) { promise.reject("DEVICE_DIAGNOSTICS", error) }
+        } } catch (error: Exception) { promise.reject("CLOSED", error) }
     }
 
     @ReactMethod
@@ -501,6 +490,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
                     main.post { try { Shizuku.unbindUserService(args, connection, true) } catch (_: Exception) {} }
                 }
             } } catch (_: Exception) {}
+            metricsWorker.shutdownNow()
             iconWorker.shutdownNow()
             worker.shutdown()
         }
