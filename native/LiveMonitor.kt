@@ -27,7 +27,13 @@ internal data class MonitorSnapshot(
     val foregroundPackage: String? = null,
     val gameSwitches: Int = 0,
     val lastRenderingLayer: String? = null,
-    val sampledAtNs: Long = 0L
+    val sampledAtNs: Long = 0L,
+    val readCount: Long = 0,
+    val meanReadMs: Double = 0.0,
+    val bufferSpanMs: Double = 0.0,
+    val nextDelayMs: Long = 0,
+    val idleSamples: Long = 0,
+    val slowReads: Long = 0
 )
 
 /** Samples in the privileged process, not the React Native event loop. */
@@ -37,7 +43,8 @@ internal class LiveMonitor(
     private val initialDelayMs: Long = 8_000,
     private val intervalMs: Long = 200,
     private val foregroundProbe: (() -> String?)? = null,
-    private val foregroundIntervalMs: Long = 750
+    private val foregroundIntervalMs: Long = 750,
+    private val adaptive: Boolean = intervalMs == 200L
 ) {
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private val foregroundExecutor = Executors.newSingleThreadScheduledExecutor()
@@ -76,6 +83,28 @@ internal class LiveMonitor(
         var latest = 0L
         var bufferFrames = 0
         var maxReadMs = 0L
+        var readCount = 0L
+        var totalReadMs = 0.0
+        var bufferSpanMs = 0.0
+        var slowReads = 0L
+        var nextDelay = intervalMs
+        var tickStart = 0L
+        var overlapBefore = 0
+        fun read(name: String): List<Long> {
+            val start = System.nanoTime()
+            val values = readFrames(name)
+            val cost = (System.nanoTime() - start) / 1_000_000.0
+            readCount++
+            totalReadMs += cost
+            maxReadMs = maxOf(maxReadMs, cost.toLong())
+            bufferFrames = maxOf(bufferFrames, values.size)
+            val span = if (values.size > 1) (values.last() - values.first()) / 1e6 else 0.0
+            if (span > 0) {
+                bufferSpanMs = span
+                if (cost >= span) slowReads++
+            }
+            return values
+        }
         snapshot = MonitorSnapshot(if (automatic) "waiting_game" else "searching", packageName, automatic = automatic)
         if (foregroundProbe != null) {
             foregroundTask = foregroundExecutor.scheduleWithFixedDelay({
@@ -87,10 +116,16 @@ internal class LiveMonitor(
             }, 0, foregroundIntervalMs, TimeUnit.MILLISECONDS)
         }
         fun publishCurrent(state: String, error: String? = null) {
+            nextDelay = if (adaptive) SamplingPolicy.delayMs(state, bufferSpanMs,
+                (System.nanoTime() - tickStart) / 1_000_000, tracker.overlapLosses > overlapBefore) else intervalMs
             publish(token, tracker, selectedPackage, layer, state, error, bufferFrames, maxReadMs,
-                automatic, foreground, gameSwitches, lastRenderingLayer)
+                automatic, foreground, gameSwitches, lastRenderingLayer, readCount,
+                if (readCount == 0L) 0.0 else totalReadMs / readCount, bufferSpanMs, nextDelay, slowReads)
         }
-        task = executor.scheduleWithFixedDelay({
+        lateinit var sample: Runnable
+        sample = Runnable {
+            tickStart = System.nanoTime()
+            overlapBefore = tracker.overlapLosses
             try {
                 if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
                 if (automatic) {
@@ -106,7 +141,7 @@ internal class LiveMonitor(
                     }
                     if (eligible == null) {
                         publishCurrent(if (selectedPackage == null) "waiting_game" else "paused")
-                        return@scheduleWithFixedDelay
+                        return@Runnable
                     }
                     if (selectedPackage != eligible) {
                         if (selectedPackage != null) {
@@ -118,15 +153,24 @@ internal class LiveMonitor(
                         lastRenderingLayer = null
                         bufferFrames = 0
                         maxReadMs = 0L
+                        readCount = 0L
+                        totalReadMs = 0.0
+                        bufferSpanMs = 0.0
+                        slowReads = 0L
+                        overlapBefore = 0
                         ticks = 0
                     }
                 }
-                val pkg = selectedPackage ?: return@scheduleWithFixedDelay
+                val pkg = selectedPackage ?: return@Runnable
                 ticks++
+                var prefetched: List<Long>? = null
                 if (layer == null || stale >= 4 || ticks % 20 == 0) {
                     val candidates = findLayers(pkg)
                     if (layer == null || layer !in candidates) {
-                        val replacement = candidates.firstOrNull { readFrames(it).isNotEmpty() }
+                        val replacement = candidates.firstOrNull { candidate ->
+                            val values = read(candidate)
+                            if (values.isNotEmpty()) { prefetched = values; true } else false
+                        }
                         if (replacement != layer) {
                             tracker.resetLayer()
                             latest = 0L
@@ -138,7 +182,9 @@ internal class LiveMonitor(
                         val replacement = candidates.firstOrNull { candidate ->
                             candidate != old &&
                                 (!old.orEmpty().contains("SurfaceView", true) || candidate.contains("SurfaceView", true)) &&
-                                (readFrames(candidate).lastOrNull() ?: 0L) > latest
+                                read(candidate).let { values ->
+                                    if ((values.lastOrNull() ?: 0L) > latest) { prefetched = values; true } else false
+                                }
                         }
                         if (replacement != null) {
                             tracker.resetLayer()
@@ -152,10 +198,7 @@ internal class LiveMonitor(
                 if (target == null) {
                     publishCurrent("searching")
                 } else {
-                    val readStart = System.nanoTime()
-                    val times = readFrames(target)
-                    maxReadMs = maxOf(maxReadMs, (System.nanoTime() - readStart) / 1_000_000)
-                    bufferFrames = maxOf(bufferFrames, times.size)
+                    val times = prefetched ?: read(target)
                     if (automatic) {
                         val latestReading = gate.current(System.nanoTime())
                         if (latestReading.epoch != lastEpoch || latestReading.packageName != pkg) {
@@ -163,7 +206,7 @@ internal class LiveMonitor(
                             layer = null
                             foreground = latestReading.packageName
                             publishCurrent("paused")
-                            return@scheduleWithFixedDelay
+                            return@Runnable
                         }
                     }
                     if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
@@ -193,8 +236,15 @@ internal class LiveMonitor(
                         }
                     }
                 }
+            } finally {
+                synchronized(this) {
+                    if (token == generation && task != null) {
+                        task = executor.schedule(sample, nextDelay, TimeUnit.MILLISECONDS)
+                    }
+                }
             }
-        }, if (automatic) 0L else initialDelayMs, intervalMs, TimeUnit.MILLISECONDS)
+        }
+        task = executor.schedule(sample, if (automatic) 0L else initialDelayMs, TimeUnit.MILLISECONDS)
         return snapshot
     }
 
@@ -228,7 +278,7 @@ internal class LiveMonitor(
         foregroundExecutor.shutdownNow()
     }
 
-    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String?, layer: String?, state: String, error: String? = null, bufferFrames: Int = 0, maxReadMs: Long = 0, automatic: Boolean = false, foreground: String? = null, gameSwitches: Int = 0, lastRenderingLayer: String? = null) {
+    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String?, layer: String?, state: String, error: String? = null, bufferFrames: Int = 0, maxReadMs: Long = 0, automatic: Boolean = false, foreground: String? = null, gameSwitches: Int = 0, lastRenderingLayer: String? = null, readCount: Long = 0, meanReadMs: Double = 0.0, bufferSpanMs: Double = 0.0, nextDelayMs: Long = 0, slowReads: Long = 0) {
         if (token != generation) return
         snapshot = MonitorSnapshot(
             state, pkg, layer,
@@ -236,7 +286,8 @@ internal class LiveMonitor(
             tracker.average, tracker.minimum, tracker.maximum, tracker.low,
             tracker.frames, tracker.gaps, tracker.graph, error,
             tracker.overlapLosses, tracker.layerChanges, bufferFrames, maxReadMs,
-            (System.nanoTime() - startedNs) / 1_000_000, tracker.observedMs, automatic, foreground, gameSwitches, lastRenderingLayer, System.nanoTime()
+            (System.nanoTime() - startedNs) / 1_000_000, tracker.observedMs, automatic, foreground, gameSwitches, lastRenderingLayer, System.nanoTime(),
+            readCount, meanReadMs, bufferSpanMs, nextDelayMs, tracker.idleSamples, slowReads
         )
     }
 }
