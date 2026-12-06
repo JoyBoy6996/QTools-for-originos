@@ -63,7 +63,12 @@ internal class LiveMonitor(
         return startSession(null, gamePackages.toSet())
     }
 
-    private fun startSession(packageName: String?, autoGames: Set<String>?): MonitorSnapshot {
+    @Synchronized fun startSystem(): MonitorSnapshot {
+        check(foregroundProbe != null) { "Foreground detection unavailable" }
+        return startSession(null, emptySet(), true)
+    }
+
+    private fun startSession(packageName: String?, autoGames: Set<String>?, systemWide: Boolean = false): MonitorSnapshot {
         check(task == null) { "Stop the current session first." }
         val token = ++generation
         startedNs = System.nanoTime()
@@ -131,7 +136,7 @@ internal class LiveMonitor(
                 if (automatic) {
                     val reading = gate.current(System.nanoTime())
                     foreground = reading.packageName
-                    val eligible = foreground?.takeIf { it in autoGames.orEmpty() }
+                    val eligible = foreground?.takeIf { systemWide || it in autoGames.orEmpty() }
                     if (reading.epoch != lastEpoch || (eligible != null && eligible != selectedPackage)) {
                         tracker.resetLayer()
                         layer = null
