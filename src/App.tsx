@@ -108,13 +108,13 @@ function MonitorScreen() {
   useEffect(() => {
     if (tab !== 'Home') return;
     let disposed = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     async function update() {
       if (AppState.currentState === 'active' && !disposed) await refreshDevice();
       if (!disposed) timer = setTimeout(update, 2000);
     }
     void update();
-    return () => {disposed = true; clearTimeout(timer);};
+    return () => {disposed = true; if(timer)clearTimeout(timer);};
   }, [tab]);
   const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
   const [busy, setBusy] = useState(false);
@@ -235,7 +235,7 @@ function MonitorScreen() {
   async function control(start: boolean, enableOverlay = false) {
     if (inAction.current || overlayChanging.current || changingGames.current || !native) return;
     if (start && !overlay.permitted) {
-      setOverlayError('Grant overlay permission first, then tap Enable overlay.');
+      setOverlayError('Grant overlay permission first, then tap Start FPS monitor.');
       await overlayPermission();
       return;
     }
@@ -281,6 +281,14 @@ function MonitorScreen() {
       inAction.current = false;
       setBusy(false);
     }
+  }
+
+  async function stopRecording() {
+    if (!native || inAction.current) return;
+    inAction.current = true; operation.current++; setBusy(true);
+    try {setSnapshot(JSON.parse(await native.controlRecording(-1)) as Snapshot);setOutput('Recording ended. FPS monitor remains on.');}
+    catch(error) {setOutput(String(error));}
+    finally {inAction.current=false;setBusy(false);}
   }
 
   async function run(action: (diagnostics: Diagnostics) => Promise<string>, message = 'Working…') {
@@ -380,7 +388,7 @@ function MonitorScreen() {
             </Pressable>
             {!overlay.permitted ? <Pressable style={styles.button} onPress={() => void overlayPermission()}><Text style={styles.label}>Grant overlay permission</Text></Pressable> : null}
             <Text style={styles.secondary}>Tap the interactive overlay to record. In touch-through mode use the notification. Monitoring by itself never saves sessions.</Text>
-            {snapshot.recording?.active ? <Pressable disabled={busy} style={styles.button} onPress={() => void run(n=>n.controlRecording(-1))}><Text style={styles.label}>Stop recording</Text></Pressable> : null}
+            {snapshot.recording?.active ? <Pressable disabled={busy} style={styles.button} onPress={() => void stopRecording()}><Text style={styles.label}>Stop recording</Text></Pressable> : null}
           </View>
           <Pressable style={styles.gameRow} onPress={() => setTab('Overlay')}><View style={styles.gameText}><Text style={styles.label}>Overlay customization</Text><Text style={styles.secondary}>Size, opacity, colour & touch mode</Text></View><Text style={styles.accent}>›</Text></Pressable>
           {snapshot.error || snapshot.overlayError || snapshot.historyError || overlayError ? <Text style={styles.warning}>{snapshot.error || snapshot.overlayError || snapshot.historyError || overlayError}</Text> : null}
