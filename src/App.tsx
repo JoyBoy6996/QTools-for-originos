@@ -18,6 +18,7 @@ import {HistoryScreen} from './HistoryScreen';
 
 type Diagnostics = {
   status(): Promise<string>;
+  deviceDiagnostics(): Promise<string>;
   overlaySettings(): Promise<string>;
   saveOverlaySettings(raw: string): Promise<string>;
   requestOverlayPermission(): Promise<string>;
@@ -48,6 +49,14 @@ type Snapshot = {
   lastRenderingLayer?: string | null;
   overlayError?: string | null;
   historyError?: string | null;
+  readCount?: number;
+  meanReadMs?: number;
+  bufferSpanMs?: number;
+  nextDelayMs?: number;
+  idleSamples?: number;
+  slowReads?: number;
+  serviceCpuMs?: number;
+  appCpuMs?: number;
   state: string;
   packageName?: string;
   layer?: string | null;
@@ -83,6 +92,13 @@ export default function App() {
 
 function MonitorScreen() {
   const [output, setOutput] = useState('Ready');
+  const [device, setDevice] = useState<{batteryC?: number | null; batteryMa?: number | null; batteryPercent?: number | null; thermalStatus?: number | null; dashboardDisplayHz?: number | null} | null>(null);
+  const [deviceError, setDeviceError] = useState('');
+  async function refreshDevice() {
+    if (!native) return;
+    try { setDevice(JSON.parse(await native.deviceDiagnostics())); setDeviceError(''); }
+    catch (error) { setDeviceError(String(error)); }
+  }
   const [tab, setTab] = useState<'Home' | 'Games' | 'History' | 'Overlay' | 'Settings'>('Home');
   const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
   const [busy, setBusy] = useState(false);
@@ -280,7 +296,7 @@ function MonitorScreen() {
             <Text style={styles.section}>{snapshot.packageName ? labels[snapshot.packageName] ?? snapshot.packageName : 'Waiting for a game'}</Text>
         <Text style={styles.fps}>{format(snapshot.fps)} FPS</Text>
         <View style={styles.metrics}>
-          {([['Average', snapshot.average], ['Min sample', snapshot.minimum],
+          {([['Average', snapshot.average], ['Min active sample', snapshot.minimum],
              ['Max sample', snapshot.maximum], ['1% low (recent)', snapshot.low]] as const).map(([name, value]) => (
             <View key={name} style={styles.metric}>
               <Text style={styles.secondary}>{name}</Text>
@@ -434,6 +450,20 @@ function MonitorScreen() {
         </>}
         {tab === 'Settings' && <>
           <Text style={styles.section}>Connection & diagnostics</Text>
+        <Text style={styles.label}>Sampling efficiency · current game</Text>
+        <Text style={styles.secondary}>Latency reads: {snapshot.readCount ?? 0} · Mean read: {format(snapshot.meanReadMs)} ms</Text>
+        <Text style={styles.secondary}>Last buffer span: {format(snapshot.bufferSpanMs)} ms · Next delay: {snapshot.nextDelayMs ?? '—'} ms</Text>
+        <Text style={styles.secondary}>Reads exceeding their observed buffer span: {snapshot.slowReads ?? 0} · No-new-frame samples: {snapshot.idleSamples ?? 0}</Text>
+        <Text style={styles.secondary}>CPU time for monitoring run (excludes dumpsys child processes): app {format(snapshot.appCpuMs == null ? null : snapshot.appCpuMs / 1000)} s · privileged service {format(snapshot.serviceCpuMs == null ? null : snapshot.serviceCpuMs / 1000)} s</Text>
+        <Text style={styles.secondary}>Idle samples do not lower the active minimum. Actual long presentation intervals still affect average and 1% low.</Text>
+        <Text style={styles.section}>Device status</Text>
+        <Pressable style={styles.button} onPress={() => void refreshDevice()}><Text style={styles.label}>Refresh device readings</Text></Pressable>
+        {device ? <View style={styles.metrics}>
+          {([['Battery temperature',device.batteryC,' °C'],['Battery current',device.batteryMa,' mA'],['Charge level',device.batteryPercent,'%'],['Display refresh here',device.dashboardDisplayHz,' Hz'],['Thermal status',device.thermalStatus,'']] as const).map(([label,value,unit]) =>
+            <View key={label} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{value == null ? 'Unavailable' : format(value)+unit}</Text></View>)}
+        </View> : null}
+        <Text style={styles.secondary}>Battery current is device-wide (negative = discharging). Thermal status is Android's 0–6 severity code. Display refresh is measured here, not in-game FPS. GPU utilization and CPU die temperature are not verified on this device.</Text>
+        {deviceError ? <Text style={styles.warning}>{deviceError}</Text> : null}
         {actions.map(([label, action]) => (
           <Pressable key={action} disabled={busy || running} style={styles.button}
             onPress={() => run(diagnostics => diagnostics[action]())}>
