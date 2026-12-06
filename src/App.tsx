@@ -4,12 +4,13 @@ import {
   NativeModules,
   View,
   Pressable,
-  SafeAreaView,
+  StatusBar,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
 } from 'react-native';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 
 type Diagnostics = {
   status(): Promise<string>;
@@ -46,6 +47,10 @@ const actions = [
 ] as const;
 
 export default function App() {
+  return <SafeAreaProvider style={styles.root}><StatusBar barStyle="light-content" /><MonitorScreen /></SafeAreaProvider>;
+}
+
+function MonitorScreen() {
   const [output, setOutput] = useState('Ready');
   const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
   const [busy, setBusy] = useState(false);
@@ -68,10 +73,12 @@ export default function App() {
           if (!disposed && version === operation.current && !inAction.current) {
             setSnapshot(next);
             monitoringRequested.current = active(next.state);
+            if (next.state === 'disconnected') setOutput('Monitoring interrupted. Restart Shizuku to begin a new session.');
             if (monitoringRequested.current && next.packageName) setGamePackage(next.packageName);
           }
         } catch (error) {
           if (!disposed && version === operation.current && !inAction.current) {
+            monitoringRequested.current = false;
             setSnapshot(old => active(old.state) ? {
               ...old, fps: null, state: 'disconnected',
               error: error instanceof Error ? error.message : String(error),
@@ -152,6 +159,7 @@ export default function App() {
         {snapshot.packageName ? <Text style={styles.secondary}>Target: {snapshot.packageName}</Text> : null}
         {snapshot.state === 'idle' ? <Text style={styles.secondary}>No new presented frames. The game may be paused or in the background.</Text> : null}
         {snapshot.error ? <Text style={styles.secondary}>{snapshot.error}</Text> : null}
+        {snapshot.state === 'disconnected' ? <Text style={styles.secondary}>Last available statistics (incomplete session). Restart Shizuku and start a new session when ready.</Text> : null}
         <Text style={styles.fps}>{format(snapshot.fps)} FPS</Text>
         <View style={styles.metrics}>
           {([['Average', snapshot.average], ['Min sample', snapshot.minimum],
