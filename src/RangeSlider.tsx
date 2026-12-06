@@ -24,7 +24,7 @@ export function RangeSlider({label,value,onCommit,disabled=false}: {label:string
       onResponderRelease={()=>{dragging.current=false;onCommit(latest.current);}}
       onResponderTerminationRequest={()=>false}
       onResponderTerminate={()=>{dragging.current=false;latest.current=value;setDraft(value);}}
-      style={[s.touch,{opacity:disabled?.5:1}]}>
+      style={[s.touch,{opacity:disabled ? 0.5 : 1}]}>
       <View pointerEvents="none" style={s.track}>
         <View style={[s.fill,{width:(draft+'%') as `${number}%`}]}/>
         <View style={[s.knob,{left:(draft+'%') as `${number}%`}]}/>
