@@ -21,6 +21,12 @@ class QStatsService : IQStatsService.Stub() {
         return started.asJson()
     }
 
+    override fun startSystemMonitoring(): String {
+        val started = monitor.startSystem()
+        cpuStartMs = android.os.Process.getElapsedCpuTime()
+        return started.asJson()
+    }
+
     private fun foregroundPackage(): String? =
         ForegroundParser.packageName(dump("activity", "activities"))
 
