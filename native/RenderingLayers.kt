@@ -13,6 +13,7 @@ internal object RenderingLayers {
 
     fun candidates(dump: String, packageName: String): List<String> {
         val token = Regex("(?<![a-zA-Z0-9_.])" + Regex.escape(packageName) + "(?![a-zA-Z0-9_.])")
+        val window = Regex("^(?:[0-9a-fA-F]+ )?" + Regex.escape(packageName) + "/[^ ]+")
         return dump.lineSequence().map(::name)
             .filter { token.containsMatchIn(it) }
             .filterNot {
@@ -20,7 +21,7 @@ internal object RenderingLayers {
                     it.startsWith("Background for") || it.contains("animation-leash") ||
                     it.contains("transition-leash") || it.contains("windowDraggingLeash")
             }
-            .filter { surfaceView.containsMatchIn(it) || it.startsWith("VRI-") }
+            .filter { surfaceView.containsMatchIn(it) || it.startsWith("VRI-") || window.containsMatchIn(it) }
             .distinct()
             .sortedByDescending {
                 when {
