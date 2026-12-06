@@ -48,6 +48,24 @@ class LiveMonitorTest {
         } finally { m.close() }
     }
 
+    @Test fun manualModeReportsForegroundForOverlayWithoutStoppingSampling() {
+        val focus = java.util.concurrent.atomic.AtomicReference<String?>("game.example")
+        val n = AtomicInteger()
+        val m = LiveMonitor({ listOf("SurfaceView-game.example") },
+            { (0..n.incrementAndGet()).map { 1_000_000_000L + it * 16_666_667L } },
+            0, 10, { focus.get() }, 10)
+        try {
+            m.start("game.example")
+            val first = await(m) { it.state == "monitoring" && it.foregroundPackage == "game.example" }
+            assertTrue(first.sampledAtNs > 0)
+            focus.set("launcher.app")
+            val next = await(m) { it.foregroundPackage == "launcher.app" && it.frames > first.frames }
+            assertFalse(next.automatic)
+            assertFalse(OverlayPolicy.visible(true,true,true,next.state,next.packageName,next.foregroundPackage,0))
+            m.stop()
+        } finally { m.close() }
+    }
+
     @Test fun repeatedFailureStopsSession() {
         val m = LiveMonitor({ error("Shizuku test failure") }, { emptyList() }, 0, 10)
         try {
