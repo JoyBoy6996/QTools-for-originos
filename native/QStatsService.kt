@@ -1,15 +1,17 @@
 package com.qstats.originos
 
 import java.util.Locale
+import org.json.JSONObject
+import org.json.JSONArray
 
 class QStatsService : IQStatsService.Stub() {
     private val monitor = LiveMonitor(::findLayers, ::presentationTimes)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
-        return monitor.start(packageName)
+        return monitor.start(packageName).asJson()
     }
-    override fun monitorSnapshot(): String = monitor.current()
-    override fun stopMonitoring(): String = monitor.stop()
+    override fun monitorSnapshot(): String = monitor.current().asJson()
+    override fun stopMonitoring(): String = monitor.stop().asJson()
 
     override fun layers(): String = surfaceFlinger("--list")
 
@@ -99,8 +101,24 @@ class QStatsService : IQStatsService.Stub() {
     }
 
     override fun destroy() {
+        monitor.close()
         kotlin.system.exitProcess(0)
     }
+
+    private fun MonitorSnapshot.asJson(): String = JSONObject()
+        .put("state", state)
+        .put("packageName", packageName ?: JSONObject.NULL)
+        .put("layer", layer ?: JSONObject.NULL)
+        .put("fps", fps ?: JSONObject.NULL)
+        .put("average", average ?: JSONObject.NULL)
+        .put("minimum", minimum ?: JSONObject.NULL)
+        .put("maximum", maximum ?: JSONObject.NULL)
+        .put("low", low ?: JSONObject.NULL)
+        .put("frames", frames)
+        .put("gaps", gaps)
+        .put("frameTimes", JSONArray(frameTimes))
+        .put("error", error ?: JSONObject.NULL)
+        .toString()
 
     private companion object {
         val PACKAGE_NAME = Regex("[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)+")
