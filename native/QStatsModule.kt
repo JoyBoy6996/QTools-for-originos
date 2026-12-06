@@ -248,6 +248,12 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
+    private fun compactSnapshot(): String {
+        val j = JSONObject(checkpoint.current())
+        j.optJSONObject("recording")?.let { it.remove("points"); it.remove("frameTimes") }
+        return j.toString()
+    }
+
     private fun persistCheckpoint(interrupted: Boolean = false) {
         persistRecording(JSONObject(checkpoint.current()).optJSONObject("recording"), interrupted)
     }
@@ -269,8 +275,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         persistRecording(record)
         val updated = JSONObject(checkpoint.current()).put("recording", record ?: JSONObject.NULL)
         checkpoint.record(updated.toString())
-        OverlayRuntime.publish(overlayToken, checkpoint.current())
-        return checkpoint.current()
+        OverlayRuntime.publish(overlayToken, compactSnapshot())
+        return compactSnapshot()
     }
 
     @ReactMethod
@@ -280,6 +286,9 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     fun startSystemMonitoring(promise: Promise) = withService(promise) { remote ->
         check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
         check(!checkpoint.isActive()) { "Stop the current monitor first." }
+        persistCheckpoint()
+        val last = JSONObject(checkpoint.current()).optJSONObject("recording")
+        check(last == null || savedFinalId == last.optString("id")) { "Previous recording could not be saved. Free storage and retry." }
         val previous = OverlaySettings.load(context)
         val response = remote.startSystemMonitoring()
         try {
@@ -370,7 +379,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun monitorSnapshot(promise: Promise) {
         submitCheckpoint(promise) {
-            JSONObject(checkpoint.current()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
+            if (!checkpoint.isActive()) persistCheckpoint()
+            JSONObject(compactSnapshot()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
                 .put("historyError", historyError ?: JSONObject.NULL)
                 .put("appCpuMs", appCpuMs() ?: JSONObject.NULL).toString()
         }
@@ -414,7 +424,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         try {
             check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
             checkpoint.record(remote.monitorSnapshot())
-            OverlayRuntime.publish(overlayToken, checkpoint.current())
+            OverlayRuntime.publish(overlayToken, compactSnapshot())
             persistCheckpoint()
             if (!checkpoint.isActive()) endCheckpointPolling()
         } catch (_: Exception) {
