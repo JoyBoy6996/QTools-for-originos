@@ -1,6 +1,9 @@
 package com.qstats.originos
 
 import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -10,12 +13,15 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import rikka.shizuku.Shizuku
 
-class QStatsModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+class QStatsModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private class ServiceRequest(val promise: Promise, val call: (IQStatsService) -> String)
 
     private val main = Handler(Looper.getMainLooper())
@@ -30,7 +36,7 @@ class QStatsModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(5)
+        .version(6)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -86,17 +92,51 @@ class QStatsModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     fun captureFrameTimes(packageName: String, promise: Promise) =
         withService(promise) { it.captureFrameTimes(packageName.trim()) }
 
+    private data class Launchable(val pkg: String, val label: String, val game: Boolean)
+
+    @Suppress("DEPRECATION")
+    private fun launchables(): List<Launchable> {
+        val pm = context.packageManager
+        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .mapNotNull { result ->
+                val app = result.activityInfo?.applicationInfo ?: return@mapNotNull null
+                if (app.packageName == context.packageName) return@mapNotNull null
+                val game = (Build.VERSION.SDK_INT >= 26 && app.category == ApplicationInfo.CATEGORY_GAME) ||
+                    (app.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                Launchable(app.packageName, app.loadLabel(pm).toString(), game)
+            }.distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
+    }
+
+    @ReactMethod
+    fun listLaunchableApps(promise: Promise) = submitCheckpoint(promise) {
+        JSONArray(launchables().map {
+            JSONObject().put("packageName", it.pkg).put("label", it.label).put("game", it.game)
+        }).toString()
+    }
+
+    @ReactMethod
+    fun startAutoMonitoring(extraPackages: ReadableArray, promise: Promise) {
+        val extras = (0 until extraPackages.size()).mapNotNull { extraPackages.getString(it) }.toSet()
+        withService(promise) { remote ->
+            val apps = launchables()
+            val games = apps.filter { it.game || it.pkg in extras }.map { it.pkg }.toTypedArray()
+            beginCheckpoint(remote, remote.startAutoMonitoring(games))
+        }
+    }
+
     @ReactMethod
     fun startMonitoring(packageName: String, promise: Promise) =
         withService(promise) { remote ->
-            val started = checkpoint.record(remote.startMonitoring(packageName.trim()))
-            checkpointTask?.cancel(false)
-            monitorRemote = remote
-            checkpointTask = worker.scheduleWithFixedDelay({
-                refreshCheckpoint()
-            }, 0, 500, TimeUnit.MILLISECONDS)
-            started
+            beginCheckpoint(remote, remote.startMonitoring(packageName.trim()))
         }
+
+    private fun beginCheckpoint(remote: IQStatsService, response: String): String {
+        val started = checkpoint.record(response)
+        checkpointTask?.cancel(false)
+        monitorRemote = remote
+        checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, 500, TimeUnit.MILLISECONDS)
+        return started
+    }
 
     @ReactMethod
     fun monitorSnapshot(promise: Promise) {
