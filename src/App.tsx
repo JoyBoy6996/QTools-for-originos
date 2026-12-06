@@ -37,6 +37,8 @@ type Snapshot = {
   layerChanges?: number;
   bufferFrames?: number;
   maxReadMs?: number;
+  elapsedMs?: number;
+  observedMs?: number;
   frameTimes?: number[];
   error?: string | null;
 };
@@ -174,9 +176,11 @@ function MonitorScreen() {
             </View>
           ))}
         </View>
-        <Text style={styles.secondary}>Counted frames: {snapshot.frames ?? 0} · Discontinuities: {snapshot.gaps ?? 0}</Text>
+        <Text style={styles.secondary}>Counted frame intervals: {snapshot.frames ?? 0} · Discontinuities: {snapshot.gaps ?? 0}</Text>
         <Text style={styles.secondary}>Buffer overlap losses: {snapshot.overlapLosses ?? 0} · Layer/reset gaps: {snapshot.layerChanges ?? 0}</Text>
         <Text style={styles.secondary}>Largest frame buffer: {snapshot.bufferFrames ?? 0} · Slowest latency read: {snapshot.maxReadMs ?? 0} ms</Text>
+        <Text style={styles.secondary}>Session elapsed (including 8 s startup): {((snapshot.elapsedMs ?? 0) / 1000).toFixed(2)} s · Observed interval time: {((snapshot.observedMs ?? 0) / 1000).toFixed(2)} s</Text>
+        {(snapshot.observedMs ?? 0) > (snapshot.elapsedMs ?? 0) + 1000 ? <Text style={styles.secondary}>Timing mismatch: observed intervals exceed elapsed session time. Statistics may be unreliable.</Text> : null}
         {(snapshot.gaps ?? 0) > 0 ? <Text style={styles.secondary}>Incomplete intervals: statistics exclude unobserved gaps.</Text> : null}
         {snapshot.layer ? <Text selectable style={styles.secondary}>{snapshot.layer}</Text> : null}
         <Text style={styles.label}>Frame times · last 120 intervals (ms)</Text>
