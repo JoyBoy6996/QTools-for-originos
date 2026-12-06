@@ -56,16 +56,19 @@ export default function App() {
   const monitoringRequested = useRef(false);
   useEffect(() => {
     let disposed = false;
+    let initial = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
       if (!native || disposed) return;
-      if (monitoringRequested.current && !inAction.current && AppState.currentState === 'active') {
+      if ((initial || monitoringRequested.current) && !inAction.current && AppState.currentState === 'active') {
+        initial = false;
         const version = operation.current;
         try {
           const next = JSON.parse(await native.monitorSnapshot()) as Snapshot;
           if (!disposed && version === operation.current && !inAction.current) {
             setSnapshot(next);
-            if (next.state === 'stopped' || next.state === 'error') monitoringRequested.current = false;
+            monitoringRequested.current = active(next.state);
+            if (monitoringRequested.current && next.packageName) setGamePackage(next.packageName);
           }
         } catch (error) {
           if (!disposed && version === operation.current && !inAction.current) {
