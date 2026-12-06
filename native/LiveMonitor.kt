@@ -1,22 +1,37 @@
 package com.qstats.originos
 
-import org.json.JSONObject
-import org.json.JSONArray
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
+internal data class MonitorSnapshot(
+    val state: String,
+    val packageName: String? = null,
+    val layer: String? = null,
+    val fps: Double? = null,
+    val average: Double? = null,
+    val minimum: Double? = null,
+    val maximum: Double? = null,
+    val low: Double? = null,
+    val frames: Long = 0L,
+    val gaps: Int = 0,
+    val frameTimes: List<Double> = emptyList(),
+    val error: String? = null
+)
+
 /** Samples in the privileged process, not the React Native event loop. */
 internal class LiveMonitor(
     private val findLayers: (String) -> List<String>,
-    private val readFrames: (String) -> List<Long>
+    private val readFrames: (String) -> List<Long>,
+    private val initialDelayMs: Long = 8_000,
+    private val intervalMs: Long = 500
 ) {
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private var task: ScheduledFuture<*>? = null
     private var generation = 0L
-    @Volatile private var snapshot = JSONObject().put("state", "stopped").toString()
+    @Volatile private var snapshot = MonitorSnapshot("stopped")
 
-    @Synchronized fun start(packageName: String): String {
+    @Synchronized fun start(packageName: String): MonitorSnapshot {
         check(task == null) { "Stop the current session first." }
         val token = ++generation
         val tracker = FrameTracker()
@@ -25,7 +40,7 @@ internal class LiveMonitor(
         var stale = 0
         var failures = 0
         var latest = 0L
-        snapshot = JSONObject().put("state", "searching").put("packageName", packageName).toString()
+        snapshot = MonitorSnapshot("searching", packageName)
         task = executor.scheduleWithFixedDelay({
             try {
                 ticks++
@@ -85,37 +100,34 @@ internal class LiveMonitor(
                     }
                 }
             }
-        }, 8_000, 500, TimeUnit.MILLISECONDS)
+        }, initialDelayMs, intervalMs, TimeUnit.MILLISECONDS)
         return snapshot
     }
 
-    fun current(): String = snapshot
+    fun current(): MonitorSnapshot = snapshot
 
-    @Synchronized fun stop(): String = stopWithState("stopped")
+    @Synchronized fun stop(): MonitorSnapshot = stopWithState("stopped")
 
-    private fun stopWithState(state: String): String {
+    private fun stopWithState(state: String): MonitorSnapshot {
         generation++
         task?.cancel(true)
         task = null
-        snapshot = JSONObject(snapshot).put("state", state).put("fps", JSONObject.NULL).toString()
+        snapshot = snapshot.copy(state = state, fps = null)
         return snapshot
+    }
+
+    @Synchronized fun close() {
+        stopWithState("stopped")
+        executor.shutdownNow()
     }
 
     @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String, layer: String?, state: String, error: String? = null) {
         if (token != generation) return
-        snapshot = JSONObject()
-            .put("state", state)
-            .put("packageName", pkg)
-            .put("layer", layer ?: JSONObject.NULL)
-            .put("fps", if (state == "monitoring" || state == "idle") tracker.fps ?: JSONObject.NULL else JSONObject.NULL)
-            .put("average", tracker.average ?: JSONObject.NULL)
-            .put("minimum", tracker.minimum ?: JSONObject.NULL)
-            .put("maximum", tracker.maximum ?: JSONObject.NULL)
-            .put("low", tracker.low ?: JSONObject.NULL)
-            .put("frames", tracker.frames)
-            .put("gaps", tracker.gaps)
-            .put("frameTimes", JSONArray(tracker.graph))
-            .put("error", error ?: JSONObject.NULL)
-            .toString()
+        snapshot = MonitorSnapshot(
+            state, pkg, layer,
+            if (state == "monitoring" || state == "idle") tracker.fps else null,
+            tracker.average, tracker.minimum, tracker.maximum, tracker.low,
+            tracker.frames, tracker.gaps, tracker.graph, error
+        )
     }
 }
