@@ -398,6 +398,7 @@ function MonitorScreen() {
         {tab === 'Overlay' && <>
           <Pressable style={styles.button} onPress={() => setTab('FPS')}><Text style={styles.label}>‹ FPS</Text></Pressable>
           <Text style={styles.section}>Customize your widget</Text>
+          <Pressable disabled={busy || overlayBusy} onPress={()=>void changeOverlay({enabled:!overlay.enabled})} style={styles.button}><Text style={styles.label}>{overlay.enabled?'Hide widget':'Show widget'}</Text></Pressable>
           <View style={styles.preview}>
             <Text style={[styles.fps,{fontSize:28 * (0.75 + 0.75 * overlay.size / 100), opacity:overlay.opacity/100, color: overlay.color === 'white' ? '#ffffff' : overlay.color === 'amber' ? '#ffd166' : overlay.color === 'cyan' ? '#67e8f9' : '#a9e8ce'}]}>— FPS</Text>
             {overlay.detailed ? <Text style={styles.label}>AVG —     1% —</Text> : null}
@@ -472,7 +473,9 @@ function MonitorScreen() {
         {(snapshot.gaps ?? 0) > 0 ? <Text style={styles.secondary}>Incomplete intervals: statistics exclude unobserved gaps.</Text> : null}
         {snapshot.layer ? <Text selectable style={styles.secondary}>Rendering layer: {snapshot.layer}</Text> :
           snapshot.lastRenderingLayer ? <Text selectable style={styles.secondary}>Last measured layer: {snapshot.lastRenderingLayer}</Text> : null}
-        {!automatic ? <>
+        {!running ? <>
+          <Text style={styles.label}>Manual capture package</Text>
+          <TextInput accessibilityLabel="Package for diagnostics" value={gamePackage} onChangeText={setGamePackage} autoCorrect={false} autoCapitalize="none" style={styles.input}/>
           <Text style={styles.secondary}>Open the game first. After starting capture, switch back within 8 seconds, play for at least 12 seconds, then return.</Text>
           <Pressable disabled={busy || running || !gamePackage.trim()}
             onPress={() => run(diagnostics => diagnostics.captureFrameTimes(gamePackage.trim()), 'Capture scheduled. Switch to the game now.')}
