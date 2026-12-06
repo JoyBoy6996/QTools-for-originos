@@ -22,6 +22,20 @@ s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
 s=s.replace('applicationId "com.qstats"','applicationId "com.qstats.originos"')
 p.write_text(s)
 p=Path('android/app/src/main/AndroidManifest.xml')
-s=p.read_text().replace('<application','<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />\n    <application',1)
-p.write_text(s)
+s = p.read_text().replace(
+    '<application',
+    '<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />\n    <application',
+    1,
+)
+provider = '''        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+'''
+closing_tag = '    </application>'
+assert closing_tag in s, 'QStats Android manifest is missing its closing application tag'
+p.write_text(s.replace(closing_tag, provider + closing_tag, 1))
 PY
