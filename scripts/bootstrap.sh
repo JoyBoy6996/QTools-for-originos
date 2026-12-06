@@ -30,6 +30,14 @@ s = p.read_text().replace(
     '<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />\n    <application',
     1,
 )
+queries = '''    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+'''
+s = s.replace('    <application', queries + '    <application', 1)
 provider = '''        <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
