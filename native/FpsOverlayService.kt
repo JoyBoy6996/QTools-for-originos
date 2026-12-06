@@ -56,11 +56,14 @@ class FpsOverlayService : Service() {
     private var choosing = false
     private var commandPendingUntil = 0L
     private val menuTimeout = Runnable {
-        if (choosing && !stopping && OverlayRuntime.reading?.token == token) {
+        if (choosing && !stopping && OverlayRuntime.reading?.token == token && Settings.canDrawOverlays(this) &&
+            OverlaySettings.load(this).let { it.enabled && !it.locked && it.opacity > 0 } &&
+            (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
+            !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) {
             choosing = false
             sendRecording(0)
             resizeWidget()
-        }
+        } else { choosing = false; resizeWidget() }
     }
     private var startX = 0
     private var startY = 0
@@ -144,9 +147,8 @@ class FpsOverlayService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .addAction(Notification.Action.Builder(null, if (config.enabled) "Hide overlay" else "Show overlay", action(ACTION_HIDE, 11)).build())
-            .addAction(Notification.Action.Builder(null, if (config.locked) "Unlock drag" else "Lock touches", action(ACTION_LOCK, 12)).build())
             .addAction(Notification.Action.Builder(null, if (isRecording()) "Stop recording" else "Record manually", action(ACTION_RECORD, 14)).build())
+            .addAction(Notification.Action.Builder(null, if (config.locked) "Interactive mode" else "Touch-through", action(ACTION_LOCK, 12)).build())
             .addAction(Notification.Action.Builder(null, "Stop monitor", action(ACTION_STOP, 13)).build())
             .build()
     }
