@@ -1,6 +1,8 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
+  AppState,
   NativeModules,
+  View,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -14,7 +16,27 @@ type Diagnostics = {
   authorize(): Promise<string>;
   layers(): Promise<string>;
   captureFrameTimes(packageName: string): Promise<string>;
+  startMonitoring(packageName: string): Promise<string>;
+  monitorSnapshot(): Promise<string>;
+  stopMonitoring(): Promise<string>;
 };
+
+type Snapshot = {
+  state: string;
+  packageName?: string;
+  layer?: string | null;
+  fps?: number | null;
+  average?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
+  low?: number | null;
+  frames?: number;
+  gaps?: number;
+  frameTimes?: number[];
+  error?: string | null;
+};
+const active = (s: string) => !['stopped', 'error', 'disconnected'].includes(s);
+const format = (v?: number | null) => v == null ? '—' : v.toFixed(2);
 
 const native = NativeModules.QStats as Diagnostics | undefined;
 const actions = [
@@ -27,8 +49,56 @@ export default function App() {
   const [output, setOutput] = useState('Ready');
   const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
   const [busy, setBusy] = useState(false);
+  const [snapshot, setSnapshot] = useState<Snapshot>({state: 'stopped'});
+  const operation = useRef(0);
+  const inAction = useRef(false);
+  const running = active(snapshot.state);
+  useEffect(() => {
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function poll() {
+      if (!native || disposed) return;
+      if (!inAction.current && AppState.currentState === 'active') {
+        const version = operation.current;
+        try {
+          const next = JSON.parse(await native.monitorSnapshot()) as Snapshot;
+          if (!disposed && version === operation.current && !inAction.current) setSnapshot(next);
+        } catch (error) {
+          if (!disposed && version === operation.current && !inAction.current) {
+            setSnapshot(old => active(old.state) ? {
+              ...old, fps: null, state: 'disconnected',
+              error: error instanceof Error ? error.message : String(error),
+            } : old);
+          }
+        }
+      }
+      if (!disposed) timer = setTimeout(poll, 500);
+    }
+    void poll();
+    return () => { disposed = true; if (timer) clearTimeout(timer); };
+  }, []);
+
+  async function control(start: boolean) {
+    if (inAction.current || !native) return;
+    inAction.current = true;
+    operation.current++;
+    setBusy(true);
+    try {
+      const raw = start ? await native.startMonitoring(gamePackage.trim()) : await native.stopMonitoring();
+      setSnapshot(JSON.parse(raw) as Snapshot);
+      setOutput(start ? 'Monitoring started. Switch to the game.' : 'Monitoring stopped.');
+    } catch (error) {
+      setOutput(error instanceof Error ? error.message : String(error));
+    } finally {
+      inAction.current = false;
+      setBusy(false);
+    }
+  }
 
   async function run(action: (diagnostics: Diagnostics) => Promise<string>, message = 'Working…') {
+    if (inAction.current) return;
+    inAction.current = true;
+    operation.current++;
     setBusy(true);
     setOutput(message);
     try {
@@ -39,6 +109,7 @@ export default function App() {
     } catch (error) {
       setOutput(error instanceof Error ? error.message : String(error));
     } finally {
+      inAction.current = false;
       setBusy(false);
     }
   }
@@ -47,9 +118,9 @@ export default function App() {
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>QStats</Text>
-        <Text style={styles.secondary}>OriginOS · Phase 1 diagnostics</Text>
+        <Text style={styles.secondary}>OriginOS · Phase 2 live monitor</Text>
         {actions.map(([label, action]) => (
-          <Pressable key={action} disabled={busy} style={styles.button}
+          <Pressable key={action} disabled={busy || running} style={styles.button}
             onPress={() => run(diagnostics => diagnostics[action]())}>
             <Text style={styles.label}>{label}</Text>
           </Pressable>
@@ -59,17 +130,43 @@ export default function App() {
           accessibilityLabel="Game package name"
           autoCapitalize="none"
           autoCorrect={false}
-          editable={!busy}
+          editable={!busy && !running}
           onChangeText={setGamePackage}
           style={styles.input}
           value={gamePackage}
         />
+        <Pressable disabled={busy || (!running && !gamePackage.trim())}
+          onPress={() => control(!running)} style={styles.button}>
+          <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start live monitoring'}</Text>
+        </Pressable>
+        <Text style={styles.secondary}>Start monitoring, switch to the game, then return to view results. No floating overlay yet.</Text>
+        <Text style={styles.label}>State: {snapshot.state}</Text>
+        {snapshot.error ? <Text style={styles.secondary}>{snapshot.error}</Text> : null}
+        <Text style={styles.fps}>{format(snapshot.fps)} FPS</Text>
+        <View style={styles.metrics}>
+          {([['Average', snapshot.average], ['Min sample', snapshot.minimum],
+             ['Max sample', snapshot.maximum], ['1% low (recent)', snapshot.low]] as const).map(([name, value]) => (
+            <View key={name} style={styles.metric}>
+              <Text style={styles.secondary}>{name}</Text>
+              <Text style={styles.label}>{format(value)}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={styles.secondary}>Counted frames: {snapshot.frames ?? 0} · Discontinuities: {snapshot.gaps ?? 0}</Text>
+        {snapshot.layer ? <Text selectable style={styles.secondary}>{snapshot.layer}</Text> : null}
+        <Text style={styles.label}>Frame times · last 120 intervals (ms)</Text>
+        <View style={styles.graph}>
+          {(snapshot.frameTimes ?? []).map((ms, i) => (
+            <View key={i} style={{flex: 1, height: Math.min(80, Math.max(1, ms)), backgroundColor: '#a9e8ce'}} />
+          ))}
+        </View>
+        <Text style={styles.secondary}>Bar height capped at 80 ms. Average uses observed complete intervals; 1% low uses up to 6,000 recent intervals and needs 100.</Text>
         <Text style={styles.secondary}>
           Open the game first. After starting capture, switch back to the game within 8 seconds,
           play for at least 12 seconds, then return to QStats.
         </Text>
         <Pressable
-          disabled={busy || !gamePackage.trim()}
+          disabled={busy || running || !gamePackage.trim()}
           onPress={() => run(
             diagnostics => diagnostics.captureFrameTimes(gamePackage.trim()),
             'Capture scheduled. Switch to the game now.',
@@ -91,5 +188,9 @@ const styles = StyleSheet.create({
   button: {padding: 16, backgroundColor: '#253449', borderRadius: 12},
   label: {color: '#fff', fontWeight: '600'},
   input: {padding: 12, color: '#fff', borderColor: '#526279', borderWidth: 1, borderRadius: 8},
+  fps: {fontSize: 42, fontWeight: '700', color: '#a9e8ce'},
+  metrics: {flexDirection: 'row', flexWrap: 'wrap', gap: 12},
+  metric: {width: '45%', backgroundColor: '#253449', padding: 12, borderRadius: 10},
+  graph: {height: 80, flexDirection: 'row', alignItems: 'flex-end', gap: 1, backgroundColor: '#253449'},
   output: {color: '#a9e8ce', fontFamily: 'monospace', fontSize: 12},
 });
