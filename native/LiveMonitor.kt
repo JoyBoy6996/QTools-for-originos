@@ -16,7 +16,11 @@ internal data class MonitorSnapshot(
     val frames: Long = 0L,
     val gaps: Int = 0,
     val frameTimes: List<Double> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
+    val overlapLosses: Int = 0,
+    val layerChanges: Int = 0,
+    val bufferFrames: Int = 0,
+    val maxReadMs: Long = 0
 )
 
 /** Samples in the privileged process, not the React Native event loop. */
@@ -24,7 +28,7 @@ internal class LiveMonitor(
     private val findLayers: (String) -> List<String>,
     private val readFrames: (String) -> List<Long>,
     private val initialDelayMs: Long = 8_000,
-    private val intervalMs: Long = 500
+    private val intervalMs: Long = 200
 ) {
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private var task: ScheduledFuture<*>? = null
@@ -40,6 +44,8 @@ internal class LiveMonitor(
         var stale = 0
         var failures = 0
         var latest = 0L
+        var bufferFrames = 0
+        var maxReadMs = 0L
         snapshot = MonitorSnapshot("searching", packageName)
         task = executor.scheduleWithFixedDelay({
             try {
@@ -71,9 +77,12 @@ internal class LiveMonitor(
                 }
                 val target = layer
                 if (target == null) {
-                    publish(token, tracker, packageName, null, "searching")
+                    publish(token, tracker, packageName, null, "searching", bufferFrames = bufferFrames, maxReadMs = maxReadMs)
                 } else {
+                    val readStart = System.nanoTime()
                     val times = readFrames(target)
+                    maxReadMs = maxOf(maxReadMs, (System.nanoTime() - readStart) / 1_000_000)
+                    bufferFrames = maxOf(bufferFrames, times.size)
                     tracker.accept(times)
                     latest = maxOf(latest, times.lastOrNull() ?: 0L)
                     stale = if (times.isEmpty() || tracker.fps == 0.0) stale + 1 else 0
@@ -83,7 +92,7 @@ internal class LiveMonitor(
                         tracker.fps == 0.0 -> "idle"
                         else -> "monitoring"
                     }
-                    publish(token, tracker, packageName, target, state)
+                    publish(token, tracker, packageName, target, state, bufferFrames = bufferFrames, maxReadMs = maxReadMs)
                 }
                 failures = 0
             } catch (error: Exception) {
@@ -92,7 +101,7 @@ internal class LiveMonitor(
                     tracker.resetLayer()
                     layer = null
                     latest = 0L
-                    publish(token, tracker, packageName, null, "unavailable", error.message ?: "Sampling failed")
+                    publish(token, tracker, packageName, null, "unavailable", error.message ?: "Sampling failed", bufferFrames, maxReadMs)
                     if (failures >= 3) {
                         synchronized(this) {
                             if (token == generation) stopWithState("error")
@@ -121,13 +130,14 @@ internal class LiveMonitor(
         executor.shutdownNow()
     }
 
-    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String, layer: String?, state: String, error: String? = null) {
+    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String, layer: String?, state: String, error: String? = null, bufferFrames: Int = 0, maxReadMs: Long = 0) {
         if (token != generation) return
         snapshot = MonitorSnapshot(
             state, pkg, layer,
             if (state == "monitoring" || state == "idle") tracker.fps else null,
             tracker.average, tracker.minimum, tracker.maximum, tracker.low,
-            tracker.frames, tracker.gaps, tracker.graph, error
+            tracker.frames, tracker.gaps, tracker.graph, error,
+            tracker.overlapLosses, tracker.layerChanges, bufferFrames, maxReadMs
         )
     }
 }
