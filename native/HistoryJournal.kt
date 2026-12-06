@@ -16,9 +16,12 @@ internal class HistoryJournal(private val write: (HistoryEntry) -> Unit,
     private var finalizedThrough = -1
 
     fun begin(id: String) {
-        finish("interrupted")
-        runId = id
-        finalizedThrough = -1
+        try { finish("interrupted") } finally {
+            current = null
+            lastWrite = Long.MIN_VALUE
+            runId = id
+            finalizedThrough = -1
+        }
     }
 
     fun accept(sample: HistorySample, wall: Long, clock: Long, terminal: String? = null) {
