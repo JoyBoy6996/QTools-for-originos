@@ -1,0 +1,357 @@
+import React,{createContext,useContext,useEffect,useRef,useState,useMemo} from 'react';
+import {AppState,PermissionsAndroid,Platform,NativeModules} from 'react-native';
+import {appendLive,LivePoint} from './UIModel';
+export type Diagnostics = {
+  status(): Promise<string>;
+  connectionStatus(): Promise<string>;
+  deviceDiagnostics(): Promise<string>;
+  timeStats(packageName: string): Promise<string>;
+  overlaySettings(): Promise<string>;
+  saveOverlaySettings(raw: string): Promise<string>;
+  requestOverlayPermission(): Promise<string>;
+  authorize(): Promise<string>;
+  layers(): Promise<string>;
+  captureFrameTimes(packageName: string): Promise<string>;
+  startMonitoring(packageName: string): Promise<string>;
+  listLaunchableApps(): Promise<string>;
+  getIncludedGames(): Promise<string>;
+  saveIncludedGames(raw: string): Promise<string>;
+  startAutoMonitoring(extraPackages: string[]): Promise<string>;
+  startOverlayMonitoring(extraPackages: string[]): Promise<string>;
+  startSystemMonitoring(): Promise<string>;
+  controlRecording(minutes: number): Promise<string>;
+  monitorSnapshot(): Promise<string>;
+  stopMonitoring(): Promise<string>;
+};
+
+export type OverlayConfig = {
+  enabled: boolean; locked: boolean; detailed: boolean; graph: boolean;
+  size: number; opacity: number; color: string; permitted: boolean;
+};
+const defaultOverlay: OverlayConfig = {enabled:false, locked:false, detailed:false,
+  graph:false, size:33, opacity:75, color:'mint', permitted:false};
+export type Launchable = {packageName: string; label: string; game: boolean};
+export type Snapshot = {
+  recording?: {id: string; active: boolean; recordingElapsedMs: number; durationMinutes: number; historyStatus: string} | null;
+  automatic?: boolean;
+  foregroundPackage?: string | null;
+  gameSwitches?: number;
+  lastRenderingLayer?: string | null;
+  overlayError?: string | null;
+  historyError?: string | null;
+  readCount?: number;
+  meanReadMs?: number;
+  bufferSpanMs?: number;
+  nextDelayMs?: number;
+  idleSamples?: number;
+  slowReads?: number;
+  serviceCpuMs?: number;
+  appCpuMs?: number;
+  sampledAtNs?: number;
+  state: string;
+  packageName?: string;
+  layer?: string | null;
+  fps?: number | null;
+  average?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
+  low?: number | null;
+  frames?: number;
+  gaps?: number;
+  overlapLosses?: number;
+  layerChanges?: number;
+  bufferFrames?: number;
+  maxReadMs?: number;
+  elapsedMs?: number;
+  observedMs?: number;
+  frameTimes?: number[];
+  error?: string | null;
+};
+const active = (s: string) => !['stopped', 'error', 'disconnected'].includes(s);
+export const native = NativeModules.QTools as Diagnostics | undefined;
+
+function useController() {
+  const [output, setOutput] = useState('Ready');
+  const [actionError,setActionError]=useState('');
+  const [diagnosticOutput,setDiagnosticOutput]=useState('');
+  const [device, setDevice] = useState<Record<string, any> | null>(null);
+  const [deviceError, setDeviceError] = useState('');
+  async function refreshDevice() {
+    if (!native) return;
+    try { setDevice(JSON.parse(await native.deviceDiagnostics())); setDeviceError(''); }
+    catch (error) { setDeviceError(String(error)); }
+  }
+  const [tab,setTab]=useState<string>('Home');
+  const visible=useRef(tab);visible.current=tab;
+  useEffect(() => {
+    if (tab !== 'Home' && tab !== 'Hardware') return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function update() {
+      if (AppState.currentState === 'active' && !disposed) await refreshDevice();
+      if (!disposed) timer = setTimeout(update, 2000);
+    }
+    void update();
+    return () => {disposed = true; if(timer)clearTimeout(timer);};
+  }, [tab]);
+  const [gamePackage, setGamePackage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [overlay, setOverlay] = useState<OverlayConfig>(defaultOverlay);
+  const [overlayBusy, setOverlayBusy] = useState(false);
+  const [overlayError, setOverlayError] = useState('');
+  const overlayChanging = useRef(false);
+  const overlayVersion = useRef(0);
+  async function refreshOverlay() {
+    if (!native || overlayChanging.current) return;
+    const version = overlayVersion.current;
+    try {
+      const next = JSON.parse(await native.overlaySettings()) as OverlayConfig;
+      if (!overlayChanging.current && version === overlayVersion.current) setOverlay(next);
+    } catch (error) { setOverlayError(String(error)); }
+  }
+  useEffect(() => {
+    void refreshOverlay();
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshOverlay();
+    });
+    return () => sub.remove();
+  }, []);
+  async function changeOverlay(patch: Partial<OverlayConfig>) {
+    if (!native || overlayChanging.current) return;
+    overlayChanging.current = true;
+    overlayVersion.current++;
+    setOverlayBusy(true); setOverlayError('');
+    try {
+      const current=JSON.parse(await native.overlaySettings()) as OverlayConfig;
+      const next = JSON.parse(await native.saveOverlaySettings(JSON.stringify({...current, ...patch, sizeScale:2}))) as OverlayConfig;
+      setOverlay(next);
+    } catch (error) { setOverlayError(String(error)); }
+    finally { overlayChanging.current = false; setOverlayBusy(false); }
+  }
+  async function overlayPermission() {
+    if (!native) return;
+    try { await native.requestOverlayPermission(); }
+    catch (error) { setOverlayError(String(error)); }
+  }
+  const [connection,setConnection]=useState<{connected:boolean;authorized:boolean}|null>(null);
+  const [connectionError,setConnectionError]=useState('');
+  const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);
+  const [connectionBusy,setConnectionBusy]=useState(false);
+  const connectionAction=useRef(false);
+  const [apps, setApps] = useState<Launchable[]>([]);
+  const [extraGames, setExtraGames] = useState<string[]>([]);
+  const changingGames = useRef(false);
+  const [gamesBusy, setGamesBusy] = useState(false);
+  const [search, setSearch] = useState('');
+  const [appsLoading, setAppsLoading] = useState(true);
+  const loadingApps=useRef(false);
+  const [appsError, setAppsError] = useState('');
+  const included = useMemo(()=>apps.filter(app => app.game || extraGames.includes(app.packageName)),[apps,extraGames]);
+  const labels: Record<string, string> = useMemo(()=>({...Object.fromEntries(apps.map(app => [app.packageName, app.label])), 'com.qtools.originos':'QTools'}),[apps]);
+  const unclassified = useMemo(()=>apps.filter(app => !app.game &&
+    (app.label + ' ' + app.packageName).toLowerCase().includes(search.trim().toLowerCase())),[apps,search]);
+
+  async function loadApps() {
+    if (!native) { setAppsError('Native bridge unavailable'); setAppsLoading(false); return; }
+    if(loadingApps.current)return;
+    loadingApps.current=true;setAppsLoading(true);
+    setAppsError('');
+    try {
+      const next = JSON.parse(await native.listLaunchableApps()) as Launchable[];
+      setApps(next);
+      const saved = JSON.parse(await native.getIncludedGames()) as string[];
+      setExtraGames(saved.filter(pkg => next.some(app => app.packageName === pkg && !app.game)));
+    } catch (error) {
+      setAppsError(error instanceof Error ? error.message : String(error));
+    } finally { loadingApps.current=false;setAppsLoading(false); }
+  }
+  useEffect(() => { void loadApps(); }, []);
+  async function toggleExtra(pkg: string) {
+    if (!native || changingGames.current || busy || running || appsLoading) return;
+    changingGames.current = true;
+    setGamesBusy(true); setAppsError('');
+    try {
+      const next = extraGames.includes(pkg) ? extraGames.filter(x => x !== pkg) : [...extraGames, pkg];
+      setExtraGames(JSON.parse(await native.saveIncludedGames(JSON.stringify(next))) as string[]);
+    } catch (error) { setAppsError(String(error)); }
+    finally { changingGames.current = false; setGamesBusy(false); }
+  }
+  const [snapshot, setSnapshot] = useState<Snapshot>({state: 'stopped'});
+  const [live,setLive]=useState<LivePoint[]>([]);
+  const lastSample=useRef<{key:string;pkg:string;at:number}|null>(null);
+  function receive(next:Snapshot){
+    const detail=visible.current==='FPS'||visible.current==='Diagnostics';
+    setSnapshot(old=>detail||old.state!==next.state||old.recording?.id!==next.recording?.id||old.recording?.active!==next.recording?.active||old.error!==next.error||old.overlayError!==next.overlayError||old.historyError!==next.historyError?next:old);
+    if(!active(next.state)){lastSample.current=null;setLive(old=>old.length?[]:old);return;}
+    if(visible.current!=='FPS')return;
+    const now=Date.now(),pkg=next.foregroundPackage??'',key=String(next.sampledAtNs??0)+':'+next.state+':'+pkg;
+    const last=lastSample.current;
+    if(last?.key===key)return;
+    const reset=!last||last.pkg!==pkg||now<=last.at||now-last.at>30000;
+    const fps=next.state==='monitoring'||next.state==='idle'?next.fps:null;
+    setLive(old=>appendLive(!reset&&last&&now-last.at>1800?appendLive(old,last.at+500,null):old,now,fps,reset));
+    lastSample.current={key,pkg,at:now};
+  }
+  const operation = useRef(0);
+  const inAction = useRef(false);
+  const running = active(snapshot.state);
+  const monitoringRequested = useRef(false);
+  const notificationPrompted=useRef(false);
+  useEffect(()=>{
+    if(tab!=='Settings'&&tab!=='Permissions')return;
+    let disposed=false;
+    let refreshing=false;
+    async function update(){
+      if(!native||disposed||refreshing||AppState.currentState!=='active')return;
+      refreshing=true;
+      try{
+        const status=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean};
+        const allowed=Platform.OS!=='android'||Number(Platform.Version)<33||await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        if(!disposed){setConnection(status);setNotificationAllowed(allowed);setConnectionError('');}
+        if(!disposed)void refreshOverlay();
+      }catch(error){if(!disposed){setConnection(null);setConnectionError(String(error));}}
+      finally{refreshing=false;}
+    }
+    void update();
+    const timer=setInterval(()=>void update(),2000);
+    const sub=AppState.addEventListener('change',state=>{if(state==='active')void update();});
+    return()=>{disposed=true;clearInterval(timer);sub.remove();};
+  },[tab]);
+  async function requestConnection(action:'shizuku'|'overlay'|'notifications'){
+    if(connectionAction.current||!native)return;
+    connectionAction.current=true;setConnectionBusy(true);setConnectionError('');
+    try{
+      if(action==='shizuku')await native.authorize();
+      else if(action==='overlay')await native.requestOverlayPermission();
+      else if(Platform.OS==='android'&&Number(Platform.Version)>=33){
+        const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        setNotificationAllowed(result===PermissionsAndroid.RESULTS.GRANTED);
+        if(result===PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)setConnectionError('Enable notifications from Android app settings.');
+      }
+    }catch(error){setConnectionError(String(error));}
+    finally{connectionAction.current=false;setConnectionBusy(false);}
+  }
+  useEffect(() => {
+    let disposed = false;
+    let initial = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function poll() {
+      if (!native || disposed) return;
+      if ((initial || monitoringRequested.current) && !inAction.current && AppState.currentState === 'active') {
+        initial = false;
+        const version = operation.current;
+        try {
+          const next = JSON.parse(await native.monitorSnapshot()) as Snapshot;
+          if (!disposed && version === operation.current && !inAction.current) {
+            receive(next);
+            monitoringRequested.current = active(next.state);
+            if (next.state === 'disconnected') setOutput('Monitoring interrupted. Restart Shizuku to begin a new session.');
+            if (monitoringRequested.current) {
+              if (!next.automatic && next.packageName) setGamePackage(next.packageName);
+            }
+          }
+        } catch (error) {
+          if (!disposed && version === operation.current && !inAction.current) {
+            // Bridge errors are transient; continue polling until the native terminal state is known.
+            setActionError(error instanceof Error ? error.message : String(error));
+            initial=true; // retry even when initial native snapshot read failed
+          }
+        }
+      }
+      if (!disposed) timer = setTimeout(poll,visible.current==='FPS'?500:1500);
+    }
+    const sub=AppState.addEventListener('change',state=>{if(state==='active')initial=true;});
+    void poll();
+    return () => { disposed = true; if (timer) clearTimeout(timer); sub.remove(); };
+  }, []);
+
+  async function control(start: boolean, enableOverlay = false) {
+    if (inAction.current || overlayChanging.current || changingGames.current || !native) return;
+    inAction.current = true;
+    operation.current++;
+    setBusy(true);setActionError('');
+    try {
+      if(start){
+        const current=JSON.parse(await native.overlaySettings()) as OverlayConfig;
+        setOverlay(current);
+        if(!current.permitted)throw Error('Allow display over other apps in Permissions.');
+        const state=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean};
+        if(!state.connected)throw Error('Start Shizuku, then try again.');
+        if(!state.authorized)throw Error('Grant Shizuku access in Permissions.');
+        setOverlayError('');setLive([]);lastSample.current=null;
+      }
+      if (start && Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+        const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+        if (!(await PermissionsAndroid.check(permission)) && !notificationPrompted.current) {
+          notificationPrompted.current=true;
+          const result = await PermissionsAndroid.request(permission);
+          if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+            setOverlayError('Notification permission denied. Monitoring can run, but notification controls may not be visible.');
+          }
+        }
+      }
+      const raw = start
+        ? (await native.startSystemMonitoring())
+        : await native.stopMonitoring();
+      const next = JSON.parse(raw) as Snapshot;
+      receive(next);
+      monitoringRequested.current = active(next.state);
+      if (start) {
+        await refreshOverlay();
+      }
+      setOutput(start && !active(next.state)
+        ? (next.error ?? 'Monitoring ended before startup completed.')
+        : start
+        ? 'System-wide FPS monitor started. Tap the overlay to record.'
+        : 'Monitoring stopped.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setOutput(message);setActionError(message);
+      if (enableOverlay) { setOverlayError(message); await refreshOverlay(); }
+      // Reconcile a session that ended or failed while the start request was pending.
+      try {
+        const next = JSON.parse(await native.monitorSnapshot()) as Snapshot;
+        receive(next);
+        monitoringRequested.current = active(next.state);
+      } catch (_) { /* Preserve the last known snapshot on bridge failure. */ }
+    } finally {
+      inAction.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function record(minutes:number) {
+    if (!native || inAction.current) return;
+    inAction.current = true; operation.current++; setBusy(true);setActionError('');
+    try {receive(JSON.parse(await native.controlRecording(minutes)) as Snapshot);setOutput(minutes<0?'Recording ended. FPS monitor remains on.':'Recording started.');}
+    catch(error) {setOutput(String(error));setActionError(String(error));}
+    finally {inAction.current=false;setBusy(false);}
+  }
+
+  async function run(action: (diagnostics: Diagnostics) => Promise<string>, message = 'Working…') {
+    if (inAction.current) return;
+    inAction.current = true;
+    operation.current++;
+    setBusy(true);
+    setDiagnosticOutput(message);
+    try {
+      if (!native) {
+        throw new Error('Native bridge unavailable');
+      }
+      setDiagnosticOutput(await action(native));
+    } catch (error) {
+      setDiagnosticOutput(error instanceof Error ? error.message : String(error));
+    } finally {
+      inAction.current = false;
+      setBusy(false);
+    }
+  }
+
+  return {device,deviceError,refreshDevice,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
+  connection,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
+  extraGames,toggleExtra,appsLoading,appsError,gamesBusy,loadApps,snapshot,running,busy,output,actionError,diagnosticOutput,gamePackage,setGamePackage,control,record,run,live};
+}
+type Controller=ReturnType<typeof useController>;
+const Context=createContext<Controller|null>(null);
+export function useQ(){const v=useContext(Context);if(!v)throw Error('Missing QTools controller');return v;}
+export function ControllerProvider({children}:{children:React.ReactNode}){const value=useController();return React.createElement(Context.Provider,{value},children);}

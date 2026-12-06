@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {modes,accents,defaults,preferences,palette,appendLive,percent,numberText,duration} from '../src/UIModel.ts';
+function luminance(hex){
+  const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+  return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+}
+function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+assert.deepEqual(preferences(null),defaults);
+assert.deepEqual(preferences({mode:'invalid',accent:'pink',haptics:false}),{...defaults,haptics:false});
+let combos=0;
+for(const mode of modes)for(const accent of accents)for(const systemLight of [false,true]){
+  const p=palette({mode,accent,haptics:true},systemLight);
+  for(const bg of [p.bg,p.surface,p.raised]){
+    for(const fg of [p.ink,p.muted,p.accent,p.danger,p.good,p.warning])assert.ok(contrast(fg,bg)>=4.5,`${mode}/${accent}: ${fg} on ${bg} = ${contrast(fg,bg)}`);
+  }
+  assert.ok(contrast(p.onAccent,p.accent)>=4.5);
+  combos++;
+}
+assert.equal(palette(defaults,false).bg,'#000000');
+assert.equal(palette({...defaults,mode:'System'},true).light,true);
+assert.equal(palette({...defaults,mode:'System'},false).light,false);
+let points=[];
+points=appendLive(points,1000,60);points=appendLive(points,1500,null);points=appendLive(points,2000,0);
+assert.deepEqual(points.map(x=>x.fps),[60,null,0]);
+assert.deepEqual(appendLive(points,1500,120),points);
+assert.equal(appendLive(points,2500,NaN).at(-1).fps,null);
+assert.equal(appendLive(points,2500,-2).at(-1).fps,null);
+assert.deepEqual(appendLive(points,3000,144,true),[{at:3000,fps:144}]);
+for(let i=1;i<200;i++)points=appendLive(points,3000+i*500,120);
+assert.ok(points.length<=61);assert.ok(points.at(-1).at-points[0].at<=30000);
+assert.equal(percent(1,0),null);assert.equal(percent(null,100),null);assert.equal(percent(200,100),100);assert.equal(percent(30,100),30);
+assert.equal(numberText(0),'0.0');assert.equal(numberText(null),'—');
+assert.equal(duration(648575000),'7d 12h 9m 35s');assert.equal(duration(66000),'1m 6s');assert.equal(duration(undefined),'—');
+console.log('PASS: '+combos+' theme/accent/system combinations, text contrast, validated preferences, bounded live series and formats');

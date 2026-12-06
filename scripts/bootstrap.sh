@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(pwd)"
 npx --yes @react-native-community/cli@18.0.0 init QTools --version 0.79.5 --directory generated --skip-git-init --pm npm
 cd generated
-npm install --save-exact react-native-safe-area-context@5.4.0 react-native-svg@15.13.0
+npm install --save-exact react-native-safe-area-context@5.4.0 react-native-svg@15.13.0 @react-navigation/native@7.1.17 @react-navigation/native-stack@7.3.26 react-native-screens@4.14.0
 mkdir -p android/app/src/test/java/com/qtools
 for f in "$ROOT"/tests/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/test/java/com/qtools/$(basename "$f")"; done
 cp "$ROOT"/src/*.tsx "$ROOT"/src/*.ts .
@@ -20,6 +20,12 @@ s=p.read_text()
 needle='PackageList(this).packages.apply {'
 assert needle in s
 p.write_text(s.replace(needle,needle+'\n              add(QToolsPackage())'))
+p=Path('android/app/src/main/java/com/qtools/MainActivity.kt')
+s=p.read_text()
+needle='class MainActivity : ReactActivity() {'
+assert needle in s, 'MainActivity template changed'
+s=s.replace(needle,needle+'\n  override fun onCreate(savedInstanceState: android.os.Bundle?) {\n    super.onCreate(null)\n  }',1)
+p.write_text(s)
 p=Path('android/app/build.gradle')
 s=p.read_text()
 s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"',1)

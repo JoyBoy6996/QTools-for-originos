@@ -1,0 +1,31 @@
+export const modes=['AMOLED','Dark','Light','System'] as const;
+export type Mode=typeof modes[number];
+export const accents=['Monochrome','Ice','Mint','Violet','Amber','Rose'] as const;
+export type Accent=typeof accents[number];
+export type Preferences={mode:Mode;accent:Accent;haptics:boolean};
+export const defaults:Preferences={mode:'AMOLED',accent:'Monochrome',haptics:true};
+export function preferences(raw:unknown):Preferences {
+  const v=(raw && typeof raw==='object'?raw:{}) as Partial<Preferences>;
+  return {mode:modes.includes(v.mode as Mode)?v.mode!:defaults.mode,accent:accents.includes(v.accent as Accent)?v.accent!:defaults.accent,haptics:typeof v.haptics==='boolean'?v.haptics:defaults.haptics};
+}
+export function palette(p:Preferences,systemLight:boolean){
+  const light=p.mode==='Light'||(p.mode==='System'&&systemLight);
+  const black=p.mode==='AMOLED';
+  const colors={Monochrome:light?'#171717':'#F5F5F5',Ice:light?'#005D9F':'#83C7FF',Mint:light?'#00694F':'#91E5C3',Violet:light?'#6743A7':'#C6AEFF',Amber:light?'#885000':'#FFD28A',Rose:light?'#A32B54':'#FF9CB7'};
+  return {light,bg:light?'#F6F6F7':black?'#000000':'#141414',surface:light?'#FFFFFF':black?'#141414':'#222222',raised:light?'#E9E9EC':black?'#242424':'#303030',ink:light?'#171717':'#F5F5F5',muted:light?'#59595F':'#A8A8AD',line:light?'#D7D7DA':'#373737',accent:colors[p.accent],onAccent:light?'#FFFFFF':'#101010',danger:light?'#AE2340':'#FF9BAF',good:light?'#00694F':'#91E5C3',warning:light?'#805100':'#FFD28A'};
+}
+export type LivePoint={at:number;fps:number|null};
+export function appendLive(points:LivePoint[],at:number,fps:unknown,reset=false):LivePoint[]{
+  const next={at,fps:typeof fps==='number'&&Number.isFinite(fps)&&fps>=0?fps:null};
+  const prev=reset?[]:points;
+  if(prev.length && at<=prev[prev.length-1].at)return prev;
+  const kept=prev.filter(x=>x.at>=at-30000).slice(-79);
+  return [...kept,next];
+}
+export const percent=(used:unknown,total:unknown)=>typeof used==='number'&&typeof total==='number'&&Number.isFinite(used)&&Number.isFinite(total)&&total>0?Math.max(0,Math.min(100,100*used/total)):null;
+export const numberText=(v:unknown,digits=1)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(digits):'—';
+export function duration(ms:unknown){
+  if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return '—';
+  const n=Math.floor(ms/1000),d=Math.floor(n/86400),h=Math.floor(n/3600)%24,m=Math.floor(n/60)%60,s=n%60;
+  return [d?d+'d':'',h?h+'h':'',m?m+'m':'',s||(!d&&!h&&!m)?s+'s':''].filter(Boolean).join(' ');
+}

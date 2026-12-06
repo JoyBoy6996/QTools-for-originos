@@ -74,6 +74,51 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     override fun getName() = "QTools"
 
+    // UI-only preferences: deliberately isolated from recording and overlay state.
+    private val uiPrefs by lazy { context.getSharedPreferences("qtools_ui", android.content.Context.MODE_PRIVATE) }
+
+    @ReactMethod
+    fun getUiPreferences(promise: Promise) {
+        promise.resolve(uiPrefs.getString("appearance", "{}") ?: "{}")
+    }
+
+    @ReactMethod
+    fun saveUiPreferences(raw: String, promise: Promise) = submitCheckpoint(promise) {
+        val input = JSONObject(raw)
+        val mode = input.optString("mode", "AMOLED")
+        val accent = input.optString("accent", "Monochrome")
+        require(mode in setOf("AMOLED","Dark","Light","System") && accent in setOf("Monochrome","Ice","Mint","Violet","Amber","Rose"))
+        val clean = JSONObject().put("mode",mode).put("accent",accent).put("haptics",input.optBoolean("haptics",true)).toString()
+        check(uiPrefs.edit().putString("appearance",clean).commit()) { "Unable to save appearance" }
+        clean
+    }
+
+    @ReactMethod
+    fun uiHaptic() {
+        main.post { currentActivity?.window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
+    }
+
+    @ReactMethod
+    fun launchApp(packageName: String, promise: Promise) {
+        main.post {
+            try {
+                val activity = currentActivity ?: error("Open QTools first")
+                val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: error("App is no longer launchable")
+                activity.startActivity(intent)
+                promise.resolve("Opened")
+            } catch(error: Exception) { promise.reject("LAUNCH",error) }
+        }
+    }
+
+    @ReactMethod
+    fun appVersion(promise: Promise) {
+        try { @Suppress("DEPRECATION")
+            val info = context.packageManager.getPackageInfo(context.packageName,0)
+            promise.resolve(info.versionName ?: "Unknown")
+        } catch(error: Exception) { promise.reject("VERSION",error) }
+    }
+
+
     private val metrics = DeviceMetrics(context)
     private val metricsWorker = Executors.newSingleThreadExecutor()
 

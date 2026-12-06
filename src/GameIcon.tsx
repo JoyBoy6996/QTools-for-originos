@@ -1,8 +1,10 @@
 import React, {useEffect, useState} from 'react';
+import {useUI} from './Design';
 import {Image, NativeModules, Text, View, StyleSheet} from 'react-native';
 
 const cache = new Map<string, string>();
 export function GameIcon({pkg, label}: {pkg: string; label: string}) {
+  const {p}=useUI();
   const [uri, setUri] = useState<string | undefined>(cache.get(pkg));
   useEffect(() => {
     let alive = true;
@@ -16,8 +18,8 @@ export function GameIcon({pkg, label}: {pkg: string; label: string}) {
     }
     return () => {alive = false;};
   }, [pkg]);
-  return uri ? <Image source={{uri}} style={s.icon} accessibilityLabel={label} /> :
-    <View style={[s.icon, s.placeholder]}><Text style={s.initial}>{label.slice(0, 1).toUpperCase()}</Text></View>;
+  return uri ? <Image source={{uri}} style={[s.icon,{backgroundColor:p.raised}]} accessibilityLabel={label} /> :
+    <View style={[s.icon, s.placeholder,{backgroundColor:p.raised}]}><Text style={[s.initial,{color:p.accent}]}>{label.slice(0, 1).toUpperCase()}</Text></View>;
 }
 const s = StyleSheet.create({
   icon: {width: 46, height: 46, borderRadius: 12, backgroundColor: '#1e2937'},

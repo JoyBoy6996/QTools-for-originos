@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const app=read('src/App.tsx'), screens=read('src/Screens.tsx'), history=read('src/HistoryScreen.tsx'),controller=read('src/Controller.ts');
+const routes=['Root','Hardware','Games','Session','Compare','Graph','Overlay','Appearance','Permissions','Diagnostics','About'];
+for(const name of routes)assert.ok(app.includes('<Stack.Screen name="'+name+'"'),'Unregistered route '+name);
+assert.ok(screens.includes("nav.navigate('Session',{id})"));
+assert.ok(history.includes("navigation.navigate('Graph'"));
+assert.ok(history.includes("navigation.navigate('Compare'"));
+assert.ok(!history.includes('if (selected) return'));
+assert.ok(screens.includes('pointerEvents={tab===t?'));
+assert.ok(app.includes("animation:reduce?'none'"));
+assert.ok(controller.includes("visible.current==='FPS'?500:1500"));
+assert.ok(controller.includes("startSystemMonitoring()"));
+assert.ok(controller.includes("controlRecording(minutes)"));
+console.log('PASS: native route registration, independent session/graph/compare routes, retained root tabs and controller boundaries (static checks)');
