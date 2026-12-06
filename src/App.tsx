@@ -33,6 +33,10 @@ type Snapshot = {
   low?: number | null;
   frames?: number;
   gaps?: number;
+  overlapLosses?: number;
+  layerChanges?: number;
+  bufferFrames?: number;
+  maxReadMs?: number;
   frameTimes?: number[];
   error?: string | null;
 };
@@ -171,6 +175,9 @@ function MonitorScreen() {
           ))}
         </View>
         <Text style={styles.secondary}>Counted frames: {snapshot.frames ?? 0} · Discontinuities: {snapshot.gaps ?? 0}</Text>
+        <Text style={styles.secondary}>Buffer overlap losses: {snapshot.overlapLosses ?? 0} · Layer/reset gaps: {snapshot.layerChanges ?? 0}</Text>
+        <Text style={styles.secondary}>Largest frame buffer: {snapshot.bufferFrames ?? 0} · Slowest latency read: {snapshot.maxReadMs ?? 0} ms</Text>
+        {(snapshot.gaps ?? 0) > 0 ? <Text style={styles.secondary}>Incomplete intervals: statistics exclude unobserved gaps.</Text> : null}
         {snapshot.layer ? <Text selectable style={styles.secondary}>{snapshot.layer}</Text> : null}
         <Text style={styles.label}>Frame times · last 120 intervals (ms)</Text>
         <View style={styles.graph}>
