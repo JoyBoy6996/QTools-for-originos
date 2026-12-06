@@ -257,7 +257,7 @@ function MonitorScreen() {
 
   return (
     <SafeAreaView style={styles.root}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView key={tab} style={{flex:1}} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.brand}><View><Text style={styles.eyebrow}>PERFORMANCE MONITOR</Text><Text style={styles.title}>QStats</Text></View><View style={styles.statusPill}><Text style={styles.accent}>{running ? '● ARMED' : '○ READY'}</Text></View></View>
         {tab === 'Home' && <>
           <View style={styles.hero}>
