@@ -1,0 +1,362 @@
+package com.qstats.originos
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.hardware.input.InputManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+class FpsOverlayService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var wm: WindowManager
+    private lateinit var notifications: NotificationManager
+    private var widget: FpsView? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var token = 0L
+    private var stopping = false
+    private var config = OverlaySettings()
+    private var notificationKey = ""
+    private var dragX = 0f
+    private var dragY = 0f
+    private var dragging = false
+    private var startX = 0
+    private var startY = 0
+    private val prefs by lazy { getSharedPreferences("qstats_overlay", MODE_PRIVATE) }
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!stopping) {
+                render()
+                if (!stopping) handler.postDelayed(this, 250)
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "QStats monitoring", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val incoming = intent?.getLongExtra("token", 0L) ?: 0L
+        if (intent?.action != ACTION_START) {
+            if (incoming != token || token == 0L || OverlayRuntime.reading?.token != token) {
+                if (token == 0L) stopSelf()
+                return START_NOT_STICKY
+            }
+            when (intent?.action) {
+                ACTION_STOP -> { terminate(true); return START_NOT_STICKY }
+                ACTION_HIDE -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(enabled = !it.enabled) })
+                ACTION_LOCK -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(locked = !it.locked) })
+            }
+            render()
+            return START_NOT_STICKY
+        }
+        if (OverlayRuntime.reading?.token != incoming || incoming == 0L) {
+            if (token == 0L) {
+                // Fulfil startForegroundService's deadline even if start was cancelled before delivery.
+                startForegroundCompat(notification("Session ended"))
+                terminate(false)
+            }
+            return START_NOT_STICKY
+        }
+        token = incoming
+        stopping = false
+        config = OverlaySettings.load(this)
+        notificationKey = ""
+        try {
+            startForegroundCompat(notification("Monitoring armed"))
+        } catch (_: Exception) {
+            terminate(true)
+            return START_NOT_STICKY
+        }
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundCompat(n: Notification) {
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(ID, n)
+    }
+
+    private fun notification(status: String): Notification {
+        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: Intent(this, MainActivity::class.java)
+        val open = PendingIntent.getActivity(this, 10, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun action(name: String, code: Int): PendingIntent = PendingIntent.getService(this, code,
+            Intent(this, FpsOverlayService::class.java).setAction(name).putExtra("token", token),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setContentTitle("QStats • FPS monitor")
+            .setContentText(status)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .addAction(Notification.Action.Builder(null, if (config.enabled) "Hide overlay" else "Show overlay", action(ACTION_HIDE, 11)).build())
+            .addAction(Notification.Action.Builder(null, if (config.locked) "Unlock drag" else "Lock touches", action(ACTION_LOCK, 12)).build())
+            .addAction(Notification.Action.Builder(null, "Stop", action(ACTION_STOP, 13)).build())
+            .build()
+    }
+
+    private fun render() {
+        val reading = OverlayRuntime.reading
+        if (reading == null || reading.token != token || !OverlayRuntime.active(reading.json)) {
+            terminate(false)
+            return
+        }
+        val json = JSONObject(reading.json)
+        val previous = config
+        config = OverlaySettings.load(this)
+        val state = json.optString("state")
+        val target = json.optString("packageName").takeUnless { it == "null" || it.isBlank() }
+        val foreground = json.optString("foregroundPackage").takeUnless { it == "null" || it.isBlank() }
+        val permission = Settings.canDrawOverlays(this)
+        val screenOn = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
+            !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
+        val age = SystemClock.elapsedRealtime() - reading.receivedMs
+        val show = OverlayPolicy.visible(config.enabled, permission, screenOn, state, target, foreground, age)
+        val status = when {
+            !permission && config.enabled -> "Overlay permission required • monitoring continues"
+            age > 2000 -> "Waiting for fresh monitoring data"
+            show -> "Monitoring " + (target ?: "game")
+            else -> "Monitoring • " + state.replace('_', ' ')
+        }
+        val key = status + config.enabled + config.locked
+        if (notificationKey != key) {
+            notifications.notify(ID, notification(status))
+            notificationKey = key
+        }
+        if (!show) { removeWidget(); return }
+        try {
+            if (widget == null) createWidget()
+            val view = widget ?: return
+            val p = params ?: return
+            if (previous != config) {
+                dragging = false
+                sizeAndFlags(p)
+                restorePosition(p)
+                wm.updateViewLayout(view, p)
+            }
+            view.update(json, config)
+        } catch (_: Exception) {
+            removeWidget()
+            // Do not terminate measurement merely because OEM window policy rejects the overlay.
+        }
+    }
+
+    private fun dp(value: Float): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun bounds(): Rect {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val metrics = wm.currentWindowMetrics
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            return Rect(metrics.bounds.left + insets.left, metrics.bounds.top + insets.top,
+                metrics.bounds.right - insets.right, metrics.bounds.bottom - insets.bottom)
+        }
+        @Suppress("DEPRECATION")
+        return Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+    }
+
+    private fun sizeAndFlags(p: WindowManager.LayoutParams) {
+        val scale = config.size / 100f
+        val area = bounds()
+        p.width = min(dp((if (config.detailed) 184f else 104f) * scale), max(1, area.width()))
+        p.height = min(dp((if (config.detailed) 82f else 38f) * scale + if (config.graph) 32f * scale else 0f), max(1, area.height()))
+        p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            if (config.locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
+        val maximum = if (Build.VERSION.SDK_INT >= 31) getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch else 1f
+        p.alpha = OverlayPolicy.opacity(config.opacity / 100f, config.locked, maximum)
+    }
+
+    private fun restorePosition(p: WindowManager.LayoutParams) {
+        val area = bounds()
+        val orientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"
+        p.x = area.left + OverlayPolicy.position(prefs.getFloat(orientation + "x", 0.92f), area.width() - p.width)
+        p.y = area.top + OverlayPolicy.position(prefs.getFloat(orientation + "y", 0.04f), area.height() - p.height)
+    }
+
+    private fun savePosition(p: WindowManager.LayoutParams) {
+        val area = bounds()
+        val orientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"
+        prefs.edit().putFloat(orientation + "x", OverlayPolicy.fraction(p.x - area.left, area.width() - p.width))
+            .putFloat(orientation + "y", OverlayPolicy.fraction(p.y - area.top, area.height() - p.height)).apply()
+    }
+
+    private fun createWidget() {
+        val v = FpsView()
+        val p = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
+        p.gravity = Gravity.TOP or Gravity.LEFT
+        p.title = "QStats FPS"
+        sizeAndFlags(p)
+        restorePosition(p)
+        v.setOnTouchListener { _, event ->
+            if (config.locked) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragging = true; dragX = event.rawX; dragY = event.rawY; startX = p.x; startY = p.y; true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging) return@setOnTouchListener false
+                    val area = bounds()
+                    p.x = (startX + (event.rawX - dragX).toInt()).coerceIn(area.left, max(area.left, area.right - p.width))
+                    p.y = (startY + (event.rawY - dragY).toInt()).coerceIn(area.top, max(area.top, area.bottom - p.height))
+                    try { wm.updateViewLayout(v, p) } catch (_: Exception) { removeWidget() }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { dragging = false; savePosition(p); true }
+                else -> true
+            }
+        }
+        wm.addView(v, p)
+        widget = v
+        params = p
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Recreate to use the new usable display bounds and saved orientation-specific position.
+        removeWidget()
+        if (!stopping) render()
+    }
+
+    private fun removeWidget() {
+        val v = widget
+        widget = null; params = null; dragging = false
+        if (v != null) try { wm.removeViewImmediate(v) } catch (_: Exception) {}
+    }
+
+    private fun terminate(stopMonitor: Boolean) {
+        if (stopping) return
+        stopping = true
+        handler.removeCallbacks(tick)
+        removeWidget()
+        if (stopMonitor) OverlayRuntime.requestStop(token)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        removeWidget()
+        if (!stopping) OverlayRuntime.requestStop(token)
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private inner class FpsView : View(this@FpsOverlayService) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var fps = "—"
+        private var average = "—"
+        private var low = "—"
+        private var frameTime = "—"
+        private var graph = FloatArray(0)
+        private var style = OverlaySettings()
+        private var signature = ""
+        fun update(j: JSONObject, settings: OverlaySettings) {
+            fun format(name: String): String {
+                val number = j.optDouble(name, Double.NaN)
+                return if (number.isFinite()) String.format(Locale.US, "%.1f", number) else "—"
+            }
+            val nextFps = format("fps")
+            val nextAvg = format("average")
+            val nextLow = format("low")
+            val frame = j.optDouble("fps", Double.NaN)
+            val nextTime = if (frame.isFinite() && frame > 0) String.format(Locale.US, "%.2f", 1000 / frame) else "—"
+            val array = j.optJSONArray("frameTimes")
+            val nextGraph = if (settings.graph && array != null) FloatArray(min(60, array.length())) {
+                array.optDouble(array.length() - min(60, array.length()) + it, 0.0).toFloat()
+            } else FloatArray(0)
+            val nextSignature = listOf(nextFps, nextAvg, nextLow, nextTime, settings, nextGraph.contentHashCode()).joinToString("|")
+            if (signature == nextSignature) return
+            signature = nextSignature
+            fps = nextFps; average = nextAvg; low = nextLow; frameTime = nextTime; graph = nextGraph; style = settings
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat(); val h = height.toFloat()
+            val baseW = if (style.detailed) 184f else 104f
+            val baseH = (if (style.detailed) 82f else 38f) + if (style.graph) 32f else 0f
+            val scale = min(w / baseW, h / baseH)
+            canvas.save()
+            canvas.scale(scale, scale)
+            paint.color = Color.rgb(15, 20, 27); paint.style = Paint.Style.FILL
+            canvas.drawRoundRect(0f, 0f, baseW, baseH, 8f, 8f, paint)
+            val accent = when (style.color) {
+                "white" -> Color.WHITE
+                "amber" -> 0xffffd166.toInt()
+                "cyan" -> 0xff67e8f9.toInt()
+                else -> 0xffa9e8ce.toInt()
+            }
+            fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
+                paint.color = color; paint.textSize = size
+                paint.typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
+                canvas.drawText(s, x, y, paint)
+            }
+            text(fps, 9f, 27f, 23f, accent, true)
+            text("FPS", if (style.detailed) 100f else 77f, 26f, 10f, accent)
+            if (style.detailed) {
+                text("AVG " + average, 9f, 47f, 12f, Color.WHITE)
+                text("1% " + low, 96f, 47f, 12f, Color.WHITE)
+                text("Frame interval " + frameTime + " ms", 9f, 66f, 11f, 0xffc4ceda.toInt())
+            }
+            if (style.graph && graph.isNotEmpty()) {
+                paint.color = accent
+                val graphTop = baseH - 28f
+                val stride = (baseW - 18f) / graph.size
+                for (i in graph.indices) {
+                    val bar = graph[i].coerceIn(0f, 80f) / 80f * 23f
+                    val x = 9f + i * stride
+                    canvas.drawRect(x, graphTop + 24f - max(1f, bar), x + max(0.5f, stride - 0.6f), graphTop + 24f, paint)
+                }
+            }
+            if (!style.locked) text("••", baseW - 19f, 11f, 10f, accent)
+            canvas.restore()
+        }
+    }
+
+    companion object {
+        private const val CHANNEL = "qstats_monitor"
+        private const val ID = 4120
+        const val ACTION_START = "com.qstats.originos.START_MONITOR"
+        private const val ACTION_STOP = "com.qstats.originos.STOP_MONITOR"
+        private const val ACTION_HIDE = "com.qstats.originos.TOGGLE_OVERLAY"
+        private const val ACTION_LOCK = "com.qstats.originos.TOGGLE_LOCK"
+    }
+}
