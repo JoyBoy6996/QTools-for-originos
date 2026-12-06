@@ -23,6 +23,26 @@ class OverlayPolicyTest {
         assertFalse(visible(screen = false))
     }
 
+    @Test fun armedOverlayUsesPlaceholdersUntilFreshGameData() {
+        fun mode(state: String, target: String? = "game.first", foreground: String? = "game.first",
+                 age: Long = 10L, enabled: Boolean = true, allowed: Boolean = true, screen: Boolean = true) =
+            OverlayPolicy.displayMode(enabled, allowed, screen, state, target, foreground, age)
+        assertEquals(OverlayPolicy.DisplayMode.WAITING, mode("waiting_game", null, "launcher.app", Long.MAX_VALUE))
+        assertEquals(OverlayPolicy.DisplayMode.WAITING, mode("searching"))
+        assertEquals(OverlayPolicy.DisplayMode.WAITING, mode("warming"))
+        assertEquals(OverlayPolicy.DisplayMode.LIVE, mode("monitoring"))
+        assertEquals(OverlayPolicy.DisplayMode.LIVE, mode("idle"))
+        assertEquals(OverlayPolicy.DisplayMode.WAITING, mode("paused"))
+        assertEquals(OverlayPolicy.DisplayMode.WAITING, mode("monitoring", foreground = "launcher.app"))
+        assertEquals(OverlayPolicy.DisplayMode.WAITING, mode("monitoring", age = 2001L))
+        assertEquals(OverlayPolicy.DisplayMode.WAITING, mode("unavailable"))
+        for (state in listOf("stopped", "error", "disconnected", "invalid"))
+            assertEquals(OverlayPolicy.DisplayMode.HIDDEN, mode(state))
+        assertEquals(OverlayPolicy.DisplayMode.HIDDEN, mode("monitoring", enabled = false))
+        assertEquals(OverlayPolicy.DisplayMode.HIDDEN, mode("monitoring", allowed = false))
+        assertEquals(OverlayPolicy.DisplayMode.HIDDEN, mode("monitoring", screen = false))
+    }
+
     @Test fun touchThroughUsesWindowOpacityLimit() {
         assertEquals(0.8f, OverlayPolicy.opacity(1f,true),0.0001f)
         assertEquals(0.6f, OverlayPolicy.opacity(1f,true,0.6f),0.0001f)
