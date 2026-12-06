@@ -74,7 +74,7 @@ internal class LiveMonitor(
         var bufferFrames = 0
         var maxReadMs = 0L
         snapshot = MonitorSnapshot(if (automatic) "waiting_game" else "searching", packageName, automatic = automatic)
-        if (automatic) {
+        if (foregroundProbe != null) {
             foregroundTask = foregroundExecutor.scheduleWithFixedDelay({
                 val probeStart = System.nanoTime()
                 val found = try { foregroundProbe?.invoke() } catch (_: Exception) { null }
@@ -89,6 +89,7 @@ internal class LiveMonitor(
         }
         task = executor.scheduleWithFixedDelay({
             try {
+                if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
                 if (automatic) {
                     val reading = gate.current(System.nanoTime())
                     foreground = reading.packageName
@@ -159,6 +160,7 @@ internal class LiveMonitor(
                             return@scheduleWithFixedDelay
                         }
                     }
+                    if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
                     tracker.accept(times)
                     if (tracker.fps != null && tracker.fps != 0.0) lastRenderingLayer = target
                     latest = maxOf(latest, times.lastOrNull() ?: 0L)
