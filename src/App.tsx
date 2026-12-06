@@ -53,16 +53,20 @@ export default function App() {
   const operation = useRef(0);
   const inAction = useRef(false);
   const running = active(snapshot.state);
+  const monitoringRequested = useRef(false);
   useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
       if (!native || disposed) return;
-      if (!inAction.current && AppState.currentState === 'active') {
+      if (monitoringRequested.current && !inAction.current && AppState.currentState === 'active') {
         const version = operation.current;
         try {
           const next = JSON.parse(await native.monitorSnapshot()) as Snapshot;
-          if (!disposed && version === operation.current && !inAction.current) setSnapshot(next);
+          if (!disposed && version === operation.current && !inAction.current) {
+            setSnapshot(next);
+            if (next.state === 'stopped' || next.state === 'error') monitoringRequested.current = false;
+          }
         } catch (error) {
           if (!disposed && version === operation.current && !inAction.current) {
             setSnapshot(old => active(old.state) ? {
@@ -86,6 +90,7 @@ export default function App() {
     try {
       const raw = start ? await native.startMonitoring(gamePackage.trim()) : await native.stopMonitoring();
       setSnapshot(JSON.parse(raw) as Snapshot);
+      monitoringRequested.current = start;
       setOutput(start ? 'Monitoring started. Switch to the game.' : 'Monitoring stopped.');
     } catch (error) {
       setOutput(error instanceof Error ? error.message : String(error));
@@ -139,8 +144,10 @@ export default function App() {
           onPress={() => control(!running)} style={styles.button}>
           <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start live monitoring'}</Text>
         </Pressable>
-        <Text style={styles.secondary}>Start monitoring, switch to the game, then return to view results. No floating overlay yet.</Text>
+        <Text style={styles.secondary}>Start monitoring and switch to the game within 8 seconds. Return to QStats to stop and inspect the session. No floating overlay yet.</Text>
         <Text style={styles.label}>State: {snapshot.state}</Text>
+        {snapshot.packageName ? <Text style={styles.secondary}>Target: {snapshot.packageName}</Text> : null}
+        {snapshot.state === 'idle' ? <Text style={styles.secondary}>No new presented frames. The game may be paused or in the background.</Text> : null}
         {snapshot.error ? <Text style={styles.secondary}>{snapshot.error}</Text> : null}
         <Text style={styles.fps}>{format(snapshot.fps)} FPS</Text>
         <View style={styles.metrics}>
