@@ -25,15 +25,46 @@ class FrameTrackerTest {
         t.accept(frames(0,10))
         t.accept(frames(20,30))
         assertEquals(1, t.gaps)
-        assertNull(t.fps)
-        assertEquals(0L, t.frames)
+        assertEquals(60.0, t.fps!!, 0.001)
+        assertEquals(10L, t.frames)
+        assertEquals(1,t.overlapLosses)
         t.accept(frames(20,40))
-        assertEquals(10L,t.frames)
+        assertEquals(20L,t.frames)
         t.resetLayer()
         t.accept(frames(0,5))
         assertNull(t.fps)
         assertEquals(2,t.gaps)
-        assertEquals(10L,t.frames)
+        assertEquals(1,t.layerChanges)
+        assertEquals(20L,t.frames)
+    }
+    @Test fun highRefreshRolloverRetainsKnownIntervals() {
+        val t = FrameTracker()
+        val step120 = 8_333_333L
+        fun batch(first: Int, last: Int) = (first..last).map { 1_000_000_000L + it * step120 }
+        t.accept(batch(0,62))
+        t.accept(batch(70,132))
+        assertEquals(62L,t.frames)
+        assertEquals(1,t.overlapLosses)
+        assertEquals(120.0,t.fps!!,0.001)
+        t.accept(batch(100,162))
+        assertEquals(92L,t.frames)
+        assertEquals(120.0,t.average!!,0.001)
+        t.accept(batch(200,200))
+        assertNull(t.fps)
+        assertEquals(92L,t.frames)
+        assertEquals(2,t.overlapLosses)
+    }
+    @Test fun sustainedHighRefreshOverlappingBuffers() {
+        val t = FrameTracker()
+        val step144 = 6_944_444L
+        fun batch(end: Int) = (maxOf(0,end-62)..end).map { 1_000_000_000L + it * step144 }
+        t.accept(batch(62))
+        for (end in 92..6062 step 30) t.accept(batch(end))
+        assertEquals(6000L,t.frames)
+        assertEquals(0,t.gaps)
+        assertEquals(144.0,t.average!!,0.001)
+        assertEquals(144.0,t.low!!,0.001)
+        assertEquals(120,t.graph.size)
     }
     @Test fun lowAndAverage() {
         val t = FrameTracker()
