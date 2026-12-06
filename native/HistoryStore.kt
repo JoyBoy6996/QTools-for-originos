@@ -1,0 +1,67 @@
+package com.qstats.originos
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qstats_history.db", null, 1) {
+    private var recovered = false
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE sessions (id TEXT PRIMARY KEY, package_name TEXT NOT NULL, started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX sessions_recent ON sessions(updated_at DESC)")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        error("No history migration from $oldVersion to $newVersion")
+    }
+    private fun ready(): SQLiteDatabase {
+        val db = writableDatabase
+        if (!recovered) {
+            db.execSQL("UPDATE sessions SET status='interrupted' WHERE status='recording'")
+            recovered = true
+        }
+        return db
+    }
+    fun save(entry: HistoryEntry) {
+        val payload = JSONObject(entry.sample.summary)
+        // Do not persist live FPS as though it were a current measurement.
+        payload.put("fps", JSONObject.NULL)
+        payload.put("points", JSONArray(entry.points.map {
+            JSONObject().put("ms", it.ms).put("fps", it.fps)
+        }))
+        val values = ContentValues().apply {
+            put("id", entry.id); put("package_name", entry.pkg); put("started_at", entry.startedAt)
+            put("updated_at", entry.updatedAt); put("status", entry.status); put("payload", payload.toString())
+        }
+        check(ready().insertWithOnConflict("sessions", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
+            "Unable to save history"
+        }
+    }
+    fun list(offset: Int): String {
+        val out = JSONArray()
+        ready().query("sessions", arrayOf("id","package_name","started_at","updated_at","status","payload"),
+            "status != ?", arrayOf("recording"), null, null, "updated_at DESC, id DESC",
+            "50 OFFSET " + offset.coerceIn(0, 1000000)).use { cursor ->
+            while (cursor.moveToNext()) {
+                val item = JSONObject(cursor.getString(5))
+                item.remove("points"); item.remove("frameTimes")
+                out.put(item.put("id", cursor.getString(0)).put("packageName", cursor.getString(1))
+                    .put("startedAt",cursor.getLong(2)).put("updatedAt",cursor.getLong(3)).put("historyStatus",cursor.getString(4)))
+            }
+        }
+        return out.toString()
+    }
+    fun detail(id: String): String {
+        ready().query("sessions", arrayOf("id","package_name","started_at","updated_at","status","payload"),
+            "id = ? AND status != ?", arrayOf(id,"recording"), null,null,null,"1").use { c ->
+            check(c.moveToFirst()) { "Session not found" }
+            return JSONObject(c.getString(5)).put("id",c.getString(0)).put("packageName",c.getString(1))
+                .put("startedAt",c.getLong(2)).put("updatedAt",c.getLong(3)).put("historyStatus",c.getString(4)).toString()
+        }
+    }
+    fun delete(id: String) {
+        check(ready().delete("sessions","id = ? AND status != ?",arrayOf(id,"recording")) == 1) { "Session not found" }
+    }
+}
