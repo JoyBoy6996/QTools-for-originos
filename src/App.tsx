@@ -29,6 +29,7 @@ type Snapshot = {
   automatic?: boolean;
   foregroundPackage?: string | null;
   gameSwitches?: number;
+  lastRenderingLayer?: string | null;
   state: string;
   packageName?: string;
   layer?: string | null;
@@ -253,7 +254,8 @@ function MonitorScreen() {
         <Text style={styles.secondary}>Monitoring elapsed {snapshot.automatic ? '(all games and pauses)' : '(including 8 s startup)'}: {((snapshot.elapsedMs ?? 0) / 1000).toFixed(2)} s · Observed interval time: {((snapshot.observedMs ?? 0) / 1000).toFixed(2)} s</Text>
         {(snapshot.observedMs ?? 0) > (snapshot.elapsedMs ?? 0) + 1000 ? <Text style={styles.secondary}>Timing mismatch: observed intervals exceed elapsed session time. Statistics may be unreliable.</Text> : null}
         {(snapshot.gaps ?? 0) > 0 ? <Text style={styles.secondary}>Incomplete intervals: statistics exclude unobserved gaps.</Text> : null}
-        {snapshot.layer ? <Text selectable style={styles.secondary}>{snapshot.layer}</Text> : null}
+        {snapshot.layer ? <Text selectable style={styles.secondary}>Rendering layer: {snapshot.layer}</Text> :
+          snapshot.lastRenderingLayer ? <Text selectable style={styles.secondary}>Last measured layer: {snapshot.lastRenderingLayer}</Text> : null}
         <Text style={styles.label}>Frame times · last 120 intervals (ms)</Text>
         <View style={styles.graph}>
           {(snapshot.frameTimes ?? []).map((ms, i) => (
