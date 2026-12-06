@@ -153,6 +153,27 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         }).toString()
     }
 
+    private fun includedGames(): Set<String> =
+        context.getSharedPreferences("qstats_games", android.content.Context.MODE_PRIVATE)
+            .getStringSet("extra_games", emptySet())?.toSet().orEmpty()
+
+    @ReactMethod
+    fun getIncludedGames(promise: Promise) = submitCheckpoint(promise) {
+        JSONArray(includedGames().sorted()).toString()
+    }
+
+    @ReactMethod
+    fun saveIncludedGames(raw: String, promise: Promise) = submitCheckpoint(promise) {
+        check(!checkpoint.isActive()) { "Stop monitoring before changing included games." }
+        val values = JSONArray(raw)
+        val requested = (0 until values.length()).map { values.getString(it) }.toSet()
+        val allowed = launchables().filter { !it.game }.map { it.pkg }.toSet()
+        val next = requested.intersect(allowed)
+        check(context.getSharedPreferences("qstats_games", android.content.Context.MODE_PRIVATE)
+            .edit().putStringSet("extra_games", next).commit()) { "Could not save game library." }
+        JSONArray(next.sorted()).toString()
+    }
+
     @ReactMethod
     fun listHistory(offset: Int, promise: Promise) = submitCheckpoint(promise) { historyStore.list(offset) }
 
