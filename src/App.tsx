@@ -15,6 +15,7 @@ import {
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {GameIcon} from './GameIcon';
 import {HistoryScreen} from './HistoryScreen';
+import {RangeSlider} from './RangeSlider';
 
 type Diagnostics = {
   status(): Promise<string>;
@@ -42,8 +43,8 @@ type OverlayConfig = {
   enabled: boolean; locked: boolean; detailed: boolean; graph: boolean;
   size: number; opacity: number; color: string; permitted: boolean;
 };
-const defaultOverlay: OverlayConfig = {enabled:false, locked:true, detailed:false,
-  graph:false, size:100, opacity:75, color:'mint', permitted:false};
+const defaultOverlay: OverlayConfig = {enabled:false, locked:false, detailed:false,
+  graph:false, size:33, opacity:75, color:'mint', permitted:false};
 type Launchable = {packageName: string; label: string; game: boolean};
 type Snapshot = {
   recording?: {id: string; active: boolean; recordingElapsedMs: number; durationMinutes: number; historyStatus: string} | null;
@@ -143,7 +144,7 @@ function MonitorScreen() {
     overlayVersion.current++;
     setOverlayBusy(true); setOverlayError('');
     try {
-      const next = JSON.parse(await native.saveOverlaySettings(JSON.stringify({...overlay, ...patch}))) as OverlayConfig;
+      const next = JSON.parse(await native.saveOverlaySettings(JSON.stringify({...overlay, ...patch, sizeScale:2}))) as OverlayConfig;
       setOverlay(next);
     } catch (error) { setOverlayError(String(error)); }
     finally { overlayChanging.current = false; setOverlayBusy(false); }
@@ -390,7 +391,7 @@ function MonitorScreen() {
           <Pressable style={styles.button} onPress={() => setTab('FPS')}><Text style={styles.label}>‹ FPS</Text></Pressable>
           <Text style={styles.section}>Customize your widget</Text>
           <View style={styles.preview}>
-            <Text style={[styles.fps,{fontSize:28 * overlay.size / 100, color: overlay.color === 'white' ? '#ffffff' : overlay.color === 'amber' ? '#ffd166' : overlay.color === 'cyan' ? '#67e8f9' : '#a9e8ce'}]}>— FPS</Text>
+            <Text style={[styles.fps,{fontSize:28 * (0.75 + 0.75 * overlay.size / 100), opacity:overlay.opacity/100, color: overlay.color === 'white' ? '#ffffff' : overlay.color === 'amber' ? '#ffd166' : overlay.color === 'cyan' ? '#67e8f9' : '#a9e8ce'}]}>— FPS</Text>
             {overlay.detailed ? <Text style={styles.label}>AVG —     1% —</Text> : null}
             {overlay.graph ? <View style={styles.previewLine}/> : null}
             <Text style={styles.secondary}>Appearance preview · no live data</Text>
@@ -398,7 +399,7 @@ function MonitorScreen() {
         <View style={styles.metrics}>
           {([
             ['Mode', overlay.detailed ? 'Detailed' : 'Compact', {detailed: !overlay.detailed}],
-            ['Touch', overlay.locked ? 'Touch-through' : 'Drag to move', {locked: !overlay.locked}],
+            ['Touch', overlay.locked ? 'Touch-through' : 'Interactive', {locked: !overlay.locked}],
             ['Graph', overlay.graph ? 'On' : 'Off', {graph: !overlay.graph}],
           ] as [string, string, Partial<OverlayConfig>][]).map(([label, value, patch]) =>
             <Pressable key={label} disabled={overlayBusy || busy} style={styles.metric} onPress={() => void changeOverlay(patch)}>
@@ -406,19 +407,9 @@ function MonitorScreen() {
             </Pressable>
           )}
         </View>
-        <Text style={styles.secondary}>Unlock to drag the widget in-game. Lock touches again from the notification. Touch-through opacity is capped by Android.</Text>
-        <Text style={styles.label}>Overlay size · {overlay.size}%</Text>
-        <View style={styles.metrics}>{[75,100,125,150].map(size =>
-          <Pressable key={size} disabled={overlayBusy || busy} style={[styles.metric, overlay.size === size && styles.selected]} onPress={() => void changeOverlay({size})}>
-            <Text style={styles.label}>{size}%</Text>
-          </Pressable>
-        )}</View>
-        <Text style={styles.label}>Window opacity · {overlay.opacity}%</Text>
-        <View style={styles.metrics}>{[35,55,75,100].map(opacity =>
-          <Pressable key={opacity} disabled={overlayBusy || busy} style={[styles.metric, overlay.opacity === opacity && styles.selected]} onPress={() => void changeOverlay({opacity})}>
-            <Text style={styles.label}>{opacity}%</Text>
-          </Pressable>
-        )}</View>
+        <Text style={styles.secondary}>Interactive: tap to record or drag to move. Touch-through: use the notification for recording. Android caps touch-through opacity. At 0% opacity the overlay is removed, not invisible and touch-blocking.</Text>
+        <RangeSlider label="Overlay size" value={overlay.size} disabled={overlayBusy || busy} onCommit={size=>void changeOverlay({size})}/>
+        <RangeSlider label="Opacity" value={overlay.opacity} disabled={overlayBusy || busy} onCommit={opacity=>void changeOverlay({opacity})}/>
         <Text style={styles.label}>Accent colour</Text>
         <View style={styles.metrics}>{['mint','white','amber','cyan'].map(color =>
           <Pressable key={color} disabled={overlayBusy || busy} style={[styles.metric, overlay.color === color && styles.selected]} onPress={() => void changeOverlay({color})}>
