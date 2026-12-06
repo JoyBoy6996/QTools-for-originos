@@ -10,7 +10,8 @@ export function appendHardware(old:Series,at:number,values:Record<string,unknown
  for(const key of new Set([...Object.keys(old),...Object.keys(values)])){
    const past=old[key]??[];
    const last=past[past.length-1];
-   const value=finite(values[key])?values[key]:null;
+   const raw=values[key];
+   const value:number|null=finite(raw)?raw:null;
    if(last&&at===last.at){next[key]=past;continue;}
    const reset=last&&at<last.at;
    const points=reset?[]:past.filter(p=>at-p.at<=30000).slice(-120);

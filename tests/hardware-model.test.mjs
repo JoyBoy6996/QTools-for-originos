@@ -19,4 +19,6 @@ assert.equal(sliderPercent(0,50,200),0);
 assert.equal(sliderPercent(500,50,200),100);
 assert.equal(sliderPercent(NaN,50,200),null);
 assert.equal(sliderPercent(150,50,0),null);
+const invalid=appendHardware({},1000,{zero:0,negative:-350,string:'60',nan:NaN,infinity:Infinity,object:{},missing:undefined},500);
+assert.deepEqual(Object.fromEntries(Object.entries(invalid).map(([key,points])=>[key,points[0].value])),{zero:0,negative:-350,string:null,nan:null,infinity:null,object:null,missing:null});
 console.log('PASS: bounded hardware history, gaps, offline cores, actual zero vs missing, and horizontal slider mapping');
