@@ -25,6 +25,7 @@ type Diagnostics = {
   startMonitoring(packageName: string): Promise<string>;
   listLaunchableApps(): Promise<string>;
   startAutoMonitoring(extraPackages: string[]): Promise<string>;
+  startOverlayMonitoring(extraPackages: string[]): Promise<string>;
   monitorSnapshot(): Promise<string>;
   stopMonitoring(): Promise<string>;
 };
@@ -179,8 +180,13 @@ function MonitorScreen() {
     return () => { disposed = true; if (timer) clearTimeout(timer); };
   }, []);
 
-  async function control(start: boolean) {
-    if (inAction.current || !native) return;
+  async function control(start: boolean, enableOverlay = false) {
+    if (inAction.current || overlayChanging.current || !native) return;
+    if (enableOverlay && !overlay.permitted) {
+      setOverlayError('Grant overlay permission first, then tap Enable overlay.');
+      await overlayPermission();
+      return;
+    }
     inAction.current = true;
     operation.current++;
     setBusy(true);
@@ -195,15 +201,22 @@ function MonitorScreen() {
         }
       }
       const raw = start
-        ? (automatic ? await native.startAutoMonitoring(extraGames) : await native.startMonitoring(gamePackage.trim()))
+        ? (enableOverlay ? await native.startOverlayMonitoring(extraGames) : automatic ? await native.startAutoMonitoring(extraGames) : await native.startMonitoring(gamePackage.trim()))
         : await native.stopMonitoring();
-      setSnapshot(JSON.parse(raw) as Snapshot);
-      monitoringRequested.current = start;
+      const next = JSON.parse(raw) as Snapshot;
+      setSnapshot(next);
+      monitoringRequested.current = active(next.state);
+      if (enableOverlay) {
+        setAutomatic(Boolean(next.automatic));
+        await refreshOverlay();
+      }
       setOutput(start
-        ? (automatic ? 'Automatic monitoring armed. Open an included game.' : 'Monitoring started. Switch to the game.')
+        ? (enableOverlay ? 'Overlay armed. Open an included game to see FPS.' : automatic ? 'Automatic monitoring armed. Open an included game.' : 'Monitoring started. Switch to the game.')
         : 'Monitoring stopped.');
     } catch (error) {
-      setOutput(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      setOutput(message);
+      if (enableOverlay) { setOverlayError(message); await refreshOverlay(); }
     } finally {
       inAction.current = false;
       setBusy(false);
@@ -245,9 +258,15 @@ function MonitorScreen() {
         {!overlay.permitted ? <Pressable disabled={busy || overlayBusy} onPress={() => void overlayPermission()} style={styles.button}>
           <Text style={styles.label}>Grant overlay permission</Text>
         </Pressable> : null}
-        <Pressable disabled={overlayBusy || busy} onPress={() => void changeOverlay({enabled: !overlay.enabled})} style={styles.button}>
-          <Text style={styles.label}>{overlay.enabled ? 'Overlay enabled · tap to hide' : 'Overlay disabled · tap to enable'}</Text>
+        <Pressable disabled={overlayBusy || busy || (!running && appsLoading)} onPress={() => {
+          if (!running) void control(true, true);
+          else if (overlay.enabled) void changeOverlay({enabled: false});
+          else if (!overlay.permitted) void overlayPermission();
+          else void changeOverlay({enabled: true});
+        }} style={styles.button}>
+          <Text style={styles.label}>{!running ? 'Enable overlay & start monitoring' : overlay.enabled ? 'Hide overlay' : 'Enable overlay'}</Text>
         </Pressable>
+        <Text style={styles.secondary}>Enable overlay starts automatic monitoring if stopped. The widget shows — until game data is available. Hide overlay only hides the widget; Stop monitoring ends the session.</Text>
         <View style={styles.metrics}>
           {([
             ['Mode', overlay.detailed ? 'Detailed' : 'Compact', {detailed: !overlay.detailed}],
@@ -319,11 +338,11 @@ function MonitorScreen() {
           <TextInput accessibilityLabel="Game package name" autoCapitalize="none" autoCorrect={false}
             editable={!busy && !running} onChangeText={setGamePackage} style={styles.input} value={gamePackage} />
         </>}
-        <Pressable disabled={busy || (!running && (automatic ? appsLoading || included.length === 0 : !gamePackage.trim()))}
+        <Pressable disabled={busy || overlayBusy || (!running && (automatic ? appsLoading || included.length === 0 : !gamePackage.trim()))}
           onPress={() => control(!running)} style={styles.button}>
           <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start monitoring'}</Text>
         </Pressable>
-        <Text style={styles.secondary}>{automatic ? 'Start monitoring, then open any included game. The overlay appears over an included game when enabled and permitted. Return here or use the notification to stop.' : 'Start monitoring and switch to the game within 8 seconds. Return here to stop and inspect the session.'}</Text>
+        <Text style={styles.secondary}>{automatic ? 'Start monitoring, then open any included game. When enabled, the overlay stays ready with empty values outside games. Return here or use the notification to stop.' : 'Start monitoring and switch to the game within 8 seconds. Return here to stop and inspect the session.'}</Text>
         <Text style={styles.label}>State: {snapshot.state}</Text>
         {snapshot.automatic ? <>
           <Text style={styles.secondary}>Foreground: {snapshot.foregroundPackage ?? 'Unknown or unavailable'}</Text>
