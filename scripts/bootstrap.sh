@@ -30,7 +30,8 @@ s = p.read_text().replace(
     '<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />\n    <application',
     1,
 )
-permissions = '''    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+permissions = '''    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
