@@ -3,10 +3,11 @@ package com.qstats.originos
 /** Parse only resumed-activity records; never infer focus from a layer or a task list. */
 internal object ForegroundParser {
     private val component = Regex("""ActivityRecord\{[^}\n]*?\bu\d+\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+)/[^\s}]+""")
-    private val markers = listOf("ResumedActivity", "topResumedActivity", "mResumedActivity")
+    private val prefixes = listOf("ResumedActivity", "topResumedActivity", "mResumedActivity").map { marker ->
+        Regex("""^\s*""" + marker + """\s*[:=]\s*""")
+    }
     fun packageName(dump: String): String? {
-        for (marker in markers) {
-            val prefix = Regex("""^\s*""" + marker + """\s*[:=]\s*""")
+        for (prefix in prefixes)
             val records = dump.lineSequence().filter { prefix.containsMatchIn(it) }.toList()
             if (records.isEmpty()) continue
             val matches = records.map { component.find(it)?.groupValues?.get(1) }
