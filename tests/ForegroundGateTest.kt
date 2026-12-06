@@ -82,6 +82,7 @@ class ForegroundGateTest {
             focus.set("launcher.app")
             val paused = await(m) { it.state == "paused" && it.foregroundPackage == "launcher.app" }
             assertNull(paused.fps)
+            assertEquals("SurfaceView-game.first",paused.lastRenderingLayer)
             assertTrue(paused.frames >= first.frames)
             val readCount = reads.get()
             Thread.sleep(50)
@@ -92,6 +93,7 @@ class ForegroundGateTest {
             focus.set("game.second")
             val second = await(m) { it.state == "monitoring" && it.packageName == "game.second" }
             assertEquals(1,second.gameSwitches)
+            assertEquals("SurfaceView-game.second",second.lastRenderingLayer)
             assertEquals(144.0,second.average!!,0.001)
             assertTrue(second.frames < paused.frames)
             assertEquals("stopped",m.stop().state)
