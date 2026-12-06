@@ -30,7 +30,7 @@ class QStatsModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(3)
+        .version(4)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
