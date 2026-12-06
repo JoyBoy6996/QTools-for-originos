@@ -32,6 +32,8 @@ type Diagnostics = {
   saveIncludedGames(raw: string): Promise<string>;
   startAutoMonitoring(extraPackages: string[]): Promise<string>;
   startOverlayMonitoring(extraPackages: string[]): Promise<string>;
+  startSystemMonitoring(): Promise<string>;
+  controlRecording(minutes: number): Promise<string>;
   monitorSnapshot(): Promise<string>;
   stopMonitoring(): Promise<string>;
 };
@@ -44,6 +46,7 @@ const defaultOverlay: OverlayConfig = {enabled:false, locked:true, detailed:fals
   graph:false, size:100, opacity:75, color:'mint', permitted:false};
 type Launchable = {packageName: string; label: string; game: boolean};
 type Snapshot = {
+  recording?: {id: string; active: boolean; recordingElapsedMs: number; durationMinutes: number; historyStatus: string} | null;
   automatic?: boolean;
   foregroundPackage?: string | null;
   gameSwitches?: number;
@@ -100,7 +103,18 @@ function MonitorScreen() {
     try { setDevice(JSON.parse(await native.deviceDiagnostics())); setDeviceError(''); }
     catch (error) { setDeviceError(String(error)); }
   }
-  const [tab, setTab] = useState<'Home' | 'Games' | 'History' | 'Overlay' | 'Settings'>('Home');
+  const [tab, setTab] = useState<'Home' | 'Tools' | 'Games' | 'FPS' | 'Overlay' | 'Settings'>('Home');
+  useEffect(() => {
+    if (tab !== 'Home') return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function update() {
+      if (AppState.currentState === 'active' && !disposed) await refreshDevice();
+      if (!disposed) timer = setTimeout(update, 2000);
+    }
+    void update();
+    return () => {disposed = true; clearTimeout(timer);};
+  }, [tab]);
   const [gamePackage, setGamePackage] = useState('com.noodlecake.altosadventure');
   const [busy, setBusy] = useState(false);
   const [overlay, setOverlay] = useState<OverlayConfig>(defaultOverlay);
@@ -219,7 +233,7 @@ function MonitorScreen() {
 
   async function control(start: boolean, enableOverlay = false) {
     if (inAction.current || overlayChanging.current || changingGames.current || !native) return;
-    if (enableOverlay && !overlay.permitted) {
+    if (start && !overlay.permitted) {
       setOverlayError('Grant overlay permission first, then tap Enable overlay.');
       await overlayPermission();
       return;
@@ -238,19 +252,19 @@ function MonitorScreen() {
         }
       }
       const raw = start
-        ? (enableOverlay ? await native.startOverlayMonitoring(extraGames) : automatic ? await native.startAutoMonitoring(extraGames) : await native.startMonitoring(gamePackage.trim()))
+        ? (await native.startSystemMonitoring())
         : await native.stopMonitoring();
       const next = JSON.parse(raw) as Snapshot;
       setSnapshot(next);
       monitoringRequested.current = active(next.state);
-      if (enableOverlay) {
+      if (start) {
         setAutomatic(Boolean(next.automatic));
         await refreshOverlay();
       }
       setOutput(start && !active(next.state)
         ? (next.error ?? 'Monitoring ended before startup completed.')
         : start
-        ? (enableOverlay ? 'Overlay armed. Open an included game to see FPS.' : automatic ? 'Automatic monitoring armed. Open an included game.' : 'Monitoring started. Switch to the game.')
+        ? 'System-wide FPS monitor started. Tap the overlay to record.'
         : 'Monitoring stopped.');
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -292,81 +306,36 @@ function MonitorScreen() {
       <ScrollView key={tab} style={{flex:1}} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.brand}><View><Text style={styles.eyebrow}>PERFORMANCE MONITOR</Text><Text style={styles.title}>QStats</Text></View><View style={styles.statusPill}><Text style={styles.accent}>{running ? '● ARMED' : '○ READY'}</Text></View></View>
         {tab === 'Home' && <>
-          <View style={styles.hero}>
-            <Text style={styles.eyebrow}>LIVE PERFORMANCE</Text>
-            <Text style={styles.section}>{snapshot.packageName ? labels[snapshot.packageName] ?? snapshot.packageName : 'Waiting for a game'}</Text>
-        <Text style={styles.fps}>{format(snapshot.fps)} FPS</Text>
-        <View style={styles.metrics}>
-          {([['Average', snapshot.average], ['Min active sample', snapshot.minimum],
-             ['Max sample', snapshot.maximum], ['1% low (recent)', snapshot.low]] as const).map(([name, value]) => (
-            <View key={name} style={styles.metric}>
-              <Text style={styles.secondary}>{name}</Text>
-              <Text style={styles.label}>{format(value)}</Text>
-            </View>
-          ))}
-        </View>
-
-            <Text style={styles.secondary}>{snapshot.state.replace('_', ' ')} · {automatic ? 'Automatic' : 'Manual'} monitoring</Text>
+          <Text style={styles.section}>Device overview</Text>
+          <Text style={styles.secondary}>Live phone metrics • refreshes while this page is visible</Text>
+          <Text style={styles.label}>Battery & display</Text>
+          <View style={styles.metrics}>
+            {([['Battery',device?.batteryPercent,'%'],['Battery temperature',device?.batteryC,' °C'],
+              ['Battery current',device?.batteryMa,' mA'],['Display refresh',device?.dashboardDisplayHz,' Hz'],
+              ['Thermal status',device?.thermalStatus,'']] as const).map(([label,value,unit]) =>
+              <View key={label} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{value == null ? 'Unavailable' : format(value)+unit}</Text></View>)}
           </View>
-        <Pressable disabled={busy || overlayBusy || gamesBusy || (!running && (automatic ? appsLoading || included.length === 0 : !gamePackage.trim()))}
-          onPress={() => control(!running)} style={styles.button}>
-          <Text style={styles.label}>{running ? 'Stop monitoring' : 'Start monitoring'}</Text>
-        </Pressable>
-        <Text style={styles.secondary}>{automatic ? 'Start monitoring, then open any included game. When enabled, the overlay stays ready with empty values outside games. Return here or use the notification to stop.' : 'Start monitoring and switch to the game within 8 seconds. Return here to stop and inspect the session.'}</Text>
-        <Text style={styles.section}>Floating overlay</Text>
-        <Text style={styles.secondary}>{overlay.permitted ? 'Display over other apps: granted' : 'Display over other apps: permission needed'}</Text>
-        {!overlay.permitted ? <Pressable disabled={busy || overlayBusy} onPress={() => void overlayPermission()} style={styles.button}>
-          <Text style={styles.label}>Grant overlay permission</Text>
-        </Pressable> : null}
-        <Pressable disabled={overlayBusy || busy || gamesBusy || (!running && appsLoading)} onPress={() => {
-          if (!running) void control(true, true);
-          else if (overlay.enabled) void changeOverlay({enabled: false});
-          else if (!overlay.permitted) void overlayPermission();
-          else void changeOverlay({enabled: true});
-        }} style={styles.button}>
-          <Text style={styles.label}>{!running ? 'Enable overlay & start monitoring' : overlay.enabled ? 'Hide overlay' : 'Enable overlay'}</Text>
-        </Pressable>
-        <Text style={styles.secondary}>Enable overlay starts automatic monitoring if stopped. The widget shows — until game data is available. Hide overlay only hides the widget; Stop monitoring ends the session.</Text>
-
-          <Text style={styles.section}>Frame pacing</Text>
-        <Text style={styles.label}>Frame times · last 120 intervals (ms)</Text>
-        <View style={styles.graph}>
-          {(snapshot.frameTimes ?? []).map((ms, i) => (
-            <View key={i} style={{flex: 1, height: Math.min(80, Math.max(1, ms)), backgroundColor: '#a9e8ce'}} />
-          ))}
-        </View>
-        <Text style={styles.secondary}>Bar height capped at 80 ms. Average uses observed complete intervals; 1% low uses up to 6,000 recent intervals and needs 100.</Text>
-
-          <Text style={styles.secondary}>Observed time: {((snapshot.observedMs ?? 0) / 1000).toFixed(1)} s · {snapshot.frames ?? 0} intervals · {snapshot.gaps ?? 0} gaps</Text>
-          {snapshot.error ? <Text style={styles.warning}>{snapshot.error}</Text> : null}
-          {snapshot.overlayError ? <Text selectable style={styles.warning}>{snapshot.overlayError}</Text> : null}
-          {snapshot.historyError ? <Text selectable style={styles.warning}>{snapshot.historyError}</Text> : null}
-        <Text selectable style={styles.output}>{output}</Text>
-
-          <Pressable style={styles.button} onPress={() => setTab('Settings')}><Text style={styles.label}>View technical diagnostics</Text></Pressable>
+          {deviceError ? <Text style={styles.warning}>{deviceError}</Text> : null}
+          <Text style={styles.secondary}>Refresh rate is not measured FPS. Battery current is device-wide.</Text>
+        </>}
+        {tab === 'Tools' && <>
+          <Text style={styles.section}>Tools</Text>
+          <Pressable style={styles.gameRow} onPress={() => setTab('Games')}>
+            <View style={styles.gameText}><Text style={styles.section}>Games</Text><Text style={styles.secondary}>Browse installed games and manage your library</Text></View><Text style={styles.accent}>›</Text>
+          </Pressable>
         </>}
         {tab === 'Games' && <>
+          <Pressable style={styles.button} onPress={() => setTab('Tools')}><Text style={styles.label}>‹ Tools</Text></Pressable>
           <Text style={styles.section}>Game library</Text>
+          <Text style={styles.secondary}>Your game library is independent of system-wide FPS monitoring.</Text>
           <Text style={styles.secondary}>{included.length} included games · {apps.length} launchable apps</Text>
         {included.map(app => <View key={app.packageName} style={styles.gameRow}>
           <GameIcon pkg={app.packageName} label={app.label}/><View style={styles.gameText}><Text style={styles.label}>{app.label}</Text><Text style={styles.secondary}>{app.game ? 'Recognized game' : 'Manually included'}</Text></View>
           {!app.game && !running ? <Pressable disabled={busy || gamesBusy || appsLoading} onPress={() => void toggleExtra(app.packageName)}><Text style={styles.accent}>Remove</Text></Pressable> : null}
         </View>)}
-        <Text style={styles.label}>Monitoring mode</Text>
-        <View style={styles.metrics}>
-          {([true, false] as const).map(mode => (
-            <Pressable key={String(mode)} disabled={busy || running}
-              accessibilityRole="button" accessibilityState={{selected: automatic === mode, disabled: busy || running}}
-              style={[styles.metric, automatic === mode && styles.selected]} onPress={() => setAutomatic(mode)}>
-              <Text style={styles.label}>{mode ? 'Automatic' : 'Manual'}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {automatic ? <>
-          <Text style={styles.secondary}>Recognized games: {included.length}. Monitoring pauses outside these apps. Switching games starts new game statistics.</Text>
           {appsError ? <Text style={styles.secondary}>{appsError}</Text> : null}
-          {!running ? <>
-            <Pressable disabled={busy || appsLoading || gamesBusy} onPress={() => void loadApps()} style={styles.button}>
+          {<>
+            <Pressable disabled={busy || appsLoading || gamesBusy || running} onPress={() => void loadApps()} style={styles.button}>
               <Text style={styles.label}>{appsLoading ? 'Finding apps…' : 'Refresh installed games'}</Text>
             </Pressable>
             {included.length === 0 ? <Text style={styles.secondary}>No recognized games. Search below to add one.</Text> : null}
@@ -376,7 +345,7 @@ function MonitorScreen() {
               onChangeText={setSearch} style={styles.input} />
             {search.trim() ? unclassified.slice(0, 12).map(app => {
               const selected = extraGames.includes(app.packageName);
-              return <Pressable key={app.packageName} disabled={busy || appsLoading || gamesBusy}
+              return <Pressable key={app.packageName} disabled={busy || appsLoading || gamesBusy || running}
                 accessibilityRole="button" accessibilityState={{selected, disabled: busy || appsLoading}}
                 style={[styles.button, selected && styles.selected]}
                 onPress={() => void toggleExtra(app.packageName)}>
@@ -386,15 +355,28 @@ function MonitorScreen() {
             {search.trim() && unclassified.length === 0 ? <Text style={styles.secondary}>No matching unclassified apps.</Text> : null}
             {extraGames.length > 0 ? <Text style={styles.secondary}>Added: {apps.filter(app => extraGames.includes(app.packageName)).map(app => app.label).join(', ')}</Text> : null}
           </> : null}
-        </> : <>
-          <Text style={styles.label}>Game package name</Text>
-          <TextInput accessibilityLabel="Game package name" autoCapitalize="none" autoCorrect={false}
-            editable={!busy && !running} onChangeText={setGamePackage} style={styles.input} value={gamePackage} />
         </>}
 
+        {tab === 'FPS' && <>
+          <View style={styles.hero}>
+            <Text style={styles.eyebrow}>SYSTEM-WIDE FPS</Text>
+            <Text style={styles.fps}>{format(snapshot.fps)} FPS</Text>
+            <Text style={styles.secondary}>{snapshot.foregroundPackage ? labels[snapshot.foregroundPackage] ?? snapshot.foregroundPackage : 'No current foreground sample'}</Text>
+            {snapshot.recording?.active ? <Text style={styles.warning}>● REC · {Math.floor(snapshot.recording.recordingElapsedMs / 1000)} s</Text> : null}
+            <Pressable disabled={busy || overlayBusy} style={styles.button} onPress={() => void control(!running,true)}>
+              <Text style={styles.label}>{running ? 'Stop FPS monitor' : 'Start FPS monitor'}</Text>
+            </Pressable>
+            {!overlay.permitted ? <Pressable style={styles.button} onPress={() => void overlayPermission()}><Text style={styles.label}>Grant overlay permission</Text></Pressable> : null}
+            <Text style={styles.secondary}>Tap the interactive overlay to record. In touch-through mode use the notification. Monitoring by itself never saves sessions.</Text>
+            {snapshot.recording?.active ? <Pressable disabled={busy} style={styles.button} onPress={() => void run(n=>n.controlRecording(-1))}><Text style={styles.label}>Stop recording</Text></Pressable> : null}
+          </View>
+          <Pressable style={styles.gameRow} onPress={() => setTab('Overlay')}><View style={styles.gameText}><Text style={styles.label}>Overlay customization</Text><Text style={styles.secondary}>Size, opacity, colour & touch mode</Text></View><Text style={styles.accent}>›</Text></Pressable>
+          {snapshot.error || snapshot.overlayError || snapshot.historyError || overlayError ? <Text style={styles.warning}>{snapshot.error || snapshot.overlayError || snapshot.historyError || overlayError}</Text> : null}
+          <Text selectable style={styles.secondary}>{output}</Text>
+          <HistoryScreen labels={labels} running={Boolean(snapshot.recording?.active)}/>
         </>}
-        {tab === 'History' && <HistoryScreen labels={labels} running={running}/>}
         {tab === 'Overlay' && <>
+          <Pressable style={styles.button} onPress={() => setTab('FPS')}><Text style={styles.label}>‹ FPS</Text></Pressable>
           <Text style={styles.section}>Customize your widget</Text>
           <View style={styles.preview}>
             <Text style={[styles.fps,{fontSize:28 * overlay.size / 100, color: overlay.color === 'white' ? '#ffffff' : overlay.color === 'amber' ? '#ffd166' : overlay.color === 'cyan' ? '#67e8f9' : '#a9e8ce'}]}>— FPS</Text>
@@ -402,20 +384,6 @@ function MonitorScreen() {
             {overlay.graph ? <View style={styles.previewLine}/> : null}
             <Text style={styles.secondary}>Appearance preview · no live data</Text>
           </View>
-        <Text style={styles.section}>Floating overlay</Text>
-        <Text style={styles.secondary}>{overlay.permitted ? 'Display over other apps: granted' : 'Display over other apps: permission needed'}</Text>
-        {!overlay.permitted ? <Pressable disabled={busy || overlayBusy} onPress={() => void overlayPermission()} style={styles.button}>
-          <Text style={styles.label}>Grant overlay permission</Text>
-        </Pressable> : null}
-        <Pressable disabled={overlayBusy || busy || gamesBusy || (!running && appsLoading)} onPress={() => {
-          if (!running) void control(true, true);
-          else if (overlay.enabled) void changeOverlay({enabled: false});
-          else if (!overlay.permitted) void overlayPermission();
-          else void changeOverlay({enabled: true});
-        }} style={styles.button}>
-          <Text style={styles.label}>{!running ? 'Enable overlay & start monitoring' : overlay.enabled ? 'Hide overlay' : 'Enable overlay'}</Text>
-        </Pressable>
-        <Text style={styles.secondary}>Enable overlay starts automatic monitoring if stopped. The widget shows — until game data is available. Hide overlay only hides the widget; Stop monitoring ends the session.</Text>
         <View style={styles.metrics}>
           {([
             ['Mode', overlay.detailed ? 'Detailed' : 'Compact', {detailed: !overlay.detailed}],
@@ -451,7 +419,7 @@ function MonitorScreen() {
         </>}
         {tab === 'Settings' && <>
           <Text style={styles.section}>Connection & diagnostics</Text>
-        <Text style={styles.label}>Sampling efficiency · current game</Text>
+        <Text style={styles.label}>Sampling efficiency · current app</Text>
         <Text style={styles.secondary}>Latency reads: {snapshot.readCount ?? 0} · Mean read: {format(snapshot.meanReadMs)} ms</Text>
         <Text style={styles.secondary}>Last buffer span: {format(snapshot.bufferSpanMs)} ms · Next delay: {snapshot.nextDelayMs ?? '—'} ms</Text>
         <Text style={styles.secondary}>Reads exceeding their observed buffer span: {snapshot.slowReads ?? 0} · No-new-frame samples: {snapshot.idleSamples ?? 0}</Text>
@@ -478,8 +446,8 @@ function MonitorScreen() {
         <Text style={styles.label}>State: {snapshot.state}</Text>
         {snapshot.automatic ? <>
           <Text style={styles.secondary}>Foreground: {snapshot.foregroundPackage ?? 'Unknown or unavailable'}</Text>
-          <Text style={styles.secondary}>Game switches: {snapshot.gameSwitches ?? 0}</Text>
-          {snapshot.state === 'waiting_game' || snapshot.state === 'paused' ? <Text style={styles.secondary}>Waiting for an included foreground game. Last collected statistics are retained.</Text> : null}
+          <Text style={styles.secondary}>App switches: {snapshot.gameSwitches ?? 0}</Text>
+          {snapshot.state === 'waiting_game' || snapshot.state === 'paused' ? <Text style={styles.secondary}>Waiting for a foreground app. Last collected statistics are retained.</Text> : null}
         </> : null}
         {snapshot.packageName ? <Text style={styles.secondary}>Target: {snapshot.packageName}</Text> : null}
         {snapshot.state === 'idle' ? <Text style={styles.secondary}>No new presented frames. The game may be paused or in the background.</Text> : null}
@@ -508,9 +476,9 @@ function MonitorScreen() {
 
         </>}
       </ScrollView>
-      <View style={styles.nav}>{(['Home','Games','History','Overlay','Settings'] as const).map((name,index) => (
-        <Pressable accessibilityRole="tab" accessibilityState={{selected:tab===name}} key={name} style={[styles.navItem,tab===name && styles.navActive]} onPress={() => setTab(name)}>
-          <Text style={[styles.navIcon,tab===name && styles.accent]}>{['⌂','▦','◷','▣','⚙'][index]}</Text>
+      <View style={styles.nav}>{(['Home','Tools','FPS','Settings'] as const).map((name,index) => (
+        <Pressable accessibilityRole="tab" accessibilityState={{selected:tab===name || (tab==='Games' && name==='Tools') || (tab==='Overlay' && name==='FPS')}} key={name} style={[styles.navItem,(tab===name || (tab==='Games' && name==='Tools') || (tab==='Overlay' && name==='FPS')) && styles.navActive]} onPress={() => setTab(name)}>
+          <Text style={[styles.navIcon,tab===name && styles.accent]}>{['⌂','▦','◷','⚙'][index]}</Text>
           <Text style={[styles.navText,tab===name && styles.accent]}>{name}</Text>
         </Pressable>
       ))}</View>
