@@ -6,7 +6,7 @@ cd generated
 npm install --save-exact react-native-safe-area-context@5.4.0
 mkdir -p android/app/src/test/java/com/qstats
 for f in "$ROOT"/tests/*.kt; do sed 's/com.qstats.originos/com.qstats/g' "$f" > "android/app/src/test/java/com/qstats/$(basename "$f")"; done
-cp "$ROOT/src/App.tsx" App.tsx
+cp "$ROOT"/src/*.tsx .
 PKG=android/app/src/main/java/com/qstats
 mkdir -p "$PKG" android/app/src/main/aidl/com/qstats
 for f in "$ROOT"/native/*.kt; do sed 's/com.qstats.originos/com.qstats/g' "$f" > "$PKG/$(basename "$f")"; done
