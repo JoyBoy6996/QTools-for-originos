@@ -58,7 +58,7 @@ internal class LiveMonitor(
     private val foregroundExecutor = Executors.newSingleThreadScheduledExecutor()
     private var foregroundTask: ScheduledFuture<*>? = null
     private var task: ScheduledFuture<*>? = null
-    private var generation = 0L
+    @Volatile private var generation = 0L
     private var startedNs = 0L
     private val completed = java.util.ArrayDeque<MonitorSnapshot>()
     @Volatile private var snapshot = MonitorSnapshot("stopped")
@@ -88,6 +88,7 @@ internal class LiveMonitor(
         val gate = ForegroundGate()
         var foreground: String? = null
         var lastEpoch = Long.MIN_VALUE
+        var foregroundSince = 0L
         var gameSwitches = 0
         var layer: String? = null
         var lastRenderingLayer: String? = null
@@ -145,6 +146,7 @@ internal class LiveMonitor(
                 if (automatic) {
                     val reading = gate.current(System.nanoTime())
                     foreground = reading.packageName
+                    foregroundSince = reading.changedAt
                     val eligible = foreground?.takeIf { systemWide || it in autoGames.orEmpty() }
                     if (reading.epoch != lastEpoch || (eligible != null && eligible != selectedPackage)) {
                         tracker.resetLayer()
@@ -224,12 +226,17 @@ internal class LiveMonitor(
                         }
                     }
                     if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
-                    tracker.accept(times, if (recorder.active) { from, to -> recorder.accept(pkg, from, to) } else null)
+                    if (token != generation) return@Runnable
+                    // A newly foregrounded app may still expose old frames. Do not bridge its inactive history.
+                    val eligibleTimes = if (systemWide) times.filter { it >= foregroundSince } else times
+                    tracker.accept(eligibleTimes, if (recorder.active) { from, to ->
+                        if (token == generation) recorder.accept(pkg, from, to)
+                    } else null)
                     if (tracker.fps != null && tracker.fps != 0.0) lastRenderingLayer = target
-                    latest = maxOf(latest, times.lastOrNull() ?: 0L)
-                    stale = if (times.isEmpty() || tracker.fps == null || tracker.fps == 0.0) stale + 1 else 0
+                    latest = maxOf(latest, eligibleTimes.lastOrNull() ?: 0L)
+                    stale = if (eligibleTimes.isEmpty() || tracker.fps == null || tracker.fps == 0.0) stale + 1 else 0
                     val state = when {
-                        times.isEmpty() -> "unavailable"
+                        eligibleTimes.isEmpty() -> "unavailable"
                         tracker.fps == null -> "warming"
                         tracker.fps == 0.0 -> "idle"
                         else -> "monitoring"
