@@ -120,6 +120,8 @@ class QStatsService : IQStatsService.Stub() {
         .put("layerChanges", layerChanges)
         .put("bufferFrames", bufferFrames)
         .put("maxReadMs", maxReadMs)
+        .put("elapsedMs", elapsedMs)
+        .put("observedMs", observedMs)
         .put("frameTimes", JSONArray(frameTimes))
         .put("error", error ?: JSONObject.NULL)
         .toString()
