@@ -16,6 +16,9 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.hardware.input.InputManager
+import android.hardware.display.DisplayManager
+import android.view.Display
+import android.util.Log
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -55,7 +58,7 @@ class FpsOverlayService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             if (!stopping) {
-                render()
+                safeRender()
                 if (!stopping) handler.postDelayed(this, 250)
             }
         }
@@ -63,9 +66,8 @@ class FpsOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        windowContext = if (Build.VERSION.SDK_INT >= 30)
-            createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null) else this
-        wm = windowContext.getSystemService(WINDOW_SERVICE) as WindowManager
+        // A Service has no attached Display. Create the window context lazily,
+        // only when the user has granted permission and a game is foreground.
         notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "QStats monitoring", NotificationManager.IMPORTANCE_LOW))
     }
@@ -83,7 +85,7 @@ class FpsOverlayService : Service() {
                 ACTION_HIDE -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(enabled = !it.enabled) })
                 ACTION_LOCK -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(locked = !it.locked) })
             }
-            render()
+            safeRender()
             return START_NOT_STICKY
         }
         if (OverlayRuntime.reading?.token != incoming || incoming == 0L) {
@@ -100,7 +102,8 @@ class FpsOverlayService : Service() {
         notificationKey = ""
         try {
             startForegroundCompat(notification("Monitoring armed"))
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordError("Foreground service startup", error)
             terminate(true)
             return START_NOT_STICKY
         }
@@ -132,6 +135,30 @@ class FpsOverlayService : Service() {
             .addAction(Notification.Action.Builder(null, if (config.locked) "Unlock drag" else "Lock touches", action(ACTION_LOCK, 12)).build())
             .addAction(Notification.Action.Builder(null, "Stop", action(ACTION_STOP, 13)).build())
             .build()
+    }
+
+    private fun recordError(stage: String, error: Exception) {
+        Log.e("QStatsOverlay", stage, error)
+        prefs.edit().putString("last_error", "$stage: ${error.javaClass.simpleName}: ${error.message ?: "No details"}").apply()
+    }
+
+    private fun safeRender() {
+        try { render() }
+        catch (error: Exception) {
+            recordError("Overlay update", error)
+            removeWidget()
+            retryWindowAt = SystemClock.elapsedRealtime() + 2_000
+        }
+    }
+
+    private fun ensureWindowContext() {
+        if (::windowContext.isInitialized && ::wm.isInitialized) return
+        val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?: error("Primary display is unavailable")
+        windowContext = if (Build.VERSION.SDK_INT >= 30)
+            createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        else createDisplayContext(display)
+        wm = windowContext.getSystemService(WINDOW_SERVICE) as WindowManager
     }
 
     private fun render() {
@@ -177,7 +204,8 @@ class FpsOverlayService : Service() {
                 wm.updateViewLayout(view, p)
             }
             view.update(json, config)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            recordError("Overlay window", error)
             removeWidget()
             retryWindowAt = SystemClock.elapsedRealtime() + 2_000
             // Do not terminate measurement merely because OEM window policy rejects the overlay.
@@ -185,7 +213,7 @@ class FpsOverlayService : Service() {
         }
     }
 
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+    private fun dp(value: Float): Int = (value * windowContext.resources.displayMetrics.density + 0.5f).toInt()
 
     private fun bounds(): Rect {
         if (Build.VERSION.SDK_INT >= 30) {
@@ -196,7 +224,7 @@ class FpsOverlayService : Service() {
                 metrics.bounds.right - insets.right, metrics.bounds.bottom - insets.bottom)
         }
         @Suppress("DEPRECATION")
-        return Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        return Rect(0, 0, windowContext.resources.displayMetrics.widthPixels, windowContext.resources.displayMetrics.heightPixels)
     }
 
     private fun sizeAndFlags(p: WindowManager.LayoutParams) {
@@ -214,7 +242,7 @@ class FpsOverlayService : Service() {
 
     private fun restorePosition(p: WindowManager.LayoutParams) {
         val area = bounds()
-        val orientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"
+        val orientation = if (windowContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"
         p.x = area.left + OverlayPolicy.position(prefs.getFloat(orientation + "x", 0.92f), area.width() - p.width)
         p.y = area.top + OverlayPolicy.position(prefs.getFloat(orientation + "y", 0.04f), area.height() - p.height)
     }
@@ -227,6 +255,7 @@ class FpsOverlayService : Service() {
     }
 
     private fun createWidget() {
+        ensureWindowContext()
         val v = FpsView()
         val p = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
@@ -255,6 +284,7 @@ class FpsOverlayService : Service() {
         wm.addView(v, p)
         widget = v
         params = p
+        prefs.edit().remove("last_error").apply()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -262,7 +292,7 @@ class FpsOverlayService : Service() {
         // Recreate to use the new usable display bounds and saved orientation-specific position.
         removeWidget()
         retryWindowAt = 0L
-        if (!stopping) render()
+        if (!stopping) safeRender()
     }
 
     private fun removeWidget() {
