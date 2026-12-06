@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.Context
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -35,6 +36,9 @@ import kotlin.math.min
 class FpsOverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var wm: WindowManager
+    private lateinit var windowContext: Context
+    private var lastStartId = 0
+    private var retryWindowAt = 0L
     private lateinit var notifications: NotificationManager
     private var widget: FpsView? = null
     private var params: WindowManager.LayoutParams? = null
@@ -59,12 +63,15 @@ class FpsOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        windowContext = if (Build.VERSION.SDK_INT >= 30)
+            createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null) else this
+        wm = windowContext.getSystemService(WINDOW_SERVICE) as WindowManager
         notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "QStats monitoring", NotificationManager.IMPORTANCE_LOW))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val incoming = intent?.getLongExtra("token", 0L) ?: 0L
         if (intent?.action != ACTION_START) {
             if (incoming != token || token == 0L || OverlayRuntime.reading?.token != token) {
@@ -158,6 +165,7 @@ class FpsOverlayService : Service() {
             notificationKey = key
         }
         if (!show) { removeWidget(); return }
+        if (widget == null && SystemClock.elapsedRealtime() < retryWindowAt) return
         try {
             if (widget == null) createWidget()
             val view = widget ?: return
@@ -171,7 +179,9 @@ class FpsOverlayService : Service() {
             view.update(json, config)
         } catch (_: Exception) {
             removeWidget()
+            retryWindowAt = SystemClock.elapsedRealtime() + 2_000
             // Do not terminate measurement merely because OEM window policy rejects the overlay.
+            try { notifications.notify(ID, notification("Overlay unavailable • monitoring continues")) } catch (_: Exception) {}
         }
     }
 
@@ -251,6 +261,7 @@ class FpsOverlayService : Service() {
         super.onConfigurationChanged(newConfig)
         // Recreate to use the new usable display bounds and saved orientation-specific position.
         removeWidget()
+        retryWindowAt = 0L
         if (!stopping) render()
     }
 
@@ -267,7 +278,7 @@ class FpsOverlayService : Service() {
         removeWidget()
         if (stopMonitor) OverlayRuntime.requestStop(token)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfResult(lastStartId)
     }
 
     override fun onDestroy() {
@@ -279,7 +290,7 @@ class FpsOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private inner class FpsView : View(this@FpsOverlayService) {
+    private inner class FpsView : View(windowContext) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var fps = "—"
         private var average = "—"
