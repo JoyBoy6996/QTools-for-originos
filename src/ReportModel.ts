@@ -9,7 +9,7 @@ export const colors=['#56B4E9','#E69F00','#CC79A7','#009E73','#8B9FF7','#D55E00'
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 export const elapsed=(s:ReportSession)=>Math.max(1,finite(s.recordingElapsedMs)?s.recordingElapsedMs:finite(s.observedMs)?s.observedMs:0);
 export const fmt=(x:unknown,d=1)=>finite(x)?x.toFixed(d):'—';
-export const chartTitles={overview:'Combined performance',fps:'FPS timeline',interval:'Frame interval & spikes',recent:'Recent presentation intervals',cpuUsage:'CPU utilization',cpuFrequency:'CPU frequency',coreUsage:'Individual core utilization',coreFrequency:'Individual core frequency',limits:'CPU policy limits',gpu:'GPU frequency & utilization',temperature:'CPU & GPU temperatures',batteryTemperature:'Battery temperature',power:'Battery power & charge',electrical:'Battery current & voltage',thermal:'Thermal status',memory:'Memory & swap',network:'Network activity',storage:'Storage I/O',display:'Display refresh rate'} as const;
+export const chartTitles={overview:'Combined performance',fps:'FPS timeline',interval:'Frame interval & spikes',recent:'Recent presentation intervals',cpuUsage:'CPU utilization',cpuFrequency:'CPU frequency',coreUsage:'Individual core utilization',coreFrequency:'Individual core frequency',limits:'CPU policy limits',gpu:'GPU frequency & utilization',temperature:'CPU temperature',gpuTemperature:'GPU temperature',batteryTemperature:'Battery temperature',power:'Battery power & charge',electrical:'Battery current & voltage',thermal:'Thermal status',memory:'Memory & swap',network:'Network activity',storage:'Storage I/O',display:'Display refresh rate'} as const;
 export type ReportKind=keyof typeof chartTitles;
 const specs:Record<string,[string,string]>={cpuUsage:['Total CPU','%'],gpuUsage:['GPU utilization','%'],gpuFrequency:['GPU frequency','MHz'],cpuTemperature:['CPU temperature','°C'],gpuTemperature:['GPU temperature','°C'],batteryC:['Battery temperature','°C'],batteryPercent:['Charge level','%'],batteryPowerW:['Signed battery power','W'],batteryMa:['Battery current','mA'],batteryVoltage:['Battery voltage','V'],thermalStatus:['Thermal severity','level'],thermalHeadroom:['Thermal headroom','ratio'],ramUsed:['RAM used','GiB'],ramAvailable:['RAM available','GiB'],swapUsed:['Swap used','GiB'],rxKBps:['Receive','kB/s'],txKBps:['Send','kB/s'],diskReadMiBs:['Read','MiB/s'],diskWriteMiBs:['Write','MiB/s'],dashboardDisplayHz:['Display refresh','Hz'],memoryFrequency:['DDR frequency','MHz'],gpuMaxFrequency:['GPU maximum','MHz']};
 function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:string):Series|null{
@@ -46,7 +46,7 @@ function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
  });
 }
 export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
- const keys:Partial<Record<ReportKind,string[]>>={gpu:['gpuFrequency','gpuUsage','gpuMaxFrequency'],temperature:['cpuTemperature','gpuTemperature'],batteryTemperature:['batteryC'],power:['batteryPowerW','batteryPercent'],electrical:['batteryMa','batteryVoltage'],thermal:['thermalStatus','thermalHeadroom'],memory:['ramUsed','ramAvailable','swapUsed','memoryFrequency'],network:['rxKBps','txKBps'],storage:['diskReadMiBs','diskWriteMiBs'],display:['dashboardDisplayHz']};
+ const keys:Partial<Record<ReportKind,string[]>>={gpu:['gpuFrequency','gpuUsage','gpuMaxFrequency'],temperature:['cpuTemperature'],gpuTemperature:['gpuTemperature'],batteryTemperature:['batteryC'],power:['batteryPowerW','batteryPercent'],electrical:['batteryMa','batteryVoltage'],thermal:['thermalStatus','thermalHeadroom'],memory:['ramUsed','ramAvailable','swapUsed','memoryFrequency'],network:['rxKBps','txKBps'],storage:['diskReadMiBs','diskWriteMiBs'],display:['dashboardDisplayHz']};
  if(kind==='fps'||kind==='interval')return [fpsSeries(s,kind==='interval')];
  if(kind==='overview')return [fpsSeries(s),...['cpuUsage','gpuUsage','batteryC'].map((k,i)=>metric(s,k,i+1)).filter(nonNull)];
  if(kind==='cpuUsage')return [metric(s,'cpuUsage',0),...coreSeries(s,'Usage',true)].filter(nonNull);
@@ -113,4 +113,73 @@ export function transferMiB(bytes:unknown):string{
 }
 export function energyDelta(a:unknown,b:unknown):string{
  return finite(a)&&finite(b)&&a>=0&&b>=0?fmt(b-a,3)+' Wh':'—';
+}
+
+/** Approved primary report presentation. Stored telemetry and definitions are unchanged. */
+export const primaryKinds:ReportKind[]=['overview','interval','cpuUsage','cpuFrequency','power','temperature'];
+export const secondaryKinds:ReportKind[]=['gpu','coreUsage','coreFrequency','limits','gpuTemperature','batteryTemperature','electrical','thermal','memory','network','storage','display','recent'];
+export const compactTitles:Partial<Record<ReportKind,string>>={overview:'FPS',interval:'Frame time (ms)',cpuUsage:'CPU usage (%)',cpuFrequency:'CPU frequency (MHz)',power:'Power (W)',temperature:'CPU temperature (°C)'};
+export type SummaryValue={label:string;value:string;unit:string};
+export function reportSummary(s:ReportSession):SummaryValue[]{
+ const t=s.telemetry?.series,stat=s.frameStatistics;
+ return [{label:'MAX',value:fmt(s.maximum),unit:s.minimumKind==='interval'?'Interval FPS':'FPS'},
+ {label:'MIN',value:fmt(s.minimum),unit:s.minimumKind==='interval'?'Interval FPS':'FPS'},
+ {label:'AVG',value:fmt(s.average),unit:'FPS'},
+ {label:'JITTER',value:fmt(stat?.jitter),unit:'Interval %'},
+ {label:'5% LOW',value:fmt(stat?.low5),unit:'FPS'},
+ {label:'AVG',value:fmt(t?.cpuTemperature?.avg),unit:'CPU °C'},
+ {label:'MAX',value:fmt(t?.batteryC?.max),unit:'Battery °C'},
+ {label:'AVG',value:fmt(s.telemetry?.averageDischargeW,2),unit:'Discharge W'}];
+}
+export function compactSeries(s:ReportSession,kind:ReportKind):Series[]{
+ let rows=graphSeries(s,kind).filter(v=>v.points.length);
+ if(kind==='temperature')rows=rows.filter(v=>v.id==='cpuTemperature');
+ const fixed:Record<string,string>={fps:'#EEEEEE',interval:'#83CDEC',cpuUsage:'#83B9F5',gpuUsage:'#DF83B8',batteryC:'#E79B50',batteryPowerW:'#419AEF',batteryPercent:'#83D0EF',cpuTemperature:'#83D0EF'};
+ const clusters=['#B28BE0','#22D3EE','#18A4A9','#FB923C','#8B9FF7','#D55E00','#C6A65B'];
+ const policyIds=[...new Set(Object.keys(s.telemetry?.series??{}).filter(k=>/^core\d+(MHz|Usage|Limit)$/.test(k)).map(k=>{const id=k.match(/^core(\d+)/)?.[1]??'';return s.telemetry?.clusters?.[id]??'core'+id;}))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ return rows.map((v,i)=>{
+   const core=v.id.match(/^core(\d+)/)?.[1],policy=v.id.match(/^(policy\d+)/)?.[1]??(core?s.telemetry?.clusters?.[core]??'core'+core:undefined),idx=policy?policyIds.indexOf(policy):-1;
+   const individual=kind==='coreUsage'||kind==='coreFrequency';
+   const styled={...v,color:fixed[v.id]??clusters[(individual?i:idx>=0?idx:i)%clusters.length],label:v.id==='batteryC'&&kind==='overview'?'Battery temp':v.id==='cpuUsage'?'Total':v.label};
+   // Present discharge as positive and charge as negative; keep signed source data intact.
+   return v.id==='batteryPowerW'?{...styled,label:'Battery draw',points:v.points.map(p=>({...p,avg:-p.avg,min:-p.max,max:-p.min})),min:finite(v.max)?-v.max:undefined,max:finite(v.min)?-v.min:undefined,avg:finite(v.avg)?-v.avg:undefined}:styled;
+ });
+}
+export function thermalHeadline(s:ReportSession):string|null{
+ const tracks=s.telemetry?.series;
+ const candidates=[{label:'CPU',track:tracks?.cpuTemperature,threshold:90},{label:'GPU',track:tracks?.gpuTemperature,threshold:90},{label:'Battery',track:tracks?.batteryC,threshold:45}];
+ const high=candidates.filter(v=>v.track&&finite(v.track.max)&&v.track.max>=v.threshold);
+ if(!high.length)return null;
+ return high.map(v=>v.label+' '+fmt(v.track?.max)+'°C'+(v.label!=='Battery'&&finite(v.track?.above90Ms)?' · ≥90°C ~'+fmt((v.track?.above90Ms??0)/1000,0)+'s':'')).join(' · ');
+}
+export function axisTicks(lo:number,hi:number):number[]{
+ if(!finite(lo)||!finite(hi)||hi<=lo)return [0,1];
+ const raw=(hi-lo)/4,pow=Math.pow(10,Math.floor(Math.log10(raw))),ratio=raw/pow;
+ const step=(ratio<=1?1:ratio<=2?2:ratio<=2.5?2.5:ratio<=5?5:10)*pow;
+ const start=Math.floor(lo/step)*step,end=Math.ceil(hi/step)*step;
+ return Array.from({length:Math.min(12,Math.round((end-start)/step)+1)},(_,i)=>Number((start+i*step).toPrecision(10)));
+}
+
+export function defaultHidden(series:Series[],exclusive:boolean):string[]{
+ if(!exclusive)return [];
+ const preferred=series.some(s=>s.unit==='°C')?'°C':'%';
+ return series.filter(s=>s.unit!=='FPS'&&s.unit!==preferred).map(s=>s.id);
+}
+export function toggleSeries(series:Series[],hidden:string[],id:string,exclusive:boolean):string[]{
+ if(!hidden.includes(id))return [...hidden,id];
+ const unit=series.find(s=>s.id===id)?.unit;
+ const next=hidden.filter(k=>k!==id);
+ if(exclusive&&unit&&unit!=='FPS'){
+  for(const s of series)if(s.unit!=='FPS'&&s.unit!==unit&&!next.includes(s.id))next.push(s.id);
+ }
+ return next;
+}
+export function reportColor(color:string,light:boolean,ink:string):string{
+ if(!light)return color;
+ const darker:Record<string,string>={'#EEEEEE':ink,'#83CDEC':'#197998','#83B9F5':'#2564A2','#E9A252':'#9A5410','#B28BE0':'#7546AD','#22D3EE':'#087B8C','#18A4A9':'#086E73','#FB923C':'#B5540B','#DF83B8':'#A63C7A','#E79B50':'#A85C13','#419AEF':'#1B65A7','#83D0EF':'#167C9A','#8B9FF7':'#4958AB','#C6A65B':'#80651B'};
+ return darker[color.toUpperCase()]??color;
+}
+export function displayDelta(a:unknown,b:unknown,d=1):string{
+ if(!finite(a)||!finite(b))return '—';
+ const v=b-a;return (v>0?'+':'')+fmt(v,d);
 }

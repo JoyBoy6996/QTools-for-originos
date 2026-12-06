@@ -1,0 +1,60 @@
+package com.qtools.originos
+import org.junit.Assert.*
+import org.junit.Test
+import org.json.JSONArray
+import org.json.JSONObject
+
+class VisualReportTest {
+    private fun track(avg:Double,min:Double=avg,max:Double=avg)=JSONObject().put("avg",avg).put("min",min).put("max",max)
+        .put("points",JSONArray().put(JSONArray(listOf(0,avg,min,max,1,100,100))))
+        .put("expectedMs",1000)
+    private fun legacy()=JSONObject().put("packageName","game.test").put("recordingElapsedMs",10000).put("bucketMs",1000)
+        .put("average",119.2).put("maximum",121).put("minimum",108).put("minimumKind","interval")
+        .put("points",JSONArray().put(JSONObject().put("ms",500).put("fps",120).put("count",120).put("peakMs",66).put("minMs",8)))
+    @Test fun legacyAndMissingSensors(){
+        val d=VisualReport.Data(legacy())
+        assertEquals(8,d.metrics().size)
+        assertEquals("119.2",d.metrics()[2].value)
+        assertEquals("—",d.metrics()[7].value)
+        assertEquals(2,d.primary().size)
+        assertEquals(66.0,d.primary()[1].series[0].points[0].max,0.001)
+        assertTrue(d.primary()[1].spikes)
+        assertTrue(d.warnings().isEmpty())
+    }
+    @Test fun chartOrderClustersAndPower(){
+        val item=legacy()
+        val tracks=JSONObject().put("cpuUsage",track(54.0)).put("core0Usage",track(20.0)).put("core1Usage",track(30.0))
+            .put("core0MHz",track(1000.0)).put("core1MHz",track(1200.0)).put("batteryC",track(31.0))
+            .put("cpuTemperature",track(78.9,64.2,104.2).put("above90Ms",22000))
+            .put("batteryPowerW",track(-3.74,-7.86,2.0)).put("batteryPercent",track(65.0)).put("gpuUsage",track(89.0))
+        item.put("frameStatistics",JSONObject().put("low5",115.5).put("jitter",1.1))
+        item.put("telemetry",JSONObject().put("bucketMs",500).put("averageDischargeW",3.74).put("series",tracks)
+            .put("clusters",JSONObject().put("0","policy0").put("1","policy0")))
+        val d=VisualReport.Data(item);val charts=d.primary()
+        assertEquals(6,charts.size)
+        assertEquals(listOf("FPS & temperature","Frame time (bucket intervals)","CPU usage","CPU frequency","Power & battery capacity","CPU temperature"),charts.map{it.title})
+        assertEquals(listOf("FPS","°C"),charts[0].series.map{it.unit})
+        assertEquals(charts[2].series[1].color,charts[3].series[0].color)
+        assertEquals(1100.0,charts[3].series[0].points[0].avg,0.001)
+        val p=charts[4].series[0].points[0]
+        assertEquals(3.74,p.avg,0.001);assertEquals(7.86,p.max,0.001);assertEquals(-2.0,p.min,0.001)
+        assertEquals(-3.74,tracks.getJSONObject("batteryPowerW").getDouble("avg"),0.001)
+        assertTrue(d.warnings().first().contains("104.2"))
+        assertEquals("3.74",d.metrics()[7].value)
+        assertTrue(d.additional().any{it.title=="GPU utilization"})
+    }
+    @Test fun paginationKeepsEveryBlockAndBounds(){
+        val h=listOf(84f,51f,106f,208f,208f,208f,208f,208f,208f,390f,67f)
+        val pages=VisualReport.paginate(h)
+        assertEquals(h.indices.toList(),pages.flatten())
+        assertTrue(pages.size>1)
+        for((i,page) in pages.withIndex()){
+            val top=if(i==0)14f else 42f
+            val occupied=top+page.sumOf{(h[it]+6).toDouble()}-6
+            assertTrue(occupied<=842f*600f/595f-31)
+        }
+        val ticks=VisualReport.ticks(-2.0,7.86)
+        assertTrue(ticks.first()<=-2&&ticks.last()>=7.86)
+        assertTrue(ticks.zipWithNext().all{it.first<it.second})
+    }
+}

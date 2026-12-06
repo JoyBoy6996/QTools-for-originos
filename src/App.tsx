@@ -7,7 +7,7 @@ import {DesignProvider,useUI,Loading} from './Design';
 import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
 import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,AboutPage,DiagnosticsPage} from './Screens';
-import {SessionPage,ComparePage,GraphPage} from './HistoryScreen';
+import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
 function Navigator(){
@@ -22,6 +22,7 @@ function Navigator(){
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>
  <Stack.Screen name="Session" component={SessionPage} options={{title:'Session details'}}/>
+ <Stack.Screen name="ReportDetails" component={ReportDetailsPage} options={{title:"More metrics"}}/>
  <Stack.Screen name="Compare" component={ComparePage} options={{title:'Compare sessions'}}/>
  <Stack.Screen name="Graph" component={GraphPage} options={{title:'Graph inspection'}}/>
  <Stack.Screen name="Overlay" component={OverlayPage} options={{title:'Overlay customization'}}/>

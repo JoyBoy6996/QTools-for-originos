@@ -1,90 +1,95 @@
 import React,{useMemo,useState,useRef,useEffect} from 'react';
-import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions} from 'react-native';
-import Svg,{Path,Line,Circle,Text as SvgText} from 'react-native-svg';
-import {Copy,Surface,useUI} from './Design';
-import {Series,Window,domains,pointAt,connected,normalizeWindow,zoomWindow,finite,fmt} from './ReportModel';
-type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean};
-const time=(n:number)=>{const sec=Math.max(0,Math.round(n/1000)),m=Math.floor(sec/60);return m?m+':'+String(sec%60).padStart(2,'0'):sec+'s';};
-export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true}:Props){
- const {p,tap}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[hidden,setHidden]=useState<string[]>([]);
- const gesture=useRef<{origin:number;distance:number;window:Window;center:number}|null>(null);
- const active=series.filter(s=>s.points.length>0&&!hidden.includes(s.id));
- const scales=useMemo(()=>domains(active),[active]);
- const units=Object.keys(scales),first=units[0];
- const height=tall?Math.max(240,Math.min(460,screen.height*.58)):216,left=44,right=15,top=14,bottom=35;
+import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions,Modal,ScrollView} from 'react-native';
+import Svg,{Path,Line,Circle,Text as SvgText,Defs,ClipPath,Rect,G} from 'react-native-svg';
+import {Copy,Surface,useUI,Glyph,Action,Row} from './Design';
+import {Series,Window,domains,pointAt,connected,normalizeWindow,zoomWindow,fmt,axisTicks,defaultHidden,toggleSeries,reportColor} from './ReportModel';
+type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean};
+const time=(n:number)=>{const s=Math.max(0,Math.round(n/1000)),m=Math.floor(s/60);return m?m+'m'+String(s%60).padStart(2,'0')+'s':s+'s';};
+export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,onToggleCores,individual,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true}:Props){
+ const {p,tap}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[hidden,setHidden]=useState<string[]>(()=>defaultHidden(series,exclusiveOverlay)),[options,setOptions]=useState(false),[pan,setPan]=useState(false);
+ const touch=useRef<{x:number;y:number;localX:number;moved:boolean}|null>(null);
+ const gesture=useRef<{origin:number;distance:number;window:Window;center:number;initialX:number}|null>(null);
+ const active=useMemo(()=>series.filter(s=>s.points.length>0&&!hidden.includes(s.id)).map(s=>({...s,color:reportColor(s.color,p.light,p.ink)})),[series,hidden,p.light,p.ink]);
+ const scales=useMemo(()=>{const raw=domains(active);return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,axisTicks(lo,hi)]));},[active]);
+ const units=Object.keys(scales),first=units[0]??'',second=units[1],height=tall?Math.max(240,Math.min(600,screen.height*.64)):212,left=38,right=second?37:12,top=19,bottom=28;
  const pw=Math.max(1,width-left-right),ph=height-top-bottom,span=Math.max(1,window.end-window.start);
  const x=(t:number)=>left+(t-window.start)/span*pw;
- const y=(v:number,unit:string)=>{const [lo,hi]=scales[unit]??[0,1];return top+(1-(v-lo)/Math.max(1e-9,hi-lo))*ph;};
+ const y=(v:number,unit:string)=>{const ticks=scales[unit]??[0,1],lo=ticks[0],hi=ticks[ticks.length-1];return top+(1-(v-lo)/Math.max(1e-9,hi-lo))*ph;};
  const at=(px:number)=>Math.max(window.start,Math.min(window.end,window.start+(px-left)/pw*span));
- function distance(e:GestureResponderEvent){const a=e.nativeEvent.touches;if(a.length<2)return 0;return Math.hypot(a[0].pageX-a[1].pageX,a[0].pageY-a[1].pageY);}
+ function distance(e:GestureResponderEvent){const a=e.nativeEvent.touches;return a.length<2?0:Math.hypot(a[0].pageX-a[1].pageX,a[0].pageY-a[1].pageY);}
  function grant(e:GestureResponderEvent){
    const origin=e.nativeEvent.pageX-e.nativeEvent.locationX;
-   gesture.current={origin,distance:distance(e),window,center:at(e.nativeEvent.locationX)};
-   onDrag?.(true);setCursor(at(e.nativeEvent.locationX));
+   gesture.current={origin,distance:distance(e),window,center:at(e.nativeEvent.locationX),initialX:e.nativeEvent.pageX};
+   onDrag?.(true);if(!pan)setCursor(at(e.nativeEvent.locationX));
  }
  function move(e:GestureResponderEvent){
-   const g=gesture.current;if(!g)return;
-   const d=distance(e);
-   if(d>0){
-     if(g.distance<=0){g.distance=d;g.window=window;g.center=at(e.nativeEvent.pageX-g.origin);}
-     else setWindow(zoomWindow(g.window,total,d/g.distance,g.center,indices?1:1000));
-   }else{g.distance=0;setCursor(at(e.nativeEvent.pageX-g.origin));}
+   const g=gesture.current;if(!g)return;const d=distance(e);
+   if(d>0){if(g.distance<=0){g.distance=d;g.window=window;g.center=at(e.nativeEvent.pageX-g.origin);}else setWindow(zoomWindow(g.window,total,d/g.distance,g.center,indices?1:1000));}
+   else if(g.distance>0){g.distance=0;g.window=window;g.initialX=e.nativeEvent.pageX;}
+   else if(pan){const delta=(g.initialX-e.nativeEvent.pageX)/pw*(g.window.end-g.window.start);setWindow(normalizeWindow({start:g.window.start+delta,end:g.window.end+delta},total,indices?1:1000));}
+   else setCursor(at(e.nativeEvent.pageX-g.origin));
  }
- function finish(){gesture.current=null;onDrag?.(false);}
+ function finish(){gesture.current=null;touch.current=null;onDrag?.(false);}
  useEffect(()=>()=>{if(gesture.current)onDrag?.(false);},[onDrag]);
  const tickLabel=(v:number)=>indices?String(Math.round(v)):time(v);
- return <Surface style={{padding:10,gap:8}}>
-  {active.length?<>
-  <Copy muted style={{fontSize:11}}>{cursor==null?'Drag to inspect · pinch or use zoom':(indices?'Interval '+Math.round(cursor):'Selected '+time(cursor))}{units.length>1?' · separate scales by unit':''}</Copy>
-  <View style={{height}} onLayout={e=>setWidth(e.nativeEvent.layout.width)}
+ const toggle=(id:string)=>setHidden(old=>toggleSeries(series,old,id,exclusiveOverlay));
+ const selected=cursor!==null&&cursor>=window.start&&cursor<=window.end;
+ // Graph coordinates are clipped to the plotting rectangle; missing buckets stay gaps.
+ return <Surface style={{padding:12,gap:6}}>
+  <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
+   <Copy style={{fontSize:14,fontWeight:'600',flex:1}}>{title??'Timeline'}</Copy>
+   <Pressable accessibilityLabel="Chart options" accessibilityRole="button" onPress={()=>{tap();setOptions(true);}} hitSlop={8} style={{minWidth:36,minHeight:36,alignItems:'center',justifyContent:'center'}}><Glyph name="sliders" size={18} color={p.muted}/></Pressable>
+   {onFull?<Pressable accessibilityLabel="Fullscreen graph" accessibilityRole="button" onPress={onFull} hitSlop={6} style={{minWidth:32,minHeight:36,alignItems:'center',justifyContent:'center'}}><Glyph name="expand" size={17} color={p.muted}/></Pressable>:null}
+  </View>
+  {active.length?<View style={{height}} onLayout={e=>setWidth(e.nativeEvent.layout.width)}
     accessible accessibilityRole="adjustable" accessibilityLabel="Session timeline"
     accessibilityValue={{min:0,max:Math.max(1,Math.round(total)),now:Math.round(cursor??0),text:cursor==null?'No selection':tickLabel(cursor)}}
-    accessibilityActions={[{name:'increment'},{name:'decrement'}]}
-    onAccessibilityAction={e=>setCursor(Math.max(window.start,Math.min(window.end,(cursor??window.start)+(e.nativeEvent.actionName==='increment'?1:-1)*span/20)))}
-    onTouchStart={()=>onDrag?.(true)} onTouchEnd={()=>{if(!gesture.current)onDrag?.(false);}} onTouchCancel={finish}
-    onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true}
-    onResponderGrant={grant} onResponderMove={move} onResponderRelease={finish} onResponderTerminate={finish} onResponderTerminationRequest={()=>false}>
+    accessibilityActions={[{name:'increment'},{name:'decrement'}]} onAccessibilityAction={e=>setCursor(Math.max(window.start,Math.min(window.end,(cursor??window.start)+(e.nativeEvent.actionName==='increment'?1:-1)*span/20)))}
+    onTouchStart={e=>{if(!touch.current)touch.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY,localX:e.nativeEvent.locationX,moved:false};}} onTouchMove={e=>{const t=touch.current;if(t&&(Math.abs(e.nativeEvent.pageX-t.x)>7||Math.abs(e.nativeEvent.pageY-t.y)>7))t.moved=true;}} onTouchEnd={()=>{const t=touch.current;if(!gesture.current&&t&&!t.moved&&!pan)setCursor(at(t.localX));if(!gesture.current)touch.current=null;}} onTouchCancel={finish}
+    onStartShouldSetResponder={e=>e.nativeEvent.touches.length>1} onMoveShouldSetResponder={e=>{const t=touch.current;return e.nativeEvent.touches.length>1||!!t&&Math.abs(e.nativeEvent.pageX-t.x)>8&&Math.abs(e.nativeEvent.pageX-t.x)>Math.abs(e.nativeEvent.pageY-t.y)*1.2;}} onResponderGrant={grant} onResponderMove={move} onResponderRelease={finish} onResponderTerminate={finish} onResponderTerminationRequest={()=>false}>
     {width>left+right?<View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
     <Svg width={width} height={height}>
-     {Array.from({length:5},(_,i)=>{const [lo,hi]=scales[first]??[0,1],v=lo+(hi-lo)*i/4,yy=y(v,first);return <React.Fragment key={'y'+i}><Line x1={left} x2={width-right} y1={yy} y2={yy} stroke={p.line} strokeDasharray="3 3"/><SvgText x={left-4} y={yy+3} textAnchor="end" fill={p.muted} fontSize={9}>{fmt(v,Math.abs(hi-lo)>20?0:1)}</SvgText></React.Fragment>;})}
-     {Array.from({length:6},(_,i)=>{const xx=left+pw*i/5;return <React.Fragment key={'x'+i}><Line x1={xx} x2={xx} y1={top} y2={height-bottom} stroke={p.line}/><SvgText x={xx} y={height-15} fill={p.muted} fontSize={10} textAnchor={i===0?'start':i===5?'end':'middle'}>{tickLabel(window.start+span*i/5)}</SvgText></React.Fragment>;})}
-     <SvgText x={left} y={10} fontSize={9} fill={p.muted}>{first}</SvgText>
-     {active.map(s=>{
-       let d='',extrema='',previous:typeof s.points[number]|undefined;
+     <Defs><ClipPath id="plot"><Rect x={left} y={top} width={pw} height={ph}/></ClipPath></Defs>
+     {(scales[first]??[]).map((v,i)=><React.Fragment key={'y'+i}><Line x1={left} x2={width-right} y1={y(v,first)} y2={y(v,first)} stroke={p.line} strokeDasharray="2 3"/><SvgText x={left-4} y={y(v,first)+3} textAnchor="end" fill={p.muted} fontSize={9}>{Number(v.toPrecision(4))}</SvgText></React.Fragment>)}
+     {second?(scales[second]??[]).map((v,i)=><SvgText key={'r'+i} x={width-right+4} y={y(v,second)+3} fill={p.muted} fontSize={9}>{Number(v.toPrecision(4))}</SvgText>):null}
+     {Array.from({length:6},(_,i)=>{const xx=left+pw*i/5;return <React.Fragment key={'x'+i}><Line x1={xx} x2={xx} y1={top} y2={height-bottom} stroke={p.line} opacity={.55}/><SvgText x={xx} y={height-10} fill={p.muted} fontSize={9} textAnchor={i===0?'start':i===5?'end':'middle'}>{tickLabel(window.start+span*i/5)}</SvgText></React.Fragment>;})}
+     <SvgText x={left} y={11} fill={p.muted} fontSize={9}>{first}</SvgText>
+     {second?<SvgText x={width-right} y={11} textAnchor="end" fill={p.muted} fontSize={9}>{second}</SvgText>:null}
+     <G clipPath="url(#plot)">{active.map(s=>{
+       let d='',extrema='',fill='',previous:typeof s.points[number]|undefined;
        const dots:{x:number;y:number}[]=[];
        for(const point of s.points){
          if(point.end<window.start||point.start>window.end)continue;
          const mid=Math.max(window.start,Math.min(window.end,(point.start+point.end)/2)),xx=x(mid),yy=y(point.avg,s.unit);
-         const contiguous=previous!=null&&connected(previous,point,s.expectedMs);
-         d+=(contiguous?' L':' M')+xx.toFixed(2)+' '+yy.toFixed(2);
-         if(showRange&&point.max>point.min)extrema+=' M'+xx.toFixed(2)+' '+y(point.min,s.unit).toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);
-         if(!contiguous)dots.push({x:xx,y:yy});
+         const linked=previous!=null&&connected(previous,point,s.expectedMs);
+         if(spikes){const l=x(Math.max(window.start,point.start)),r=x(Math.min(window.end,point.end)),base=y(0,s.unit);fill+=' M'+l+' '+base+' V'+yy+' H'+r+' V'+base+' Z';extrema+=' M'+xx.toFixed(2)+' '+yy.toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);}
+         else {d+=(linked?' L':' M')+xx.toFixed(2)+' '+yy.toFixed(2);
+           if(showRange&&point.max>point.min)extrema+=' M'+xx.toFixed(2)+' '+y(point.min,s.unit).toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);
+           if(!linked)dots.push({x:xx,y:yy});}
          previous=point;
        }
-       const selected=cursor==null?undefined:pointAt(s,cursor);
+       const value=cursor==null?undefined:pointAt(s,cursor);
        return <React.Fragment key={s.id}>
-        {extrema?<Path d={extrema} stroke={s.color} strokeWidth={1} opacity={.6} fill="none"/>:null}
-        {d?<Path d={d} stroke={s.color} strokeWidth={1.6} fill="none" strokeLinejoin="round" strokeDasharray={s.dash?'6 4':undefined}/>:null}
-        {dots.map((v,i)=><Circle key={i} cx={v.x} cy={v.y} r={1.5} fill={s.color}/>)}
-        {selected&&cursor!=null&&cursor>=window.start&&cursor<=window.end?<Circle cx={x(cursor)} cy={y(selected.avg,s.unit)} r={3.5} fill={s.color}/>:null}
+        {fill?<Path d={fill} fill={s.color} opacity={.65}/>:null}
+        {extrema?<Path d={extrema} stroke={s.color} strokeWidth={spikes?1.5:1} opacity={spikes?1:.5} fill="none"/>:null}
+        {d?<Path d={d} stroke={s.color} strokeWidth={1.4} fill="none" strokeLinejoin="round" strokeDasharray={s.dash?'6 4':undefined}/>:null}
+        {dots.map((v,i)=><Circle key={i} cx={v.x} cy={v.y} r={1.4} fill={s.color}/>)}
+        {selected&&value&&cursor!==null?<Circle cx={x(cursor)} cy={y(spikes?value.max:value.avg,s.unit)} r={3} fill={s.color}/>:null}
        </React.Fragment>;
-     })}
-     {cursor!=null&&cursor>=window.start&&cursor<=window.end?<Line x1={x(cursor)} x2={x(cursor)} y1={top} y2={height-bottom} stroke={p.ink} strokeDasharray="4 3"/>:null}
+     })}{selected&&cursor!==null?<Line x1={x(cursor)} x2={x(cursor)} y1={top} y2={height-bottom} stroke={p.ink} strokeDasharray="4 3"/>:null}</G>
     </Svg></View>:null}
-  </View>
-  <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
-   {[['−',()=>setWindow(zoomWindow(window,total,.5,cursor??(window.start+window.end)/2,indices?1:1000))],['+',()=>setWindow(zoomWindow(window,total,2,cursor??(window.start+window.end)/2,indices?1:1000))],['‹',()=>setWindow(normalizeWindow({start:window.start-span/2,end:window.end-span/2},total,indices?1:1000))],['›',()=>setWindow(normalizeWindow({start:window.start+span/2,end:window.end+span/2},total,indices?1:1000))],['Reset',()=>{setWindow({start:0,end:total});setCursor(null);}]].map(([label,fn])=><Pressable key={String(label)} accessibilityRole="button" accessibilityLabel={label==='+'?'Zoom in':label==='−'?'Zoom out':label==='‹'?'Earlier':label==='›'?'Later':'Reset zoom'} onPress={()=>{tap();(fn as ()=>void)();}} style={{minHeight:44,minWidth:44,justifyContent:'center',alignItems:'center',borderRadius:14,backgroundColor:p.raised,paddingHorizontal:10}}><Copy>{String(label)}</Copy></Pressable>)}
-  </View></>:<Copy muted>{series.some(s=>s.points.length)?'All series hidden. Enable a legend below.':'No samples captured for this graph.'}</Copy>}
-  {series.filter(s=>s.points.length).map(s=>{
-    const selected=cursor==null?undefined:pointAt(s,cursor),visible=!hidden.includes(s.id),range=scales[s.unit];
-    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:visible}} onPress={()=>{tap();setHidden(old=>visible?[...old,s.id]:old.filter(x=>x!==s.id));}} style={{minHeight:48,flexDirection:'row',alignItems:'center',gap:8,opacity:visible?1:.55,paddingVertical:4}}>
-      <View style={{width:12,height:12,borderWidth:1,borderColor:s.color,borderRadius:3,backgroundColor:visible?s.color:'transparent'}}/>
-      <View style={{flex:1,gap:3}}><Copy style={{fontSize:13,fontWeight:'600'}}>{s.label} · {s.unit}</Copy>
-        <Copy muted style={{fontSize:11}}>{'Min '+fmt(s.min??Math.min(...s.points.map(q=>q.min)))+' · Avg '+fmt(s.avg??s.points.reduce((v,q)=>v+q.avg,0)/s.points.length)+' · Max '+fmt(s.max??Math.max(...s.points.map(q=>q.max)))}{units.length>1&&range?' · scale '+fmt(range[0],0)+'–'+fmt(range[1],0):''}</Copy>
-      </View>
-      {cursor!=null?<Copy style={{fontSize:13,fontWeight:'700'}}>{selected?fmt(selected.avg):'—'}</Copy>:null}
-    </Pressable>;
-  })}
-  <Copy muted style={{fontSize:11}}>Lines show stored bucket averages; thin vertical ranges preserve extremes. Blank regions mean missing data. Tap legend to toggle a series. Connected points follow the expected sampling cadence.</Copy>
+  </View>:<Copy muted style={{fontSize:12}}> {series.some(s=>s.points.length)?'All series hidden':'No recorded samples'}</Copy>}
+  <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:9}}>{series.filter(s=>s.points.length).map(s=>{
+   const v=!hidden.includes(s.id),color=reportColor(s.color,p.light,p.ink);
+   return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:4,minHeight:28,opacity:v?1:.4}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:10,color}}>{s.label}</Copy></Pressable>;
+  })}</View>
+  {footer?<Copy muted style={{fontSize:10,textAlign:'center'}}>{footer}</Copy>:null}
+  {selected&&cursor!==null?<View style={{backgroundColor:p.raised,borderRadius:10,padding:8,gap:4}}><Copy muted style={{fontSize:11}}>{tickLabel(cursor)}{spikes?(bucketPeak?' · bucket peak':' · bucket average'):''}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:11,color:s.color}}>{s.label}: {v?fmt(spikes?v.max:v.avg):'—'} {s.unit}</Copy>;})}</View></View>:null}
+  {units.length>2?<Copy muted style={{fontSize:10}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
+  <Modal transparent visible={options} onRequestClose={()=>setOptions(false)} animationType="none"><Pressable onPress={()=>setOptions(false)} style={{flex:1,backgroundColor:'#0009',justifyContent:'center',padding:20}}><Pressable onPress={()=>{}}><Surface style={{maxHeight:screen.height*.8}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}><Copy style={{fontWeight:'700'}}>Chart options</Copy>{series.filter(s=>s.points.length).map(s=><Row key={s.id} title={s.label} onPress={()=>toggle(s.id)} tail={<Copy muted>{hidden.includes(s.id)?'Off':'On'}</Copy>}/>)}
+  {series.some(s=>s.id==='batteryPowerW'||s.id.endsWith(':batteryPowerW'))?<Copy muted style={{fontSize:12}}>Battery draw is positive when discharging and negative while charging.</Copy>:null}
+  {onToggleCores?<Action title={individual?'Show CPU clusters':'Show individual cores'} onPress={()=>{setHidden([]);onToggleCores();setOptions(false);}}/>:null}
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[ ['Zoom in',()=>setWindow(zoomWindow(window,total,2,cursor??(window.start+window.end)/2,indices?1:1000))],['Zoom out',()=>setWindow(zoomWindow(window,total,.5,cursor??(window.start+window.end)/2,indices?1:1000))],[pan?'Inspect mode':'Pan mode',()=>setPan(v=>!v)],['Reset',()=>{setWindow({start:0,end:total});setCursor(null);setPan(false);}]].map(([label,fn])=><Action key={String(label)} title={String(label)} onPress={()=>{(fn as ()=>void)();setOptions(false);}}/>)}</View>
+  <Action title="Done" onPress={()=>setOptions(false)}/></ScrollView></Surface></Pressable></Pressable></Modal>
  </Surface>;
 });

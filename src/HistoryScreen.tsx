@@ -8,8 +8,8 @@ import {useUI,Copy,Section,Surface,Row,Divider,Action,Loading,ErrorText,Glyph} f
 import {duration} from './UIModel';
 import {useQ} from './Controller';
 import {GameIcon} from './GameIcon';
-import {PerformanceReport,FullReportGraph,CompareReport} from './PerformanceReport';
-import type {ReportSession} from './ReportModel';
+import {PerformanceReport,FullReportGraph,CompareReport,AdvancedReport} from './PerformanceReport';
+import type {ReportSession,ReportKind,Window} from './ReportModel';
 
 export type Session = ReportSession;
 const native = NativeModules.QTools;
@@ -89,20 +89,30 @@ export function PageScroll({children,scrollEnabled=true}:{children:React.ReactNo
 export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Session'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const {labels}=useQ(),h=useSession(route.params.id),[deleting,setDeleting]=useState(false),[error,setError]=useState('');
- const {tap}=useUI(),deletion=useRef(false),[drag,setDrag]=useState(false);
+ const {tap}=useUI(),deletion=useRef(false);
+ const setHeader=useCallback((actions:()=>React.ReactNode)=>navigation.setOptions({headerRight:actions}),[navigation]);
+ const onCompare=useCallback(()=>navigation.navigate('Compare',{id:route.params.id}),[navigation,route.params.id]);
+ const onFull=useCallback((kind:ReportKind,cursor?:number|null,window?:Window)=>navigation.navigate('Graph',{id:route.params.id,kind,cursor,window}),[navigation,route.params.id]);
+ const onMore=useCallback(()=>navigation.navigate('ReportDetails',{id:route.params.id}),[navigation,route.params.id]);
+ useEffect(()=>{if(h.item)navigation.setOptions({title:titleFor(h.item.packageName,labels)});},[h.item,labels,navigation]);
  if(h.busy)return <Loading/>;
  if(!h.item)return <PageScroll><ErrorText text={h.error||'Session unavailable'}/><Action title="Retry" onPress={h.retry}/></PageScroll>;
  const item=h.item;
  function remove(){tap();Alert.alert('Delete this recording?','This cannot be undone.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
  if(deletion.current)return;deletion.current=true;setDeleting(true);try{await native.deleteHistory(item.id);DeviceEventEmitter.emit('qtools.historyDeleted',item.id);if(navigation.isFocused())navigation.goBack();}catch(e){setError(String(e));}finally{deletion.current=false;setDeleting(false);}
  }}]);}
- return <PageScroll scrollEnabled={!drag}><PerformanceReport item={item} labels={labels} onDrag={setDrag} onFull={kind=>navigation.navigate('Graph',{id:item.id,kind})} onCompare={()=>navigation.navigate('Compare',{id:item.id})} onDelete={remove}/>{deleting?<Loading text="Deleting…"/>:null}<ErrorText text={error}/></PageScroll>;
+ return <View style={{flex:1}}><PerformanceReport item={item} labels={labels} onFull={onFull} onCompare={onCompare} onMore={onMore} onDelete={remove} setHeader={setHeader}/>{deleting?<Loading text="Deleting…"/>:null}<ErrorText text={error}/></View>;
 }
 
+export function ReportDetailsPage({route,navigation}:NativeStackScreenProps<Routes,'ReportDetails'>){
+ const {setTab,labels}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
+ const h=useSession(route.params.id),[drag,setDrag]=useState(false);
+ return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}>{h.item?<AdvancedReport item={h.item} labels={labels} onDrag={setDrag} onFull={kind=>navigation.navigate('Graph',{id:route.params.id,kind})}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
+}
 export function GraphPage({route}:NativeStackScreenProps<Routes,'Graph'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Graph');},[setTab]));
  const h=useSession(route.params.id),[drag,setDrag]=useState(false);
- return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}>{h.item?<FullReportGraph item={h.item} kind={route.params.kind} onDrag={setDrag}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
+ return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}>{h.item?<FullReportGraph item={h.item} kind={route.params.kind} onDrag={setDrag} initialCursor={route.params.cursor} initialWindow={route.params.window}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
 }
 export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Compare');},[setTab]));
@@ -111,9 +121,9 @@ export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  const [compareId,setCompareId]=useState<string|null>(null),[compareError,setCompareError]=useState(''),[drag,setDrag]=useState(false);
  const choose=useCallback((id:string)=>setCompareId(id),[]);
  useEffect(()=>{let live=true;setOther(null);setCompareError('');if(compareId)native.historyDetail(compareId).then((raw:string)=>{if(live)setOther(JSON.parse(raw) as Session);}).catch((e:unknown)=>{if(live)setCompareError(String(e));});return()=>{live=false;};},[compareId]);
- return <FlatList scrollEnabled={!drag} data={list.rows.filter(x=>x.id!==route.params.id)} keyExtractor={x=>x.id} contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
-  ListHeaderComponent={<View style={{gap:12}}>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'700'}}>{titleFor(h.item.packageName,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS · 1% low {fmt(h.item.low)}</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}
-   {compareError?<ErrorText text={compareError}/>:null}{other&&h.item?<CompareReport a={h.item} b={other} onDrag={setDrag}/>:null}{compareId&&!other&&!compareError?<Loading text="Loading comparison…"/>:null}{other?<Surface><Copy muted>Compared session</Copy><Copy style={{fontWeight:'700'}}>{titleFor(other.packageName,labels)}</Copy><Copy>Avg {fmt(other.average)} FPS · 1% low {fmt(other.low)}</Copy><Copy muted>{duration(other.recordingElapsedMs??other.observedMs)}</Copy>{h.item?<><Divider/>{([['Average FPS',h.item.average,other.average],['1% low (check recording version)',h.item.low,other.low],['Maximum FPS',h.item.maximum,other.maximum]] as const).map(([label,a,b])=><Row key={label} title={label} tail={<Copy style={{fontWeight:'700'}}>{fmt(a)} / {fmt(b)}</Copy>}/>)}</>:null}<Copy muted>Compare similar workloads; different apps and coverage affect results.</Copy><Action title="Choose another" onPress={()=>{setCompareId(null);setOther(null);}}/></Surface>:<Section>Choose another session</Section>}</View>}
+ if(other&&h.item)return <PageScroll scrollEnabled={!drag}><CompareReport a={h.item} b={other} labels={labels} onDrag={setDrag} onChoose={()=>{setCompareId(null);setOther(null);}}/></PageScroll>;
+ return <FlatList data={list.rows.filter(x=>x.id!==route.params.id)} keyExtractor={x=>x.id} contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
+  ListHeaderComponent={<View style={{gap:12}}>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'700'}}>{titleFor(h.item.packageName,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}<ErrorText text={compareError}/>{compareId&&!compareError?<Loading text="Loading comparison…"/>:null}<Section>Choose another session</Section></View>}
   renderItem={({item})=><SessionRow item={item} label={titleFor(item.packageName,labels)} onOpen={choose}/>}
   ItemSeparatorComponent={Divider} ListEmptyComponent={list.busy?<Loading/>:<Copy muted>No other sessions yet.</Copy>}
   ListFooterComponent={<View style={{gap:8}}><ErrorText text={list.error}/>{list.more?<Action title="Load more" disabled={list.busy} onPress={()=>void list.load(false)}/>:null}</View>}/>;
