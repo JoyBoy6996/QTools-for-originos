@@ -59,7 +59,7 @@ internal class FrameTracker {
         fps = null
     }
 
-    fun accept(raw: List<Long>) {
+    fun accept(raw: List<Long>, onInterval: ((Long, Long) -> Unit)? = null) {
         val times = raw.filter { it > 0 && it != Long.MAX_VALUE }.distinct().sorted()
         if (times.isEmpty()) { fps = null; return }
         val old = previous
@@ -88,6 +88,7 @@ internal class FrameTracker {
         var duration = 0.0
         for (time in measured) {
             val delta = time - last
+            onInterval?.invoke(last, time)
             duration += delta
             if (recent.size == 6000) {
                 val removed = recent.removeFirst()
