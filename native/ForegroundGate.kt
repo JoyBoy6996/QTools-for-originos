@@ -7,7 +7,7 @@ internal object ForegroundParser {
         Regex("""^\s*""" + marker + """\s*[:=]\s*""")
     }
     fun packageName(dump: String): String? {
-        for (prefix in prefixes)
+        for (prefix in prefixes) {
             val records = dump.lineSequence().filter { prefix.containsMatchIn(it) }.toList()
             if (records.isEmpty()) continue
             val matches = records.map { component.find(it)?.groupValues?.get(1) }
