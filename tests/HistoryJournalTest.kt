@@ -67,12 +67,12 @@ class HistoryJournalTest {
         var fail = true
         val j = HistoryJournal({ if(fail) error("disk full") else writes.add(it) })
         j.begin("old")
-        try { j.accept(sample(0,60,1000.0),1,1); fail("Expected write failure") } catch (_: IllegalStateException) {}
+        assertTrue(runCatching { j.accept(sample(0,60,1000.0),1,1) }.isFailure)
         fail = false
         j.accept(sample(0,120,2000.0),2,2)
         assertEquals(120L,writes.last().sample.frames)
         fail = true
-        try { j.begin("new"); fail("Expected finalization failure") } catch (_: IllegalStateException) {}
+        assertTrue(runCatching { j.begin("new") }.isFailure)
         fail = false
         j.accept(sample(0,144,1000.0,144.0,"game.second"),3,3)
         assertEquals("new:0",writes.last().id)
