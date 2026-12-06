@@ -6,6 +6,8 @@ import java.util.ArrayDeque
 /** One tracker per session; accessed only by the sampler thread. */
 internal class FrameTracker {
     private var previous: Long? = null
+    // SurfaceFlinger timestamps share a monotonic timeline across layers.
+    private var watermark = 0L
     private val recent = ArrayDeque<Long>()
     var frames = 0L
         private set
@@ -24,6 +26,7 @@ internal class FrameTracker {
         private set
     var layerChanges = 0
         private set
+    val observedMs: Double get() = totalNs / 1e6
     val average: Double? get() = if (intervals == 0L) null else intervals * 1e9 / totalNs
     val low: Double? get() {
         if (recent.size < 100) return null
@@ -42,7 +45,15 @@ internal class FrameTracker {
         val times = raw.filter { it > 0 && it != Long.MAX_VALUE }.distinct().sorted()
         if (times.isEmpty()) { fps = null; return }
         val old = previous
-        if (old == null) { previous = times.last(); fps = null; return }
+        if (old == null) {
+            // Do not establish a new baseline behind an already measured timeline.
+            if (times.last() >= watermark) {
+                previous = times.last()
+                watermark = times.last()
+            }
+            fps = null
+            return
+        }
         val fresh = times.filter { it > old }
         if (fresh.isEmpty()) { record(0.0); return }
         val lostOverlap = old !in times
@@ -54,6 +65,7 @@ internal class FrameTracker {
         var last: Long = if (lostOverlap) fresh.first() else old
         val measured = if (lostOverlap) fresh.drop(1) else fresh
         previous = fresh.last()
+        watermark = fresh.last()
         if (measured.isEmpty()) { fps = null; return }
         var duration = 0.0
         for (time in measured) {
