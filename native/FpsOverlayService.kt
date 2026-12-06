@@ -80,7 +80,7 @@ class FpsOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         // A Service has no attached Display. Create the window context lazily,
-        // only when the user has granted permission and a game is foreground.
+        // only when the user has granted permission and the overlay is needed.
         notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "QStats monitoring", NotificationManager.IMPORTANCE_LOW))
     }
@@ -200,8 +200,8 @@ class FpsOverlayService : Service() {
         val status = when {
             !permission && config.enabled -> "Overlay permission required • monitoring continues"
             age > 2000 -> "Waiting for fresh monitoring data"
-            mode == OverlayPolicy.DisplayMode.LIVE -> "Monitoring " + (target ?: "game")
-            show -> "Overlay ready • waiting for game data"
+            mode == OverlayPolicy.DisplayMode.LIVE -> "Monitoring " + (target ?: "app")
+            show -> "Overlay ready • waiting for app data"
             else -> "Monitoring • " + state.replace('_', ' ')
         }
         val recording = json.optJSONObject("recording")
@@ -384,8 +384,10 @@ class FpsOverlayService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        cancelMenu()
         removeWidget()
         if (!stopping) OverlayRuntime.requestStop(token)
+        stopping = true
         super.onDestroy()
     }
 
