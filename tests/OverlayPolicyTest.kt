@@ -47,7 +47,7 @@ class OverlayPolicyTest {
         assertEquals(0.8f, OverlayPolicy.opacity(1f,true),0.0001f)
         assertEquals(0.6f, OverlayPolicy.opacity(1f,true,0.6f),0.0001f)
         assertEquals(1f, OverlayPolicy.opacity(1f,false),0.0001f)
-        assertEquals(0.25f, OverlayPolicy.opacity(-1f,true),0.0001f)
+        assertEquals(0f, OverlayPolicy.opacity(-1f,true),0.0001f)
         assertEquals(0.75f, OverlayPolicy.opacity(Float.NaN,true),0.0001f)
     }
 
@@ -65,11 +65,13 @@ class OverlayPolicyTest {
         val settings = OverlaySettings.parse("""{"enabled":true,"locked":false,"detailed":true,"graph":true,"size":500,"opacity":1,"color":"invalid"}""")
         assertTrue(settings.enabled)
         assertFalse(settings.locked)
-        assertEquals(150,settings.size)
-        assertEquals(25,settings.opacity)
+        assertEquals(100,settings.size)
+        assertEquals(1,settings.opacity)
         assertEquals("mint",settings.color)
         assertEquals(settings,OverlaySettings.parse(settings.json()))
         assertFalse(OverlaySettings.parse("{}").enabled)
-        assertTrue(OverlaySettings.parse("{}").locked)
+        assertFalse(OverlaySettings.parse("{}").locked)
+        assertEquals(33, OverlaySettings.parse("""{"size":100}""").size)
+        assertEquals(0, OverlaySettings.parse("""{"sizeScale":2,"size":0,"opacity":0}""").opacity)
     }
 }
