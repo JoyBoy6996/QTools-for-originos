@@ -1,5 +1,5 @@
-package com.qstats.originos;
-interface IQStatsService {
+package com.qtools.originos;
+interface IQToolsService {
  String layers() = 0;
  String captureFrameTimes(String packageName) = 1;
  String startMonitoring(String packageName) = 2;

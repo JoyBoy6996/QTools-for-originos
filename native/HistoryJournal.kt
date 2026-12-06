@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 /** Only the app-process checkpoint worker calls this journal. No database work in the FPS sampler. */
 internal data class HistorySample(val pkg: String, val segment: Int, val frames: Long,

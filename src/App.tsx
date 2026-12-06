@@ -84,7 +84,13 @@ type Snapshot = {
 const active = (s: string) => !['stopped', 'error', 'disconnected'].includes(s);
 const format = (v?: number | null) => v == null ? '—' : v.toFixed(2);
 
-const native = NativeModules.QStats as Diagnostics | undefined;
+const thermalLabel = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 6 ? ['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v] : 'Unavailable';
+const uptimeLabel = (v: unknown) => {
+  if(typeof v !== 'number' || !Number.isFinite(v) || v < 0) return 'Unavailable';
+  const sec=Math.floor(v),d=Math.floor(sec/86400),h=Math.floor(sec/3600)%24,m=Math.floor(sec/60)%60;
+  return (d?d+'d ':'')+(d||h?h+'h ':'')+m+'m '+sec%60+'s';
+};
+const native = NativeModules.QTools as Diagnostics | undefined;
 const actions = [
   ['Check Shizuku', 'status'],
   ['Grant permission', 'authorize'],
@@ -313,7 +319,7 @@ function MonitorScreen() {
   return (
     <SafeAreaView style={styles.root}>
       <ScrollView key={tab} style={{flex:1}} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.brand}><View><Text style={styles.eyebrow}>PERFORMANCE MONITOR</Text><Text style={styles.title}>QStats</Text></View><View style={styles.statusPill}><Text style={styles.accent}>{running ? '● ARMED' : '○ READY'}</Text></View></View>
+        <View style={styles.brand}><View><Text style={styles.eyebrow}>SYSTEM UTILITIES</Text><Text style={styles.title}>QTools</Text></View><View style={styles.statusPill}><Text style={styles.accent}>{running ? '● ARMED' : '○ READY'}</Text></View></View>
         {tab === 'Home' && <>
           <Text style={styles.section}>Device overview</Text>
           <Text style={styles.secondary}>Live phone metrics • refreshes while this page is visible</Text>
@@ -331,7 +337,7 @@ function MonitorScreen() {
             <Text style={styles.section}>{group.title}</Text>
             <View style={styles.metrics}>{group.items.map(([label,key,unit]) => {
               const value = device?.[key];
-              const shown = value == null ? 'Unavailable' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' ? format(value)+unit : String(value);
+              const shown = key === 'thermalStatus' ? thermalLabel(value) : key === 'uptimeSeconds' ? uptimeLabel(value) : value == null ? 'Unavailable' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' ? format(value)+unit : String(value);
               return <View key={key} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{shown}</Text></View>;
             })}</View>
           </View>)}
@@ -440,7 +446,7 @@ function MonitorScreen() {
         <Pressable style={styles.button} onPress={() => void refreshDevice()}><Text style={styles.label}>Refresh device readings</Text></Pressable>
         {device ? <View style={styles.metrics}>
           {([['Battery temperature',device.batteryC,' °C'],['Battery current',device.batteryMa,' mA'],['Charge level',device.batteryPercent,'%'],['Display refresh here',device.dashboardDisplayHz,' Hz'],['Thermal status',device.thermalStatus,'']] as const).map(([label,value,unit]) =>
-            <View key={label} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{value == null ? 'Unavailable' : format(value)+unit}</Text></View>)}
+            <View key={label} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{label === 'Thermal status' ? thermalLabel(value) : value == null ? 'Unavailable' : format(value)+unit}</Text></View>)}
         </View> : null}
         <Text style={styles.secondary}>Battery current is device-wide (negative = discharging). Thermal status is Android's 0–6 severity code. Display refresh is measured here, not in-game FPS. GPU utilization and CPU die temperature are not verified on this device.</Text>
         {deviceError ? <Text style={styles.warning}>{deviceError}</Text> : null}
@@ -453,7 +459,7 @@ function MonitorScreen() {
         <Pressable disabled={busy || running} style={styles.button} onPress={() => run(diagnostics => diagnostics.timeStats(snapshot.packageName ?? gamePackage.trim()))}>
           <Text style={styles.label}>Inspect existing OS TimeStats</Text>
         </Pressable>
-        <Text style={styles.secondary}>For the last measured game (or manual package). Read-only; cumulative OS data, not the current QStats session or an independent accuracy guarantee.</Text>
+        <Text style={styles.secondary}>For the last measured game (or manual package). Read-only; cumulative OS data, not the current QTools session or an independent accuracy guarantee.</Text>
         <Text style={styles.label}>State: {snapshot.state}</Text>
         {snapshot.automatic ? <>
           <Text style={styles.secondary}>Foreground: {snapshot.foregroundPackage ?? 'Unknown or unavailable'}</Text>
@@ -468,7 +474,7 @@ function MonitorScreen() {
         <Text style={styles.secondary}>Counted frame intervals: {snapshot.frames ?? 0} · Discontinuities: {snapshot.gaps ?? 0}</Text>
         <Text style={styles.secondary}>Buffer overlap losses: {snapshot.overlapLosses ?? 0} · Layer/reset gaps: {snapshot.layerChanges ?? 0}</Text>
         <Text style={styles.secondary}>Largest frame buffer: {snapshot.bufferFrames ?? 0} · Slowest latency read: {snapshot.maxReadMs ?? 0} ms</Text>
-        <Text style={styles.secondary}>Monitoring elapsed {snapshot.automatic ? '(all games and pauses)' : '(including 8 s startup)'}: {((snapshot.elapsedMs ?? 0) / 1000).toFixed(2)} s · Observed interval time: {((snapshot.observedMs ?? 0) / 1000).toFixed(2)} s</Text>
+        <Text style={styles.secondary}>Monitoring elapsed {snapshot.automatic ? '(all apps and pauses)' : '(including 8 s startup)'}: {((snapshot.elapsedMs ?? 0) / 1000).toFixed(2)} s · Observed interval time: {((snapshot.observedMs ?? 0) / 1000).toFixed(2)} s</Text>
         {(snapshot.observedMs ?? 0) > (snapshot.elapsedMs ?? 0) + 1000 ? <Text style={styles.secondary}>Timing mismatch: observed intervals exceed elapsed session time. Statistics may be unreliable.</Text> : null}
         {(snapshot.gaps ?? 0) > 0 ? <Text style={styles.secondary}>Incomplete intervals: statistics exclude unobserved gaps.</Text> : null}
         {snapshot.layer ? <Text selectable style={styles.secondary}>Rendering layer: {snapshot.layer}</Text> :

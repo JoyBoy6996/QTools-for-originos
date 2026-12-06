@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import android.content.ComponentName
 import android.content.Intent
@@ -29,8 +29,8 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import rikka.shizuku.Shizuku
 
-class QStatsModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
-    private class ServiceRequest(val promise: Promise, val call: (IQStatsService) -> String)
+class QToolsModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+    private class ServiceRequest(val promise: Promise, val call: (IQToolsService) -> String)
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor()
@@ -47,19 +47,19 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private var appCpuEndMs: Long? = null
     private fun appCpuMs(): Long? = if (appCpuStartMs == 0L) null else
         ((appCpuEndMs ?: android.os.Process.getElapsedCpuTime()) - appCpuStartMs).coerceAtLeast(0)
-    private var monitorRemote: IQStatsService? = null
+    private var monitorRemote: IQToolsService? = null
     private var checkpointTask: ScheduledFuture<*>? = null
-    private var service: IQStatsService? = null
+    private var service: IQToolsService? = null
     private var pending: ServiceRequest? = null
     private var closed = false
-    private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
+    private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
-        .processNameSuffix("qstats")
+        .processNameSuffix("qtools")
         .version(11)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
-            val remote = IQStatsService.Stub.asInterface(binder)
+            val remote = IQToolsService.Stub.asInterface(binder)
             service = remote
             val request = pending
             pending = null
@@ -73,7 +73,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    override fun getName() = "QStats"
+    override fun getName() = "QTools"
 
     private val metrics = DeviceMetrics(context)
     private val metricsWorker = Executors.newSingleThreadExecutor()
@@ -103,10 +103,10 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         main.post {
             try {
                 if (!Settings.canDrawOverlays(context)) {
-                    val activity = currentActivity ?: error("Open QStats first")
+                    val activity = currentActivity ?: error("Open QTools first")
                     activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
                 }
-                promise.resolve("Grant display over other apps, then return to QStats.")
+                promise.resolve("Grant display over other apps, then return to QTools.")
             } catch (error: Exception) { promise.reject("OVERLAY_PERMISSION", error) }
         }
     }
@@ -176,7 +176,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     private fun includedGames(): Set<String> =
-        context.getSharedPreferences("qstats_games", android.content.Context.MODE_PRIVATE)
+        context.getSharedPreferences("qtools_games", android.content.Context.MODE_PRIVATE)
             .getStringSet("extra_games", emptySet())?.toSet().orEmpty()
 
     @ReactMethod
@@ -191,7 +191,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         val requested = (0 until values.length()).map { values.getString(it) }.toSet()
         val allowed = launchables().filter { !it.game }.map { it.pkg }.toSet()
         val next = requested.intersect(allowed)
-        check(context.getSharedPreferences("qstats_games", android.content.Context.MODE_PRIVATE)
+        check(context.getSharedPreferences("qtools_games", android.content.Context.MODE_PRIVATE)
             .edit().putStringSet("extra_games", next).commit()) { "Could not save game library." }
         JSONArray(next.sorted()).toString()
     }
@@ -344,8 +344,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             beginCheckpoint(remote, remote.startMonitoring(packageName.trim()))
         }
 
-    private fun beginCheckpoint(remote: IQStatsService, response: String): String {
-        context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
+    private fun beginCheckpoint(remote: IQToolsService, response: String): String {
+        context.getSharedPreferences("qtools_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
         val started = checkpoint.record(response)
         appCpuStartMs = android.os.Process.getElapsedCpuTime()
         appCpuEndMs = null
@@ -368,7 +368,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
                 .setAction(FpsOverlayService.ACTION_START).putExtra("token", token))
             checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, 500, TimeUnit.MILLISECONDS)
         } catch (error: Exception) {
-            context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences("qtools_overlay", android.content.Context.MODE_PRIVATE).edit()
                 .putString("last_error", "Service launch: " + error.javaClass.simpleName + ": " + error.message).apply()
             stopSession()
             throw error
@@ -380,7 +380,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     fun monitorSnapshot(promise: Promise) {
         submitCheckpoint(promise) {
             if (!checkpoint.isActive()) persistCheckpoint()
-            JSONObject(compactSnapshot()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
+            JSONObject(compactSnapshot()).put("overlayError", context.getSharedPreferences("qtools_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
                 .put("historyError", historyError ?: JSONObject.NULL)
                 .put("appCpuMs", appCpuMs() ?: JSONObject.NULL).toString()
         }
@@ -446,10 +446,10 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
 
     private fun isAuthorized() = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
 
-    private fun withService(promise: Promise, call: (IQStatsService) -> String) {
+    private fun withService(promise: Promise, call: (IQToolsService) -> String) {
         main.post {
             if (closed) {
-                promise.reject("CLOSED", "QStats module closed")
+                promise.reject("CLOSED", "QTools module closed")
                 return@post
             }
             if (pending != null) {
@@ -479,7 +479,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    private fun dispatch(remote: IQStatsService, request: ServiceRequest) {
+    private fun dispatch(remote: IQToolsService, request: ServiceRequest) {
         worker.execute {
             try {
                 request.promise.resolve(request.call(remote))
@@ -492,7 +492,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     override fun invalidate() {
         main.post {
             closed = true
-            pending?.promise?.reject("CLOSED", "QStats module closed")
+            pending?.promise?.reject("CLOSED", "QTools module closed")
             pending = null
             service = null
             try { worker.execute {

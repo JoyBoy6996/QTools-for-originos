@@ -1,10 +1,10 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import java.util.Locale
 import org.json.JSONObject
 import org.json.JSONArray
 
-class QStatsService : IQStatsService.Stub() {
+class QToolsService : IQToolsService.Stub() {
     private val runner = DumpRunner()
     @Volatile private var cpuStartMs = 0L
     private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)

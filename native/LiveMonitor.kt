@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture

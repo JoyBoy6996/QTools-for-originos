@@ -1,4 +1,4 @@
-name: Android test APK
+name: QTools Android test APK
 on:
   workflow_dispatch:
     inputs:
@@ -26,6 +26,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify source identity
+        run: |
+          if git grep -in 'qstats' -- native src tests scripts; then
+            echo "Old source identifier remains"
+            exit 1
+          fi
       - name: Generate Android project
         run: bash scripts/bootstrap.sh
       - name: Record dependency security audit
@@ -48,7 +54,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: QStats-dependency-audit
+          name: QTools-dependency-audit
           path: audit/
           if-no-files-found: error
       - name: Run TypeScript checks
@@ -82,9 +88,14 @@ jobs:
           PY
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$apksigner" verify --print-certs "$APK_PATH"
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          "$aapt" dump badging "$APK_PATH" > apk-badging.txt
+          grep -F "package: name='com.qtools.originos'" apk-badging.txt
+          grep -F "application-label:'QTools'" apk-badging.txt
+          grep -F "qtools_icon" apk-badging.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: QStats-arm64
+          name: QTools-arm64
           path: generated/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
@@ -101,29 +112,29 @@ jobs:
       - name: Sign production APK
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         env:
-          QSTATS_RELEASE_KEYSTORE_B64: ${{ secrets.QSTATS_RELEASE_KEYSTORE_B64 }}
-          QSTATS_RELEASE_STORE_PASSWORD: ${{ secrets.QSTATS_RELEASE_STORE_PASSWORD }}
-          QSTATS_RELEASE_KEY_ALIAS: ${{ secrets.QSTATS_RELEASE_KEY_ALIAS }}
-          QSTATS_RELEASE_KEY_PASSWORD: ${{ secrets.QSTATS_RELEASE_KEY_PASSWORD }}
+          QTOOLS_RELEASE_KEYSTORE_B64: ${{ secrets.QTOOLS_RELEASE_KEYSTORE_B64 }}
+          QTOOLS_RELEASE_STORE_PASSWORD: ${{ secrets.QTOOLS_RELEASE_STORE_PASSWORD }}
+          QTOOLS_RELEASE_KEY_ALIAS: ${{ secrets.QTOOLS_RELEASE_KEY_ALIAS }}
+          QTOOLS_RELEASE_KEY_PASSWORD: ${{ secrets.QTOOLS_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${QSTATS_RELEASE_KEYSTORE_B64:?Configure the release keystore secret}"
-          : "${QSTATS_RELEASE_STORE_PASSWORD:?Configure the store password}"
-          : "${QSTATS_RELEASE_KEY_ALIAS:?Configure the key alias}"
-          : "${QSTATS_RELEASE_KEY_PASSWORD:?Configure the key password}"
+          : "${QTOOLS_RELEASE_KEYSTORE_B64:?Configure the release keystore secret}"
+          : "${QTOOLS_RELEASE_STORE_PASSWORD:?Configure the store password}"
+          : "${QTOOLS_RELEASE_KEY_ALIAS:?Configure the key alias}"
+          : "${QTOOLS_RELEASE_KEY_PASSWORD:?Configure the key password}"
           umask 077
-          keystore=$(mktemp "$RUNNER_TEMP/qstats-key.XXXXXX")
+          keystore=$(mktemp "$RUNNER_TEMP/qtools-key.XXXXXX")
           trap 'rm -f "$keystore"' EXIT
-          printf '%s' "$QSTATS_RELEASE_KEYSTORE_B64" | base64 --decode > "$keystore"
+          printf '%s' "$QTOOLS_RELEASE_KEYSTORE_B64" | base64 --decode > "$keystore"
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           mkdir -p production
-          "$apksigner" sign --ks "$keystore" --ks-key-alias "$QSTATS_RELEASE_KEY_ALIAS" \
-            --ks-pass env:QSTATS_RELEASE_STORE_PASSWORD --key-pass env:QSTATS_RELEASE_KEY_PASSWORD \
-            --out production/QStats-arm64-production.apk generated/android/app/build/outputs/apk/release/app-release.apk
-          "$apksigner" verify --print-certs production/QStats-arm64-production.apk
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$QTOOLS_RELEASE_KEY_ALIAS" \
+            --ks-pass env:QTOOLS_RELEASE_STORE_PASSWORD --key-pass env:QTOOLS_RELEASE_KEY_PASSWORD \
+            --out production/QTools-arm64-production.apk generated/android/app/build/outputs/apk/release/app-release.apk
+          "$apksigner" verify --print-certs production/QTools-arm64-production.apk
       - uses: actions/upload-artifact@v4
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         with:
-          name: QStats-arm64-production
-          path: production/QStats-arm64-production.apk
+          name: QTools-arm64-production
+          path: production/QTools-arm64-production.apk
           if-no-files-found: error

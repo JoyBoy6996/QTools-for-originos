@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 /** Parse only resumed-activity records; never infer focus from a layer or a task list. */
 internal object ForegroundParser {

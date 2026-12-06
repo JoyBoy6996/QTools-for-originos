@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import org.json.JSONObject
 import org.junit.Assert.*

@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import android.content.ContentValues
 import android.content.Context
@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qstats_history.db", null, 1) {
+internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtools_history.db", null, 1) {
     private var recovered = false
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE sessions (id TEXT PRIMARY KEY, package_name TEXT NOT NULL, started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL)")

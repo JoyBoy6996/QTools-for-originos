@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import kotlin.math.ceil
 import java.util.ArrayDeque

@@ -7,7 +7,7 @@ export type Session = {id: string; packageName: string; startedAt: number; updat
   low?: number | null; frames?: number; observedMs?: number; gaps?: number; overlapLosses?: number;
   automatic?: boolean; recordingElapsedMs?: number; apps?: string[]; bucketMs?: number; minimumKind?: string;
   points?: {ms: number; fps: number; count?: number; observedMs?: number}[]; frameTimes?: number[]};
-const native = NativeModules.QStats;
+const native = NativeModules.QTools;
 const fmt = (v?: number | null) => v == null || !Number.isFinite(v) ? '—' : v.toFixed(1);
 const duration = (ms = 0) => {const sec = Math.max(0, Math.round(ms / 1000)); return Math.floor(sec / 60) + 'm ' + sec % 60 + 's';};
 const titleFor = (pkg: string, labels: Record<string, string>) => labels[pkg] ?? pkg;

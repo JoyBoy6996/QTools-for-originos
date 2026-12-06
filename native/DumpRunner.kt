@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -9,7 +9,7 @@ import java.util.concurrent.ExecutionException
 /** A hard client-side deadline in addition to dumpsys's own service timeout. */
 internal class DumpRunner(private val deadlineMs: Long = 4500L, private val maxChars: Int = 2_000_000) : AutoCloseable {
     private val readers = Executors.newFixedThreadPool(3) { runnable ->
-        Thread(runnable, "qstats-dump-reader").apply { isDaemon = true }
+        Thread(runnable, "qtools-dump-reader").apply { isDaemon = true }
     }
 
     fun run(command: List<String>): String {

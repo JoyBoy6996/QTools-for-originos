@@ -7,8 +7,8 @@ export function GameIcon({pkg, label}: {pkg: string; label: string}) {
   useEffect(() => {
     let alive = true;
     setUri(cache.get(pkg));
-    if (!cache.has(pkg) && NativeModules.QStats) {
-      NativeModules.QStats.appIcon(pkg).then((value: string) => {
+    if (!cache.has(pkg) && NativeModules.QTools) {
+      NativeModules.QTools.appIcon(pkg).then((value: string) => {
         if (cache.size >= 100) cache.delete(cache.keys().next().value!);
         cache.set(pkg, value);
         if (alive) setUri(value);

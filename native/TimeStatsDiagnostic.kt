@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 /** Diagnostic only: never combine different layers or historical TimeStats with latency samples. */
 internal object TimeStatsDiagnostic {
@@ -7,7 +7,7 @@ internal object TimeStatsDiagnostic {
     private val histogram = Regex("""^\s*(?:\d+ms=\d+\s*)+$""")
     fun report(dump: String, pkg: String): String {
         val packageToken = Regex("(?<![a-zA-Z0-9_.])" + Regex.escape(pkg) + "(?![a-zA-Z0-9_.])")
-        val out = StringBuilder("TimeStats diagnostic (existing OS history, not this QStats session)\n")
+        val out = StringBuilder("TimeStats diagnostic (existing OS history, not this QTools session)\n")
         var included = false
         var present = false
         var matches = 0

@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 /** Extract the exact name expected by SurfaceFlinger --latency, not a wrapper or a leash. */
 internal object RenderingLayers {

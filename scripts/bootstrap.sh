@@ -1,31 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(pwd)"
-npx --yes @react-native-community/cli@18.0.0 init QStats --version 0.79.5 --directory generated --skip-git-init --pm npm
+npx --yes @react-native-community/cli@18.0.0 init QTools --version 0.79.5 --directory generated --skip-git-init --pm npm
 cd generated
 npm install --save-exact react-native-safe-area-context@5.4.0
-mkdir -p android/app/src/test/java/com/qstats
-for f in "$ROOT"/tests/*.kt; do sed 's/com.qstats.originos/com.qstats/g' "$f" > "android/app/src/test/java/com/qstats/$(basename "$f")"; done
+mkdir -p android/app/src/test/java/com/qtools
+for f in "$ROOT"/tests/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/test/java/com/qtools/$(basename "$f")"; done
 cp "$ROOT"/src/*.tsx .
-PKG=android/app/src/main/java/com/qstats
-mkdir -p "$PKG" android/app/src/main/aidl/com/qstats
-for f in "$ROOT"/native/*.kt; do sed 's/com.qstats.originos/com.qstats/g' "$f" > "$PKG/$(basename "$f")"; done
-sed 's/com.qstats.originos/com.qstats/g' "$ROOT/native/IQStatsService.aidl" > android/app/src/main/aidl/com/qstats/IQStatsService.aidl
+mkdir -p android/app/src/main/res/drawable-nodpi
+cp "$ROOT/assets/qtools_icon.jpg" android/app/src/main/res/drawable-nodpi/qtools_icon.jpg
+PKG=android/app/src/main/java/com/qtools
+mkdir -p "$PKG" android/app/src/main/aidl/com/qtools
+for f in "$ROOT"/native/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "$PKG/$(basename "$f")"; done
+sed 's/com.qtools.originos/com.qtools/g' "$ROOT/native/IQToolsService.aidl" > android/app/src/main/aidl/com/qtools/IQToolsService.aidl
 python3 - <<'PY'
 from pathlib import Path
-p=Path('android/app/src/main/java/com/qstats/MainApplication.kt')
+p=Path('android/app/src/main/java/com/qtools/MainApplication.kt')
 s=p.read_text()
 needle='PackageList(this).packages.apply {'
 assert needle in s
-p.write_text(s.replace(needle,needle+'\n              add(QStatsPackage())'))
+p.write_text(s.replace(needle,needle+'\n              add(QToolsPackage())'))
 p=Path('android/app/build.gradle')
 s=p.read_text()
 s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"',1)
 s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
-s=s.replace('applicationId "com.qstats"','applicationId "com.qstats.originos"')
+s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
+assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
 p.write_text(s)
 p=Path('android/app/src/main/AndroidManifest.xml')
-s = p.read_text().replace(
+s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon').replace(
     '<application',
     '<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />\n    <application',
     1,
@@ -54,15 +57,15 @@ provider = '''        <provider
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 '''
 overlay = '''        <service
-            android:name="com.qstats.FpsOverlayService"
+            android:name="com.qtools.FpsOverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:stopWithTask="true">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started real-time game FPS monitoring with optional floating display" />
+                android:value="User-started real-time foreground app FPS monitoring with optional floating display" />
         </service>
 '''
 closing_tag = '    </application>'
-assert closing_tag in s, 'QStats Android manifest is missing its closing application tag'
+assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
 p.write_text(s.replace(closing_tag, provider + overlay + closing_tag, 1))
 PY

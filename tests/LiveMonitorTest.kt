@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger

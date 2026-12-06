@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import android.os.SystemClock
 import org.json.JSONObject

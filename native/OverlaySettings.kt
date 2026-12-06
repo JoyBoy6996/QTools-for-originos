@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import android.content.Context
 import org.json.JSONObject
@@ -18,10 +18,10 @@ internal data class OverlaySettings(val enabled: Boolean = false, val locked: Bo
                 j.optString("color", "mint").takeIf { it in setOf("mint", "white", "amber", "cyan") } ?: "mint")
         }
         fun load(context: Context): OverlaySettings = try {
-            parse(context.getSharedPreferences("qstats_overlay", Context.MODE_PRIVATE).getString("settings", "{}") ?: "{}")
+            parse(context.getSharedPreferences("qtools_overlay", Context.MODE_PRIVATE).getString("settings", "{}") ?: "{}")
         } catch (_: Exception) { OverlaySettings() }
         fun save(context: Context, settings: OverlaySettings) {
-            context.getSharedPreferences("qstats_overlay", Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences("qtools_overlay", Context.MODE_PRIVATE).edit()
                 .putString("settings", settings.json()).apply()
         }
     }

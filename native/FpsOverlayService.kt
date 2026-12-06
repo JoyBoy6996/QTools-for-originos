@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -67,7 +67,7 @@ class FpsOverlayService : Service() {
     }
     private var startX = 0
     private var startY = 0
-    private val prefs by lazy { getSharedPreferences("qstats_overlay", MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("qtools_overlay", MODE_PRIVATE) }
     private val tick = object : Runnable {
         override fun run() {
             if (!stopping) {
@@ -82,7 +82,7 @@ class FpsOverlayService : Service() {
         // A Service has no attached Display. Create the window context lazily,
         // only when the user has granted permission and the overlay is needed.
         notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "QStats monitoring", NotificationManager.IMPORTANCE_LOW))
+        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "QTools monitoring", NotificationManager.IMPORTANCE_LOW))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -141,7 +141,7 @@ class FpsOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("QStats • FPS monitor")
+            .setContentTitle("QTools • FPS monitor")
             .setContentText(status)
             .setContentIntent(open)
             .setOngoing(true)
@@ -154,7 +154,7 @@ class FpsOverlayService : Service() {
     }
 
     private fun recordError(stage: String, error: Exception) {
-        Log.e("QStatsOverlay", stage, error)
+        Log.e("QToolsOverlay", stage, error)
         prefs.edit().putString("last_error", "$stage: ${error.javaClass.simpleName}: ${error.message ?: "No details"}").apply()
     }
 
@@ -326,7 +326,7 @@ class FpsOverlayService : Service() {
         val p = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
         p.gravity = Gravity.TOP or Gravity.LEFT
-        p.setTitle("QStats FPS")
+        p.setTitle("QTools FPS")
         sizeAndFlags(p)
         restorePosition(p)
         v.setOnTouchListener { _, event ->
@@ -488,12 +488,12 @@ class FpsOverlayService : Service() {
     }
 
     companion object {
-        private const val CHANNEL = "qstats_monitor"
+        private const val CHANNEL = "qtools_monitor"
         private const val ID = 4120
-        const val ACTION_START = "com.qstats.originos.START_MONITOR"
-        private const val ACTION_STOP = "com.qstats.originos.STOP_MONITOR"
-        private const val ACTION_HIDE = "com.qstats.originos.TOGGLE_OVERLAY"
-        private const val ACTION_RECORD = "com.qstats.originos.TOGGLE_RECORDING"
-        private const val ACTION_LOCK = "com.qstats.originos.TOGGLE_LOCK"
+        const val ACTION_START = "com.qtools.originos.START_MONITOR"
+        private const val ACTION_STOP = "com.qtools.originos.STOP_MONITOR"
+        private const val ACTION_HIDE = "com.qtools.originos.TOGGLE_OVERLAY"
+        private const val ACTION_RECORD = "com.qtools.originos.TOGGLE_RECORDING"
+        private const val ACTION_LOCK = "com.qtools.originos.TOGGLE_LOCK"
     }
 }

@@ -1,9 +1,9 @@
-package com.qstats.originos
+package com.qtools.originos
 
 import org.json.JSONObject
 
 /** Latest successful service response, retained independently of the Binder process.
- * All calls are serialized on QStatsModule's worker. */
+ * All calls are serialized on QToolsModule's worker. */
 internal class SessionCheckpoint {
     private var raw = JSONObject().put("state", "stopped").toString()
 

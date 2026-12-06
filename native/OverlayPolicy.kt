@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 internal object OverlayPolicy {
     enum class DisplayMode { HIDDEN, WAITING, LIVE }

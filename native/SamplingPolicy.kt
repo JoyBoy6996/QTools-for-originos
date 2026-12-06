@@ -1,4 +1,4 @@
-package com.qstats.originos
+package com.qtools.originos
 
 /** Delay AFTER a read, reserving more than half the observed history for scheduling jitter.
  * Never promises complete coverage if the command itself exceeds the ring-buffer span. */
