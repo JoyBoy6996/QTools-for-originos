@@ -9,5 +9,7 @@ interface IQStatsService {
  String completedSegments(int after, int before) = 6;
  String timeStats(String packageName) = 7;
  String startSystemMonitoring() = 8;
+ String recordingStart(int minutes) = 9;
+ String recordingStop() = 10;
  void destroy() = 16777114;
 }
