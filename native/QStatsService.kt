@@ -20,6 +20,7 @@ class QStatsService : IQStatsService.Stub() {
 
     override fun monitorSnapshot(): String = monitor.current().asJson()
     override fun stopMonitoring(): String = monitor.stop().asJson()
+    override fun completedSegments(after: Int, before: Int): String = JSONArray(monitor.completedSince(after, before).map { JSONObject(it.asJson()) }).toString()
 
     override fun layers(): String = surfaceFlinger("--list")
 
