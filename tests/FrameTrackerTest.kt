@@ -37,6 +37,21 @@ class FrameTrackerTest {
         assertEquals(1,t.layerChanges)
         assertEquals(20L,t.frames)
     }
+    @Test fun olderLayerHistoryCannotBeCountedTwice() {
+        val t = FrameTracker()
+        t.accept(frames(0,10))
+        t.accept(frames(0,40))
+        t.resetLayer()
+        t.accept(frames(0,15))
+        t.accept(frames(0,35))
+        assertEquals(30L,t.frames)
+        assertNull(t.fps)
+        t.accept(frames(30,45))
+        assertNull(t.fps)
+        t.accept(frames(30,55))
+        assertEquals(40L,t.frames)
+        assertEquals(40 * step / 1e6,t.observedMs,0.001)
+    }
     @Test fun highRefreshRolloverRetainsKnownIntervals() {
         val t = FrameTracker()
         val step120 = 8_333_333L
