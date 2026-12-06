@@ -53,7 +53,7 @@ provider = '''        <provider
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 '''
 overlay = '''        <service
-            android:name=".FpsOverlayService"
+            android:name="com.qstats.FpsOverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:stopWithTask="true">
