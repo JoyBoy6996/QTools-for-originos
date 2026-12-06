@@ -24,16 +24,33 @@ internal class LiveMonitor(
         var ticks = 0
         var stale = 0
         var failures = 0
+        var latest = 0L
         snapshot = JSONObject().put("state", "searching").put("packageName", packageName).toString()
         task = executor.scheduleWithFixedDelay({
             try {
                 ticks++
                 if (layer == null || stale >= 4 || ticks % 20 == 0) {
                     val candidates = findLayers(packageName)
-                    if (layer !in candidates) {
+                    if (layer == null || layer !in candidates) {
                         val replacement = candidates.firstOrNull { readFrames(it).isNotEmpty() }
-                        if (replacement != layer) tracker.resetLayer()
+                        if (replacement != layer) {
+                            tracker.resetLayer()
+                            latest = 0L
+                        }
                         layer = replacement
+                    } else if (stale >= 4) {
+                        // A recreated surface may coexist with the stale old layer.
+                        val old = layer
+                        val replacement = candidates.firstOrNull { candidate ->
+                            candidate != old &&
+                                (!old.orEmpty().contains("SurfaceView", true) || candidate.contains("SurfaceView", true)) &&
+                                (readFrames(candidate).lastOrNull() ?: 0L) > latest
+                        }
+                        if (replacement != null) {
+                            tracker.resetLayer()
+                            layer = replacement
+                            latest = 0L
+                        }
                     }
                     stale = 0
                 }
@@ -43,6 +60,7 @@ internal class LiveMonitor(
                 } else {
                     val times = readFrames(target)
                     tracker.accept(times)
+                    latest = maxOf(latest, times.lastOrNull() ?: 0L)
                     stale = if (times.isEmpty() || tracker.fps == 0.0) stale + 1 else 0
                     val state = when {
                         times.isEmpty() -> "unavailable"
@@ -58,6 +76,7 @@ internal class LiveMonitor(
                     failures++
                     tracker.resetLayer()
                     layer = null
+                    latest = 0L
                     publish(token, tracker, packageName, null, "unavailable", error.message ?: "Sampling failed")
                     if (failures >= 3) {
                         synchronized(this) {
@@ -66,7 +85,7 @@ internal class LiveMonitor(
                     }
                 }
             }
-        }, 0, 500, TimeUnit.MILLISECONDS)
+        }, 8_000, 500, TimeUnit.MILLISECONDS)
         return snapshot
     }
 
@@ -78,7 +97,7 @@ internal class LiveMonitor(
         generation++
         task?.cancel(true)
         task = null
-        snapshot = JSONObject(snapshot).put("state", state).toString()
+        snapshot = JSONObject(snapshot).put("state", state).put("fps", JSONObject.NULL).toString()
         return snapshot
     }
 
