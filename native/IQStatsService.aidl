@@ -6,5 +6,6 @@ interface IQStatsService {
  String monitorSnapshot() = 3;
  String stopMonitoring() = 4;
  String startAutoMonitoring(in String[] gamePackages) = 5;
+ String completedSegments(int after, int before) = 6;
  void destroy() = 16777114;
 }
