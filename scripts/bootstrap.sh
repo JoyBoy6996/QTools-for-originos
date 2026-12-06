@@ -30,6 +30,12 @@ s = p.read_text().replace(
     '<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />\n    <application',
     1,
 )
+permissions = '''    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+'''
+s = s.replace('    <application', permissions + '    <application', 1)
 queries = '''    <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -46,7 +52,16 @@ provider = '''        <provider
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 '''
+overlay = '''        <service
+            android:name=".FpsOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="true">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started real-time game FPS monitoring with optional floating display" />
+        </service>
+'''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QStats Android manifest is missing its closing application tag'
-p.write_text(s.replace(closing_tag, provider + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + overlay + closing_tag, 1))
 PY
