@@ -43,6 +43,9 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private var historyError: String? = null
     private var overlayToken = 0L
     private var appCpuStartMs = 0L
+    private var appCpuEndMs: Long? = null
+    private fun appCpuMs(): Long? = if (appCpuStartMs == 0L) null else
+        ((appCpuEndMs ?: android.os.Process.getElapsedCpuTime()) - appCpuStartMs).coerceAtLeast(0)
     private var monitorRemote: IQStatsService? = null
     private var checkpointTask: ScheduledFuture<*>? = null
     private var service: IQStatsService? = null
@@ -309,6 +312,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
         val started = checkpoint.record(response)
         appCpuStartMs = android.os.Process.getElapsedCpuTime()
+        appCpuEndMs = null
         historyCursor = -1
         safelyHistory { history.begin(UUID.randomUUID().toString()) }
         checkpointTask?.cancel(false)
@@ -334,15 +338,15 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun monitorSnapshot(promise: Promise) {
         submitCheckpoint(promise) {
-            JSONObject(refreshCheckpoint()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
+            JSONObject(checkpoint.current()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
                 .put("historyError", historyError ?: JSONObject.NULL)
-                .put("appCpuMs", if (appCpuStartMs > 0L) android.os.Process.getElapsedCpuTime() - appCpuStartMs else JSONObject.NULL).toString()
+                .put("appCpuMs", appCpuMs() ?: JSONObject.NULL).toString()
         }
     }
 
     @ReactMethod
     fun stopMonitoring(promise: Promise) {
-        submitCheckpoint(promise) { JSONObject(stopSession()).put("historyError", historyError ?: JSONObject.NULL).toString() }
+        submitCheckpoint(promise) { JSONObject(stopSession()).put("historyError", historyError ?: JSONObject.NULL).put("appCpuMs", appCpuMs() ?: JSONObject.NULL).toString() }
     }
 
     private fun stopSession(): String {
@@ -390,6 +394,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     private fun endCheckpointPolling() {
+        if (appCpuStartMs > 0 && appCpuEndMs == null) appCpuEndMs = android.os.Process.getElapsedCpuTime()
         checkpointTask?.cancel(false)
         checkpointTask = null
         monitorRemote = null
