@@ -42,6 +42,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private var historyCursor = -1
     private var historyError: String? = null
     private var overlayToken = 0L
+    private var appCpuStartMs = 0L
     private var monitorRemote: IQStatsService? = null
     private var checkpointTask: ScheduledFuture<*>? = null
     private var service: IQStatsService? = null
@@ -50,7 +51,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(8)
+        .version(9)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -69,6 +70,28 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     override fun getName() = "QStats"
+
+    @ReactMethod
+    fun deviceDiagnostics(promise: Promise) {
+        main.post {
+            try {
+                val battery = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val manager = context.getSystemService(android.os.BatteryManager::class.java)
+                val temp = battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+                val current = manager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                val level = manager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                val power = context.getSystemService(android.os.PowerManager::class.java)
+                val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+                promise.resolve(JSONObject()
+                    .put("batteryC", temp?.takeIf { it != Int.MIN_VALUE }?.let { it / 10.0 } ?: JSONObject.NULL)
+                    .put("batteryMa", current?.takeIf { it != Int.MIN_VALUE }?.let { it / 1000.0 } ?: JSONObject.NULL)
+                    .put("batteryPercent", level?.takeIf { it in 0..100 } ?: JSONObject.NULL)
+                    .put("thermalStatus", if (Build.VERSION.SDK_INT >= 29) power?.currentThermalStatus ?: JSONObject.NULL else JSONObject.NULL)
+                    .put("dashboardDisplayHz", display?.refreshRate?.toDouble() ?: JSONObject.NULL)
+                    .toString())
+            } catch (error: Exception) { promise.reject("DEVICE_DIAGNOSTICS", error) }
+        }
+    }
 
     @ReactMethod
     fun overlaySettings(promise: Promise) = submitCheckpoint(promise) {
@@ -285,6 +308,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private fun beginCheckpoint(remote: IQStatsService, response: String): String {
         context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
         val started = checkpoint.record(response)
+        appCpuStartMs = android.os.Process.getElapsedCpuTime()
         historyCursor = -1
         safelyHistory { history.begin(UUID.randomUUID().toString()) }
         checkpointTask?.cancel(false)
@@ -311,7 +335,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     fun monitorSnapshot(promise: Promise) {
         submitCheckpoint(promise) {
             JSONObject(refreshCheckpoint()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL)
-                .put("historyError", historyError ?: JSONObject.NULL).toString()
+                .put("historyError", historyError ?: JSONObject.NULL)
+                .put("appCpuMs", if (appCpuStartMs > 0L) android.os.Process.getElapsedCpuTime() - appCpuStartMs else JSONObject.NULL).toString()
         }
     }
 
@@ -423,12 +448,11 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             pending?.promise?.reject("CLOSED", "QStats module closed")
             pending = null
             service = null
-            try {
-                Shizuku.unbindUserService(args, connection, true)
-            } catch (_: Exception) {
-                // Shizuku may already be disconnected.
-            }
-            try { worker.execute { stopSession(); historyStore.close() } } catch (_: Exception) {}
+            try { worker.execute {
+                try { stopSession(); historyStore.close() } finally {
+                    main.post { try { Shizuku.unbindUserService(args, connection, true) } catch (_: Exception) {} }
+                }
+            } } catch (_: Exception) {}
             iconWorker.shutdownNow()
             worker.shutdown()
         }
