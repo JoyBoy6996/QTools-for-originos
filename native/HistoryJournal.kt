@@ -34,7 +34,7 @@ internal class HistoryJournal(private val write: (HistoryEntry) -> Unit,
         }
         var entry = current ?: HistoryEntry("$runId:${sample.segment}", sample.pkg, sample.segment,
             wall, wall, "recording", sample, emptyList())
-        if (sample.frames < entry.sample.frames || sample.pkg != entry.pkg) return
+        if (sample.frames < entry.sample.frames || sample.observedMs < entry.sample.observedMs || sample.pkg != entry.pkg) return
         val fps = sample.fps
         val points = entry.points
         val addPoint = fps != null && fps.isFinite() && fps > 0 &&
