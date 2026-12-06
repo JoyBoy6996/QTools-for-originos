@@ -59,7 +59,7 @@ class FpsOverlayService : Service() {
         override fun run() {
             if (!stopping) {
                 safeRender()
-                if (!stopping) handler.postDelayed(this, 250)
+                if (!stopping) handler.postDelayed(this, 500)
             }
         }
     }
