@@ -30,6 +30,8 @@ class QStatsService : IQStatsService.Stub() {
     private fun foregroundPackage(): String? =
         ForegroundParser.packageName(dump("activity", "activities"))
 
+    override fun recordingStart(minutes: Int): String = monitor.recordingStart(minutes).asJson().toString()
+    override fun recordingStop(): String = monitor.recordingStop()?.asJson()?.toString() ?: "null"
     override fun monitorSnapshot(): String = monitor.current().asJson()
     override fun stopMonitoring(): String = monitor.stop().asJson()
     override fun completedSegments(after: Int, before: Int): String = JSONArray(monitor.completedSince(after, before).map { JSONObject(it.asJson()) }).toString()
@@ -100,6 +102,7 @@ class QStatsService : IQStatsService.Stub() {
     }
 
     private fun MonitorSnapshot.asJson(): String = JSONObject()
+        .put("recording", monitor.recordingSnapshot()?.asJson() ?: JSONObject.NULL)
         .put("state", state)
         .put("packageName", packageName ?: JSONObject.NULL)
         .put("layer", layer ?: JSONObject.NULL)
@@ -131,6 +134,17 @@ class QStatsService : IQStatsService.Stub() {
         .put("frameTimes", JSONArray(frameTimes))
         .put("error", error ?: JSONObject.NULL)
         .toString()
+
+    private fun RecordingSnapshot.asJson(): JSONObject = JSONObject()
+        .put("id",id).put("packageName",pkg).put("apps",JSONArray(apps))
+        .put("startedAt",startedAt).put("updatedAt",updatedAt).put("recordingElapsedMs",elapsedMs)
+        .put("durationMinutes",durationMinutes).put("active",active).put("historyStatus",status)
+        .put("frames",frames).put("observedMs",observedMs).put("average",average ?: JSONObject.NULL)
+        .put("minimum",minimum ?: JSONObject.NULL).put("maximum",maximum ?: JSONObject.NULL)
+        .put("low",low ?: JSONObject.NULL).put("minimumKind","interval")
+        .put("frameTimes",JSONArray(frameTimes)).put("bucketMs",bucketMs)
+        .put("points",JSONArray(points.map { JSONObject().put("ms",it.ms).put("fps",it.fps)
+            .put("count",it.count).put("observedMs",it.observedMs) }))
 
     private companion object {
         val PACKAGE_NAME = Regex("[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)+")
