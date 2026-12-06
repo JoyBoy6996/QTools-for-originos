@@ -2,7 +2,7 @@ name: Android test APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, phase2-engine]
+    branches: [main]
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
