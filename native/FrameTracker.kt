@@ -2,6 +2,7 @@ package com.qstats.originos
 
 import kotlin.math.ceil
 import java.util.ArrayDeque
+import java.util.TreeMap
 
 /** One tracker per session; accessed only by the sampler thread. */
 internal class FrameTracker {
@@ -9,6 +10,9 @@ internal class FrameTracker {
     // SurfaceFlinger timestamps share a monotonic timeline across layers.
     private var watermark = 0L
     private val recent = ArrayDeque<Long>()
+    private val counts = TreeMap<Long, Int>()
+    var idleSamples = 0L
+        private set
     var frames = 0L
         private set
     var intervals = 0L
@@ -31,9 +35,23 @@ internal class FrameTracker {
     val low: Double? get() {
         if (recent.size < 100) return null
         val n = ceil(recent.size * 0.01).toInt()
-        return 1e9 / recent.sortedDescending().take(n).average()
+        var remaining = n
+        var sum = 0.0
+        for ((delta, count) in counts.descendingMap()) {
+            val used = minOf(remaining, count)
+            sum += delta.toDouble() * used
+            remaining -= used
+            if (remaining == 0) break
+        }
+        return n * 1e9 / sum
     }
-    val graph: List<Double> get() = recent.toList().takeLast(120).map { it / 1e6 }
+    val graph: List<Double> get() {
+        val result = ArrayList<Double>(minOf(recent.size, 120))
+        val iterator = recent.descendingIterator()
+        while (iterator.hasNext() && result.size < 120) result.add(iterator.next() / 1e6)
+        result.reverse()
+        return result
+    }
 
     fun resetLayer() {
         if (previous != null) { gaps++; layerChanges++ }
@@ -55,7 +73,7 @@ internal class FrameTracker {
             return
         }
         val fresh = times.filter { it > old }
-        if (fresh.isEmpty()) { record(0.0); return }
+        if (fresh.isEmpty()) { fps = 0.0; idleSamples++; return }
         val lostOverlap = old !in times
         if (lostOverlap) {
             // Recover only intervals wholly inside the new buffer, never bridge the unknown gap.
@@ -71,8 +89,13 @@ internal class FrameTracker {
         for (time in measured) {
             val delta = time - last
             duration += delta
-            if (recent.size == 6000) recent.removeFirst()
+            if (recent.size == 6000) {
+                val removed = recent.removeFirst()
+                val count = counts.getValue(removed)
+                if (count == 1) counts.remove(removed) else counts[removed] = count - 1
+            }
             recent.addLast(delta)
+            counts[delta] = (counts[delta] ?: 0) + 1
             last = time
         }
         frames += measured.size
