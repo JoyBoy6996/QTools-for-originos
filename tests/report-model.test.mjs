@@ -32,3 +32,16 @@ assert.deepEqual(domains(graphSeries(item,'overview'))['%'],[0,100]);
 assert.equal(graphSeries({...item,telemetry:undefined},'gpu').length,0);
 assert.equal(graphSeries({...item,telemetry:undefined},'fps').length,1);
 console.log('PASS: session graph peaks, gaps, policy grouping, zoom, legacy compatibility, warnings and power coverage');
+
+const {transferMiB,energyDelta}=await import('../src/ReportModel.ts');
+assert.equal(transferMiB(undefined),'—');
+assert.equal(transferMiB(null),'—');
+assert.equal(transferMiB(0),'0.00 MiB');
+assert.equal(transferMiB(1048576),'1.00 MiB');
+assert.equal(transferMiB(-1),'—');
+assert.equal(energyDelta(undefined,1),'—');
+assert.equal(energyDelta(1,null),'—');
+assert.equal(energyDelta(1,0),'−1.000 Wh'.replace('−','-'));
+assert.equal(energyDelta(0,0),'0.000 Wh');
+assert.equal(energyDelta(1,NaN),'—');
+console.log('PASS: legacy missing telemetry, valid zero transfer, and signed energy differences');

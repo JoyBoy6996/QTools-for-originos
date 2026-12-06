@@ -107,3 +107,10 @@ export function efficiency(s:ReportSession):number|null{
  if(finite(t.chargingWh)&&t.chargingWh>0)return null;
  return s.average/t.averageDischargeW;
 }
+
+export function transferMiB(bytes:unknown):string{
+ return finite(bytes)&&bytes>=0?fmt(bytes/1048576,2)+' MiB':'—';
+}
+export function energyDelta(a:unknown,b:unknown):string{
+ return finite(a)&&finite(b)&&a>=0&&b>=0?fmt(b-a,3)+' Wh':'—';
+}

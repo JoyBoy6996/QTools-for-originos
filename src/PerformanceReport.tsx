@@ -3,7 +3,7 @@ import {Alert,NativeModules,TextInput,View} from 'react-native';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Section,Surface,useUI} from './Design';
 import {GameIcon} from './GameIcon';
 import {ReportChart} from './ReportCharts';
-import {ReportSession,ReportKind,Window,chartTitles,graphSeries,elapsed,fmt,finite,analysis,efficiency} from './ReportModel';
+import {ReportSession,ReportKind,Window,chartTitles,graphSeries,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta} from './ReportModel';
 import {duration} from './UIModel';
 const native=NativeModules.QTools;
 function Stat({label,value}:{label:string;value:string}){const {p}=useUI();return <View style={{flexBasis:'30%',flexGrow:1,minWidth:86,gap:4,padding:9,backgroundColor:p.raised,borderRadius:12}}><Copy muted style={{fontSize:11}}>{label}</Copy><Copy style={{fontSize:20,fontWeight:'700',fontVariant:['tabular-nums']}}>{value}</Copy></View>;}
@@ -69,19 +69,19 @@ export function PerformanceReport({item,labels,onDrag,onFull,onCompare,onDelete}
  {!validThreshold?<ErrorText text="Enter CPU/GPU 40–150°C and battery 20–80°C; defaults used until valid."/>:null}
  </Fold>
  <Fold title="Battery & power" subtitle="Device-wide energy and discharge">
- <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Net drain',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'—'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'—'],['FPS/W',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Power coverage',fmt(100*(t?.powerCoverageMs??0)/total)+'%']]}/>
+ <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Net drain',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'—'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'—'],['FPS/W',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Power coverage',finite(t?.powerCoverageMs)?fmt(100*(t?.powerCoverageMs??0)/total)+'%':'—']]}/>
  {chart('power')}{chart('electrical')}
  <Copy muted style={{fontSize:12}}>Signed battery power is voltage × current; negative means discharge. Energy integrates adjacent valid readings only, excluding gaps and sign crossings. FPS/W requires at least 80% measured FPS and discharge coverage; it is a device-wide approximation.</Copy>
  </Fold>
  <Fold title="Memory, storage & network" subtitle="Resource activity">
  {chart('memory')}{chart('storage')}{chart('network')}{chart('display')}
- <Stats items={[[ 'Received',finite(t?.receivedBytes)?fmt(t.receivedBytes/1048576,2)+' MiB':'—'],['Sent',finite(t?.sentBytes)?fmt(t.sentBytes/1048576,2)+' MiB':'—']]}/>
+ <Stats items={[[ 'Received',transferMiB(t?.receivedBytes)],['Sent',transferMiB(t?.sentBytes)]]}/>
  <Copy muted>Network and storage figures are device-wide or data-volume activity, not per-game attribution. Received/sent count valid adjacent counter deltas.</Copy>
  </Fold>
  <Fold title="Applications & measurement quality" subtitle="Observed application performance and source coverage">
  {(item.appStats??[]).map(a=><View key={a.packageName} style={{gap:4}}><Row title={labels[a.packageName]??a.packageName} subtitle={'Observed '+duration(a.observedMs)+' · '+a.frames+' intervals'} tail={<Copy>{fmt(a.average)} FPS</Copy>}/><Divider/></View>)}
  {!item.appStats?.length?<Copy muted>{(item.apps??[item.packageName]).map(a=>labels[a]??a).join(', ')}</Copy>:null}
- <Copy muted>Detected foreground changes: {t?.appEvents?.length??0}. Observed time does not equal app dwell time.</Copy>
+ <Copy muted>Detected foreground changes: {t?.appEvents?.length??'—'}. Observed time does not equal app dwell time.</Copy>
  {(t?.appEvents??[]).slice(0,512).map((e,i)=><Row key={i} title={labels[e.packageName]??e.packageName} tail={<Copy muted>{duration(e.ms)}</Copy>}/>)}
  <Stats items={[[ 'Elapsed',duration(total)],['Observed',duration(item.observedMs)],['Read errors',String(t?.failedReads??'—')],['Discarded',String(t?.discardedSamples??'—')],['Hardware resolution',t?fmt(t.bucketMs/1000,1)+'s':'—']]}/>
  {Object.entries(tracks).map(([k,v])=><Row key={k} title={k} subtitle={(v.sources??[]).join(', ')} tail={<Copy muted>{fmt(100*v.coveredMs/total,0)}%</Copy>}/>)}
@@ -107,6 +107,6 @@ export function CompareReport({a,b,onDrag}:{a:ReportSession;b:ReportSession;onDr
  return <Surface><Section>Overlay comparison</Section><Copy muted>Aligned by elapsed recording time. A is solid; B is dashed. The shorter recording ends at its own duration.</Copy>
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{(['fps','interval','power','temperature','memory','gpu'] as const).map(k=><Action key={k} title={chartTitles[k]} primary={k===kind} onPress={()=>setKind(k)}/>)}</View>
  <ReportChart series={series} total={total} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={onDrag}/>
- <Stats items={[[ 'Avg FPS B − A',finite(a.average)&&finite(b.average)?fmt(b.average-a.average):'—'],['1% low B − A',a.frameStatistics&&b.frameStatistics&&finite(a.low)&&finite(b.low)?fmt(b.low-a.low):'—'],['Energy B − A',finite(a.telemetry?.energyWh)&&finite(b.telemetry?.energyWh)?fmt(b.telemetry.energyWh-a.telemetry.energyWh,3)+' Wh':'—']]}/>
+ <Stats items={[[ 'Avg FPS B − A',finite(a.average)&&finite(b.average)?fmt(b.average-a.average):'—'],['1% low B − A',a.frameStatistics&&b.frameStatistics&&finite(a.low)&&finite(b.low)?fmt(b.low-a.low):'—'],['Energy B − A',energyDelta(a.telemetry?.energyWh,b.telemetry?.energyWh)]]}/>
  <Copy muted>Compare equivalent workloads, duration, measurement coverage and sensor sources. Legacy and full-session lows are not directly comparable.</Copy></Surface>;
 }
