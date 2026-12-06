@@ -5,11 +5,19 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 class QStatsService : IQStatsService.Stub() {
-    private val monitor = LiveMonitor(::findLayers, ::presentationTimes)
+    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
         return monitor.start(packageName).asJson()
     }
+    override fun startAutoMonitoring(gamePackages: Array<String>): String {
+        require(gamePackages.all { PACKAGE_NAME.matches(it) }) { "Invalid game package." }
+        return monitor.startAuto(gamePackages.toSet()).asJson()
+    }
+
+    private fun foregroundPackage(): String? =
+        ForegroundParser.packageName(dump("activity", "activities"))
+
     override fun monitorSnapshot(): String = monitor.current().asJson()
     override fun stopMonitoring(): String = monitor.stop().asJson()
 
@@ -87,13 +95,15 @@ class QStatsService : IQStatsService.Stub() {
             .sorted()
             .toList()
 
-    private fun surfaceFlinger(vararg args: String): String {
-        val process = ProcessBuilder("/system/bin/dumpsys", "-t", "3", "SurfaceFlinger", *args)
+    private fun surfaceFlinger(vararg args: String): String = dump("SurfaceFlinger", *args)
+
+    private fun dump(service: String, vararg args: String): String {
+        val process = ProcessBuilder("/system/bin/dumpsys", "-t", "3", service, *args)
             .redirectErrorStream(true)
             .start()
         try {
             val output = process.inputStream.bufferedReader().use { it.readText() }
-            check(process.waitFor() == 0) { output.ifBlank { "SurfaceFlinger command failed." } }
+            check(process.waitFor() == 0) { output.ifBlank { "$service command failed." } }
             return output
         } finally {
             process.destroy()
@@ -122,6 +132,9 @@ class QStatsService : IQStatsService.Stub() {
         .put("maxReadMs", maxReadMs)
         .put("elapsedMs", elapsedMs)
         .put("observedMs", observedMs)
+        .put("automatic", automatic)
+        .put("foregroundPackage", foregroundPackage ?: JSONObject.NULL)
+        .put("gameSwitches", gameSwitches)
         .put("frameTimes", JSONArray(frameTimes))
         .put("error", error ?: JSONObject.NULL)
         .toString()
