@@ -29,6 +29,11 @@ class QStatsService : IQStatsService.Stub() {
     override fun completedSegments(after: Int, before: Int): String = JSONArray(monitor.completedSince(after, before).map { JSONObject(it.asJson()) }).toString()
 
     override fun layers(): String = surfaceFlinger("--list")
+    override fun timeStats(packageName: String): String {
+        require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
+        require(monitor.current().state in setOf("stopped", "error")) { "Stop monitoring before TimeStats diagnostics." }
+        return TimeStatsDiagnostic.report(surfaceFlinger("--timestats", "-dump"), packageName)
+    }
 
     override fun captureFrameTimes(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
