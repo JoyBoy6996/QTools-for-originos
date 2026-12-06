@@ -292,7 +292,7 @@ class FpsOverlayService : Service() {
     }
 
     private fun sizeAndFlags(p: WindowManager.LayoutParams) {
-        val scale = config.size / 100f
+        val scale = 0.75f + 0.75f * config.size / 100f
         val area = bounds()
         p.width = min(dp(if (choosing) 208f else (if (config.detailed) 184f else 104f) * scale), max(1, area.width()))
         p.height = min(dp(if (choosing) 66f else (if (config.detailed) 82f else 38f) * scale + if (config.graph) 32f * scale else 0f), max(1, area.height()))
