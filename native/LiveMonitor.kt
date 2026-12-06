@@ -25,7 +25,8 @@ internal data class MonitorSnapshot(
     val observedMs: Double = 0.0,
     val automatic: Boolean = false,
     val foregroundPackage: String? = null,
-    val gameSwitches: Int = 0
+    val gameSwitches: Int = 0,
+    val lastRenderingLayer: String? = null
 )
 
 /** Samples in the privileged process, not the React Native event loop. */
@@ -65,6 +66,7 @@ internal class LiveMonitor(
         var lastEpoch = Long.MIN_VALUE
         var gameSwitches = 0
         var layer: String? = null
+        var lastRenderingLayer: String? = null
         var ticks = 0
         var stale = 0
         var failures = 0
@@ -83,7 +85,7 @@ internal class LiveMonitor(
         }
         fun publishCurrent(state: String, error: String? = null) {
             publish(token, tracker, selectedPackage, layer, state, error, bufferFrames, maxReadMs,
-                automatic, foreground, gameSwitches)
+                automatic, foreground, gameSwitches, lastRenderingLayer)
         }
         task = executor.scheduleWithFixedDelay({
             try {
@@ -106,6 +108,7 @@ internal class LiveMonitor(
                         if (selectedPackage != null) gameSwitches++
                         selectedPackage = eligible
                         tracker = FrameTracker()
+                        lastRenderingLayer = null
                         bufferFrames = 0
                         maxReadMs = 0L
                         ticks = 0
@@ -157,8 +160,9 @@ internal class LiveMonitor(
                         }
                     }
                     tracker.accept(times)
+                    if (tracker.fps != null && tracker.fps != 0.0) lastRenderingLayer = target
                     latest = maxOf(latest, times.lastOrNull() ?: 0L)
-                    stale = if (times.isEmpty() || tracker.fps == 0.0) stale + 1 else 0
+                    stale = if (times.isEmpty() || tracker.fps == null || tracker.fps == 0.0) stale + 1 else 0
                     val state = when {
                         times.isEmpty() -> "unavailable"
                         tracker.fps == null -> "warming"
@@ -207,7 +211,7 @@ internal class LiveMonitor(
         foregroundExecutor.shutdownNow()
     }
 
-    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String?, layer: String?, state: String, error: String? = null, bufferFrames: Int = 0, maxReadMs: Long = 0, automatic: Boolean = false, foreground: String? = null, gameSwitches: Int = 0) {
+    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String?, layer: String?, state: String, error: String? = null, bufferFrames: Int = 0, maxReadMs: Long = 0, automatic: Boolean = false, foreground: String? = null, gameSwitches: Int = 0, lastRenderingLayer: String? = null) {
         if (token != generation) return
         snapshot = MonitorSnapshot(
             state, pkg, layer,
@@ -215,7 +219,7 @@ internal class LiveMonitor(
             tracker.average, tracker.minimum, tracker.maximum, tracker.low,
             tracker.frames, tracker.gaps, tracker.graph, error,
             tracker.overlapLosses, tracker.layerChanges, bufferFrames, maxReadMs,
-            (System.nanoTime() - startedNs) / 1_000_000, tracker.observedMs, automatic, foreground, gameSwitches
+            (System.nanoTime() - startedNs) / 1_000_000, tracker.observedMs, automatic, foreground, gameSwitches, lastRenderingLayer
         )
     }
 }
