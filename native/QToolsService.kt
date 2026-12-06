@@ -150,10 +150,16 @@ class QToolsService : IQToolsService.Stub() {
         .put("durationMinutes",durationMinutes).put("active",active).put("historyStatus",status)
         .put("frames",frames).put("observedMs",observedMs).put("average",average ?: JSONObject.NULL)
         .put("minimum",minimum ?: JSONObject.NULL).put("maximum",maximum ?: JSONObject.NULL)
-        .put("low",low ?: JSONObject.NULL).put("minimumKind","interval")
+        .put("low",statistics.low1 ?: JSONObject.NULL).put("minimumKind","interval")
+        .put("startElapsedMs",startElapsedMs)
+        .put("frameStatistics",JSONObject().put("low5",statistics.low5?:JSONObject.NULL).put("low1",statistics.low1?:JSONObject.NULL)
+            .put("low01",statistics.low01?:JSONObject.NULL).put("p50",statistics.p50?:JSONObject.NULL).put("p95",statistics.p95?:JSONObject.NULL)
+            .put("p99",statistics.p99?:JSONObject.NULL).put("p999",statistics.p999?:JSONObject.NULL).put("jitter",statistics.jitter?:JSONObject.NULL)
+            .put("over33",statistics.over33).put("over50",statistics.over50).put("over100",statistics.over100).put("ranges",JSONArray(statistics.ranges)).put("rangeMs",JSONArray(statistics.rangeMs)))
+        .put("appStats",JSONArray(appStats.map { JSONObject().put("packageName",it.pkg).put("frames",it.frames).put("observedMs",it.observedMs).put("average",it.average) }))
         .put("frameTimes",JSONArray(frameTimes)).put("bucketMs",bucketMs)
         .put("points",JSONArray(points.map { JSONObject().put("ms",it.ms).put("fps",it.fps)
-            .put("count",it.count).put("observedMs",it.observedMs) }))
+            .put("count",it.count).put("observedMs",it.observedMs).put("peakMs",it.peakMs).put("minMs",it.minMs) }))
 
     private companion object {
         val PACKAGE_NAME = Regex("[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)+")

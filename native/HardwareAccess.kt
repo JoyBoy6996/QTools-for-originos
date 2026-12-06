@@ -24,9 +24,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
     private var connection:ServiceConnection?=null
     private var nextBind=0L
     private val idle=Runnable { release() }
-    private var publicCache:JSONObject?=null
-    private var publicAt=-1L
-    private var publicGroup=""
+    private val publicCache=mutableMapOf<String,Pair<Long,JSONObject>>()
     private fun authorized():Boolean = try { Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED } catch(_:Exception){false}
 
     private fun release(){
@@ -88,7 +86,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
             for(i in 0 until b.length()){
                 val c=b.getJSONObject(i);val id=c.getInt("id");val existing=cores[id]
                 if(existing==null){cores[id]=c;continue}
-                for(k in listOf("online","minMHz","maxMHz","usage","policy"))if(existing.isNull(k)&&!c.isNull(k))existing.put(k,c.get(k))
+                for(k in listOf("online","minMHz","maxMHz","scalingMaxMHz","usage","policy"))if(existing.isNull(k)&&!c.isNull(k))existing.put(k,c.get(k))
                 if(existing.isNull("mhz")&&!c.isNull("mhz")&&existing.opt("online")!=false){
                     existing.put("mhz",c.get("mhz")).put("source",c.opt("source")?:JSONObject.NULL).put("status","Live")
                 }else if(existing.isNull("mhz")&&existing.opt("online")!=false&&c.optString("status")=="Permission denied")existing.put("status","Permission denied")
@@ -114,9 +112,10 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         require(group in setOf("processor","memory","storage","battery","display","network"))
         val now=SystemClock.elapsedRealtime()
         val interval=when(group){"processor"->2000L;"storage"->5000L;else->1000L}
-        val publicMetrics=if(publicCache==null||publicGroup!=group||now-publicAt>=interval){
-            api.snapshot(false,group=="battery").also { publicCache=it;publicAt=now;publicGroup=group }
-        }else publicCache!!
+        val cached=publicCache[group]
+        val publicMetrics=if(cached==null||now-cached.first>=interval){
+            api.snapshot(false,group=="battery",group=="network").also { publicCache[group]=now to it }
+        }else cached.second
         val result=direct.collect(group)
         val values=result.getJSONObject("values");val sources=result.getJSONObject("sources");val statuses=result.getJSONObject("status")
         val fields=when(group) {
@@ -125,7 +124,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
             "storage" -> listOf("storageTotal","storageUsed","storageAvailable")
             "battery" -> listOf("batteryC","batteryMa","batteryPercent","batteryVoltage","batteryHealth","charging","thermalStatus","batteryCycles","batteryChargeMah","batteryTechnology","batteryStatus","batteryPowerW","batteryCurrentAverageMa","thermalHeadroom")
             "display" -> listOf("dashboardDisplayHz","resolution","uptimeSeconds","device","soc","os")
-            else -> listOf("connection","rxKBps","txKBps")
+            else -> listOf("connection","rxKBps","txKBps","rxBytes","txBytes")
         }
         for(key in fields){
             val item=publicMetrics.opt(key)
@@ -133,7 +132,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
             else if(values.isNull(key)){values.put(key,JSONObject.NULL);if(!statuses.has(key))statuses.put(key,"Not exposed or unreadable")}
         }
         val cores=values.optJSONArray("cores")
-        val missingCore=cores!=null&&(0 until cores.length()).any { i-> val c=cores.getJSONObject(i);c.opt("online")!=false&&(c.isNull("mhz")||c.isNull("usage")||c.isNull("maxMHz")) }
+        val missingCore=cores!=null&&(0 until cores.length()).any { i-> val c=cores.getJSONObject(i);c.opt("online")!=false&&(c.isNull("mhz")||c.isNull("usage")||c.isNull("maxMHz")||c.isNull("scalingMaxMHz")) }
         val missingThermal=values.optJSONArray("thermalSensors")?.length()==0
         val needsShell=(values.keys().asSequence().any { values.isNull(it) }||missingCore||missingThermal)
         if(group in setOf("processor","memory","storage","battery")&&needsShell&&authorized()) {

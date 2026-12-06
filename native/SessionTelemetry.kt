@@ -1,0 +1,153 @@
+package com.qtools.originos
+import org.json.JSONObject
+import org.json.JSONArray
+import java.util.TreeMap
+
+/** Only samples at/before a confirmed recording watermark become persistent. */
+internal class SessionTelemetry(private val capacity:Int=240){
+    private data class Bucket(var n:Long=0,var sum:Double=0.0,var min:Double=Double.POSITIVE_INFINITY,var max:Double=Double.NEGATIVE_INFINITY,var firstAt:Long=Long.MAX_VALUE,var lastAt:Long=-1){
+        fun add(v:Double,at:Long){n++;sum+=v;min=minOf(min,v);max=maxOf(max,v);firstAt=minOf(firstAt,at);lastAt=maxOf(lastAt,at)}
+        fun merge(v:Bucket){n+=v.n;sum+=v.sum;min=minOf(min,v.min);max=maxOf(max,v.max);firstAt=minOf(firstAt,v.firstAt);lastAt=maxOf(lastAt,v.lastAt)}
+    }
+    private data class Sample(val at:Long,val values:Map<String,Double>,val sources:Map<String,String>)
+    private data class Track(val bins:TreeMap<Long,Bucket> = TreeMap(),val total:Bucket=Bucket(),var first:Double?=null,var last:Double?=null,var lastAt:Long=-1,var covered:Long=0,var above90:Long=0,val sources:MutableSet<String> = linkedSetOf())
+    private val tracks=linkedMapOf<String,Track>()
+    private val pending=ArrayDeque<Sample>()
+    private val clusters=linkedMapOf<Int,String>()
+    private var id=""
+    private var start=0L
+    private var watermark=0L
+    private var active=false
+    private var width=500L
+    private var energy=0.0
+    private var chargingEnergy=0.0
+    private var dischargeTime=0L
+    private var powerTime=0L
+    private var failures=0L
+    private var dropped=0L
+    private val lastQueued=mutableMapOf<String,Long>()
+    private var previousPower:Pair<Long,Double>?=null
+    private var metadata=JSONObject()
+    private var events=JSONArray()
+    private var lastApp=""
+    private var rxTotal=0.0;private var txTotal=0.0
+    private var rxPairs=0;private var txPairs=0
+    init{require(capacity>=2)}
+    @Synchronized fun currentId():String?=id.takeIf { active&&it.isNotBlank() }
+    @Synchronized fun begin(recordId:String,startMs:Long,meta:JSONObject){
+        if(id==recordId)return
+        id=recordId;start=startMs;watermark=0;active=true;width=500
+        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();energy=0.0;chargingEnergy=0.0;dischargeTime=0;powerTime=0;failures=0;dropped=0;previousPower=null
+        metadata=JSONObject(meta.toString());events=JSONArray();lastApp="";rxTotal=0.0;txTotal=0.0;rxPairs=0;txPairs=0
+    }
+    @Synchronized fun updateMetadata(recordId:String,meta:JSONObject){if(id==recordId&&active)for(k in meta.keys())metadata.put(k,meta.get(k))}
+    private fun period(key:String):Long=when { key=="thermalHeadroom"->10000L; key.endsWith("Temperature")||key=="batteryC"||key=="thermalStatus"->2000L;key.endsWith("Usage")||key.startsWith("battery")->1000L;key in setOf("ramUsed","ramAvailable","swapUsed","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")->2000L;else->500L }
+    @Synchronized fun fail(recordId:String){if(id==recordId&&active)failures++}
+    @Synchronized fun sample(recordId:String,at:Long,raw:JSONObject){
+        if(!active||recordId!=id||at<start)return
+        val values=raw.optJSONObject("values")?:return
+        for(k in listOf("ramTotal","storageTotal","batteryCycles","batteryFullMah","batteryDesignMah","batteryHealthPercent","ramType","storageTechnology","storageModel"))if(!metadata.has(k)&&!values.isNull(k))metadata.put(k,values.get(k))
+        val sources=raw.optJSONObject("sources")?:JSONObject()
+        val m=linkedMapOf<String,Double>();val provenance=linkedMapOf<String,String>()
+        fun add(key:String,value:Double?,source:String){
+            val period=period(key)
+            if(value!=null&&value.isFinite()&&kotlin.math.abs(value)<=9e15&&at-(lastQueued[key]?:Long.MIN_VALUE/2)>=period*0.85){m[key]=value;provenance[key]=source.take(100);lastQueued[key]=at}
+        }
+        for(key in listOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","batteryPercent","batteryC","batteryMa","batteryVoltage","batteryPowerW","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")){
+            add(key,values.optDouble(key,Double.NaN).takeIf { it.isFinite() },sources.optString(key,"Unknown"))
+        }
+        val cores=values.optJSONArray("cores")
+        if(cores!=null){
+            for(i in 0 until minOf(cores.length(),32)){
+                val core=cores.optJSONObject(i)?:continue;val n=core.optInt("id",-1)
+                if(n !in 0..255)continue
+                val policy=core.optString("policy","").takeIf { it.matches(Regex("policy\\d+")) }
+                if(policy!=null&&!clusters.containsKey(n))clusters[n]=policy
+                if(core.opt("online")==false)continue
+                add("core"+n+"MHz",core.optDouble("mhz",Double.NaN),core.optString("source","Unknown"))
+                add("core"+n+"Usage",core.optDouble("usage",Double.NaN),"CPU counters")
+                add("core"+n+"Limit",core.optDouble("scalingMaxMHz",Double.NaN),"Scaling policy maximum")
+            }
+        }
+        if(m.isEmpty())return
+        val s=Sample(at-start,m,provenance)
+        if(s.at<=watermark)accept(s)
+        else if(pending.size<32)pending.addLast(s) else dropped++
+    }
+    @Synchronized fun advance(recordId:String,elapsed:Long,terminal:Boolean,foreground:String=""){
+        if(id==recordId&&active&&foreground.isNotBlank()&&foreground!=lastApp){
+            lastApp=foreground
+            if(events.length()<512)events.put(JSONObject().put("ms",elapsed.coerceAtLeast(0)).put("packageName",foreground.take(200)))
+        }
+        if(id!=recordId||!active)return
+        watermark=maxOf(watermark,elapsed.coerceAtLeast(0))
+        coarsen(watermark)
+        val it=pending.iterator()
+        while(it.hasNext()){
+            val s=it.next()
+            if(s.at<=watermark){accept(s);it.remove()}
+        }
+        if(terminal){dropped+=pending.size;pending.clear();active=false}
+    }
+    private fun coarsen(at:Long){
+        while(at/width>=capacity){
+            for(t in tracks.values){
+                val merged=TreeMap<Long,Bucket>()
+                for((i,b) in t.bins)merged.getOrPut(i/2){Bucket()}.merge(b)
+                t.bins.clear();t.bins.putAll(merged)
+            }
+            width*=2
+        }
+    }
+    private fun accept(s:Sample){
+        coarsen(s.at)
+        for((key,value) in s.values){
+            if(key !in tracks&&tracks.size>=120)continue
+            val t=tracks.getOrPut(key){Track()}
+            if(s.at<=t.lastAt)continue
+            val dt=s.at-t.lastAt
+            if((key=="rxBytes"||key=="txBytes")&&t.last!=null&&dt in 1..5000&&value>=t.last!!){
+                if(key=="rxBytes"){rxTotal+=value-t.last!!;rxPairs++}else{txTotal+=value-t.last!!;txPairs++}
+            }
+            if(t.lastAt>=0&&dt in 1..(period(key)*2)){
+                t.covered+=dt
+                if((key=="cpuTemperature"||key=="gpuTemperature")&&(t.last?:0.0)>=90&&value>=90)t.above90+=dt
+            }
+            t.bins.getOrPut(s.at/width){Bucket()}.add(value,s.at)
+            t.total.add(value,s.at)
+            if(t.first==null)t.first=value
+            t.last=value;t.lastAt=s.at
+            s.sources[key]?.let { if(t.sources.size<8)t.sources.add(it) }
+            if(key=="batteryPowerW"){
+                val old=previousPower
+                if(old!=null&&s.at-old.first in 1..2500){
+                    val delta=s.at-old.first
+                    powerTime+=delta
+                    if(old.second<0&&value<0){energy+=-(old.second+value)/2*delta/3600000;dischargeTime+=delta}
+                    else if(old.second>0&&value>0)chargingEnergy+=(old.second+value)/2*delta/3600000
+                }
+                previousPower=s.at to value
+            }
+        }
+        if(tracks.values.sumOf { it.bins.size }>18000)coarsen(width*capacity)
+    }
+    @Synchronized fun snapshot(recordId:String):JSONObject?{
+        if(id!=recordId)return null
+        fun round(v:Double)=kotlin.math.round(v*1000)/1000
+        val data=JSONObject()
+        for((key,t) in tracks){
+            if(t.total.n==0L||key=="rxBytes"||key=="txBytes")continue
+            val points=JSONArray()
+            for((i,b) in t.bins)points.put(JSONArray(listOf(i,round(b.sum/b.n),round(b.min),round(b.max),b.n,b.firstAt,b.lastAt)))
+            data.put(key,JSONObject().put("points",points).put("count",t.total.n).put("avg",round(t.total.sum/t.total.n))
+                .put("min",round(t.total.min)).put("max",round(t.total.max)).put("first",t.first).put("last",t.last)
+                .put("coveredMs",t.covered).put("above90Ms",t.above90).put("expectedMs",period(key)).put("firstAt",t.total.firstAt).put("lastAt",t.total.lastAt).put("sources",JSONArray(t.sources)))
+        }
+        return JSONObject().put("version",2).put("bucketMs",width).put("series",data).put("metadata",metadata)
+            .put("clusters",JSONObject(clusters.mapKeys { it.key.toString() })).put("failedReads",failures).put("discardedSamples",dropped).put("appEvents",events)
+            .put("receivedBytes",if(rxPairs>0)rxTotal else JSONObject.NULL).put("sentBytes",if(txPairs>0)txTotal else JSONObject.NULL)
+            .put("energyWh",if(dischargeTime>0)energy else JSONObject.NULL).put("chargingWh",if(powerTime>0)chargingEnergy else JSONObject.NULL)
+            .put("dischargeMs",dischargeTime).put("powerCoverageMs",powerTime)
+            .put("averageDischargeW",if(dischargeTime>0)energy*3600000/dischargeTime else JSONObject.NULL)
+    }
+}

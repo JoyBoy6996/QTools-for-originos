@@ -1,0 +1,109 @@
+export type FrameStatistics={low5?:number|null;low1?:number|null;low01?:number|null;p50?:number|null;p95?:number|null;p99?:number|null;p999?:number|null;jitter?:number|null;over33?:number;over50?:number;over100?:number;ranges?:number[];rangeMs?:number[]};
+export type Track={points:([number,number,number,number,number]|[number,number,number,number,number,number,number])[];count:number;avg:number;min:number;max:number;first:number;last:number;coveredMs:number;expectedMs?:number;firstAt?:number;lastAt?:number;above90Ms?:number;sources?:string[]};
+export type Telemetry={version:number;bucketMs:number;series:Record<string,Track>;metadata?:Record<string,string|number|null>;clusters?:Record<string,string>;energyWh?:number|null;chargingWh?:number|null;dischargeMs?:number;powerCoverageMs?:number;averageDischargeW?:number|null;receivedBytes?:number|null;sentBytes?:number|null;failedReads?:number;discardedSamples?:number;appEvents?:{ms:number;packageName:string}[]};
+export type ReportSession={id:string;packageName:string;startedAt:number;updatedAt:number;historyStatus:string;average?:number|null;minimum?:number|null;maximum?:number|null;low?:number|null;frames?:number;observedMs?:number;recordingElapsedMs?:number;bucketMs?:number;points?:{ms:number;fps:number;count?:number;observedMs?:number;peakMs?:number;minMs?:number}[];frameTimes?:number[];minimumKind?:string;frameStatistics?:FrameStatistics;telemetry?:Telemetry;appStats?:{packageName:string;frames:number;observedMs:number;average:number}[];apps?:string[];note?:string};
+export type Point={start:number;end:number;avg:number;min:number;max:number;count:number;sampleStart?:number;sampleEnd?:number};
+export type Series={id:string;label:string;unit:string;points:Point[];color:string;min?:number;max?:number;avg?:number;coveredMs?:number;sources?:string[];expectedMs?:number;dash?:boolean};
+export type Window={start:number;end:number};
+export const colors=['#56B4E9','#E69F00','#CC79A7','#009E73','#8B9FF7','#D55E00','#4FADC1','#C6A65B','#A3A3A3','#A569BD'];
+export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
+export const elapsed=(s:ReportSession)=>Math.max(1,finite(s.recordingElapsedMs)?s.recordingElapsedMs:finite(s.observedMs)?s.observedMs:0);
+export const fmt=(x:unknown,d=1)=>finite(x)?x.toFixed(d):'—';
+export const chartTitles={overview:'Combined performance',fps:'FPS timeline',interval:'Frame interval & spikes',recent:'Recent presentation intervals',cpuUsage:'CPU utilization',cpuFrequency:'CPU frequency',coreUsage:'Individual core utilization',coreFrequency:'Individual core frequency',limits:'CPU policy limits',gpu:'GPU frequency & utilization',temperature:'CPU & GPU temperatures',batteryTemperature:'Battery temperature',power:'Battery power & charge',electrical:'Battery current & voltage',thermal:'Thermal status',memory:'Memory & swap',network:'Network activity',storage:'Storage I/O',display:'Display refresh rate'} as const;
+export type ReportKind=keyof typeof chartTitles;
+const specs:Record<string,[string,string]>={cpuUsage:['Total CPU','%'],gpuUsage:['GPU utilization','%'],gpuFrequency:['GPU frequency','MHz'],cpuTemperature:['CPU temperature','°C'],gpuTemperature:['GPU temperature','°C'],batteryC:['Battery temperature','°C'],batteryPercent:['Charge level','%'],batteryPowerW:['Signed battery power','W'],batteryMa:['Battery current','mA'],batteryVoltage:['Battery voltage','V'],thermalStatus:['Thermal severity','level'],thermalHeadroom:['Thermal headroom','ratio'],ramUsed:['RAM used','GiB'],ramAvailable:['RAM available','GiB'],swapUsed:['Swap used','GiB'],rxKBps:['Receive','kB/s'],txKBps:['Send','kB/s'],diskReadMiBs:['Read','MiB/s'],diskWriteMiBs:['Write','MiB/s'],dashboardDisplayHz:['Display refresh','Hz'],memoryFrequency:['DDR frequency','MHz'],gpuMaxFrequency:['GPU maximum','MHz']};
+function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:string):Series|null{
+ const t=s.telemetry?.series?.[key],w=s.telemetry?.bucketMs;
+ if(!t||!finite(w)||w<=0||!Array.isArray(t.points))return null;
+ const end=elapsed(s);
+ const points=t.points.filter(p=>Array.isArray(p)&&(p.length===5||p.length===7)&&p.every(finite)&&p[0]>=0&&p[0]*w<=end&&p[4]>0&&p[2]<=p[1]&&p[1]<=p[3]).map(p=>({start:p[0]*w,end:Math.min(end,(p[0]+1)*w),avg:p[1],min:p[2],max:p[3],count:p[4],sampleStart:p[5],sampleEnd:p[6]})).sort((a,b)=>a.start-b.start);
+ if(!points.length)return null;
+ return {id:key,label,unit,color,points,avg:t.avg,min:t.min,max:t.max,coveredMs:t.coveredMs,sources:t.sources,expectedMs:t.expectedMs};
+}
+function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,colors[i%colors.length]);}
+export function fpsSeries(s:ReportSession,interval=false):Series{
+ const w=finite(s.bucketMs)&&s.bucketMs>0?s.bucketMs:1000,end=elapsed(s);
+ const points=(s.points??[]).filter(p=>finite(p.ms)&&p.ms>=0&&p.ms<=end&&finite(p.fps)&&p.fps>0).map(p=>{
+  const start=Math.floor(p.ms/w)*w,v=interval?1000/p.fps:p.fps;
+  return {start,end:Math.min(end,start+w),avg:v,min:interval&&finite(p.minMs)&&p.minMs>0?p.minMs:v,max:interval&&finite(p.peakMs)&&p.peakMs>0?p.peakMs:v,count:p.count??1};
+ });
+ return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:interval?undefined:finite(s.minimum)?s.minimum:undefined,max:interval?undefined:finite(s.maximum)?s.maximum:undefined,coveredMs:s.observedMs};
+}
+const nonNull=<T>(x:T|null):x is T=>x!==null;
+function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
+ const unit=suffix==='Usage'?'%':'MHz';
+ const ids=Object.keys(s.telemetry?.series??{}).filter(k=>new RegExp('^core[0-9]+'+suffix+'$').test(k)).map(k=>Number(k.slice(4,-suffix.length))).sort((a,b)=>a-b);
+ const all=ids.map((id,i)=>trackSeries(s,'core'+id+suffix,'CPU '+id,unit,colors[(i+1)%colors.length])).filter(nonNull);
+ if(!cluster)return all;
+ const groups=new Map<string,Series[]>();
+ for(const a of all){const id=a.id.slice(4,-suffix.length),policy=s.telemetry?.clusters?.[id]??'core'+id;const list=groups.get(policy)??[];list.push(a);groups.set(policy,list);}
+ return [...groups.entries()].map(([key,list],i)=>{
+  const bins=new Map<number,Point[]>();
+  for(const series of list)for(const p of series.points){const b=bins.get(p.start)??[];b.push(p);bins.set(p.start,b);}
+  const points=[...bins.entries()].sort((a,b)=>a[0]-b[0]).map(([start,b])=>({start,end:Math.max(...b.map(p=>p.end)),avg:b.reduce((sum,p)=>sum+p.avg,0)/b.length,min:Math.min(...b.map(p=>p.min)),max:Math.max(...b.map(p=>p.max)),count:b.reduce((sum,p)=>sum+p.count,0),sampleStart:Math.min(...b.map(p=>p.sampleStart??p.start)),sampleEnd:Math.max(...b.map(p=>p.sampleEnd??p.end))}));
+  const label=list.map(v=>v.label.replace('CPU ','')).join(',');
+  return {id:key+suffix,label:'CPU '+label,unit,color:colors[(i+1)%colors.length],points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs};
+ });
+}
+export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
+ const keys:Partial<Record<ReportKind,string[]>>={gpu:['gpuFrequency','gpuUsage','gpuMaxFrequency'],temperature:['cpuTemperature','gpuTemperature'],batteryTemperature:['batteryC'],power:['batteryPowerW','batteryPercent'],electrical:['batteryMa','batteryVoltage'],thermal:['thermalStatus','thermalHeadroom'],memory:['ramUsed','ramAvailable','swapUsed','memoryFrequency'],network:['rxKBps','txKBps'],storage:['diskReadMiBs','diskWriteMiBs'],display:['dashboardDisplayHz']};
+ if(kind==='fps'||kind==='interval')return [fpsSeries(s,kind==='interval')];
+ if(kind==='overview')return [fpsSeries(s),...['cpuUsage','gpuUsage','batteryC'].map((k,i)=>metric(s,k,i+1)).filter(nonNull)];
+ if(kind==='cpuUsage')return [metric(s,'cpuUsage',0),...coreSeries(s,'Usage',true)].filter(nonNull);
+ if(kind==='cpuFrequency')return coreSeries(s,'MHz',true);
+ if(kind==='coreUsage')return coreSeries(s,'Usage',false);
+ if(kind==='coreFrequency')return coreSeries(s,'MHz',false);
+ if(kind==='limits')return coreSeries(s,'Limit',true);
+ if(kind==='recent')return [{id:'recent',label:'Recent intervals',unit:'ms',color:colors[0],points:(s.frameTimes??[]).filter(v=>finite(v)&&v>0).map((v,i)=>({start:i,end:i+1,avg:v,min:v,max:v,count:1}))}];
+ return (keys[kind]??[]).map((k,i)=>metric(s,k,i)).filter(nonNull);
+}
+export function pointAt(series:Series,at:number):Point|undefined{
+ return series.points.find(p=>at>=p.start&&(at<p.end||at===p.end&&p===series.points[series.points.length-1]));
+}
+export function normalizeWindow(w:Window,total:number,minimum=1000):Window{
+ const span=Math.max(Math.min(total,minimum),Math.min(total,w.end-w.start)),start=Math.max(0,Math.min(total-span,w.start));
+ return {start,end:start+span};
+}
+export function zoomWindow(w:Window,total:number,factor:number,center:number,minimum=1000):Window{
+ const span=w.end-w.start,next=Math.min(total,Math.max(Math.min(minimum,total),span/factor));
+ const ratio=span>0?Math.max(0,Math.min(1,(center-w.start)/span)):.5;
+ return normalizeWindow({start:center-next*ratio,end:center+next*(1-ratio)},total,minimum);
+}
+export function connected(a:Point,b:Point,expectedMs?:number):boolean{
+ if(b.start<=a.end+1)return true;
+ if(!finite(expectedMs)||!finite(a.sampleEnd)||!finite(b.sampleStart))return false;
+ return b.sampleStart-a.sampleEnd<=expectedMs*1.7;
+}
+export function domains(series:Series[]):Record<string,[number,number]>{
+ const map:Record<string,[number,number]>={};
+ for(const s of series){const values=s.points.flatMap(p=>[p.min,p.max]).filter(finite);if(!values.length)continue;
+  const low=Math.min(0,...values),high=Math.max(s.unit==='%'?100:s.unit==='FPS'?60:1,...values);
+  const old=map[s.unit];map[s.unit]=old?[Math.min(old[0],low),Math.max(old[1],high)]:[low,high];
+ }
+ return map;
+}
+export function analysis(s:ReportSession,socThreshold=90,batteryThreshold=45):string[]{
+ const notes:string[]=[],t=s.telemetry?.series??{},f=s.frameStatistics;
+ for(const [key,label] of [['cpuTemperature','CPU'],['gpuTemperature','GPU']]){
+  const track=t[key];if(track&&track.max>=socThreshold)notes.push(label+' sensor reached '+fmt(track.max)+'°C (threshold '+socThreshold+'°C).'+(socThreshold===90?' Approx. '+fmt((track.above90Ms??0)/1000,1)+'s between adjacent readings both at or above 90°C.':''));
+ }
+ if(t.batteryC&&t.batteryC.max>=batteryThreshold)notes.push('Battery temperature reached '+fmt(t.batteryC.max)+'°C ('+batteryThreshold+'°C report threshold).');
+ if(f&&finite(f.over50)&&f.over50>0)notes.push(f.over50+' measured presentation intervals exceeded 50ms. These are long intervals, not Android deadline-jank counts.');
+ const fps=fpsSeries(s);
+ const segment=(start:number,end:number)=>fps.points.filter(p=>p.start>=start&&p.end<=end&&p.count>0);
+ const early=segment(0,elapsed(s)*.25),late=segment(elapsed(s)*.75,elapsed(s));
+ const weighted=(pts:Point[])=>pts.length?pts.reduce((sum,p)=>sum+p.count,0)/pts.reduce((sum,p)=>sum+p.count/p.avg,0):null;
+ const a=weighted(early),b=weighted(late);
+ if(a!=null&&b!=null&&early.length>=3&&late.length>=3&&b<a*.9)notes.push('Late-session sampled FPS is '+fmt(100*(a-b)/a)+'% lower than early-session sampled FPS. Workload changes may explain the difference.');
+ const low=fps.points.filter(p=>finite(s.average)&&p.avg<s.average*.75);
+ const gpu=metric(s,'gpuUsage',1);
+ if(gpu&&low.length){const matches=low.filter(p=>(pointAt(gpu,(p.start+p.end)/2)?.avg??-1)>=90).length;if(matches)notes.push(matches+' low-FPS bucket(s) coincided with ≥90% measured GPU load. Possible GPU pressure; not proof of causation.');}
+ if(s.recordingElapsedMs&&finite(s.observedMs)&&s.observedMs/s.recordingElapsedMs<.8)notes.push('Presentation coverage is below 80%. Treat averages and comparisons cautiously.');
+ return notes;
+}
+export function efficiency(s:ReportSession):number|null{
+ const t=s.telemetry,d=elapsed(s);
+ if(!t||!finite(s.average)||!finite(s.observedMs)||s.observedMs/d<.8||!finite(t.dischargeMs)||t.dischargeMs/d<.8||!finite(t.averageDischargeW)||t.averageDischargeW<=0)return null;
+ if(finite(t.chargingWh)&&t.chargingWh>0)return null;
+ return s.average/t.averageDischargeW;
+}

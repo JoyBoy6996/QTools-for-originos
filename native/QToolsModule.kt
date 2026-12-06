@@ -34,6 +34,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private val iconWorker = Executors.newSingleThreadExecutor()
+    private val exportWorker=Executors.newSingleThreadExecutor()
     // These fields belong to the worker thread, not the React Native UI.
     private val checkpoint = SessionCheckpoint()
     private val historyStore = HistoryStore(context)
@@ -54,7 +55,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qtools")
-        .version(12)
+        .version(13)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -120,8 +121,49 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
 
     private val metrics = DeviceMetrics(context)
-    private val hardware = HardwareAccess(context,metrics)
-    private val metricsWorker = Executors.newSingleThreadExecutor()
+    private val hardware = HardwareAccess(context,DeviceMetrics(context))
+    private val metricsWorker = Executors.newSingleThreadScheduledExecutor()
+    private val telemetry = SessionTelemetry()
+    private var telemetryTask: ScheduledFuture<*>? = null
+    private var metadataPackage=""
+    // Metadata is captured at recording start, not inferred from the current app at report time.
+    private fun recordingMetadata(pkg: String): JSONObject {
+        val out=JSONObject().put("packageName",pkg).put("device",Build.MANUFACTURER+" "+Build.MODEL).put("android",Build.VERSION.RELEASE)
+            .put("soc",if(Build.VERSION.SDK_INT>=31) Build.SOC_MODEL else Build.HARDWARE)
+        try {
+            @Suppress("DEPRECATION") val info=context.packageManager.getPackageInfo(pkg,0)
+            out.put("appVersion",info.versionName?:JSONObject.NULL)
+        } catch(_:Exception){}
+        return out
+    }
+    private fun updateTelemetry(record:JSONObject,terminal:Boolean) {
+        val id=record.optString("id")
+        if(record.has("startElapsedMs")&&!terminal&&telemetry.currentId()!=id){
+            metadataPackage=record.optString("packageName")
+            telemetry.begin(id,record.getLong("startElapsedMs"),recordingMetadata(metadataPackage))
+            telemetryTask?.cancel(false)
+            val due=linkedMapOf("processor" to 500L,"battery" to 1000L,"memory" to 2000L,"storage" to 2000L,"network" to 2000L,"display" to 2000L)
+            val last=mutableMapOf<String,Long>()
+            telemetryTask=metricsWorker.scheduleWithFixedDelay({
+                if(telemetry.currentId()!=id)return@scheduleWithFixedDelay
+                for((group,period) in due){
+                    if(telemetry.currentId()!=id)break
+                    val now=SystemClock.elapsedRealtime()
+                    if(now-(last[group]?:-10000L)<period)continue
+                    last[group]=now
+                    try {
+                        val raw=hardware.snapshot(group)
+                        if(group=="battery"){raw.optJSONObject("values")?.remove("cpuTemperature");raw.optJSONObject("values")?.remove("gpuTemperature")}
+                        telemetry.sample(id,raw.optLong("sampledAt",SystemClock.elapsedRealtime()),raw)
+                    } catch(_:Exception){telemetry.fail(id)}
+                }
+            },0,200,TimeUnit.MILLISECONDS)
+        }
+        val pkg=record.optString("packageName")
+        if(telemetry.currentId()==id&&metadataPackage in setOf("","android")&&pkg.isNotBlank()&&pkg!="android"){metadataPackage=pkg;telemetry.updateMetadata(id,recordingMetadata(pkg))}
+        telemetry.advance(id,record.optLong("recordingElapsedMs",0),terminal,JSONObject(checkpoint.current()).optString("foregroundPackage"))
+        if(terminal){telemetryTask?.cancel(false);telemetryTask=null}
+    }
 
     @ReactMethod
     fun hardwareDetails(group: String, promise: Promise) {
@@ -272,6 +314,38 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     fun historyDetail(id: String, promise: Promise) = submitCheckpoint(promise) { historyStore.detail(id) }
 
     @ReactMethod
+    fun exportSession(id:String,format:String,promise:Promise){
+        try { worker.execute {
+            try {
+                val item=JSONObject(historyStore.detail(id))
+                exportWorker.execute {
+                    try {
+                        val file=ReportExport.write(context,item,format)
+                        main.post {
+                            try {
+                                val activity=currentActivity?:error("Open QTools to share the report")
+                                val uri=androidx.core.content.FileProvider.getUriForFile(context,context.packageName+".exports",file)
+                                val type=when(format){"json"->"application/json";"csv"->"text/csv";"pdf"->"application/pdf";else->"image/png"}
+                                val intent=Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM,uri)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                intent.clipData=android.content.ClipData.newRawUri("QTools report",uri)
+                                activity.startActivity(Intent.createChooser(intent,"Export QTools report"))
+                                promise.resolve("Share sheet opened")
+                            }catch(e:Exception){promise.reject("EXPORT",e)}
+                        }
+                    }catch(e:Exception){promise.reject("EXPORT",e)}
+                }
+            }catch(e:Exception){promise.reject("EXPORT",e)}
+        } }catch(e:Exception){promise.reject("CLOSED",e)}
+    }
+
+    @ReactMethod
+    fun saveSessionNote(id:String,note:String,promise:Promise)=submitCheckpoint(promise){
+        historyStore.saveNote(id,note.take(2000))
+        "Saved"
+    }
+
+    @ReactMethod
     fun deleteHistory(id: String, promise: Promise) = submitCheckpoint(promise) {
         historyStore.delete(id)
         "Deleted"
@@ -302,12 +376,14 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         val id = record.optString("id")
         if (id.isBlank() || id == savedFinalId) return
         val terminal = interrupted || !record.optBoolean("active")
+        updateTelemetry(record,terminal)
         val now = SystemClock.elapsedRealtime()
         if (!terminal && id == lastRecordingId && now - lastRecordingWrite < 5000) return
         try {
             val status = if (interrupted && record.optBoolean("active")) "interrupted" else record.optString("historyStatus", "completed")
             // Empty explicitly requested recordings remain visible, with unavailable FPS.
             val copy = JSONObject(record.toString()).put("active", !terminal).put("historyStatus", status)
+            telemetry.snapshot(id)?.let { copy.put("telemetry",it) }
             historyStore.saveRecording(copy, status)
             lastRecordingId = id; lastRecordingWrite = now
             if (terminal) savedFinalId = id
@@ -319,7 +395,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     private fun compactSnapshot(): String {
         val j = JSONObject(checkpoint.current())
-        j.optJSONObject("recording")?.let { it.remove("points"); it.remove("frameTimes") }
+        j.optJSONObject("recording")?.let { it.remove("points"); it.remove("frameTimes"); it.remove("appStats"); it.remove("frameStatistics") }
         return j.toString()
     }
 
@@ -507,6 +583,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     private fun endCheckpointPolling() {
         if (appCpuStartMs > 0 && appCpuEndMs == null) appCpuEndMs = android.os.Process.getElapsedCpuTime()
+        telemetryTask?.cancel(false);telemetryTask=null
         checkpointTask?.cancel(false)
         checkpointTask = null
         monitorRemote = null
@@ -573,6 +650,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             hardware.close()
             metricsWorker.shutdownNow()
             iconWorker.shutdownNow()
+            exportWorker.shutdownNow()
             worker.shutdown()
         }
         super.invalidate()

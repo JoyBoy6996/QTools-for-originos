@@ -127,6 +127,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
             val maximum=listOf("$base/cpuinfo_max_freq","$per/cpuinfo_max_freq","$base/scaling_max_freq").firstNotNullOfOrNull { HardwareMath.frequency(stable(it),1000.0) }
             val core=JSONObject().put("id",id).put("online",isOnline?:JSONObject.NULL).put("mhz",chosen?.second?:JSONObject.NULL)
                 .put("minMHz",minimum?:JSONObject.NULL).put("maxMHz",maximum?:JSONObject.NULL)
+                .put("scalingMaxMHz",HardwareMath.frequency(sample("$base/scaling_max_freq"),1000.0)?:JSONObject.NULL)
                 .put("usage",(if(isOnline==false) null else cpuUsage["cpu$id"])?:JSONObject.NULL)
                 .put("policy",policy?:JSONObject.NULL)
                 .put("source",chosen?.first?.let { "$source · "+if(it.endsWith("cpuinfo_cur_freq")) "hardware-reported" else "scaling driver" }?:JSONObject.NULL)

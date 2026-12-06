@@ -71,7 +71,18 @@ overlay = '''        <service
                 android:value="User-started real-time foreground app FPS monitoring with optional floating display" />
         </service>
 '''
+export_provider = '''        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/qtools_export_paths" />
+        </provider>
+'''
+paths=Path('android/app/src/main/res/xml/qtools_export_paths.xml')
+paths.parent.mkdir(parents=True,exist_ok=True)
+paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="reports" path="session_exports/" /></paths>')
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
-p.write_text(s.replace(closing_tag, provider + overlay + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + overlay + export_provider + closing_tag, 1))
 PY

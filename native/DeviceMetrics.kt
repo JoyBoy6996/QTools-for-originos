@@ -36,7 +36,7 @@ internal class DeviceMetrics(private val context: Context) {
         return (100.0 * (1.0 - (idle-old.second).toDouble()/(total-old.first))).coerceIn(0.0,100.0)
     }
 
-    fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false): JSONObject {
+    fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false, includeNetwork: Boolean = true): JSONObject {
         val j = JSONObject()
         fun put(key: String, value: Any?) { j.put(key,value ?: JSONObject.NULL) }
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -116,13 +116,16 @@ internal class DeviceMetrics(private val context: Context) {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
             else -> "Other"
         })
+        if(includeNetwork) {
         val rx = TrafficStats.getTotalRxBytes(); val tx = TrafficStats.getTotalTxBytes(); val now = SystemClock.elapsedRealtime()
+        put("rxBytes",rx.takeIf { it>=0 });put("txBytes",tx.takeIf { it>=0 })
         val old = lastNetwork
         lastNetwork = if(rx>=0 && tx>=0) Triple(rx,tx,now) else null
         if(old!=null && now>old.third && rx>=old.first && tx>=old.second) {
             put("rxKBps",(rx-old.first).toDouble()/(now-old.third))
             put("txKBps",(tx-old.second).toDouble()/(now-old.third))
         } else { put("rxKBps",null); put("txKBps",null) }
+        }
         return j
     }
 }
