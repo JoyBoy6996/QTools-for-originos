@@ -110,6 +110,7 @@ class QStatsService : IQStatsService.Stub() {
         .put("automatic", automatic)
         .put("foregroundPackage", foregroundPackage ?: JSONObject.NULL)
         .put("gameSwitches", gameSwitches)
+        .put("lastRenderingLayer", lastRenderingLayer ?: JSONObject.NULL)
         .put("frameTimes", JSONArray(frameTimes))
         .put("error", error ?: JSONObject.NULL)
         .toString()
