@@ -179,11 +179,13 @@ class FpsOverlayService : Service() {
         val sampleNs = json.optLong("sampledAtNs", 0L)
         val sampleAge = if (sampleNs > 0) (System.nanoTime() - sampleNs) / 1_000_000 else Long.MAX_VALUE
         val age = max(SystemClock.elapsedRealtime() - reading.receivedMs, sampleAge)
-        val show = OverlayPolicy.visible(config.enabled, permission, screenOn, state, target, foreground, age)
+        val mode = OverlayPolicy.displayMode(config.enabled, permission, screenOn, state, target, foreground, age)
+        val show = mode != OverlayPolicy.DisplayMode.HIDDEN
         val status = when {
             !permission && config.enabled -> "Overlay permission required • monitoring continues"
             age > 2000 -> "Waiting for fresh monitoring data"
-            show -> "Monitoring " + (target ?: "game")
+            mode == OverlayPolicy.DisplayMode.LIVE -> "Monitoring " + (target ?: "game")
+            show -> "Overlay ready • waiting for game data"
             else -> "Monitoring • " + state.replace('_', ' ')
         }
         val key = status + config.enabled + config.locked
@@ -203,7 +205,8 @@ class FpsOverlayService : Service() {
                 restorePosition(p)
                 wm.updateViewLayout(view, p)
             }
-            view.update(json, config)
+            // Never carry previous game values or graph into the waiting overlay.
+            view.update(if (mode == OverlayPolicy.DisplayMode.LIVE) json else JSONObject(), config)
         } catch (error: Exception) {
             recordError("Overlay window", error)
             removeWidget()
