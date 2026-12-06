@@ -159,6 +159,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         }
 
     private fun beginCheckpoint(remote: IQStatsService, response: String): String {
+        context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
         val started = checkpoint.record(response)
         checkpointTask?.cancel(false)
         monitorRemote = remote
@@ -172,6 +173,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
                 .setAction(FpsOverlayService.ACTION_START).putExtra("token", token))
             checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, 500, TimeUnit.MILLISECONDS)
         } catch (error: Exception) {
+            context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).edit()
+                .putString("last_error", "Service launch: " + error.javaClass.simpleName + ": " + error.message).apply()
             stopSession()
             throw error
         }
@@ -180,7 +183,9 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
 
     @ReactMethod
     fun monitorSnapshot(promise: Promise) {
-        submitCheckpoint(promise) { refreshCheckpoint() }
+        submitCheckpoint(promise) {
+            JSONObject(refreshCheckpoint()).put("overlayError", context.getSharedPreferences("qstats_overlay", android.content.Context.MODE_PRIVATE).getString("last_error", null) ?: JSONObject.NULL).toString()
+        }
     }
 
     @ReactMethod
