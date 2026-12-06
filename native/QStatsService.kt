@@ -3,30 +3,21 @@ package com.qstats.originos
 import java.util.Locale
 
 class QStatsService : IQStatsService.Stub() {
+    private val monitor = LiveMonitor(::findLayers, ::presentationTimes)
+    override fun startMonitoring(packageName: String): String {
+        require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
+        return monitor.start(packageName)
+    }
+    override fun monitorSnapshot(): String = monitor.current()
+    override fun stopMonitoring(): String = monitor.stop()
+
     override fun layers(): String = surfaceFlinger("--list")
 
     override fun captureFrameTimes(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
         Thread.sleep(8_000)
 
-        val packageToken = Regex(
-            "(?<![a-zA-Z0-9_.])" + Regex.escape(packageName) + "(?![a-zA-Z0-9_.])"
-        )
-        val candidates = layers().lineSequence()
-            .map(::layerName)
-            .filter { packageToken.containsMatchIn(it) }
-            .filter { it.contains("SurfaceView", ignoreCase = true) || it.startsWith("VRI-") }
-            .distinct()
-            .sortedByDescending { candidate ->
-                when {
-                    candidate.contains("SurfaceView", ignoreCase = true) &&
-                        candidate.contains("BLAST", ignoreCase = true) -> 2
-                    candidate.contains("SurfaceView", ignoreCase = true) -> 1
-                    else -> 0
-                }
-            }
-            .take(6)
-            .toList()
+        val candidates = findLayers(packageName)
         check(candidates.isNotEmpty()) {
             "No rendering surface found for $packageName. Open the game and keep it on screen during capture."
         }
@@ -54,6 +45,27 @@ class QStatsService : IQStatsService.Stub() {
         error("No new presentation timestamps for $packageName. Keep the game actively rendering during capture.")
     }
 
+    private fun findLayers(packageName: String): List<String> {
+        val packageToken = Regex(
+            "(?<![a-zA-Z0-9_.])" + Regex.escape(packageName) + "(?![a-zA-Z0-9_.])"
+        )
+        return layers().lineSequence()
+            .map(::layerName)
+            .filter { packageToken.containsMatchIn(it) }
+            .filter { it.contains("SurfaceView", ignoreCase = true) || it.startsWith("VRI-") }
+            .distinct()
+            .sortedByDescending { candidate ->
+                when {
+                    candidate.contains("SurfaceView", ignoreCase = true) &&
+                        candidate.contains("BLAST", ignoreCase = true) -> 2
+                    candidate.contains("SurfaceView", ignoreCase = true) -> 1
+                    else -> 0
+                }
+            }
+            .take(6)
+            .toList()
+    }
+
     private fun layerName(line: String): String {
         val name = line.trim()
         if (!name.startsWith("RequestedLayerState{")) return name
@@ -77,9 +89,13 @@ class QStatsService : IQStatsService.Stub() {
         val process = ProcessBuilder("/system/bin/dumpsys", "-t", "3", "SurfaceFlinger", *args)
             .redirectErrorStream(true)
             .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        check(process.waitFor() == 0) { output.ifBlank { "SurfaceFlinger command failed." } }
-        return output
+        try {
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            check(process.waitFor() == 0) { output.ifBlank { "SurfaceFlinger command failed." } }
+            return output
+        } finally {
+            process.destroy()
+        }
     }
 
     override fun destroy() {
