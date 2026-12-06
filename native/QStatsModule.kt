@@ -34,6 +34,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val iconWorker = Executors.newSingleThreadExecutor()
     // These fields belong to the worker thread, not the React Native UI.
     private val checkpoint = SessionCheckpoint()
     private val historyStore = HistoryStore(context)
@@ -165,10 +166,17 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     @ReactMethod
-    fun appIcon(packageName: String, promise: Promise) = submitCheckpoint(promise) {
+    fun appIcon(packageName: String, promise: Promise) {
+        try { iconWorker.execute {
+            try { promise.resolve(renderAppIcon(packageName)) }
+            catch (error: Exception) { promise.reject("ICON", error) }
+        } } catch (error: Exception) { promise.reject("CLOSED", error) }
+    }
+
+    private fun renderAppIcon(packageName: String): String {
         val drawable = context.packageManager.getApplicationIcon(packageName)
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-        try {
+        return try {
             drawable.setBounds(0, 0, 64, 64)
             drawable.draw(Canvas(bitmap))
             val bytes = ByteArrayOutputStream()
@@ -288,7 +296,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
 
     @ReactMethod
     fun stopMonitoring(promise: Promise) {
-        submitCheckpoint(promise) { stopSession() }
+        submitCheckpoint(promise) { JSONObject(stopSession()).put("historyError", historyError ?: JSONObject.NULL).toString() }
     }
 
     private fun stopSession(): String {
@@ -400,6 +408,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
                 // Shizuku may already be disconnected.
             }
             try { worker.execute { stopSession(); historyStore.close() } } catch (_: Exception) {}
+            iconWorker.shutdownNow()
             worker.shutdown()
         }
         super.invalidate()
