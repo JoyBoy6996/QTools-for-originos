@@ -2,6 +2,8 @@ package com.qstats.originos
 
 import android.content.ComponentName
 import android.content.Intent
+import android.provider.Settings
+import android.net.Uri
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.content.ServiceConnection
@@ -28,6 +30,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private val worker = Executors.newSingleThreadScheduledExecutor()
     // These fields belong to the worker thread, not the React Native UI.
     private val checkpoint = SessionCheckpoint()
+    private var overlayToken = 0L
     private var monitorRemote: IQStatsService? = null
     private var checkpointTask: ScheduledFuture<*>? = null
     private var service: IQStatsService? = null
@@ -36,7 +39,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(6)
+        .version(7)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -55,6 +58,31 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     override fun getName() = "QStats"
+
+    @ReactMethod
+    fun overlaySettings(promise: Promise) = submitCheckpoint(promise) {
+        JSONObject(OverlaySettings.load(context).json()).put("permitted", Settings.canDrawOverlays(context)).toString()
+    }
+
+    @ReactMethod
+    fun saveOverlaySettings(raw: String, promise: Promise) = submitCheckpoint(promise) {
+        val config = OverlaySettings.parse(raw)
+        OverlaySettings.save(context, config)
+        JSONObject(config.json()).put("permitted", Settings.canDrawOverlays(context)).toString()
+    }
+
+    @ReactMethod
+    fun requestOverlayPermission(promise: Promise) {
+        main.post {
+            try {
+                if (!Settings.canDrawOverlays(context)) {
+                    val activity = currentActivity ?: error("Open QStats first")
+                    activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
+                }
+                promise.resolve("Grant display over other apps, then return to QStats.")
+            } catch (error: Exception) { promise.reject("OVERLAY_PERMISSION", error) }
+        }
+    }
 
     @ReactMethod
     fun status(promise: Promise) {
@@ -134,7 +162,19 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         val started = checkpoint.record(response)
         checkpointTask?.cancel(false)
         monitorRemote = remote
-        checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, 500, TimeUnit.MILLISECONDS)
+        val token = OverlayRuntime.begin(started) {
+            try { worker.execute { if (overlayToken == OverlayRuntime.reading?.token) stopSession() } }
+            catch (_: Exception) {}
+        }
+        overlayToken = token
+        try {
+            context.startForegroundService(Intent(context, FpsOverlayService::class.java)
+                .setAction(FpsOverlayService.ACTION_START).putExtra("token", token))
+            checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, 500, TimeUnit.MILLISECONDS)
+        } catch (error: Exception) {
+            stopSession()
+            throw error
+        }
         return started
     }
 
@@ -145,20 +185,22 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
 
     @ReactMethod
     fun stopMonitoring(promise: Promise) {
-        submitCheckpoint(promise) {
-            val remote = monitorRemote
-            if (remote != null) {
-                try {
-                    check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
-                    checkpoint.record(remote.stopMonitoring())
-                } catch (_: Exception) {
-                    checkpoint.disconnect()
-                } finally {
-                    endCheckpointPolling()
-                }
+        submitCheckpoint(promise) { stopSession() }
+    }
+
+    private fun stopSession(): String {
+        val remote = monitorRemote
+        if (remote != null) {
+            try {
+                check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
+                checkpoint.record(remote.stopMonitoring())
+            } catch (_: Exception) {
+                checkpoint.disconnect()
+            } finally {
+                endCheckpointPolling()
             }
-            checkpoint.current()
         }
+        return checkpoint.current()
     }
 
     private fun submitCheckpoint(promise: Promise, action: () -> String) {
@@ -177,6 +219,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         try {
             check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
             checkpoint.record(remote.monitorSnapshot())
+            OverlayRuntime.publish(overlayToken, checkpoint.current())
             if (!checkpoint.isActive()) endCheckpointPolling()
         } catch (_: Exception) {
             checkpoint.disconnect()
@@ -189,6 +232,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         checkpointTask?.cancel(false)
         checkpointTask = null
         monitorRemote = null
+        OverlayRuntime.clear(overlayToken)
+        overlayToken = 0L
     }
 
     private fun isAuthorized() = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
@@ -247,7 +292,8 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
             } catch (_: Exception) {
                 // Shizuku may already be disconnected.
             }
-            worker.shutdownNow()
+            try { worker.execute { stopSession() } } catch (_: Exception) {}
+            worker.shutdown()
         }
         super.invalidate()
     }
