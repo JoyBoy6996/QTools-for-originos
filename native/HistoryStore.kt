@@ -43,7 +43,7 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qstat
         val out = JSONArray()
         ready().query("sessions", arrayOf("id","package_name","started_at","updated_at","status","payload"),
             "status != ?", arrayOf("recording"), null, null, "updated_at DESC, id DESC",
-            "50 OFFSET " + offset.coerceIn(0, 1000000)).use { cursor ->
+            offset.coerceIn(0, 1000000).toString() + ",50").use { cursor ->
             while (cursor.moveToNext()) {
                 val item = JSONObject(cursor.getString(5))
                 item.remove("points"); item.remove("frameTimes")
