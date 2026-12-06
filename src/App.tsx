@@ -96,7 +96,7 @@ export default function App() {
 
 function MonitorScreen() {
   const [output, setOutput] = useState('Ready');
-  const [device, setDevice] = useState<{batteryC?: number | null; batteryMa?: number | null; batteryPercent?: number | null; thermalStatus?: number | null; dashboardDisplayHz?: number | null} | null>(null);
+  const [device, setDevice] = useState<Record<string, any> | null>(null);
   const [deviceError, setDeviceError] = useState('');
   async function refreshDevice() {
     if (!native) return;
@@ -308,15 +308,26 @@ function MonitorScreen() {
         {tab === 'Home' && <>
           <Text style={styles.section}>Device overview</Text>
           <Text style={styles.secondary}>Live phone metrics • refreshes while this page is visible</Text>
-          <Text style={styles.label}>Battery & display</Text>
-          <View style={styles.metrics}>
-            {([['Battery',device?.batteryPercent,'%'],['Battery temperature',device?.batteryC,' °C'],
-              ['Battery current',device?.batteryMa,' mA'],['Display refresh',device?.dashboardDisplayHz,' Hz'],
-              ['Thermal status',device?.thermalStatus,'']] as const).map(([label,value,unit]) =>
-              <View key={label} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{value == null ? 'Unavailable' : format(value)+unit}</Text></View>)}
+          <View style={styles.hero}>
+            <Text style={styles.section}>{device?.device ?? 'Device information'}</Text>
+            <Text style={styles.secondary}>{device?.soc ?? '—'} · {device?.os ?? '—'}</Text>
           </View>
+          {[
+            {title:'Processor & graphics', items:[['CPU usage','cpuUsage','%'],['Available CPU cores','cpuCores',''],['Highest readable CPU frequency','cpuFrequency',' MHz'],['GPU usage','gpuUsage','%'],['GPU frequency','gpuFrequency',' MHz'],['CPU temperature','cpuTemperature',' °C'],['GPU temperature','gpuTemperature',' °C']]},
+            {title:'Memory & storage',items:[['RAM used','ramUsed',' GiB'],['RAM total','ramTotal',' GiB'],['Storage used','storageUsed',' GiB'],['Storage total','storageTotal',' GiB']]},
+            {title:'Battery & thermal',items:[['Battery','batteryPercent','%'],['Battery temperature','batteryC',' °C'],['Battery current','batteryMa',' mA'],['Battery voltage','batteryVoltage',' V'],['Battery health status','batteryHealth',''],['Charging','charging',''],['Thermal severity','thermalStatus','']]},
+            {title:'Display & system',items:[['Refresh rate','dashboardDisplayHz',' Hz'],['Resolution','resolution',''],['Uptime','uptimeSeconds',' s']]},
+            {title:'Network',items:[['Connection','connection',''],['Receive','rxKBps',' kB/s'],['Send','txKBps',' kB/s']]},
+          ].map(group => <View key={group.title} style={{gap:10}}>
+            <Text style={styles.section}>{group.title}</Text>
+            <View style={styles.metrics}>{group.items.map(([label,key,unit]) => {
+              const value = device?.[key];
+              const shown = value == null ? 'Unavailable' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' ? format(value)+unit : String(value);
+              return <View key={key} style={styles.metric}><Text style={styles.secondary}>{label}</Text><Text style={styles.label}>{shown}</Text></View>;
+            })}</View>
+          </View>)}
           {deviceError ? <Text style={styles.warning}>{deviceError}</Text> : null}
-          <Text style={styles.secondary}>Refresh rate is not measured FPS. Battery current is device-wide.</Text>
+          <Text style={styles.secondary}>Refresh rate is not measured FPS. Battery current and network counters are device-wide; battery health is the Android condition, not capacity percentage. Restricted sensors remain unavailable.</Text>
         </>}
         {tab === 'Tools' && <>
           <Text style={styles.section}>Tools</Text>
