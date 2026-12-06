@@ -54,7 +54,7 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QStatsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qstats")
-        .version(9)
+        .version(10)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed) return
@@ -148,6 +148,12 @@ class QStatsModule(private val context: ReactApplicationContext) : ReactContextB
         } catch (error: Exception) {
             promise.reject("PERMISSION", error)
         }
+    }
+
+    @ReactMethod
+    fun timeStats(packageName: String, promise: Promise) = withService(promise) {
+        check(!checkpoint.isActive()) { "Stop monitoring before TimeStats diagnostics." }
+        it.timeStats(packageName)
     }
 
     @ReactMethod
