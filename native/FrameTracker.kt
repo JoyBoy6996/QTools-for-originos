@@ -20,6 +20,10 @@ internal class FrameTracker {
         private set
     var gaps = 0
         private set
+    var overlapLosses = 0
+        private set
+    var layerChanges = 0
+        private set
     val average: Double? get() = if (intervals == 0L) null else intervals * 1e9 / totalNs
     val low: Double? get() {
         if (recent.size < 100) return null
@@ -29,7 +33,7 @@ internal class FrameTracker {
     val graph: List<Double> get() = recent.toList().takeLast(120).map { it / 1e6 }
 
     fun resetLayer() {
-        if (previous != null) gaps++
+        if (previous != null) { gaps++; layerChanges++ }
         previous = null
         fps = null
     }
@@ -41,27 +45,29 @@ internal class FrameTracker {
         if (old == null) { previous = times.last(); fps = null; return }
         val fresh = times.filter { it > old }
         if (fresh.isEmpty()) { record(0.0); return }
-        if (old !in times) {
-            // Ring buffer lost overlap: do not invent intervals across missing frames.
+        val lostOverlap = old !in times
+        if (lostOverlap) {
+            // Recover only intervals wholly inside the new buffer, never bridge the unknown gap.
             gaps++
-            previous = times.last()
-            fps = null
-            return
+            overlapLosses++
         }
-        var last: Long = old
+        var last: Long = if (lostOverlap) fresh.first() else old
+        val measured = if (lostOverlap) fresh.drop(1) else fresh
+        previous = fresh.last()
+        if (measured.isEmpty()) { fps = null; return }
         var duration = 0.0
-        for (time in fresh) {
+        for (time in measured) {
             val delta = time - last
             duration += delta
             if (recent.size == 6000) recent.removeFirst()
             recent.addLast(delta)
             last = time
         }
-        frames += fresh.size
-        intervals += fresh.size
+        frames += measured.size
+        intervals += measured.size
         totalNs += duration
         previous = last
-        record(fresh.size * 1e9 / duration)
+        record(measured.size * 1e9 / duration)
     }
 
     private fun record(value: Double) {
