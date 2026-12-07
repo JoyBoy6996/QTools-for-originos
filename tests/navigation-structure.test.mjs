@@ -95,9 +95,18 @@ console.log('PASS: simplified interactive overlay and storage fallback wiring (s
 
 const networkScreen=read('src/NetworkLockScreen.tsx'),networkModule=read('native/NetworkLockModule.kt'),networkTransaction=read('native/NetworkLockTransaction.kt');
 assert.ok(app.includes('<Stack.Screen name="NetworkLock"'));
-assert.ok(screens.includes("nav.navigate('NetworkLock')")&&screens.includes('BETA'));
+assert.ok(screens.includes("nav.navigate('NetworkLock')")&&!screens.includes('BETA')&&!networkScreen.includes('BETA')&&!app.includes('Network Lock · Beta'));
 assert.ok(networkModule.includes('Cellinfo_Lockrat_Lockband')&&networkModule.includes('BandLockActivity')&&!networkModule.includes('BandLockExtActivity'));
 assert.ok(networkModule.includes('noBackupFilesDir')&&networkModule.includes('active.compareAndSet(false,true)'));
 assert.ok(networkTransaction.includes('finally {cleanup=recover(store)}'));
 assert.ok(networkScreen.includes('Restore previous assistant')&&app.includes('checkNetworkRecovery'));
-console.log('PASS: Beta network lock route, fixed targets, serialized transaction and private recovery wiring');
+console.log('PASS: network lock route, fixed targets, serialized transaction and private recovery wiring');
+
+const refresh=read('native/RmsController.kt'),refreshPolicy=read('native/RefreshRatePolicy.kt'),refreshUI=read('src/RefreshRateScreen.tsx'),refreshReceiver=read('native/RefreshRateReceiver.kt');
+assert.ok(app.includes('<Stack.Screen name="RefreshRate"')&&screens.includes("nav.navigate('RefreshRate')"));
+assert.ok(refresh.includes('TX_ACQUIRE_V2=31')&&refresh.includes('TX_RELEASE=24')&&refresh.includes('TX_GET=26')&&refresh.includes('IBinder.FLAG_ONEWAY'));
+assert.ok(refresh.includes('noBackupFilesDir')&&!refresh.includes('ShizukuBinderWrapper'));
+assert.ok(refreshPolicy.includes('boot:Boolean=false')&&refreshPolicy.includes('pending="reset"'));
+assert.ok(refreshReceiver.includes('Intent.ACTION_BOOT_COMPLETED')&&read('scripts/bootstrap.sh').includes('android:name="com.qtools.RefreshRateReceiver" android:exported="false"'));
+assert.ok(refreshUI.includes('Restore on reboot')&&refreshUI.includes('Reset to system default'));
+console.log('PASS: refresh-rate route, direct RMS protocol, isolated recovery and opt-in boot wiring');

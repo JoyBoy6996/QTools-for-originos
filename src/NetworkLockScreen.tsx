@@ -31,11 +31,11 @@ export function NetworkLockPage(){
  const working=busy||!!status?.busy;
  function ask(target:'rat'|'band'){
   if(working||status?.recovery)return;
-  showDialog(target==='rat'?'Open RAT Lock?':'Open Band Lock?','Beta feature for Vivo/iQOO. QTools temporarily changes the system assistant to request the OEM screen and restores it afterward. Secure settings permission may remain granted. Network changes made in the OEM interface can interrupt mobile data, calls, SMS and emergency service. QTools does not restore radio settings.',[{text:'Cancel',style:'cancel'},{text:'Open native screen',onPress:()=>void run(target)}]);
+  showDialog(target==='rat'?'Open RAT Lock?':'Open Band Lock?','Vivo/iQOO native network utility. QTools temporarily changes the system assistant to request the OEM screen and restores it afterward. Secure settings permission may remain granted. Network changes made in the OEM interface can interrupt mobile data, calls, SMS and emergency service. QTools does not restore radio settings.',[{text:'Cancel',style:'cancel'},{text:'Open native screen',onPress:()=>void run(target)}]);
  }
  const canOpen=!!status?.owner&&!!status.shizuku&&!status.recovery&&!working;
  return <PageScroll>
-  <Surface><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="network" size={28}/><View style={{flex:1}}><Copy style={{fontWeight:'700',fontSize:19}}>Network Lock</Copy><Copy muted style={{fontSize:12}}>Vivo / iQOO native controls</Copy></View><Copy style={{fontSize:12,fontWeight:'700',color:p.warning}}>BETA</Copy></View>
+  <Surface><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="network" size={28}/><View style={{flex:1}}><Copy style={{fontWeight:'700',fontSize:19}}>Network Lock</Copy><Copy muted style={{fontSize:12}}>Vivo / iQOO native controls</Copy></View></View>
   <Divider/><Row title="Shizuku" subtitle={status?.shizuku?'Connected · UID 2000':'Wireless debugging authorization required'} tail={!status?.shizuku?<Action title="Connect" disabled={working||q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:<Glyph name="check" color={p.good}/>}/>
   <Row title="NetworkState" subtitle={status?.version??(status?'Package unavailable':'Checking…')}/>
   <Row title="Secure settings" subtitle={status?.secure?'Granted · may persist after launch':'Granted only after explicit launch consent'}/>

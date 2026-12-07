@@ -11,6 +11,7 @@ import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScre
 import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './AppManager';
 import {ShellPage} from './ShellScreen';
 import {NetworkLockPage} from './NetworkLockScreen';
+import {RefreshRatePage} from './RefreshRateScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
@@ -33,7 +34,8 @@ function Navigator(){
  <Stack.Screen name="AppHistory" component={AppHistoryPage} options={{title:"Operation history"}}/>
  <Stack.Screen name="ApkInstall" component={ApkInstallPage} options={{title:"Install APKs"}}/>
  <Stack.Screen name="Shell" component={ShellPage} options={{title:"ADB Shell"}}/>
- <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock · Beta"}}/>
+ <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock"}}/>
+ <Stack.Screen name="RefreshRate" component={RefreshRatePage} options={{title:"Force Refresh Rate"}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>
  <Stack.Screen name="Session" component={SessionPage} options={{title:'Session details'}}/>
  <Stack.Screen name="ReportDetails" component={ReportDetailsPage} options={{title:"More metrics"}}/>

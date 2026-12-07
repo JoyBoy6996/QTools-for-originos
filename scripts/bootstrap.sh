@@ -11,6 +11,8 @@ mkdir -p android/app/src/main/res/drawable-nodpi
 cp "$ROOT/assets/qtools_icon.jpg" android/app/src/main/res/drawable-nodpi/qtools_icon.jpg
 mkdir -p android/app/src/main/assets/uad
 cp "$ROOT"/assets/uad/* android/app/src/main/assets/uad/
+mkdir -p android/app/src/main/assets/licenses
+cp "$ROOT"/assets/licenses/forcehz-MIT.txt android/app/src/main/assets/licenses/
 PKG=android/app/src/main/java/com/qtools
 mkdir -p "$PKG" android/app/src/main/aidl/com/qtools
 for f in "$ROOT"/native/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "$PKG/$(basename "$f")"; done
@@ -49,6 +51,7 @@ permissions = '''    <uses-permission android:name="android.permission.ACCESS_NE
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 '''
 s = s.replace('    <application', permissions + '    <application', 1)
@@ -91,7 +94,11 @@ paths.parent.mkdir(parents=True,exist_ok=True)
 paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="reports" path="session_exports/" /></paths>')
 tool_receiver = '''        <receiver android:name="com.qtools.ToolInstallReceiver" android:exported="false" />
 '''
+refresh_receiver = '''        <receiver android:name="com.qtools.RefreshRateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
+'''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
-p.write_text(s.replace(closing_tag, provider + overlay + export_provider + tool_receiver + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + overlay + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
 PY

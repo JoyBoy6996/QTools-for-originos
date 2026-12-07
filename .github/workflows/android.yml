@@ -90,6 +90,7 @@ jobs:
           with ZipFile(apk) as archive:
               assert archive.read('assets/uad/uad_lists.json') == Path('assets/uad/uad_lists.json').read_bytes(), 'UAD database missing or changed'
               assert archive.read('assets/uad/LICENSE') == Path('assets/uad/LICENSE').read_bytes(), 'UAD license missing or changed'
+              assert archive.read('assets/licenses/forcehz-MIT.txt') == Path('assets/licenses/forcehz-MIT.txt').read_bytes(), 'RMS attribution missing or changed'
               bundle = archive.getinfo('assets/index.android.bundle')
               if bundle.file_size == 0:
                   raise SystemExit('The JavaScript bundle is empty')
