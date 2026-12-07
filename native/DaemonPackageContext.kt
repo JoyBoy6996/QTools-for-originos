@@ -11,7 +11,13 @@ import java.util.concurrent.TimeUnit
 internal class DaemonPackageContext(private val owner:Int,private val apk:String){
     private var task:FutureTask<Context>?=null
     @Volatile private var workerLooper:Looper?=null
-    fun close(){task?.cancel(true);workerLooper?.quitSafely()}
+    @Synchronized fun close(){
+        task?.cancel(true)
+        val looper=workerLooper
+        // Android's main Looper cannot be quit. The daemon process itself exits
+        // after STOP; a non-main context Looper can be released explicitly.
+        if(looper!=null&&looper!==Looper.getMainLooper())try{looper.quitSafely()}catch(_:Exception){}
+    }
     @Synchronized fun get():Context{
         check(Process.myUid()==2000)
         val future=task?:FutureTask<Context>{

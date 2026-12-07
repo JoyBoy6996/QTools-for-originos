@@ -124,7 +124,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{hardware?.closeForDaemon()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
         try{packageEngine?.closeForDaemon()}catch(_:Exception){}
-        packageContext.close()
+        try{packageContext.close()}catch(_:Exception){}
         databaseUpload=null
         monitoring=false
     }
@@ -229,8 +229,14 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         "package.parts"->packageService().apkParts(a.getString("pkg"),a.getInt("user"))
         "package.chunk"->packageService().readApkChunk(a.getString("pkg"),a.getInt("user"),a.getInt("part"),a.getLong("offset"))
         "package.dbState"->packageService().databaseRevision()
-        "package.dbBegin"->{packageService();databaseUpload=DaemonDatabaseUpload(a.getString("revision"),a.getInt("size"));"Ready"}
-        "package.dbChunk"->{check(!monitoring);val upload=databaseUpload?:error("No database upload");upload.append(a.getInt("offset"),android.util.Base64.decode(a.getString("data"),android.util.Base64.NO_WRAP));"Accepted"}
+        "package.dbBegin"->{packageService();databaseUpload=null;databaseUpload=DaemonDatabaseUpload(a.getString("revision"),a.getInt("size"));"Ready"}
+        "package.dbChunk"->{
+            check(!monitoring)
+            val upload=databaseUpload?:error("No database upload")
+            try{upload.append(a.getInt("offset"),android.util.Base64.decode(a.getString("data"),android.util.Base64.NO_WRAP))}
+            catch(e:Exception){databaseUpload=null;throw e}
+            "Accepted"
+        }
         "package.dbCommit"->{val service=packageService();val upload=databaseUpload?:error("No database upload");databaseUpload=null;service.loadRawDatabase(upload.finish(),upload.revision)}
         "network.grant","network.assist"->network(op)
         else->error("Unsupported operation")

@@ -47,6 +47,7 @@ internal class DaemonPackageProxy(private val client:DaemonClient):IPackageServi
         client.call("package.dbBegin",JSONObject().put("revision",revision).put("size",raw.size))
         var at=0
         while(at<raw.size){
+            check(!Thread.currentThread().isInterrupted){"Database transfer cancelled"}
             val end=minOf(raw.size,at+32768)
             client.call("package.dbChunk",JSONObject().put("offset",at).put("data",Base64.encodeToString(raw.copyOfRange(at,end),Base64.NO_WRAP)))
             at=end
