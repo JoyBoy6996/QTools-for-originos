@@ -24,14 +24,22 @@ function Meter({label,value,icon,amount,onPress,trend}:{label:string;value:strin
    {trend?<Svg viewBox="0 0 140 32" width="100%" height={32}><Line x1={0} y1={30} x2={140} y2={30} stroke={p.line}/><Path d={trendPath(trend)} stroke={p.accent} strokeWidth={1.8} fill="none" strokeLinejoin="round"/>{trendDots(trend).map(v=><Circle key={v.at} cx={v.x} cy={v.y} r={2} fill={p.accent}/>)}</Svg>:amount!=null?<View style={{height:32,justifyContent:'center'}}><View style={{height:4,borderRadius:4,backgroundColor:p.raised}}><View style={{height:4,borderRadius:4,backgroundColor:p.accent,width:(amount+'%') as `${number}%`}}/></View></View>:<View style={{height:32}}/>}
  </Pressable>;
 }
+function useHomePrivilege(){
+ const {connection,providerStatus}=useQ();
+ const selectedProvider=connection?.provider??providerStatus?.provider;
+ const ready=providerStatus?.provider===selectedProvider&&providerStatus?.connected===true&&providerStatus?.authorized===true;
+ const name=selectedProvider==='daemon'?'QTools Daemon':selectedProvider==='shizuku'?'Shizuku':'Privilege provider';
+ const status=ready?'Connected':providerStatus&&providerStatus.provider===selectedProvider?'Disconnected':'Checking…';
+ return {ready,subtitle:name+' · '+status};
+}
 function Home({nav}:{nav:Nav}){
- const {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading,connection}=useQ(),{p}=useUI();
+ const {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading}=useQ(),{p}=useUI();
+ const privilege=useHomePrivilege();
  const cpu=typeof device?.cpuUsage==='number'&&Number.isFinite(device.cpuUsage)&&device.cpuUsage>=0&&device.cpuUsage<=100?device.cpuUsage:null;
  const ram=percent(device?.ramUsed,device?.ramTotal),storage=percent(device?.storageUsed,device?.storageTotal);
  const friendly=device?.device?.toLowerCase()==='vivo i2405'?'iQOO Neo 10':device?.device??'Your device';
  return <PageScroll refreshControl={<RefreshControl refreshing={deviceRefreshing} onRefresh={()=>void refreshDevice(true)} tintColor={p.accent} colors={[p.accent]} progressBackgroundColor={p.surface}/>}><View style={{gap:5,paddingBottom:6}}><Copy muted style={{fontSize:12,letterSpacing:1.5}}>DEVICE OVERVIEW</Copy><Copy style={{fontSize:30,fontWeight:'800'}}>{friendly}</Copy>
  <Copy muted>{device?.soc??'Hardware information'} · {device?.os??'Android'}</Copy>
- <Copy muted style={{fontSize:12}}>Privilege provider · {connection?.provider==='daemon'?'QTools Daemon (selected)':'Shizuku'}</Copy>
  {device?.device&&friendly!==device.device?<Copy muted style={{fontSize:12}}>{device.device}</Copy>:null}
  {device?<Copy style={{color:device.thermalStatus>=3?p.warning:p.muted,fontSize:13}}>Thermal status · {thermal(device.thermalStatus)}</Copy>:null}</View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
@@ -41,7 +49,8 @@ function Home({nav}:{nav:Nav}){
    <Meter label="Storage" value={storage==null?'√−1':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'storage'})}/>
    <Meter label="Battery temp" value={device?.batteryC==null?'√−1':numberText(device.batteryC)+'°C'} icon="thermal" amount={null} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
  </View>
- <Surface><Row title="Processor & graphics" icon="cpu" subtitle={device?.cpuFrequency==null?'Open hardware details':numberText(device.cpuFrequency/1000,2)+' GHz · highest readable core'} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/>
+ <Surface><Row title="Privilege Access" icon="shield" subtitle={privilege.subtitle} onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/>
+ <Row title="Processor & graphics" icon="cpu" subtitle={device?.cpuFrequency==null?'Open hardware details':numberText(device.cpuFrequency/1000,2)+' GHz · highest readable core'} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/>
  <Row title="Display & system" icon="display" subtitle={device?.dashboardDisplayHz==null?'Display details':numberText(device.dashboardDisplayHz,0)+' Hz'} onPress={()=>nav.navigate('Hardware',{group:'display'})}/><Divider/>
  <Row title="Network" icon="network" subtitle={device?.connection??'Connection details'} onPress={()=>nav.navigate('Hardware',{group:'network'})}/></Surface>
  <ErrorText text={deviceError}/>{deviceError?<Action title="Retry device readings" onPress={()=>void refreshDevice()}/>:null}
@@ -188,15 +197,14 @@ export function DiagnosticsPage(){
 const tabs=['Home','Tools','FPS','Settings','About'] as const;
 type Tab=typeof tabs[number];
 export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
- const {p,tap}=useUI(),{setTab,providerStatus,connection,refreshProviderStatus}=useQ(),focused=useIsFocused();
- const selectedProvider=connection?.provider??providerStatus?.provider;
- const providerReady=providerStatus?.provider===selectedProvider&&providerStatus?.connected===true&&providerStatus?.authorized===true;
- const providerLabel=providerReady?(selectedProvider==='daemon'?'Daemon active':'Shizuku active'):providerStatus?.provider===selectedProvider&&providerStatus?'Not connected':'Checking…';
+ const {p,tap}=useUI(),{setTab,refreshProviderStatus}=useQ(),focused=useIsFocused();
+ const {ready:providerReady}=useHomePrivilege();
+ const providerLabel=providerReady?'Active':'Inactive';
  const [tab,setSelected]=useState<Tab>('Home'),[visited,setVisited]=useState<Tab[]>(['Home']);
  useEffect(()=>{if(focused){setTab(tab);if(tab==='Home')void refreshProviderStatus();}},[focused,tab,setTab,refreshProviderStatus]);
  function choose(t:Tab){if(t===tab)return;tap();setVisited(old=>old.includes(t)?old:[...old,t]);setSelected(t);}
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
- <View style={{paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:29,fontWeight:'800'}}>{tab==='Home'?'QTools':tab==='FPS'?'FPS Monitor':tab}</Copy>{tab==='Home'?<Pressable accessibilityRole="button" accessibilityLabel={providerLabel+', manage privilege providers'} onPress={()=>navigation.navigate('PrivilegeProvider')} style={{paddingHorizontal:10,paddingVertical:8,minHeight:44,borderRadius:14,backgroundColor:p.surface,gap:2}}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><View style={{width:6,height:6,borderRadius:3,backgroundColor:providerReady?p.good:p.muted}}/><Copy style={{fontSize:11,fontWeight:'700',color:providerReady?p.good:p.muted}}>{providerLabel}</Copy></View><Copy style={{fontSize:11,color:p.accent,textAlign:'right'}}>Providers ›</Copy></Pressable>:null}</View>
+ <View style={{paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:29,fontWeight:'800'}}>{tab==='Home'?'QTools':tab==='FPS'?'FPS Monitor':tab}</Copy>{tab==='Home'?<View accessible accessibilityLabel={'Privilege access '+providerLabel.toLowerCase()} style={{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:8,paddingVertical:6}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:providerReady?p.good:p.muted}}/><Copy style={{fontSize:12,fontWeight:'700',color:providerReady?p.good:p.muted}}>{providerLabel}</Copy></View>:null}</View>
  <View style={{flex:1}}>{visited.map(t=><View key={t} pointerEvents={tab===t?'auto':'none'} style={[StyleSheet.absoluteFillObject,{opacity:tab===t?1:0,zIndex:tab===t?1:0}]} accessibilityElementsHidden={tab!==t} importantForAccessibility={tab===t?'auto':'no-hide-descendants'}>
  {t==='Home'?<Home nav={navigation}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:t==='Settings'?<Settings nav={navigation}/>:<AboutPage/>}
  </View>)}</View>

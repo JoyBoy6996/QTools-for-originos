@@ -131,7 +131,7 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.6'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.7'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
@@ -185,7 +185,12 @@ assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('re
 assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes('shizukuOnly')&&shellScreen.includes('Shizuku disconnected'));
 assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('com.vivo.networkstate.RATLockActivity')&&networkScreen.includes("onPress={()=>void run('rat')}")&&networkScreen.includes("onPress={()=>void run('band')}")&&!networkScreen.includes('Open RAT Lock?'));
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
-assert.ok(screens.includes('manage privilege providers')&&screens.includes("navigation.navigate('PrivilegeProvider')"));
+const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
+const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
+assert.ok(homeDashboard.includes('title="Privilege Access"')&&homeDashboard.indexOf('title="Privilege Access"')<homeDashboard.indexOf('title="Processor & graphics"'));
+assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
+assert.ok(rootDashboard.includes("providerReady?'Active':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
+assert.ok(screens.includes('function useHomePrivilege()')&&screens.includes('providerStatus?.connected===true&&providerStatus?.authorized===true'));
 assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPolicy.backgroundAlpha(style.opacity)')&&overlayView.includes('paint.alpha = 255')&&!overlayView.includes('config.opacity == 0'));
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
 console.log('PASS: Alpha 6 provider status, direct OEM activities, recovery compatibility and background-only opacity');
