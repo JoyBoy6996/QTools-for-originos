@@ -121,6 +121,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun game()=game?:GameModeEngine(0).also{game=it}
     private fun start(action:()->String):String {
         check(!monitoring){"Stop the active monitor first"}
+        val userCheck=DumpRunner(2000,4096)
+        try{check(userCheck.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}finally{userCheck.close()}
         monitoring=true;renewMonitor()
         return try{action()}catch(e:Exception){try{fps?.stopMonitoring()}catch(_:Exception){};monitoring=false;renewMonitor();throw e}
     }

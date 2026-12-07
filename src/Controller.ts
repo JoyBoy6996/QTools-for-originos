@@ -156,7 +156,7 @@ function useController() {
     catch (error) { setOverlayError(String(error)); }
   }
   const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
-  useEffect(()=>{if(tab==='Home'&&connection?.connected&&connection.authorized){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,refreshDevice]);
+  useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
   const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);
   const [connectionBusy,setConnectionBusy]=useState(false);
@@ -221,7 +221,7 @@ function useController() {
   const monitoringRequested = useRef(false);
   const notificationPrompted=useRef(false);
   useEffect(()=>{
-    if(!['Home','Tools','GameMode','Settings','Permissions','AppManager','Shell','NetworkLock'].includes(tab))return;
+    if(!['Home','Tools','GameMode','Settings','Permissions','AppManager','Shell','NetworkLock','PrivilegeProvider'].includes(tab))return;
     const settings=tab==='Settings'||tab==='Permissions';
     let disposed=false;
     let refreshing=false;

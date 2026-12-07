@@ -25,12 +25,13 @@ function Meter({label,value,icon,amount,onPress,trend}:{label:string;value:strin
  </Pressable>;
 }
 function Home({nav}:{nav:Nav}){
- const {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading}=useQ(),{p}=useUI();
+ const {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading,connection}=useQ(),{p}=useUI();
  const cpu=typeof device?.cpuUsage==='number'&&Number.isFinite(device.cpuUsage)&&device.cpuUsage>=0&&device.cpuUsage<=100?device.cpuUsage:null;
  const ram=percent(device?.ramUsed,device?.ramTotal),storage=percent(device?.storageUsed,device?.storageTotal);
  const friendly=device?.device?.toLowerCase()==='vivo i2405'?'iQOO Neo 10':device?.device??'Your device';
  return <PageScroll refreshControl={<RefreshControl refreshing={deviceRefreshing} onRefresh={()=>void refreshDevice(true)} tintColor={p.accent} colors={[p.accent]} progressBackgroundColor={p.surface}/>}><View style={{gap:5,paddingBottom:6}}><Copy muted style={{fontSize:12,letterSpacing:1.5}}>DEVICE OVERVIEW</Copy><Copy style={{fontSize:30,fontWeight:'800'}}>{friendly}</Copy>
  <Copy muted>{device?.soc??'Hardware information'} · {device?.os??'Android'}</Copy>
+ <Copy muted style={{fontSize:12}}>Privilege provider · {connection?.provider==='daemon'?'QTools Daemon (selected)':'Shizuku'}</Copy>
  {device?.device&&friendly!==device.device?<Copy muted style={{fontSize:12}}>{device.device}</Copy>:null}
  {device?<Copy style={{color:device.thermalStatus>=3?p.warning:p.muted,fontSize:13}}>Thermal status · {thermal(device.thermalStatus)}</Copy>:null}</View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
@@ -95,7 +96,7 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
 function Tools({nav}:{nav:Nav}){
  const {p,tap}=useUI(),{included,connection}=useQ();
  const cards=[{name:'Games',icon:'games',subtitle:included.length+' in library',open:()=>nav.navigate('Games')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'RAT & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Hidden Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Advanced performance',open:()=>nav.navigate('MonsterMode')}];
- return <PageScroll><View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:connection?.authorized&&connection.connected?p.good:p.muted}}/><Copy muted style={{fontSize:12}}>{connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy></View>
+ return <PageScroll><View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:connection?.authorized&&connection.connected?p.good:p.muted}}/><Copy muted style={{fontSize:12}}>{connection?.provider==='daemon'?'QTools Daemon selected · Some tools require Shizuku':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy></View>
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{cards.map(card=><Pressable key={card.name} accessibilityRole="button" onPress={()=>{tap();card.open();}} style={({pressed})=>({width:'47%',minHeight:146,backgroundColor:p.surface,borderRadius:22,padding:18,gap:12,opacity:pressed ? .7 : 1})}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:4}}><Glyph name={card.icon} size={30}/>{card.tag?<View style={{paddingHorizontal:6,paddingVertical:4,borderRadius:7,backgroundColor:card.tag==='EXCLUSIVE'?(p.light?'#EDE2FA':'#39294B'):p.raised}}><Copy style={{fontSize:9,fontWeight:'800',color:card.tag==='EXCLUSIVE'?(p.light?'#693A9E':'#D5ADFF'):p.warning}}>{card.tag}</Copy></View>:null}</View><Copy style={{fontWeight:'700',fontSize:19}}>{card.name}</Copy><Copy muted>{card.subtitle}</Copy></Pressable>)}</View></PageScroll>;
 }
 export function GamesPage(){

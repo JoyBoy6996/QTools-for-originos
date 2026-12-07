@@ -18,3 +18,8 @@ FPS monitor, history checkpoint integration, hardware metrics, Game Mode Editor 
 7. Validate actual OriginOS builds, idle PSS/CPU and battery use. Test denial by SELinux without falling back to an unauthenticated endpoint.
 
 Production signing remains gated on the main branch; this is an experimental test artifact, not a stable release.
+
+## Internal review and safeguards
+The implementation review checked nonce/HMAC binding, exact peer UID, bounded message sizes, shell-identity guard, fixed opcode surface, stale APK rejection, and explicit shutdown. The lifecycle review added generation-safe lease cancellation, bounded client workers with no queued requests, a send deadline, a provider-switch cooldown for uncertain daemon state, an active-owner check at monitor start, and authenticated stop-and-rotate. A delayed or blocked local connect can still consume a bounded worker; sustained local denial of service and OEM suspension are device-dependent. Do not claim that the 15-second lease is a hard real-time guarantee under deep sleep or a stalled kernel call.
+
+The pure Kotlin wire source was compiled and checked on a host JVM: valid HMAC, wrong key, swapped nonce, replay, altered payload, direction separation, key parsing and frame bounds passed. This does not exercise Android sockets, SELinux, APK loading, or the device's shell services. Full Android CI and physical validation are separate gates. No automatic retries of Game Mode mutations. Rotation is available only after authenticated STOP acknowledgment; if the key is lost, reboot to remove the old process before any reset/reinstall. If the daemon cannot be reached while switching back to Shizuku, wait for the 20-second cooldown before starting a new monitor.
