@@ -180,8 +180,8 @@ function useController() {
     if(!providerVisible.current)return;
     void refreshProviderStatus();
     const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshProviderStatus();else {providerGeneration.current++;providerPending.current=false;setProviderStatus(null);}});
-    const timer=setInterval(()=>void refreshProviderStatus(),5000);
-    return()=>{providerVisible.current=false;providerGeneration.current++;providerPending.current=false;sub.remove();clearInterval(timer);};
+    const timer=tab==='RamMonitor'?null:setInterval(()=>void refreshProviderStatus(),5000);
+    return()=>{providerVisible.current=false;providerGeneration.current++;providerPending.current=false;sub.remove();if(timer!==null)clearInterval(timer);};
   },[tab,connection?.provider,refreshProviderStatus]);
   useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');

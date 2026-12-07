@@ -210,3 +210,5 @@ assert.ok(ramEngine.includes('listOf("/system/bin/am","kill-all")')&&!ramEngine.
 assert.ok(ramModule.includes('check(consent)')&&ramModule.includes('foreground();idleMonitor()')&&ramModule.includes('DaemonProvider.beginGame()'));
 assert.ok(ramUI.includes('clearInterval(memTimer)')&&ramUI.includes('clearInterval(procTimer)')&&ramUI.includes('native.quickBoost(true)'));
 console.log('PASS: eighth tool route, bounded native RAM operations and explicit Quick Boost');
+
+assert.ok(ramUI.includes('confirming.current=true')&&ramUI.includes('||confirming.current)return')&&ramUI.includes('onPress={confirmBoost}'));

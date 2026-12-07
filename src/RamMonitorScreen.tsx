@@ -17,7 +17,7 @@ export function RamMonitorPage(){
  useToolVisible('RamMonitor');
  const q=useQ(),{p,tap,showDialog}=useUI(),inset=useSafeAreaInsets();
  const [summary,setSummary]=useState<RamSummary|null>(null),[rows,setRows]=useState<RamProcess[]|null>(null),[summaryError,setSummaryError]=useState(''),[processError,setProcessError]=useState(''),[boostError,setBoostError]=useState(''),[result,setResult]=useState<RamBoost|null>(null),[filter,setFilter]=useState<RamFilter>('All'),[search,setSearch]=useState(''),[expanded,setExpanded]=useState<Set<string>>(new Set()),[working,setWorking]=useState<'read'|'boost'|null>(null);
- const live=useRef(false),generation=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|null>(null);
+ const live=useRef(false),generation=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|null>(null),confirming=useRef(false);
  const selected=q.connection?.provider??q.providerStatus?.provider;
  const authorized=!!q.providerStatus?.connected&&!!q.providerStatus.authorized&&q.providerStatus.provider===selected;
  const provider=useRef(selected);provider.current=selected;
@@ -33,7 +33,7 @@ export function RamMonitorPage(){
   finally{summaryBusy.current=false;}
  },[]);
  const readProcesses=useCallback(async()=>{
-  if(!live.current||AppState.currentState!=='active'||!allowed.current||task.current)return;
+  if(!live.current||AppState.currentState!=='active'||!allowed.current||task.current||confirming.current)return;
   const token=generation.current,startProvider=provider.current;
   task.current='read';setWorking('read');
   try{
@@ -46,20 +46,25 @@ export function RamMonitorPage(){
   finally{task.current=null;if(live.current)setWorking(null);}
  },[]);
  useFocusEffect(useCallback(()=>{
-  live.current=true;generation.current++;setWorking(task.current);void q.refreshProviderStatus();void readSummary();void readProcesses();
+  live.current=true;generation.current++;setWorking(task.current);void q.refreshProviderStatus();void readSummary();
   const memTimer=setInterval(()=>void readSummary(),1000);
-  const procTimer=setInterval(()=>void readProcesses(),5000);
+  const procTimer=setInterval(()=>{if(allowed.current)void readProcesses();else if(!task.current&&!confirming.current&&AppState.currentState==='active')void q.refreshProviderStatus();},5000);
   const sub=AppState.addEventListener('change',state=>{
    generation.current++;
-   if(state==='active'){void q.refreshProviderStatus();void readSummary();void readProcesses();}
+   if(state==='active'){void q.refreshProviderStatus();void readSummary();}
   });
-  return()=>{live.current=false;generation.current++;clearInterval(memTimer);clearInterval(procTimer);sub.remove();};
+  return()=>{live.current=false;confirming.current=false;generation.current++;clearInterval(memTimer);clearInterval(procTimer);sub.remove();};
  },[q.refreshProviderStatus,readSummary,readProcesses]));
  React.useEffect(()=>{
   generation.current++;setRows(null);setProcessError('');setResult(null);setBoostError('');
   if(authorized&&!q.running)void readProcesses();
  },[selected,authorized,q.running,readProcesses]);
- function refresh(){void q.refreshProviderStatus();void readSummary();void readProcesses();}
+ function refresh(){void readSummary();if(allowed.current)void readProcesses();else if(!task.current)void q.refreshProviderStatus();}
+ function confirmBoost(){
+  if(!visible()||!allowed.current||task.current||confirming.current)return;
+  confirming.current=true;
+  showDialog('Quick Boost?','Android will kill eligible cached/background processes across the device. Apps may reload and some background work may be interrupted. No apps will be force-stopped, and reclaimed memory may be temporary.',[{text:'Cancel',style:'cancel',onPress:()=>{confirming.current=false;}},{text:'Boost',onPress:()=>{confirming.current=false;void boost();}}]);
+ }
  async function boost(){
   if(!visible()||!allowed.current||task.current)return;
   const token=generation.current,startProvider=provider.current;
@@ -94,7 +99,7 @@ export function RamMonitorPage(){
    </View>
    <ErrorText text={summaryError}/>
    <ToolConnection uid={authorized?2000:undefined} daemon={selected==='daemon'} checking={!q.providerStatus} onRefresh={refresh}/>
-   <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!authorized||q.running||working!==null} onPress={()=>showDialog('Quick Boost?','Android will kill eligible cached/background processes across the device. Apps may reload and some background work may be interrupted. No apps will be force-stopped, and reclaimed memory may be temporary.',[{text:'Cancel',style:'cancel'},{text:'Boost',onPress:()=>void boost()}])}/>
+   <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!authorized||q.running||working!==null} onPress={confirmBoost}/>
    {result?<Surface><Copy style={{fontWeight:'700',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
    <ErrorText text={boostError}/>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:18,fontWeight:'700'}}>Running processes</Copy><Pressable accessibilityRole="button" accessibilityLabel="Refresh processes" onPress={refresh}><Glyph name="down" size={22}/></Pressable></View>
