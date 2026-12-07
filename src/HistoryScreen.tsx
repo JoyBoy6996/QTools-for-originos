@@ -1,5 +1,5 @@
 import React, {useEffect, useState, useCallback, useRef} from 'react';
-import {Alert,AppState,DeviceEventEmitter,NativeModules,Pressable,View,FlatList,ScrollView,RefreshControl} from 'react-native';
+import {AppState,DeviceEventEmitter,NativeModules,Pressable,View,FlatList,ScrollView,RefreshControl} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -92,7 +92,7 @@ export function PageScroll({children,scrollEnabled=true,refreshControl}:{childre
 export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Session'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const {labels}=useQ(),h=useSession(route.params.id),[deleting,setDeleting]=useState(false),[error,setError]=useState('');
- const {tap}=useUI(),deletion=useRef(false);
+ const {showDialog}=useUI(),deletion=useRef(false);
  const setHeader=useCallback((actions:()=>React.ReactNode)=>navigation.setOptions({headerRight:actions}),[navigation]);
  const onCompare=useCallback(()=>navigation.navigate('Compare',{id:route.params.id}),[navigation,route.params.id]);
  const onFull=useCallback((kind:ReportKind,cursor?:number|null,window?:Window)=>navigation.navigate('Graph',{id:route.params.id,kind,cursor,window}),[navigation,route.params.id]);
@@ -101,7 +101,7 @@ export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Se
  if(h.busy)return <Loading/>;
  if(!h.item)return <PageScroll><ErrorText text={h.error||'Session unavailable'}/><Action title="Retry" onPress={h.retry}/></PageScroll>;
  const item=h.item;
- function remove(){tap();Alert.alert('Delete this recording?','This cannot be undone.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
+ function remove(){showDialog('Delete this recording?','This cannot be undone.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
  if(deletion.current)return;deletion.current=true;setDeleting(true);try{await native.deleteHistory(item.id);DeviceEventEmitter.emit('qtools.historyDeleted',item.id);if(navigation.isFocused())navigation.goBack();}catch(e){setError(String(e));}finally{deletion.current=false;setDeleting(false);}
  }}]);}
  return <View style={{flex:1}}><PerformanceReport key={item.id} item={item} labels={labels} onFull={onFull} onCompare={onCompare} onMore={onMore} onDelete={remove} setHeader={setHeader}/>{deleting?<Loading text="Deleting…"/>:null}<ErrorText text={error}/></View>;

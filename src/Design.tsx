@@ -1,17 +1,27 @@
 import React,{createContext,useContext,useEffect,useState,useRef,useCallback} from 'react';
-import {AccessibilityInfo,NativeModules,Pressable,Text,View,StyleSheet,useColorScheme,ActivityIndicator,StyleProp,ViewStyle,TextStyle} from 'react-native';
+import {AccessibilityInfo,NativeModules,Pressable,Text,View,StyleSheet,useColorScheme,ActivityIndicator,StyleProp,ViewStyle,TextStyle,Modal,ScrollView,useWindowDimensions} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Svg,{Path} from 'react-native-svg';
 import {defaults,preferences,palette,Preferences} from './UIModel';
 import {qualityDefaults,qualityPreferences,QualityPreferences} from './QualityModel';
 type Palette=ReturnType<typeof palette>;
 const native=NativeModules.QTools;
-type ThemeState={quality:QualityPreferences;saveQuality:(patch:Partial<QualityPreferences>|((current:QualityPreferences)=>Partial<QualityPreferences>))=>void;p:Palette;prefs:Preferences;ready:boolean;reduce:boolean;error:string;save:(patch:Partial<Preferences>)=>void;tap:()=>void};
+type DialogAction={text:string;style?:'cancel'|'destructive'|'default';icon?:string;onPress?:()=>void};
+type DialogRequest={title:string;message:string;actions:DialogAction[];layout:'confirm'|'menu'};
+type ShowDialog=(title:string,message?:string,actions?:DialogAction[],layout?:'confirm'|'menu')=>void;
+type ThemeState={showDialog:ShowDialog;quality:QualityPreferences;saveQuality:(patch:Partial<QualityPreferences>|((current:QualityPreferences)=>Partial<QualityPreferences>))=>void;p:Palette;prefs:Preferences;ready:boolean;reduce:boolean;error:string;save:(patch:Partial<Preferences>)=>void;tap:()=>void};
 const ThemeContext=createContext<ThemeState|null>(null);
 export function useUI(){const value=useContext(ThemeContext);if(!value)throw Error('Missing theme');return value;}
 export function DesignProvider({children}:{children:React.ReactNode}){
  const [prefs,setPrefs]=useState(defaults),[ready,setReady]=useState(false),[reduce,setReduce]=useState(true),[error,setError]=useState('');
  const [quality,setQuality]=useState(qualityDefaults),qualityRef=useRef(qualityDefaults);
  const qualityQueue=useRef<Promise<void>>(Promise.resolve());
+ const [dialog,setDialog]=useState<DialogRequest|null>(null);
+ const dialogRef=useRef<DialogRequest|null>(null),afterDialog=useRef<(()=>void)|null>(null);
+ const showDialog=useCallback<ShowDialog>((title,message='',actions=[{text:'OK'}],layout='confirm')=>{const next={title,message,actions,layout};dialogRef.current=next;setDialog(next);},[]);
+ function closeDialog(request:DialogRequest,action?:DialogAction){if(dialogRef.current!==request)return;dialogRef.current=null;afterDialog.current=action?.onPress??null;setDialog(null);}
+ // Unmount the modal before its action opens another sheet or navigates.
+ useEffect(()=>{if(!dialog&&afterDialog.current){const run=afterDialog.current;afterDialog.current=null;run();}},[dialog]);
  const scheme=useColorScheme();
  const ref=useRef(defaults);
  const queue=useRef<Promise<void>>(Promise.resolve());
@@ -23,7 +33,7 @@ export function DesignProvider({children}:{children:React.ReactNode}){
  const saveQuality=useCallback((patch:Partial<QualityPreferences>|((current:QualityPreferences)=>Partial<QualityPreferences>))=>{const current=qualityRef.current,next=qualityPreferences({...current,...(typeof patch==='function'?patch(current):patch)});qualityRef.current=next;setQuality(next);setError('');qualityQueue.current=qualityQueue.current.catch(()=>{}).then(async()=>{try{await native.saveQualityPreferences(JSON.stringify(next));}catch{setError('Could not save preferences.');}});},[]);
  function tap(){if(ref.current.haptics)native?.uiHaptic?.();}
  const p=React.useMemo(()=>palette(prefs,scheme==='light'),[prefs,scheme]);
- return <ThemeContext.Provider value={{p,prefs,quality,saveQuality,ready,reduce,error,save,tap}}>{children}</ThemeContext.Provider>;
+ return <ThemeContext.Provider value={{p,prefs,quality,saveQuality,ready,reduce,error,save,tap,showDialog}}>{children}{dialog?<ThemedDialog request={dialog} onClose={action=>closeDialog(dialog,action)}/>:null}</ThemeContext.Provider>;
 }
 const paths:Record<string,string>={
  Home:'M3 10 L12 3 L21 10 V21 H15 V14 H9 V21 H3 Z',
@@ -47,6 +57,7 @@ const paths:Record<string,string>={
  compare:'M4 5 H10 V19 H4 Z M14 5 H20 V19 H14 Z',
  share:'M6 12 L18 5 M6 12 L18 19 M4 12 A2 2 0 1 0 8 12 A2 2 0 1 0 4 12 M16 5 A2 2 0 1 0 20 5 A2 2 0 1 0 16 5 M16 19 A2 2 0 1 0 20 19 A2 2 0 1 0 16 19',
  download:'M12 3 V15 M7 10 L12 15 L17 10 M4 16 V21 H20 V16',
+ trash:'M3 6 H21 M9 6 V3 H15 V6 M5 6 L6 21 H18 L19 6 M10 10 V17 M14 10 V17',
  note:'M4 20 L5 15 L16 4 L20 8 L9 19 Z M14 6 L18 10',
  menu:'M5 12 H5.1 M12 12 H12.1 M19 12 H19.1',
  play:'M7 4 L20 12 L7 20 Z',stop:'M6 6 H18 V18 H6 Z',
@@ -62,3 +73,37 @@ export function Divider(){const {p}=useUI();return <View style={{height:StyleShe
 export function Loading({text='Loading…'}:{text?:string}){const {p}=useUI();return <View style={{padding:24,gap:10,alignItems:'center'}}><ActivityIndicator color={p.accent}/><Copy muted>{text}</Copy></View>;}
 export function ErrorText({text}:{text?:string|null}){const {p}=useUI();return text?<Copy style={{color:p.danger}}>{text}</Copy>:null;}
 const styles=StyleSheet.create({row:{minHeight:52,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8}});
+
+/** A shared app-owned dialog. Android permission and file-picker screens remain system-owned. */
+function ThemedDialog({request,onClose}:{request:DialogRequest;onClose:(action?:DialogAction)=>void}){
+ const {p,tap,reduce}=useUI(),inset=useSafeAreaInsets(),screen=useWindowDimensions();
+ const menu=request.layout==='menu',cancel=request.actions.find(a=>a.style==='cancel'),options=request.actions.filter(a=>a.style!=='cancel');
+ const choose=(action?:DialogAction)=>{tap();onClose(action);};
+ const dismiss=()=>onClose(cancel);
+ return <Modal transparent visible animationType={reduce?'none':'fade'} onRequestClose={dismiss} statusBarTranslucent>
+   <View style={{flex:1,justifyContent:menu?'flex-end':'center',alignItems:'center',paddingHorizontal:18,paddingTop:inset.top+12,paddingBottom:inset.bottom+16}}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Dismiss dialog" onPress={dismiss} style={[StyleSheet.absoluteFillObject,{backgroundColor:'#0009'}]}/>
+    <View accessibilityViewIsModal style={{width:'100%',maxWidth:480,maxHeight:Math.max(120,screen.height-inset.top-inset.bottom-40),backgroundColor:p.surface,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,borderRadius:24,padding:18,gap:14,elevation:8}}>
+     {menu?<View style={{width:34,height:4,borderRadius:4,backgroundColor:p.line,alignSelf:'center'}}/>:null}
+     <Copy style={{fontSize:20,fontWeight:'700'}}>{request.title}</Copy>
+     <ScrollView bounces={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0,flexShrink:1}} contentContainerStyle={{gap:10}}>
+      {request.message?<Copy muted style={{fontSize:14,lineHeight:21}}>{request.message}</Copy>:null}
+      {menu?<View style={{gap:4}}>{options.map((a,i)=><Pressable key={i} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({minHeight:52,flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:12,paddingVertical:10,borderRadius:14,backgroundColor:p.raised,opacity:pressed ? .72 : 1})}>
+       {a.icon?<Glyph name={a.icon} size={20} color={a.style==='destructive'?p.danger:p.accent}/>:null}<Copy style={{flex:1,fontWeight:'600',color:a.style==='destructive'?p.danger:p.ink}}>{a.text}</Copy><Glyph name="next" size={16} color={a.style==='destructive'?p.danger:p.muted}/>
+      </Pressable>)}</View>:null}
+     </ScrollView>
+     {menu?<Action title={cancel?.text??'Cancel'} onPress={()=>choose(cancel)}/>:<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+      {request.actions.map((a,i)=>{const destructive=a.style==='destructive',primary=a.style!=='cancel';return <Pressable key={i} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({flexGrow:1,flexBasis:100,minHeight:48,borderRadius:24,paddingHorizontal:14,paddingVertical:12,justifyContent:'center',alignItems:'center',backgroundColor:destructive?p.raised:primary?p.accent:p.raised,borderWidth:destructive?1:0,borderColor:p.danger,opacity:pressed ? .72 : 1})}><Copy style={{textAlign:'center',fontWeight:'700',color:destructive?p.danger:primary?p.onAccent:p.ink}}>{a.text}</Copy></Pressable>;})}
+     </View>}
+    </View>
+   </View>
+ </Modal>;
+}
+export function ThemedSwitch({value,onValueChange,disabled=false,accessibilityLabel}:{value:boolean;onValueChange:(next:boolean)=>void;disabled?:boolean;accessibilityLabel:string}){
+ const {p,tap}=useUI();
+ return <Pressable accessibilityRole="switch" accessibilityLabel={accessibilityLabel} accessibilityState={{checked:value,disabled}} disabled={disabled} onPress={()=>{tap();onValueChange(!value);}} style={({pressed})=>({minWidth:52,minHeight:48,justifyContent:'center',alignItems:'center',opacity:disabled ? .45 : pressed ? .72 : 1})}>
+  <View style={{width:44,height:26,borderRadius:13,padding:3,backgroundColor:value?p.accent:p.raised,borderWidth:value?0:1,borderColor:p.line,justifyContent:'center',alignItems:value?'flex-end':'flex-start'}}>
+   <View style={{width:20,height:20,borderRadius:10,backgroundColor:value?p.onAccent:p.muted}}/>
+  </View>
+ </Pressable>;
+}

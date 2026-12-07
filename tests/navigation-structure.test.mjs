@@ -46,3 +46,18 @@ assert.ok(main.includes('native.saveReportToDevice'));
 assert.ok(charts.includes('rememberedHidden'));
 assert.ok(history.includes('qtools.historyRenamed'));
 console.log('PASS: dashboard refresh, CPU card, session rename, SAF export, completion navigation and chart persistence wiring (static checks)');
+
+const design=read('src/Design.tsx');
+for(const source of [screens,history,report])assert.ok(!source.includes('Alert.alert('),'Stock alert remains');
+assert.ok(design.includes('function ThemedDialog'));
+assert.ok(design.includes('function ThemedSwitch'));
+assert.ok(design.includes('accessibilityRole="switch"'));
+assert.ok(design.includes('backgroundColor:value?p.accent:p.raised'));
+assert.ok(main.includes("showDialog('Session actions'"));
+assert.ok(!main.includes("text:'More actions'"));
+for(const action of ['Rename session','More metrics','Delete session'])assert.ok(main.includes("text:'"+action+"'"));
+assert.ok(screens.includes("showDialog('Reset chart preferences?'"));
+assert.ok(!screens.includes('GitHub · QTools-for-OriginOS'));
+assert.ok(!screens.includes('<Switch '));
+assert.ok(!report.includes('<Switch '));
+console.log('PASS: shared themed dialogs and switches, flat session actions, chart reset confirmation and About cleanup');

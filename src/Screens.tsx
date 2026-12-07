@@ -1,10 +1,10 @@
 import React,{useState,useEffect,useRef,useCallback} from 'react';
-import {Alert,FlatList,Linking,RefreshControl,NativeModules,Pressable,StyleSheet,Switch,TextInput,View,Modal} from 'react-native';
+import {FlatList,Linking,RefreshControl,NativeModules,Pressable,StyleSheet,TextInput,View,Modal} from 'react-native';
 import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle} from 'react-native-svg';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph} from './Design';
+import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ThemedSwitch} from './Design';
 import {useQ,OverlayConfig} from './Controller';
 import {duration,numberText,percent,LivePoint,modes,accents,palette} from './UIModel';
 import type {Routes} from './Routes';
@@ -60,7 +60,7 @@ const LiveGraph=React.memo(function LiveGraph({points}:{points:LivePoint[]}){
  </Svg><View style={{flexDirection:'row',justifyContent:'space-between',marginTop:-12}}><Copy muted style={{fontSize:11}}>30s ago</Copy><Copy muted style={{fontSize:11}}>0–{peak} FPS</Copy><Copy muted style={{fontSize:11}}>Now</Copy></View></View>;
 });
 function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
- const q=useQ(),{p,reduce,quality}=useUI(),[menu,setMenu]=useState(false);
+ const q=useQ(),{p,reduce,quality,showDialog}=useUI(),[menu,setMenu]=useState(false);
  const {snapshot:s,running,busy,live}=q;
  const rec=s.recording?.active===true;
  useEffect(()=>{bridge.setScreenAwake(Boolean(enabled&&running&&quality.keepAwake));return()=>bridge.setScreenAwake(false);},[enabled,running,quality.keepAwake]);
@@ -73,7 +73,7 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
    if(!c.connected||!c.authorized||!o.permitted){nav.navigate('Permissions');return;}
    await q.control(true,true);
  }catch(e){setNotice(String(e));}finally{starting.current=false;setPreflight(false);}}
- function stop(){if(rec)Alert.alert('Stop FPS monitor?','Your current recording will be finalized.',[{text:'Cancel',style:'cancel'},{text:'Stop',onPress:()=>void q.control(false)}]);else void q.control(false);}
+ function stop(){if(rec)showDialog('Stop FPS monitor?','Your current recording will be finalized.',[{text:'Cancel',style:'cancel'},{text:'Stop',onPress:()=>void q.control(false)}]);else void q.control(false);}
  const openSession=useCallback((id:string)=>nav.navigate('Session',{id}),[nav]);
  const header=<View style={{gap:14,paddingBottom:14}}>
    <Surface style={{gap:12}}>
@@ -139,10 +139,10 @@ export function OverlayPage(){
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
  <View style={{backgroundColor:'#0F141B',borderRadius:10,padding:10,opacity:preview.opacity/100,minWidth:86*scale}}><Copy style={{color,fontSize:24*scale,fontWeight:'700'}}>120.0 <Copy style={{color,fontSize:10*scale}}>FPS</Copy></Copy>{preview.detailed?<Copy style={{color:'#fff',fontSize:11*scale}}>AVG 119.8    1% 96.0</Copy>:null}
  {preview.graph?<Svg width={90*scale} height={25*scale} viewBox="0 0 90 25"><Path d="M0 18 L10 12 L20 15 L30 5 L40 11 L50 8 L60 15 L70 9 L90 12" fill="none" stroke={color} strokeWidth={1.5}/></Svg>:null}</View></Surface>
- <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<Switch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})} trackColor={{true:p.accent}}/>}/><Divider/>
- <Row title="Detailed mode" tail={<Switch accessibilityLabel="Detailed mode" disabled={disabled} value={o.detailed} onValueChange={detailed=>void commit({detailed})} trackColor={{true:p.accent}}/>}/><Divider/>
- <Row title="Frame-time graph" tail={<Switch accessibilityLabel="Frame-time graph" disabled={disabled} value={o.graph} onValueChange={graph=>void commit({graph})} trackColor={{true:p.accent}}/>}/><Divider/>
- <Row title="Touch-through" subtitle={o.locked?'Use notification or FPS page to record':'Tap to record · drag to move'} tail={<Switch accessibilityLabel="Touch-through" disabled={disabled} value={o.locked} onValueChange={locked=>void commit({locked})} trackColor={{true:p.accent}}/>}/></Surface>
+ <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Divider/>
+ <Row title="Detailed mode" tail={<ThemedSwitch accessibilityLabel="Detailed mode" disabled={disabled} value={o.detailed} onValueChange={detailed=>void commit({detailed})}/>}/><Divider/>
+ <Row title="Frame-time graph" tail={<ThemedSwitch accessibilityLabel="Frame-time graph" disabled={disabled} value={o.graph} onValueChange={graph=>void commit({graph})}/>}/><Divider/>
+ <Row title="Touch-through" subtitle={o.locked?'Use notification or FPS page to record':'Tap to record · drag to move'} tail={<ThemedSwitch accessibilityLabel="Touch-through" disabled={disabled} value={o.locked} onValueChange={locked=>void commit({locked})}/>}/></Surface>
  <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={setDragging} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
  <RangeSlider label="Opacity" value={o.opacity} disabled={disabled} onDrag={setDragging} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
  <Copy muted style={{fontSize:12}}>0% opacity removes the widget. Android limits touch-through opacity.</Copy></Surface>
@@ -150,9 +150,9 @@ export function OverlayPage(){
  <ErrorText text={q.overlayError}/></PageScroll>;
 }
 function Settings({nav}:{nav:Nav}){
- const {prefs,p,quality,saveQuality,error}=useUI(),q=useQ();return <PageScroll><Copy muted>APPEARANCE</Copy><Surface><Row title="Theme & accent" subtitle={prefs.mode+' · '+prefs.accent} icon="palette" onPress={()=>nav.navigate('Appearance')}/></Surface>
- <Copy muted>MONITORING</Copy><Surface><Row title="Keep screen awake" subtitle="Only while live FPS monitoring is visible" tail={<Switch accessibilityLabel="Keep screen awake" value={quality.keepAwake} onValueChange={keepAwake=>saveQuality({keepAwake})} trackColor={{true:p.accent}}/>}/><Divider/><Row title="Recording notifications" subtitle={q.notificationAllowed===false?'Android notification permission required':'Notify when a completed session is saved'} tail={<Switch accessibilityLabel="Recording notifications" value={quality.recordingNotifications} onValueChange={recordingNotifications=>{saveQuality({recordingNotifications});if(recordingNotifications&&q.notificationAllowed===false)void q.requestConnection('notifications');}} trackColor={{true:p.accent}}/>}/></Surface><ErrorText text={error}/>
- <Copy muted>REPORTS</Copy><Surface><Row title="Reset chart preferences" subtitle="Restore default overlays and CPU clusters" icon="sliders" onPress={()=>Alert.alert('Reset chart preferences?','Saved recordings and export preferences are unchanged.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>saveQuality({individualCpu:false,hiddenSeries:{}})}])}/></Surface>
+ const {prefs,quality,saveQuality,error,showDialog}=useUI(),q=useQ();return <PageScroll><Copy muted>APPEARANCE</Copy><Surface><Row title="Theme & accent" subtitle={prefs.mode+' · '+prefs.accent} icon="palette" onPress={()=>nav.navigate('Appearance')}/></Surface>
+ <Copy muted>MONITORING</Copy><Surface><Row title="Keep screen awake" subtitle="Only while live FPS monitoring is visible" tail={<ThemedSwitch accessibilityLabel="Keep screen awake" value={quality.keepAwake} onValueChange={keepAwake=>saveQuality({keepAwake})}/>}/><Divider/><Row title="Recording notifications" subtitle={q.notificationAllowed===false?'Android notification permission required':'Notify when a completed session is saved'} tail={<ThemedSwitch accessibilityLabel="Recording notifications" value={quality.recordingNotifications} onValueChange={recordingNotifications=>{saveQuality({recordingNotifications});if(recordingNotifications&&q.notificationAllowed===false)void q.requestConnection('notifications');}}/>}/></Surface><ErrorText text={error}/>
+ <Copy muted>REPORTS</Copy><Surface><Row title="Reset chart preferences" subtitle="Restore default overlays and CPU clusters" icon="sliders" onPress={()=>showDialog('Reset chart preferences?','Saved recordings and export preferences are unchanged.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>saveQuality({individualCpu:false,hiddenSeries:{}})}])}/></Surface>
  <Copy muted>GENERAL</Copy><Surface><Row title="Permissions" subtitle={q.connection?.authorized&&q.overlay.permitted?'Essential permissions allowed':'Manage app access'} icon="shield" onPress={()=>nav.navigate('Permissions')}/><Divider/>
  <Row title="Advanced diagnostics" subtitle="Troubleshooting and technical data" icon="cpu" onPress={()=>nav.navigate('Diagnostics')}/></Surface>
  <Copy muted>ABOUT</Copy><Surface><Row title="About QTools" icon="info" onPress={()=>nav.navigate('About')}/></Surface></PageScroll>;
@@ -161,7 +161,7 @@ export function AppearancePage(){
  useVisible('Appearance');const {p,prefs,save,error}=useUI();
  return <PageScroll><Section>Theme</Section><Surface>{modes.map((mode,i)=><React.Fragment key={mode}>{i>0?<Divider/>:null}<Row title={mode} onPress={()=>save({mode})} tail={prefs.mode===mode?<Glyph name="check"/>:null}/></React.Fragment>)}</Surface>
  <Section>Accent colour</Section><Surface>{accents.map((accent,i)=><React.Fragment key={accent}>{i>0?<Divider/>:null}<Row title={accent} onPress={()=>save({accent})} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,backgroundColor:palette({...prefs,accent},p.light).accent,borderWidth:1,borderColor:p.line}}/>{prefs.accent===accent?<Glyph name="check"/>:null}</View>}/></React.Fragment>)}</Surface>
- <Surface><Row title="Haptic feedback" subtitle="Subtle feedback for app controls" tail={<Switch accessibilityLabel="Haptic feedback" value={prefs.haptics} onValueChange={haptics=>save({haptics})} trackColor={{true:p.accent}}/>}/></Surface><ErrorText text={error}/></PageScroll>;
+ <Surface><Row title="Haptic feedback" subtitle="Subtle feedback for app controls" tail={<ThemedSwitch accessibilityLabel="Haptic feedback" value={prefs.haptics} onValueChange={haptics=>save({haptics})}/>}/></Surface><ErrorText text={error}/></PageScroll>;
 }
 export function PermissionsPage(){
  useVisible('Permissions');const q=useQ(),{p}=useUI(),[error,setError]=useState('');
@@ -175,7 +175,7 @@ export function PermissionsPage(){
 export function AboutPage(){
  useVisible('About');const [version,setVersion]=useState('—');useEffect(()=>{let alive=true;bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
  return <PageScroll><Surface><Copy style={{fontSize:32,fontWeight:'800'}}>QTools</Copy><Copy muted>Version {version} · com.qtools.originos</Copy><Copy>System utilities for Android.</Copy><Copy muted>Offline · rootless · no ads. Measurement availability depends on Android and the device.</Copy></Surface>
- <Row title="Source code" subtitle="GitHub · QTools-for-OriginOS" onPress={()=>void Linking.openURL('https://github.com/JoyBoy6996/QTools-for-originos').catch(()=>{})}/></PageScroll>;
+</PageScroll>;
 }
 export function DiagnosticsPage(){
  useVisible('Diagnostics');const q=useQ(),{p}=useUI(),s=q.snapshot;
