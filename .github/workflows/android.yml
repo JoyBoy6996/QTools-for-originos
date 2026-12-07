@@ -44,6 +44,17 @@ jobs:
           node --experimental-strip-types tests/tools-model.test.mjs
           node --experimental-strip-types tests/monster-model.test.mjs
           # Pure models are type-checked before expensive Android generation below.
+      - name: Validate bootstrap script syntax
+        run: |
+          bash -n scripts/bootstrap.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('scripts/bootstrap.sh').read_text()
+          blocks = source.split("python3 - <<'PY'\n")[1:]
+          assert blocks, 'Bootstrap Python blocks missing'
+          for index, block in enumerate(blocks):
+              compile(block.split('\nPY\n', 1)[0], f'bootstrap-block-{index}', 'exec')
+          PY
       - name: Generate Android project
         run: bash scripts/bootstrap.sh
       - name: Record dependency security audit

@@ -41,7 +41,9 @@ s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
 s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
 import re
-s, code_count = re.subn(r'(?m)^(\s*versionCode\s+)\d+\s*
+s, code_count = re.subn(r'(?m)^([ \t]*versionCode[ \t]+)\d+[ \t]*$', r'\g<1>2', s)
+s, name_count = re.subn(r'(?m)^([ \t]*versionName[ \t]+)"[^"]+"[ \t]*$', r'\g<1>"1.0.0"', s)
+assert code_count == 1 and name_count == 1, 'Android version template changed'
 p.write_text(s)
 p=Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon').replace(
