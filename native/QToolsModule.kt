@@ -56,7 +56,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private var service: IQToolsService? = null
     private var pending: ServiceRequest? = null
     @Volatile private var closed = false
-    private val activationAccess=ToolsAccess(context,DaemonActivationService::class.java,"daemon_activation_v1"){IDaemonActivationService.Stub.asInterface(it)}
+    private val activationAccess=ToolsAccess(context,DaemonActivationService::class.java,"daemon_activation_v2"){IDaemonActivationService.Stub.asInterface(it)}
     private var lastDaemonLaunch=Long.MIN_VALUE
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
@@ -778,6 +778,29 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
     @ReactMethod fun stopDaemon(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(false)}
     @ReactMethod fun rotateDaemonKey(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(true)}
+    @ReactMethod fun forceStopDaemons(consent:Boolean,promise:Promise)=submitCheckpoint(promise){
+        check(consent){"Explicit force-stop consent required"}
+        activationForeground()
+        check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
+        check(activationBridgeState()=="ready"){"Start and authorize Shizuku in ADB shell mode first"}
+        DaemonProvider.beginGame()
+        try{
+            val service=activationAccess.get()
+            activationForeground()
+            // This is intentionally independent of the daemon protocol and key.
+            val result=JSONObject(service.stopAllDaemons())
+            check(result.getInt("remaining")==0){"Daemon recovery incomplete"}
+            lastDaemonLaunch=Long.MIN_VALUE
+            if(monitorRemote is DaemonFpsProxy){
+                try{checkpoint.disconnect();persistCheckpoint(true)}finally{endCheckpointPolling()}
+            }
+            val count=result.getInt("stopped")
+            if(count==0)"No QTools daemon processes found. You can try Start daemon." else "Stopped "+count+" QTools daemon process(es). You can start the new daemon now."
+        }finally{
+            activationAccess.disconnect()
+            DaemonProvider.endGame()
+        }
+    }
     private fun activationForeground(){
         check(!closed&&context.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground to activate"}
     }
@@ -820,7 +843,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
                 val sleep=(deadline-SystemClock.elapsedRealtime()).coerceIn(0L,DaemonActivationPolicy.START_RETRY_MS)
                 if(sleep>0)Thread.sleep(sleep)
             }
-            checkNotNull(verified){"Daemon startup failed: "+lastFailure.take(200)+". Refresh status or reboot before retrying."}
+            checkNotNull(verified){"Daemon startup failed: "+lastFailure.take(200)+". Refresh status or use Force stop all QTools daemons with Shizuku before retrying."}
             // Verify again after the Shizuku activation binding has been released.
             activationAccess.disconnectAndWait()
             Thread.sleep(DaemonActivationPolicy.START_RETRY_MS)

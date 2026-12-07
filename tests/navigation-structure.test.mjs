@@ -130,7 +130,7 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.4'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.5'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
@@ -171,3 +171,11 @@ assert.ok(module.includes('private fun withMonitorStart')&&module.includes('Daem
 assert.ok(daemonMain.includes('Expected NetworkState assistant is no longer selected')&&daemonMain.includes('packageContext.close()'));
 assert.ok(packageService.includes('1048576L')&&packageProxy.includes('1048576'));
 assert.ok(toolModule.includes('Daemon database differs from local state')&&toolModule.includes('Open QTools in the foreground to manage applications'));
+
+const recoveryPolicy=read('native/DaemonRecoveryPolicy.kt'),recoveryEngine=read('native/DaemonRecovery.kt'),recoveryAidl=read('native/IDaemonActivationService.aidl');
+assert.ok(recoveryAidl.includes('String stopAllDaemons() = 1;')&&activationService.includes('DaemonRecovery.stopAll()'));
+assert.ok(recoveryPolicy.includes('processName==name')&&recoveryPolicy.includes('it=="2000"')&&recoveryPolicy.includes('app_process64'));
+assert.ok(recoveryEngine.includes('actual==expected')&&recoveryEngine.includes('OsConstants.SIGTERM')&&recoveryEngine.includes('OsConstants.SIGKILL')&&recoveryEngine.includes('final.isEmpty()'));
+assert.ok(module.includes('forceStopDaemons(consent:Boolean')&&module.includes('check(consent)')&&module.includes('service.stopAllDaemons()')&&module.includes('daemon_activation_v2'));
+assert.ok(providerUI.includes('Force stop all QTools daemons')&&providerUI.includes('bridge.forceStopDaemons(true)')&&!daemonWire.includes('stopAllDaemons'));
+console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');

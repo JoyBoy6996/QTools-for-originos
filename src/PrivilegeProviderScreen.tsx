@@ -7,7 +7,7 @@ import {useQ} from './Controller';
 import {useToolVisible} from './ToolCommon';
 const bridge=NativeModules.QTools;
 type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid'};
-type Operation='start'|'daemon'|'shizuku'|'stop'|'rotate'|'permission';
+type Operation='start'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop';
 const uptime=(ms:number)=>{const n=Math.max(0,Math.floor(ms/1000));return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');};
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
@@ -36,6 +36,7 @@ export function PrivilegeProviderPage(){
    }else if(kind==='permission'){
     await q.requestConnection('shizuku');
    }else if(kind==='stop')setNotice(await bridge.stopDaemon());
+   else if(kind==='forceStop')setNotice(await bridge.forceStopDaemons(true));
    else if(kind==='rotate')setNotice(await bridge.rotateDaemonKey());
    else setNotice(await bridge.selectDaemon(kind==='daemon'));
   }catch(e){if(live.current)setError(String(e));}
@@ -67,6 +68,12 @@ export function PrivilegeProviderPage(){
   {!active?<Copy muted style={{fontSize:12}}>{hint}</Copy>:<Copy muted style={{fontSize:12}}>Authenticated native connection. Shizuku is not needed for daemon-supported tools while the process remains active.</Copy>}
   <Action title={busy==='refresh'?'Checking…':'Refresh status'} disabled={!!busy} onPress={()=>void refresh()}/>
   {!active&&state?.error&&state.error!=='No activation key yet'?<Copy muted style={{fontSize:12}}>{state.error}</Copy>:null}</Surface>
+  <Section>Daemon recovery</Section><Surface>
+  <Copy muted>Use this after an update or if the old daemon cannot connect. Start Shizuku in ADB shell mode first. Only verified QTools daemon processes are targeted.</Copy>
+  {activation==='permission'?<Action title="Grant Shizuku permission" disabled={!!busy||q.connectionBusy} onPress={()=>void action('permission')}/>:null}
+  <Action title={busy==='forceStop'?'Stopping daemons…':'Force stop all QTools daemons'} disabled={!!busy||q.connectionBusy||activation!=='ready'} icon="stop" onPress={()=>showDialog('Force stop all QTools daemons?','Stops older and current QTools daemon processes, even when authentication fails. Active monitoring or recording will be interrupted. Existing game, package and network changes are not automatically undone. Scene, Shizuku and unrelated processes are not targeted.',[{text:'Cancel',style:'cancel'},{text:'Force stop',style:'destructive',onPress:()=>void action('forceStop')}])}/>
+  {activation==='offline'?<Copy muted>Start Shizuku to use recovery without rebooting.</Copy>:activation==='wrong_uid'?<Copy muted>Recovery requires Shizuku in ADB shell mode (UID 2000).</Copy>:null}
+  </Surface>
   <Section>Automatic authentication</Section><Surface><Copy>Credentials are managed internally. No manual key, PC, shared file or clipboard is needed.</Copy><Copy muted>Reactivation may be required after reboot or Android process termination. Stop the daemon before upgrading or uninstalling QTools.</Copy></Surface>
   {active?<Surface><Action title="Stop & reset credentials" disabled={blocked} onPress={()=>showDialog('Reset daemon credentials?','This stops the authenticated daemon and clears its key. The next activation generates a new key automatically.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>void action('rotate')}])}/></Surface>:null}
   <Section>Supported tools</Section><Surface><Copy>FPS monitor and recording, hardware metrics, Game Mode Editor, App Manager and Network Lock.</Copy><Copy muted>ADB Shell and legacy capture still use Shizuku. Force Refresh Rate is independent. Stop FPS monitoring before switching providers or using Game Mode, App Manager or Network Lock through the daemon.</Copy></Surface>

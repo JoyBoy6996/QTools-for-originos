@@ -7,7 +7,7 @@ import android.os.SystemClock
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Short-lived Shizuku UserService. One fixed launch action, no generic shell. */
+/** Short-lived Shizuku UserService. Fixed activation and recovery only. */
 class DaemonActivationService(private val context:Context):IDaemonActivationService.Stub(){
     private var lastLaunch:Long?=null
     @Synchronized override fun launch(key:ByteArray):String {
@@ -43,6 +43,13 @@ class DaemonActivationService(private val context:Context):IDaemonActivationServ
                 throw e
             }
         }finally{key.fill(0)}
+    }
+    @Synchronized override fun stopAllDaemons():String{
+        check(Process.myUid()==2000&&Binder.getCallingUid()==context.applicationInfo.uid){"Authorized Shizuku shell required"}
+        check(context.applicationInfo.uid/100000==0){"Only the Android owner profile is supported"}
+        val result=DaemonRecovery.stopAll()
+        lastLaunch=null
+        return result
     }
     override fun destroy(){kotlin.system.exitProcess(0)}
 }
