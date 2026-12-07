@@ -247,6 +247,8 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private val metrics = DeviceMetrics(context)
     private val hardware = HardwareAccess(context,DeviceMetrics(context))
     private val metricsWorker = Executors.newSingleThreadScheduledExecutor()
+    private val providerStatusWorker=Executors.newSingleThreadExecutor()
+    private val providerStatusBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     // Only the metrics worker touches this cache; Home reuses recent processor samples.
     private var processorSample:JSONObject?=null
     private fun readHardware(group:String):JSONObject=hardware.snapshot(group).also{if(group=="processor")processorSample=it}
@@ -740,6 +742,24 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     private fun isAuthorized() = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     private fun remoteReady(remote:IQToolsService)=remote is DaemonFpsProxy||(Shizuku.pingBinder()&&isAuthorized()&&remote.asBinder().isBinderAlive)
+    // Status probes must not block FPS checkpoints or acquire a mutation gate.
+    @ReactMethod fun selectedProviderStatus(promise:Promise){
+        if(closed||!providerStatusBusy.compareAndSet(false,true)){
+            promise.reject("BUSY","Provider status check already in progress");return
+        }
+        try{providerStatusWorker.execute{
+            try{
+                val daemon=DaemonProvider.selected(context)
+                val connected=if(daemon)try{DaemonClient(context).status(2500);true}catch(_:Exception){false}
+                    else try{Shizuku.pingBinder()}catch(_:Exception){false}
+                val authorized=connected&&(daemon||try{isAuthorized()&&Shizuku.getUid()==2000}catch(_:Exception){false})
+                check(daemon==DaemonProvider.selected(context)){"Provider changed; refresh status"}
+                promise.resolve(JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected)
+                    .put("authorized",authorized).put("uid",if(authorized)2000 else JSONObject.NULL).toString())
+            }catch(e:Exception){promise.reject("PROVIDER_STATUS",e)}
+            finally{providerStatusBusy.set(false)}
+        }}catch(e:Exception){providerStatusBusy.set(false);promise.reject("PROVIDER_STATUS",e)}
+    }
     @ReactMethod fun monitorConnectionStatus(promise:Promise)=submitCheckpoint(promise){
         val daemon=DaemonProvider.selected(context)
         val connected=if(daemon)try{DaemonClient(context).status();true}catch(_:Exception){false}else Shizuku.pingBinder()
@@ -926,6 +946,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             } } catch (_: Exception) {}
             activationAccess.close()
             hardware.close()
+            providerStatusWorker.shutdownNow()
             metricsWorker.shutdownNow()
             iconWorker.shutdownNow()
             exportWorker.shutdownNow()

@@ -5,10 +5,11 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI} from './Design';
 import {tools,ensureFolder,errorText,useToolVisible,ToolConnection,ToolInput,Chip,ToolIcon} from './ToolCommon';
 import {ShellPrefs,Favorite,ShellResult,ConsoleBuffer,ConsoleLine,emptyConsole,appendConsole,library,potentiallyMutating,rememberCommand,shellPrefs,shellStatus} from './ToolsModel';
+import {useQ} from './Controller';
 
 const fixedFont=14;
 export function ShellPage(){
- useToolVisible('ADB Shell');const {p,showDialog,tap,reduce}=useUI(),inset=useSafeAreaInsets();
+ useToolVisible('Shell');const {p,showDialog,tap,reduce}=useUI(),inset=useSafeAreaInsets(),q=useQ();
  const [uid,setUid]=useState<number|undefined>(),[buffer,setBuffer]=useState<ConsoleBuffer>(emptyConsole),[command,setCommand]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
  const [prefs,setPrefs]=useState<ShellPrefs>(shellPrefs(null)),prefsRef=useRef(prefs),[loaded,setLoaded]=useState(false);
  const [panel,setPanel]=useState<'library'|'history'|'favorites'|null>(null),[category,setCategory]=useState('Device'),[search,setSearch]=useState(''),[favoriteEdit,setFavoriteEdit]=useState<{index:number;name:string;command:string}|null>(null);
@@ -19,7 +20,7 @@ export function ShellPage(){
  const append=useCallback((items:{kind:ConsoleLine['kind'];text:string}[])=>setBuffer(old=>appendConsole(old,items)),[]);
  const notify=useCallback((text:string)=>{setMessage(text);if(messageTimer.current)clearTimeout(messageTimer.current);messageTimer.current=setTimeout(()=>setMessage(''),4500);},[]);
  const savePrefs=useCallback((patch:Partial<ShellPrefs>)=>{const next=shellPrefs({...prefsRef.current,...patch});prefsRef.current=next;setPrefs(next);void tools.saveToolPrefs(JSON.stringify({shell:next})).catch((e:unknown)=>setError(errorText(e)));},[]);
- const connect=useCallback(async()=>{if(connectLock.current||!focused.current)return;connectLock.current=true;const g=generation.current;try{const info=JSON.parse(await tools.shellIdentity());if(focused.current&&g===generation.current){setUid(info.uid);setError('');}}catch(e){if(focused.current&&g===generation.current){setUid(undefined);setError(errorText(e));}}finally{connectLock.current=false;}},[]);
+ const connect=useCallback(async()=>{if(connectLock.current||!focused.current||AppState.currentState!=='active'||locked.current)return;connectLock.current=true;const g=generation.current;try{const info=JSON.parse(await tools.shellIdentity());if(focused.current&&g===generation.current){setUid(info.uid);setError('');}}catch(e){if(focused.current&&g===generation.current){setUid(undefined);setError(errorText(e));}}finally{connectLock.current=false;}},[]);
  const release=useCallback((reason:string)=>{generation.current++;if(timer.current)clearTimeout(timer.current);timer.current=null;if(locked.current)append([{kind:'status',text:'\n['+reason+'; command cancellation requested.]\n'}]);active.current=null;locked.current=false;setBusy(false);setStatus('');setUid(undefined);tools.releaseShell();},[append]);
  useFocusEffect(useCallback(()=>{
   focused.current=true;generation.current++;
@@ -28,6 +29,16 @@ export function ShellPage(){
   const sub=AppState.addEventListener('change',state=>{if(state!=='active')release('App backgrounded');else if(focused.current)void connect();});
   return()=>{focused.current=false;sub.remove();release('Console closed');};
  },[connect,release]));
+ useEffect(()=>{
+  if(!focused.current)return;
+  if(q.connection?.connected&&q.connection.authorized){if(uid!==2000)void connect();}
+  else if(uid===2000)release('Shizuku disconnected');
+ },[q.connection?.connected,q.connection?.authorized,uid,connect,release]);
+ useEffect(()=>{
+  if(uid===2000||!q.connection?.connected||!q.connection.authorized)return;
+  const retry=setInterval(()=>{if(focused.current)void connect();},3000);
+  return()=>clearInterval(retry);
+ },[uid,q.connection?.connected,q.connection?.authorized,connect]);
  useEffect(()=>()=>{if(messageTimer.current)clearTimeout(messageTimer.current);},[]);
  const processResult=useCallback((result:ShellResult,g:number)=>{
   if(!focused.current||generation.current!==g)return false;
@@ -76,7 +87,7 @@ export function ShellPage(){
  const clear=()=>setBuffer(emptyConsole);
  const options=()=>showDialog('Shell actions','',[{text:'Command history',icon:'note',onPress:()=>openPanel('history')},{text:'Favourites',icon:'bookmark',onPress:()=>openPanel('favorites')},{text:'Copy console',onPress:copy},{text:'Export TXT',icon:'download',onPress:exportLog},{text:'Clear console',icon:'trash',onPress:clear},{text:'Clear command history',style:'destructive',onPress:()=>showDialog('Clear command history?','Favourites and console output remain unchanged.',[{text:'Cancel',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>savePrefs({history:[]})}])},{text:'Cancel',style:'cancel'}],'menu');
  return <View style={{flex:1,paddingHorizontal:12,paddingTop:8,paddingBottom:keyboardVisible?4:inset.bottom+8,gap:6}}>
-  {!keyboardVisible||uid!==2000?<ToolConnection uid={uid} onRefresh={()=>void connect()}/>:null}
+  {!keyboardVisible||uid!==2000?<ToolConnection uid={uid} shizukuOnly onRefresh={()=>void connect()}/>:null}
   {!keyboardVisible?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy muted style={{fontSize:12}}>QTools Shell · Non-PTY</Copy><View style={{flexDirection:'row',gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Favourites" onPress={()=>openPanel('favorites')} style={{padding:9}}><Glyph name="bookmark" size={20}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Shell actions" onPress={options} style={{padding:9}}><Glyph name="menu" size={20}/></Pressable></View></View>:null}
   <View style={{flex:1,minHeight:48,borderRadius:16,backgroundColor:p.light?p.surface:'#0D0D0D',borderColor:p.line,borderWidth:1,overflow:'hidden'}}>
    {buffer.truncated?<Copy muted style={{fontSize:11,padding:8}}>Earlier output truncated · 1 MiB limit</Copy>:null}

@@ -58,7 +58,7 @@ class FpsOverlayService : Service() {
     private var commandPendingUntil = 0L
     private val menuTimeout = Runnable {
         if (choosing && !stopping && OverlayRuntime.reading?.token == token && Settings.canDrawOverlays(this) &&
-            OverlaySettings.load(this).let { it.enabled && it.opacity > 0 } &&
+            OverlaySettings.load(this).enabled &&
             (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
             !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) {
             choosing = false
@@ -212,7 +212,7 @@ class FpsOverlayService : Service() {
             notifications.notify(ID, notification(if (recordingActive) "Recording • " + status else status))
             notificationKey = key
         }
-        if (!show || config.opacity == 0) { cancelMenu(); removeWidget(); return }
+        if (!show) { cancelMenu(); removeWidget(); return }
         if (widget == null && SystemClock.elapsedRealtime() < retryWindowAt) return
         try {
             if (widget == null) createWidget()
@@ -304,7 +304,7 @@ class FpsOverlayService : Service() {
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-        p.alpha = config.opacity / 100f
+        p.alpha = 1f
     }
 
     private fun restorePosition(p: WindowManager.LayoutParams) {
@@ -438,7 +438,7 @@ class FpsOverlayService : Service() {
             val scale = min(w / baseW, h / baseH)
             canvas.save()
             canvas.scale(scale, scale)
-            paint.color = Color.rgb(15, 20, 27); paint.style = Paint.Style.FILL
+            paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),15,20,27); paint.style = Paint.Style.FILL
             canvas.drawRoundRect(0f, 0f, baseW, baseH, 8f, 8f, paint)
             val accent = when (style.color) {
                 "white" -> Color.WHITE
@@ -447,7 +447,7 @@ class FpsOverlayService : Service() {
                 else -> 0xffa9e8ce.toInt()
             }
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
-                paint.color = color; paint.textSize = size
+                paint.color = color; paint.alpha = 255; paint.textSize = size
                 paint.typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
                 canvas.drawText(s, x, y, paint)
             }
@@ -455,7 +455,7 @@ class FpsOverlayService : Service() {
                 text("Record FPS • choose minutes", 8f, 17f, 11f, accent, true)
                 for ((i, duration) in listOf(5,10,15,20).withIndex()) {
                     val x = 4f + i * 50f
-                    paint.color = Color.rgb(38,54,68)
+                    paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),38,54,68)
                     canvas.drawRoundRect(x,26f,x+46f,62f,5f,5f,paint)
                     text(duration.toString(),x+12f,48f,14f,Color.WHITE,true)
                 }

@@ -96,7 +96,8 @@ console.log('PASS: simplified interactive overlay and storage fallback wiring (s
 const networkScreen=read('src/NetworkLockScreen.tsx'),networkModule=read('native/NetworkLockModule.kt'),networkTransaction=read('native/NetworkLockTransaction.kt');
 assert.ok(app.includes('<Stack.Screen name="NetworkLock"'));
 assert.ok(screens.includes("nav.navigate('NetworkLock')")&&!networkScreen.includes('BETA')&&!app.includes('Network Lock · Beta'));
-assert.ok(networkModule.includes('Cellinfo_Lockrat_Lockband')&&networkModule.includes('BandLockActivity')&&!networkModule.includes('BandLockExtActivity'));
+const networkTargets=read('native/NetworkLockTargets.kt');
+assert.ok(networkModule.includes('RAT(NetworkLockTargets.NR)')&&networkModule.includes('BAND(NetworkLockTargets.BAND)')&&networkTargets.includes('NR="RATLockActivity"')&&networkTargets.includes('BAND="BandLockActivity"')&&!networkTargets.includes('BandLockExtActivity'));
 assert.ok(networkModule.includes('noBackupFilesDir')&&networkModule.includes('active.compareAndSet(false,true)'));
 assert.ok(networkTransaction.includes('finally {cleanup=recover(store)}'));
 assert.ok(networkScreen.includes('Restore previous assistant')&&app.includes('checkNetworkRecovery'));
@@ -130,7 +131,7 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.5'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.6'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
@@ -179,3 +180,12 @@ assert.ok(recoveryEngine.includes('actual==expected')&&recoveryEngine.includes('
 assert.ok(module.includes('forceStopDaemons(consent:Boolean')&&module.includes('check(consent)')&&module.includes('service.stopAllDaemons()')&&module.includes('daemon_activation_v2'));
 assert.ok(providerUI.includes('Force stop all QTools daemons')&&providerUI.includes('bridge.forceStopDaemons(true)')&&!daemonWire.includes('stopAllDaemons'));
 console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
+
+assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
+assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes('shizukuOnly')&&shellScreen.includes('Shizuku disconnected'));
+assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('com.vivo.networkstate.RATLockActivity')&&networkScreen.includes("onPress={()=>void run('rat')}")&&networkScreen.includes("onPress={()=>void run('band')}")&&!networkScreen.includes('Open RAT Lock?'));
+assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
+assert.ok(screens.includes('manage privilege providers')&&screens.includes("navigation.navigate('PrivilegeProvider')"));
+assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPolicy.backgroundAlpha(style.opacity)')&&overlayView.includes('paint.alpha = 255')&&!overlayView.includes('config.opacity == 0'));
+assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
+console.log('PASS: Alpha 6 provider status, direct OEM activities, recovery compatibility and background-only opacity');

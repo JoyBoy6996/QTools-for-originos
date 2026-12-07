@@ -38,11 +38,11 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
     private val app=react.applicationContext
     private val store=Journal(app)
     private enum class Target(val componentClass:String){
-        RAT("Cellinfo_Lockrat_Lockband"),BAND("BandLockActivity");
+        RAT(NetworkLockTargets.NR),BAND(NetworkLockTargets.BAND);
         val component get()=ComponentName(PACKAGE,PACKAGE+"."+componentClass)
     }
     companion object {
-        private const val PACKAGE="com.vivo.networkstate"
+        private const val PACKAGE=NetworkLockTargets.PACKAGE
         private const val WSS=Manifest.permission.WRITE_SECURE_SETTINGS
         // Process-wide, not tied to the RN screen or a recreated React context.
         private val worker=Executors.newSingleThreadExecutor()
@@ -189,7 +189,7 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
             val j=JSONObject(file.readFully().toString(Charsets.UTF_8))
             check(j.has("previous")&&j.has("temporary")){"Invalid recovery journal"}
             val temporary=j.getString("temporary")
-            check(Target.values().any{it.component.flattenToString()==temporary}){"Invalid recovery target"}
+            check(NetworkLockTargets.recoveryAllowed(temporary)){"Invalid recovery target"}
             return AssistantSnapshot(if(j.isNull("previous"))null else j.getString("previous"),temporary)
         }
         override fun save(value:AssistantSnapshot){

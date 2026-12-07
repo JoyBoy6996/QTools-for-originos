@@ -23,8 +23,9 @@ export function GameModePage(){
  useToolVisible('GameMode');const q=useQ(),{p,tap,showDialog}=useUI(),window=useWindowDimensions();
  const [selected,setSelected]=useState<PickApp|null>(null),[picker,setPicker]=useState(false),[state,setState]=useState<Status|null>(null),[mode,setMode]=useState<Mode>('standard'),[fps,setFps]=useState(0),[scale,setScale]=useState(100),[busy,setBusy]=useState(false),[drag,setDrag]=useState(false),[details,setDetails]=useState(false),[error,setError]=useState(''),[technical,setTechnical]=useState(false),[notice,setNotice]=useState('');
  const live=useRef(false),working=useRef(false),target=useRef<string|null>(null);
- const daemon=q.connection?.provider==='daemon';
- const authorized=daemon||!!q.connection?.authorized&&!!q.connection?.connected;
+ const provider=q.providerStatus;
+ const daemon=(provider?.provider??q.connection?.provider)==='daemon';
+ const authorized=!!provider?.connected&&!!provider.authorized&&provider.provider===(daemon?'daemon':'shizuku');
  const read=useCallback(async(pkg:string,loadDraft:boolean)=>{
   if(working.current||!live.current||AppState.currentState!=='active')return;
   working.current=true;setBusy(true);setError('');
@@ -33,7 +34,15 @@ export function GameModePage(){
   }catch(e){if(live.current&&target.current===pkg){setState(null);setError(errorText(e));}}
   finally{working.current=false;setBusy(false);}
  },[]);
- useFocusEffect(useCallback(()=>{live.current=true;if(target.current&&authorized)void read(target.current,true);const sub=AppState.addEventListener('change',s=>{if(s==='active'&&target.current&&authorized)void read(target.current,false);});return()=>{live.current=false;sub.remove();};},[authorized,daemon,read]));
+ useFocusEffect(useCallback(()=>{
+  live.current=true;void q.refreshProviderStatus();
+  const sub=AppState.addEventListener('change',s=>{if(s==='active')void q.refreshProviderStatus();});
+  return()=>{live.current=false;sub.remove();};
+ },[q.refreshProviderStatus]));
+ React.useEffect(()=>{
+  if(!authorized){setState(null);return;}
+  if(live.current&&target.current)void read(target.current,true);
+ },[authorized,daemon,read]);
  function pick(app:PickApp){if(working.current)return;setPicker(false);target.current=app.packageName;setSelected(app);setState(null);setNotice('');setError('');setDetails(false);setTechnical(false);if(authorized)void read(app.packageName,true);}
  async function perform(reset:boolean,launch:boolean){
   const pkg=target.current;
@@ -54,7 +63,7 @@ export function GameModePage(){
  const resetAllowed=authorized&&!busy&&!!state?.canReset;
  const w=Math.round(Math.max(window.width,window.height)*window.scale),h=Math.round(Math.min(window.width,window.height)*window.scale);
  return <PageScroll scrollEnabled={!drag}>
-  <ToolConnection uid={state?.uid} daemon={daemon} onRefresh={()=>{if(target.current)void read(target.current,true);}}/>
+  <ToolConnection uid={authorized?2000:undefined} daemon={daemon} checking={!provider} onRefresh={()=>{void q.refreshProviderStatus();if(target.current&&authorized)void read(target.current,true);}}/>
   <Surface><Pressable accessibilityRole="button" disabled={busy} onPress={()=>{tap();void q.loadApps();setPicker(true);}} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:50}}>
    {selected?<GameIcon pkg={selected.packageName} label={selected.label} size={48}/>:<Glyph name="games" size={38}/>}
    <View style={{flex:1,gap:3}}><Copy style={{fontWeight:'700'}}>{selected?.label??'Select a game'}</Copy><Copy muted style={{fontSize:12}}>{selected?.packageName??'From your QTools game library'}</Copy></View><Glyph name="next"/>
@@ -62,7 +71,7 @@ export function GameModePage(){
   {selected?<Action title="Refresh configuration" disabled={busy||!authorized} onPress={()=>void read(selected.packageName,true)}/>:null}</Surface>
   {q.appsError?<ErrorText text={q.appsError}/>:null}
   <Section>Game mode</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
-   {modes.map(m=>{const enabled=!!state?.available.includes(m)&&!!state.canMode&&(m!=='custom'||state.canCustom);return <Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m,disabled:!enabled||busy}} disabled={!enabled||busy} onPress={()=>{tap();setMode(m);}} style={{flexBasis:'47%',flexGrow:1,padding:14,gap:8,borderRadius:18,backgroundColor:mode===m&&enabled?p.accent:p.surface,opacity:enabled?1:.45}}><Glyph name={icons[m]} color={mode===m&&enabled?p.onAccent:p.accent} size={26}/><Copy style={{fontWeight:'700',color:mode===m&&enabled?p.onAccent:p.ink}}>{labels[m]}</Copy></Pressable>;})}
+   {modes.map(m=>{const enabled=authorized&&!!state?.available.includes(m)&&!!state.canMode&&(m!=='custom'||state.canCustom);return <Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m,disabled:!enabled||busy}} disabled={!enabled||busy} onPress={()=>{tap();setMode(m);}} style={{flexBasis:'47%',flexGrow:1,padding:14,gap:8,borderRadius:18,backgroundColor:mode===m&&enabled?p.accent:p.surface,opacity:enabled?1:.45}}><Glyph name={icons[m]} color={mode===m&&enabled?p.onAccent:p.accent} size={26}/><Copy style={{fontWeight:'700',color:mode===m&&enabled?p.onAccent:p.ink}}>{labels[m]}</Copy></Pressable>;})}
   </View>
   {mode==='custom'&&state?.canCustom?<Surface><Row title="FPS limit" tail={<Copy style={{color:p.accent}}>{fps?fps+' FPS':'Default'}</Copy>}/>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{caps.map(n=><View key={n} style={{flexBasis:'30%',flexGrow:1}}><Chip title={n?String(n):'Default'} active={fps===n} onPress={()=>{if(!busy)setFps(n);}}/></View>)}</View>

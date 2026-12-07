@@ -22,6 +22,8 @@ internal object OverlayPolicy {
         return if (locked) safe.coerceAtMost(maximum.coerceIn(0f, 1f)) else safe
     }
 
+    fun backgroundAlpha(percent:Int):Int=(percent.coerceIn(0,100)*255+50)/100
+
     fun position(fraction: Float, available: Int): Int =
         ((if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f) * available.coerceAtLeast(0)).toInt()
 

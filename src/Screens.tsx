@@ -87,7 +87,7 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
      <Action primary title={busy||preflight?'Working…':running?'Stop monitoring':'Start FPS monitor'} disabled={busy||preflight||q.overlayBusy||q.gamesBusy} icon={running?'stop':'play'} onPress={()=>running?stop():void start()}/>
      {running?<Copy muted style={{fontSize:12}}>Tap the FPS overlay to record or stop recording.</Copy>:null}
    </Surface>
-   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, opacity and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
+   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, background opacity and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
    <ErrorText text={notice||s.error||s.overlayError||s.historyError||q.actionError||q.overlayError}/>
    <Section>Sessions</Section>
  </View>;
@@ -126,11 +126,11 @@ export function OverlayPage(){
  async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
  return <PageScroll scrollEnabled={!dragging}>
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
- <View style={{backgroundColor:'#0F141B',borderRadius:8,padding:8,opacity:preview.opacity/100,minWidth:76*scale,alignItems:'center'}}><Copy style={{color,fontSize:23*scale,fontWeight:'700'}}>120</Copy><Copy style={{color:'#ff6969',fontSize:11*scale,fontWeight:'600'}}>● 02:35</Copy></View><Copy muted style={{fontSize:12}}>Timer appears only during recording.</Copy></Surface>
+ <View style={{backgroundColor:'rgba(15,20,27,'+(preview.opacity/100)+')',borderRadius:8,padding:8,minWidth:76*scale,alignItems:'center'}}><Copy style={{color,fontSize:23*scale,fontWeight:'700'}}>120</Copy><Copy style={{color:'#ff6969',fontSize:11*scale,fontWeight:'600'}}>● 02:35</Copy></View><Copy muted style={{fontSize:12}}>Timer appears only during recording.</Copy></Surface>
  <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Tap to record or stop · drag to move.</Copy></Surface>
  <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={setDragging} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
- <RangeSlider label="Opacity" value={o.opacity} disabled={disabled} onDrag={setDragging} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
- <Copy muted style={{fontSize:12}}>0% opacity removes the widget. Touches on the widget are handled by QTools.</Copy></Surface>
+ <RangeSlider label="Background opacity" value={o.opacity} disabled={disabled} onDrag={setDragging} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
+ <Copy muted style={{fontSize:12}}>0% makes the background transparent. FPS numbers and recording text stay fully visible. Use Show widget to hide the overlay.</Copy></Surface>
  <Section>Overlay colour</Section><Surface>{['white','mint','cyan','amber'].map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled} onPress={()=>void commit({color:c})} tail={o.color===c?<Glyph name="check"/>:null}/>)}</Surface>
  <ErrorText text={q.overlayError}/></PageScroll>;
 }
@@ -188,12 +188,15 @@ export function DiagnosticsPage(){
 const tabs=['Home','Tools','FPS','Settings','About'] as const;
 type Tab=typeof tabs[number];
 export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
- const {p,tap}=useUI(),{setTab}=useQ(),focused=useIsFocused();
+ const {p,tap}=useUI(),{setTab,providerStatus,connection,refreshProviderStatus}=useQ(),focused=useIsFocused();
+ const selectedProvider=connection?.provider??providerStatus?.provider;
+ const providerReady=providerStatus?.provider===selectedProvider&&providerStatus?.connected===true&&providerStatus?.authorized===true;
+ const providerLabel=providerReady?(selectedProvider==='daemon'?'Daemon active':'Shizuku active'):providerStatus?'Not connected':'Checking…';
  const [tab,setSelected]=useState<Tab>('Home'),[visited,setVisited]=useState<Tab[]>(['Home']);
- useEffect(()=>{if(focused)setTab(tab);},[focused,tab,setTab]);
+ useEffect(()=>{if(focused){setTab(tab);void refreshProviderStatus();}},[focused,tab,setTab,refreshProviderStatus]);
  function choose(t:Tab){if(t===tab)return;tap();setVisited(old=>old.includes(t)?old:[...old,t]);setSelected(t);}
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
- <View style={{paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:29,fontWeight:'800'}}>{tab==='Home'?'QTools':tab==='FPS'?'FPS Monitor':tab}</Copy>{tab==='Home'?<Pressable accessibilityRole="button" accessibilityLabel="Permissions" onPress={()=>navigation.navigate('Permissions')} style={{padding:12}}><Glyph name="shield"/></Pressable>:null}</View>
+ <View style={{paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:29,fontWeight:'800'}}>{tab==='Home'?'QTools':tab==='FPS'?'FPS Monitor':tab}</Copy>{tab==='Home'?<Pressable accessibilityRole="button" accessibilityLabel={providerLabel+', manage privilege providers'} onPress={()=>navigation.navigate('PrivilegeProvider')} style={{paddingHorizontal:10,paddingVertical:8,minHeight:44,borderRadius:14,backgroundColor:p.surface,gap:2}}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><View style={{width:6,height:6,borderRadius:3,backgroundColor:providerReady?p.good:p.muted}}/><Copy style={{fontSize:11,fontWeight:'700',color:providerReady?p.good:p.muted}}>{providerLabel}</Copy></View><Copy style={{fontSize:11,color:p.accent,textAlign:'right'}}>Providers ›</Copy></Pressable>:null}</View>
  <View style={{flex:1}}>{visited.map(t=><View key={t} pointerEvents={tab===t?'auto':'none'} style={[StyleSheet.absoluteFillObject,{opacity:tab===t?1:0,zIndex:tab===t?1:0}]} accessibilityElementsHidden={tab!==t} importantForAccessibility={tab===t?'auto':'no-hide-descendants'}>
  {t==='Home'?<Home nav={navigation}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:t==='Settings'?<Settings nav={navigation}/>:<AboutPage/>}
  </View>)}</View>

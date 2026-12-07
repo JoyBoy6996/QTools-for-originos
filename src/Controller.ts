@@ -6,6 +6,7 @@ export type Diagnostics = {
   status(): Promise<string>;
   connectionStatus(): Promise<string>;
   monitorConnectionStatus(): Promise<string>;
+  selectedProviderStatus(): Promise<string>;
   deviceDiagnostics(): Promise<string>;
   timeStats(packageName: string): Promise<string>;
   overlaySettings(): Promise<string>;
@@ -156,6 +157,25 @@ function useController() {
     catch (error) { setOverlayError(String(error)); }
   }
   const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
+  const [providerStatus,setProviderStatus]=useState<{connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null}|null>(null);
+  const providerProbe=useRef(false),providerGeneration=useRef(0);
+  const refreshProviderStatus=useCallback(async()=>{
+    if(!native||providerProbe.current||AppState.currentState!=='active')return;
+    providerProbe.current=true;
+    const generation=providerGeneration.current;
+    try{
+      const next=JSON.parse(await native.selectedProviderStatus()) as {connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null};
+      if(generation===providerGeneration.current)setProviderStatus(next);
+    }catch{if(generation===providerGeneration.current)setProviderStatus(null);}
+    finally{providerProbe.current=false;}
+  },[]);
+  useEffect(()=>{
+    providerGeneration.current++;setProviderStatus(null);
+    void refreshProviderStatus();
+    const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshProviderStatus();else {providerGeneration.current++;setProviderStatus(null);}});
+    const timer=setInterval(()=>void refreshProviderStatus(),5000);
+    return()=>{providerGeneration.current++;sub.remove();clearInterval(timer);};
+  },[connection?.provider,refreshProviderStatus]);
   useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
   const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);
@@ -252,7 +272,7 @@ function useController() {
         if(result===PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)setConnectionError('Enable notifications from Android app settings.');
       }
     }catch(error){setConnectionError(String(error));}
-    finally{connectionAction.current=false;setConnectionBusy(false);}
+    finally{connectionAction.current=false;setConnectionBusy(false);if(action==='shizuku')void refreshProviderStatus();}
   }
   useEffect(() => {
     let disposed = false;
@@ -371,7 +391,7 @@ function useController() {
   }
 
   return {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
-  connection,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
+  connection,providerStatus,refreshProviderStatus,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
   extraGames,toggleExtra,appsLoading,appsError,gamesBusy,loadApps,snapshot,running,busy,output,actionError,diagnosticOutput,gamePackage,setGamePackage,control,record,run,live};
 }
 type Controller=ReturnType<typeof useController>;

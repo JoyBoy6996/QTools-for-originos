@@ -4,7 +4,7 @@ ROOT="$(pwd)"
 npx --yes @react-native-community/cli@18.0.1 init QTools --version 0.79.5 --directory generated --skip-git-init --pm npm
 cd generated
 # Use patched RN 0.79-compatible CLI.
-npm pkg set 'version=1.1.0-alpha.5' 'devDependencies.@react-native-community/cli=18.0.1'
+npm pkg set 'version=1.1.0-alpha.6' 'devDependencies.@react-native-community/cli=18.0.1'
 npm install --save-exact react-native-safe-area-context@5.4.0 react-native-svg@15.13.0 @react-navigation/native@7.1.17 @react-navigation/native-stack@7.3.26 react-native-screens@4.14.0
 mkdir -p android/app/src/test/java/com/qtools
 for f in "$ROOT"/tests/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/test/java/com/qtools/$(basename "$f")"; done
@@ -42,8 +42,8 @@ s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
 assert s.count('versionCode 1') == 1, 'Android versionCode template changed'
 assert s.count('versionName "1.0"') == 1, 'Android versionName template changed'
-s = s.replace('versionCode 1', 'versionCode 7', 1)
-s = s.replace('versionName "1.0"', 'versionName "1.1.0-alpha.5"', 1)
+s = s.replace('versionCode 1', 'versionCode 8', 1)
+s = s.replace('versionName "1.0"', 'versionName "1.1.0-alpha.6"', 1)
 p.write_text(s)
 rules=Path('android/app/proguard-rules.pro')
 with rules.open('a') as out:
