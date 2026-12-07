@@ -29,7 +29,7 @@ internal class DaemonPackageProxy(private val client:DaemonClient):IPackageServi
                 val m=row.getLong("modified")
                 check(modified==null||modified==m){"APK changed during backup"};modified=m
                 val b=Base64.decode(row.getString("data"),Base64.NO_WRAP)
-                require(b.size in 1..262144&&b.size.toLong()<=expected-pos){"Invalid APK chunk"}
+                require(b.size in 1..1048576&&b.size.toLong()<=expected-pos){"Invalid APK chunk"}
                 dest.write(b);digest.update(b);pos+=b.size
             }
         }

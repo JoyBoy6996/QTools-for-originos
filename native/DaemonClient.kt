@@ -41,7 +41,7 @@ internal object DaemonProvider {
     private var gameBusy=false
     fun selected(c:Context)=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).getBoolean("daemon",false)
     @Synchronized fun set(c:Context,daemon:Boolean,offlineSwitch:Boolean=false) {
-        check(!gameBusy){"Finish the Game Mode operation before switching"}
+        check(!gameBusy){"Finish the active privilege operation before switching"}
         save(c,daemon,offlineSwitch)
     }
     // Activation holds the same exclusive mutation gate until authentication succeeds.
@@ -57,7 +57,7 @@ internal object DaemonProvider {
         val remaining=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).getLong("notBefore",0)-SystemClock.elapsedRealtime()
         check(remaining !in 1L..20000L){"Wait for the prior daemon monitor lease to expire, then retry"}
     }
-    @Synchronized fun beginGame(){check(!gameBusy);gameBusy=true}
+    @Synchronized fun beginGame(){check(!gameBusy){"Another privilege operation is active; retry after it finishes"};gameBusy=true}
     @Synchronized fun endGame(){gameBusy=false}
 }
 internal object DaemonSocketIO {

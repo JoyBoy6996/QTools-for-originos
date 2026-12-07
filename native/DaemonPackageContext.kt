@@ -10,6 +10,8 @@ import java.util.concurrent.TimeUnit
 /** Lazy, isolated context setup. No app-data access or Application.onCreate. */
 internal class DaemonPackageContext(private val owner:Int,private val apk:String){
     private var task:FutureTask<Context>?=null
+    @Volatile private var workerLooper:Looper?=null
+    fun close(){task?.cancel(true);workerLooper?.quitSafely()}
     @Synchronized fun get():Context{
         check(Process.myUid()==2000)
         val future=task?:FutureTask<Context>{
@@ -27,9 +29,11 @@ internal class DaemonPackageContext(private val owner:Int,private val apk:String
                     if(Looper.myLooper()==null){
                         if(Looper.getMainLooper()==null)Looper.prepareMainLooper() else Looper.prepare()
                     }
+                    workerLooper=Looper.myLooper()
                     pending.run()
-                    if(!pending.isCancelled)Looper.loop()
-                }catch(_:Exception){pending.cancel(false)}
+                    if(!pending.isCancelled&&runCatching{pending.get()}.isSuccess)Looper.loop()
+                }catch(_:Throwable){pending.cancel(false)}
+                finally{workerLooper=null}
             },"qtools-package-context").apply{isDaemon=true;start()}
         }
         return try{future.get(8,TimeUnit.SECONDS)}

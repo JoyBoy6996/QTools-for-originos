@@ -166,3 +166,8 @@ assert.ok(networkModule.includes('NetworkLockTransaction.launch(store')&&network
 assert.ok(manager.includes('daemon={daemon}')&&networkScreen.includes("status?.provider==='daemon'"));
 assert.ok(!daemonWire.includes('"shell"')&&!daemonWire.includes('"exec"'));
 console.log('PASS: typed package/network daemon integration and existing protection/recovery paths');
+
+assert.ok(module.includes('private fun withMonitorStart')&&module.includes('DaemonProvider.beginGame()'));
+assert.ok(daemonMain.includes('Expected NetworkState assistant is no longer selected')&&daemonMain.includes('packageContext.close()'));
+assert.ok(packageService.includes('1048576L')&&packageProxy.includes('1048576'));
+assert.ok(toolModule.includes('Daemon database differs from local state')&&toolModule.includes('Open QTools in the foreground to manage applications'));

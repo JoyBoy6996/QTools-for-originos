@@ -109,7 +109,9 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     private fun daemonPackages():DaemonPackageProxy{
         val s=DaemonPackageProxy(DaemonClient(context))
         val revision=UadUpdate.revision(context)
-        if(revision!=null&&s.databaseRevision()!=revision){
+        val current=s.databaseRevision()
+        check(revision!=null||current.isEmpty()){"Daemon database differs from local state; update the database again or restart the daemon"}
+        if(revision!=null&&current!=revision){
             val file=UadUpdate.file(context,revision)
             require(file.isFile&&file.length() in 100..4_000_000){"Saved UAD update unavailable; update the database again"}
             ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,revision)}
@@ -176,7 +178,10 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     @ReactMethod fun inspectPackage(pkg:String,p:Promise)=packageCall(p){s->metadata(JSONObject(s.inspect(pkg,user)),true).toString()}
     private fun log(pkg:String,action:String,result:JSONObject)=ToolHistory.append(context,pkg,action,user,result)
     @ReactMethod fun packageAction(pkg:String,action:String,risk:String,p:Promise)=packageCall(p){s->
-        val result=try{JSONObject(s.change(pkg,user,action,risk))}catch(e:Exception){JSONObject().put("ok",false).put("message",e.message?:"Operation failed")}
+        val result=try{
+            if(s is DaemonPackageProxy)check(context.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground to manage applications"}
+            JSONObject(s.change(pkg,user,action,risk))
+        }catch(e:Exception){JSONObject().put("ok",false).put("message",e.message?:"Operation failed")}
         log(pkg,action,result);result.toString()
     }
     @ReactMethod fun packageHistory(p:Promise)=submit(packageWorker,p){ToolHistory.read(context)}

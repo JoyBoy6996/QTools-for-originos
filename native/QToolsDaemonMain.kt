@@ -124,6 +124,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{hardware?.closeForDaemon()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
         try{packageEngine?.closeForDaemon()}catch(_:Exception){}
+        packageContext.close()
         databaseUpload=null
         monitoring=false
     }
@@ -189,7 +190,11 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             check(r.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}
             when(op){
                 "network.grant"->r.run(listOf("/system/bin/pm","grant","--user","0","com.qtools"+".originos","android.permission.WRITE_SECURE_SETTINGS"))
-                "network.assist"->r.run(listOf("/system/bin/input","keyevent","KEYCODE_ASSIST"))
+                "network.assist"->{
+                    val target=r.run(listOf("/system/bin/settings","--user","0","get","secure","assistant")).trim()
+                    check(target in setOf("com.vivo.networkstate/com.vivo.networkstate.Cellinfo_Lockrat_Lockband","com.vivo.networkstate/com.vivo.networkstate.BandLockActivity")){"Expected NetworkState assistant is no longer selected"}
+                    r.run(listOf("/system/bin/input","keyevent","KEYCODE_ASSIST"))
+                }
                 else->error("Unsupported network operation")
             }
             return "Accepted"

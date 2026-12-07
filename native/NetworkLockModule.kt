@@ -51,7 +51,8 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
     private fun owner()=Build.VERSION.SDK_INT>=28&&Process.myUserHandle()==UserHandle.getUserHandleForUid(1000)
     private fun authorized()=try{Shizuku.pingBinder()&&!Shizuku.isPreV11()&&Shizuku.getUid()==2000&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
     private fun daemonSelected()=DaemonProvider.selected(app)
-    private fun providerReady()=if(daemonSelected())try{DaemonClient(app).status(1800);true}catch(_:Exception){false}else authorized()
+    private fun daemonState()=try{DaemonClient(app).status(1800)}catch(_:Exception){null}
+    private fun providerReady()=if(daemonSelected())daemonState()!=null else authorized()
     private fun secure()=app.checkSelfPermission(WSS)==PackageManager.PERMISSION_GRANTED
     private fun foreground(){
         check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground first"}
@@ -66,7 +67,10 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
     @Suppress("DEPRECATION")
     private fun status():String {
         val version=try{app.packageManager.getPackageInfo(PACKAGE,0).versionName}catch(_:Exception){null}
-        return JSONObject().put("owner",owner()).put("shizuku",authorized()).put("provider",if(daemonSelected())"daemon" else "shizuku").put("connected",providerReady()).put("secure",secure())
+        val daemon=daemonSelected()
+        val state=if(daemon)daemonState() else null
+        return JSONObject().put("owner",owner()).put("shizuku",authorized()).put("provider",if(daemon)"daemon" else "shizuku")
+            .put("connected",if(daemon)state!=null else authorized()).put("monitoring",state?.optBoolean("monitoring")==true).put("secure",secure())
             .put("version",version?:JSONObject.NULL).put("rat",owner()&&available(Target.RAT))
             .put("band",owner()&&available(Target.BAND)).put("recovery",store.pending())
             .put("busy",active.get()).toString()

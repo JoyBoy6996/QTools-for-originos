@@ -6,7 +6,7 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {errorText,useToolVisible} from './ToolCommon';
 const native=NativeModules.QToolsNetworkLock;
-type Status={owner:boolean;shizuku:boolean;provider?:'daemon'|'shizuku';connected?:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
+type Status={owner:boolean;shizuku:boolean;provider?:'daemon'|'shizuku';connected?:boolean;monitoring?:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
 type Result={requested?:boolean;trigger?:string;error?:string;cleanup?:'RESTORED'|'CHANGED_EXTERNALLY'|'FAILED';recovery:boolean};
 export function NetworkLockPage(){
  useToolVisible('NetworkLock');const {p,showDialog}=useUI(),q=useQ();
@@ -35,10 +35,11 @@ export function NetworkLockPage(){
  }
  const daemon=status?.provider==='daemon';
  const connected=status?.connected??status?.shizuku??false;
- const canOpen=!!status?.owner&&connected&&!status.recovery&&!working;
+ const canOpen=!!status?.owner&&connected&&!status.recovery&&!working&&!status.monitoring;
  return <PageScroll>
   <Surface><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="network" size={28}/><View style={{flex:1}}><Copy style={{fontWeight:'700',fontSize:19}}>Network Lock</Copy><Copy muted style={{fontSize:12}}>Vivo / iQOO native controls</Copy></View></View>
   <Divider/><Row title={daemon?'QTools Daemon':'Shizuku'} subtitle={connected?'Connected · UID 2000':daemon?'Activate daemon in Settings':'Wireless debugging authorization required'} tail={!connected?<Action title={daemon?'Retry':'Connect'} disabled={working||q.connectionBusy} onPress={()=>{if(daemon)void refresh();else void q.requestConnection('shizuku');}}/>:<Glyph name="check" color={p.good}/>}/>
+  {status?.monitoring?<Copy muted>Stop FPS monitoring before opening Network Lock.</Copy>:null}
   <Row title="NetworkState" subtitle={status?.version??(status?'Package unavailable':'Checking…')}/>
   <Row title="Secure settings" subtitle={status?.secure?'Granted · may persist after launch':'Granted only after explicit launch consent'}/>
   {status&&!status.owner?<Copy style={{color:p.warning}}>Only Android 9+ owner user is supported.</Copy>:null}</Surface>

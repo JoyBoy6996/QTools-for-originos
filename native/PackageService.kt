@@ -210,7 +210,7 @@ class PackageService private constructor(private val context:Context,private val
         guard(user);val f=paths(pkg).getOrNull(part)?:error("APK part unavailable")
         val size=f.length();val modified=f.lastModified()
         require(offset in 0..size){"Invalid APK offset"}
-        val bytes=ByteArray(minOf(262144L,size-offset).toInt())
+        val bytes=ByteArray(minOf(1048576L,size-offset).toInt())
         java.io.RandomAccessFile(f,"r").use{it.seek(offset);it.readFully(bytes)}
         check(f.length()==size&&f.lastModified()==modified){"APK changed during backup"}
         return JSONObject().put("name",f.name).put("bytes",size).put("modified",modified)

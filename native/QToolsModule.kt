@@ -571,7 +571,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     fun controlRecording(minutes: Int, promise: Promise) = submitCheckpoint(promise) { recordingCommand(minutes) }
 
     @ReactMethod
-    fun startSystemMonitoring(promise: Promise) = withService(promise) { remote ->
+    fun startSystemMonitoring(promise: Promise) = withMonitorStart(promise) { remote ->
         check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
         check(!checkpoint.isActive()) { "Stop the current monitor first." }
         persistCheckpoint()
@@ -592,7 +592,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun startAutoMonitoring(extraPackages: ReadableArray, promise: Promise) {
         val extras = (0 until extraPackages.size()).mapNotNull { extraPackages.getString(it) }.toSet()
-        withService(promise) { remote ->
+        withMonitorStart(promise) { remote ->
             val apps = launchables()
             val games = apps.filter { it.game || it.pkg in extras }.map { it.pkg }.toTypedArray()
             beginCheckpoint(remote, remote.startAutoMonitoring(games))
@@ -602,7 +602,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun startOverlayMonitoring(extraPackages: ReadableArray, promise: Promise) {
         val extras = (0 until extraPackages.size()).mapNotNull { extraPackages.getString(it) }.toSet()
-        withService(promise) { remote ->
+        withMonitorStart(promise) { remote ->
             check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
             val previous = OverlaySettings.load(context)
             if (monitorRemote != null && checkpoint.isActive()) {
@@ -628,9 +628,14 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     @ReactMethod
     fun startMonitoring(packageName: String, promise: Promise) =
-        withService(promise) { remote ->
+        withMonitorStart(promise) { remote ->
             beginCheckpoint(remote, remote.startMonitoring(packageName.trim()))
         }
+
+    private fun withMonitorStart(promise:Promise,call:(IQToolsService)->String)=withService(promise){remote->
+        DaemonProvider.beginGame()
+        try{call(remote)}finally{DaemonProvider.endGame()}
+    }
 
     private fun beginCheckpoint(remote: IQToolsService, response: String): String {
         context.getSharedPreferences("qtools_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
