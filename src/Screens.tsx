@@ -60,12 +60,11 @@ const LiveGraph=React.memo(function LiveGraph({points}:{points:LivePoint[]}){
  </Svg><View style={{flexDirection:'row',justifyContent:'space-between',marginTop:-12}}><Copy muted style={{fontSize:11}}>30s ago</Copy><Copy muted style={{fontSize:11}}>0–{peak} FPS</Copy><Copy muted style={{fontSize:11}}>Now</Copy></View></View>;
 });
 function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
- const q=useQ(),{p,reduce,quality,showDialog}=useUI(),[menu,setMenu]=useState(false);
+ const q=useQ(),{p,quality,showDialog}=useUI();
  const {snapshot:s,running,busy,live}=q;
  const rec=s.recording?.active===true;
  useEffect(()=>{bridge.setScreenAwake(Boolean(enabled&&running&&quality.keepAwake));return()=>bridge.setScreenAwake(false);},[enabled,running,quality.keepAwake]);
  const [notice,setNotice]=useState('');
- useEffect(()=>{if(!enabled||!running||rec)setMenu(false);},[enabled,running,rec]);
  const starting=useRef(false),[preflight,setPreflight]=useState(false);
  const stateLabel:Record<string,string>={stopped:'Ready',monitoring:'Live',idle:'Idle',warming:'Warming up',waiting_game:'Waiting for app',searching:'Finding surface',paused:'Paused',unavailable:'No FPS data',disconnected:'Disconnected',error:'Error'};
  async function start(){if(starting.current)return;starting.current=true;setPreflight(true);setNotice('');try{
@@ -84,22 +83,13 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
      {running&&live.every(x=>x.fps==null)?<Copy muted style={{fontSize:12}}>Waiting for measured samples.</Copy>:null}
      {rec?<Copy style={{color:p.danger,fontWeight:'700'}}>● REC · {duration(s.recording?.recordingElapsedMs)}{s.recording?.durationMinutes?' / '+s.recording.durationMinutes+'m':''}</Copy>:null}
      <Action primary title={busy||preflight?'Working…':running?'Stop monitoring':'Start FPS monitor'} disabled={busy||preflight||q.overlayBusy||q.gamesBusy} icon={running?'stop':'play'} onPress={()=>running?stop():void start()}/>
-     {running?<Action title={rec?'Stop recording':'Record'} disabled={busy} icon={rec?'stop':'plus'} onPress={()=>rec?void q.record(-1):setMenu(true)}/>:null}
-     {running?<Copy muted style={{fontSize:12}}>Recording is optional. Tap the interactive overlay or use Record here.</Copy>:null}
+     {running?<Copy muted style={{fontSize:12}}>Tap the FPS overlay to record or stop recording.</Copy>:null}
    </Surface>
    <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, opacity and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
    <ErrorText text={notice||s.error||s.overlayError||s.historyError||q.actionError||q.overlayError}/>
    <Section>Sessions</Section>
  </View>;
- return <><SessionList header={header} enabled={enabled} onOpen={openSession}/>
- <Modal transparent visible={menu&&enabled&&running&&!rec} animationType={reduce?'none':'fade'} onRequestClose={()=>setMenu(false)}>
-  <View style={{flex:1,backgroundColor:'#0008',justifyContent:'flex-end'}}>
-   <SafeAreaView edges={['bottom','left','right']} style={{backgroundColor:p.surface,borderTopLeftRadius:28,borderTopRightRadius:28,padding:22,gap:12}}>
-     <Section>Record FPS</Section><Copy muted>Choose a duration, or stop manually. Monitoring continues afterwards.</Copy>
-     <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{[5,10,15,20].map(n=><View key={n} style={{flexBasis:'47%',flexGrow:1}}><Action title={n+' min'} onPress={()=>{setMenu(false);void q.record(n);}}/></View>)}</View>
-     <Action title="Manual recording" primary onPress={()=>{setMenu(false);void q.record(0);}}/><Action title="Cancel" onPress={()=>setMenu(false)}/>
-   </SafeAreaView></View>
- </Modal></>;
+ return <SessionList header={header} enabled={enabled} onOpen={openSession}/>;
 }
 function Tools({nav}:{nav:Nav}){
  const {p,tap}=useUI(),{included,connection}=useQ();

@@ -107,6 +107,7 @@ jobs:
           "$aapt" dump badging "$APK_PATH" > apk-badging.txt
           grep -F "package: name='com.qtools.originos'" apk-badging.txt
           grep -F "application-label:'QTools'" apk-badging.txt
+          grep -E "^package: name='com.qtools.originos' versionCode='2' versionName='1.0.0'" apk-badging.txt
           # Android may shorten resource paths in optimized APKs. Resolve the
           # actual launcher icon from badging and verify its bytes, not its name.
           python3 - "$APK_PATH" <<'PY'
@@ -185,11 +186,12 @@ jobs:
           mkdir -p production
           "$apksigner" sign --ks "$keystore" --ks-key-alias "$QTOOLS_RELEASE_KEY_ALIAS" \
             --ks-pass env:QTOOLS_RELEASE_STORE_PASSWORD --key-pass env:QTOOLS_RELEASE_KEY_PASSWORD \
-            --out production/QTools-arm64-production.apk generated/android/app/build/outputs/apk/release/app-release.apk
-          "$apksigner" verify --print-certs production/QTools-arm64-production.apk
+            --out production/QTools-v1.0.0-arm64.apk generated/android/app/build/outputs/apk/release/app-release.apk
+          "$apksigner" verify --print-certs production/QTools-v1.0.0-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
+          (cd production && sha256sum QTools-v1.0.0-arm64.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         with:
           name: QTools-arm64-production
-          path: production/QTools-arm64-production.apk
+          path: production/
           if-no-files-found: error

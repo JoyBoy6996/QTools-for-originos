@@ -125,3 +125,10 @@ assert.ok(screens.includes('https://t.me/iqoo_neo10_channel/1235')&&screens.incl
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
 console.log('PASS: About tab, tool tags, prank cleanup, dashboard CPU cache and Game Mode help/readback wiring');
+
+const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('function Tools('));
+assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
+assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
+assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.0.0'));
+console.log('PASS: overlay-only FPS recording UI and release version wiring');
