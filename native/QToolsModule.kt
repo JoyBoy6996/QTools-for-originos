@@ -792,7 +792,9 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             check(result.getInt("remaining")==0){"Daemon recovery incomplete"}
             lastDaemonLaunch=Long.MIN_VALUE
             if(monitorRemote is DaemonFpsProxy){
-                try{checkpoint.disconnect();persistCheckpoint(true)}finally{endCheckpointPolling()}
+                try{checkpoint.disconnect();persistCheckpoint(true)}
+                catch(e:Exception){historyError=e.message?:"Interrupted recording could not be saved"}
+                finally{endCheckpointPolling()}
             }
             val count=result.getInt("stopped")
             if(count==0)"No QTools daemon processes found. You can try Start daemon." else "Stopped "+count+" QTools daemon process(es). You can start the new daemon now."

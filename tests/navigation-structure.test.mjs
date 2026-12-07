@@ -175,7 +175,7 @@ assert.ok(toolModule.includes('Daemon database differs from local state')&&toolM
 const recoveryPolicy=read('native/DaemonRecoveryPolicy.kt'),recoveryEngine=read('native/DaemonRecovery.kt'),recoveryAidl=read('native/IDaemonActivationService.aidl');
 assert.ok(recoveryAidl.includes('String stopAllDaemons() = 1;')&&activationService.includes('DaemonRecovery.stopAll()'));
 assert.ok(recoveryPolicy.includes('processName==name')&&recoveryPolicy.includes('it=="2000"')&&recoveryPolicy.includes('app_process64'));
-assert.ok(recoveryEngine.includes('actual==expected')&&recoveryEngine.includes('OsConstants.SIGTERM')&&recoveryEngine.includes('OsConstants.SIGKILL')&&recoveryEngine.includes('final.isEmpty()'));
+assert.ok(recoveryEngine.includes('actual==expected')&&recoveryEngine.includes('OsConstants.SIGTERM')&&recoveryEngine.includes('OsConstants.SIGKILL')&&recoveryEngine.includes('survivors.isEmpty()'));
 assert.ok(module.includes('forceStopDaemons(consent:Boolean')&&module.includes('check(consent)')&&module.includes('service.stopAllDaemons()')&&module.includes('daemon_activation_v2'));
 assert.ok(providerUI.includes('Force stop all QTools daemons')&&providerUI.includes('bridge.forceStopDaemons(true)')&&!daemonWire.includes('stopAllDaemons'));
 console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');

@@ -34,7 +34,10 @@ internal object DaemonRecovery {
         }catch(e:Exception){
             // A genuinely exited process is harmless. An inaccessible live process
             // is not treated as absent or killed without verification.
-            if(!File(root).exists()&&(e is FileNotFoundException||e is ErrnoException))return null
+            if(e is FileNotFoundException||e is ErrnoException){
+                try{Os.stat(root)}
+                catch(missing:ErrnoException){if(missing.errno==OsConstants.ENOENT||missing.errno==OsConstants.ESRCH)return null}
+            }
             throw IllegalStateException("Cannot verify QTools daemon PID "+pid+"; no signal sent to that PID",e)
         }
     }
@@ -64,8 +67,13 @@ internal object DaemonRecovery {
             seen.addAll(remaining)
             for(p in remaining)signal(p,OsConstants.SIGKILL)
             if(remaining.isNotEmpty())SystemClock.sleep(300)
-            val final=scan(runner)
-            check(final.isEmpty()){"QTools daemon processes still present; retry recovery. No unrelated process was stopped."}
+            var survivors=scan(runner)
+            val until=SystemClock.elapsedRealtime()+1500L
+            while(survivors.isNotEmpty()&&SystemClock.elapsedRealtime()<until){
+                SystemClock.sleep(150)
+                survivors=scan(runner)
+            }
+            check(survivors.isEmpty()){"QTools daemon processes still present; retry recovery. No unrelated process was stopped."}
             return JSONObject().put("stopped",seen.size).put("remaining",0).toString()
         }finally{runner.close()}
     }

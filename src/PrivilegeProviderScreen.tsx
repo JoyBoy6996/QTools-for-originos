@@ -70,7 +70,7 @@ export function PrivilegeProviderPage(){
   {!active&&state?.error&&state.error!=='No activation key yet'?<Copy muted style={{fontSize:12}}>{state.error}</Copy>:null}</Surface>
   <Section>Daemon recovery</Section><Surface>
   <Copy muted>Use this after an update or if the old daemon cannot connect. Start Shizuku in ADB shell mode first. Only verified QTools daemon processes are targeted.</Copy>
-  {activation==='permission'?<Action title="Grant Shizuku permission" disabled={!!busy||q.connectionBusy} onPress={()=>void action('permission')}/>:null}
+  {active&&activation==='permission'?<Action title="Grant Shizuku permission" disabled={!!busy||q.connectionBusy} onPress={()=>void action('permission')}/>:null}
   <Action title={busy==='forceStop'?'Stopping daemons…':'Force stop all QTools daemons'} disabled={!!busy||q.connectionBusy||activation!=='ready'} icon="stop" onPress={()=>showDialog('Force stop all QTools daemons?','Stops older and current QTools daemon processes, even when authentication fails. Active monitoring or recording will be interrupted. Existing game, package and network changes are not automatically undone. Scene, Shizuku and unrelated processes are not targeted.',[{text:'Cancel',style:'cancel'},{text:'Force stop',style:'destructive',onPress:()=>void action('forceStop')}])}/>
   {activation==='offline'?<Copy muted>Start Shizuku to use recovery without rebooting.</Copy>:activation==='wrong_uid'?<Copy muted>Recovery requires Shizuku in ADB shell mode (UID 2000).</Copy>:null}
   </Surface>
