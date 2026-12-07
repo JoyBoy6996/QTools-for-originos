@@ -35,10 +35,10 @@ function Home({nav}:{nav:Nav}){
  {device?<Copy style={{color:device.thermalStatus>=3?p.warning:p.muted,fontSize:13}}>Thermal status · {thermal(device.thermalStatus)}</Copy>:null}</View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
-   <Meter label="CPU usage" value={cpu==null?'—':numberText(cpu,0)+'%'} icon="cpu" amount={cpu} trend={cpuTrend} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/>
-   <Meter label="Memory" value={ram==null?'—':numberText(ram,0)+'%'} icon="memory" amount={ram} trend={ramTrend} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
-   <Meter label="Storage" value={storage==null?'—':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'storage'})}/>
-   <Meter label="Battery temp" value={device?.batteryC==null?'—':numberText(device.batteryC)+'°C'} icon="thermal" amount={null} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
+   <Meter label="CPU usage" value={cpu==null?'√−1':numberText(cpu,0)+'%'} icon="cpu" amount={cpu} trend={cpuTrend} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/>
+   <Meter label="Memory" value={ram==null?'√−1':numberText(ram,0)+'%'} icon="memory" amount={ram} trend={ramTrend} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
+   <Meter label="Storage" value={storage==null?'√−1':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'storage'})}/>
+   <Meter label="Battery temp" value={device?.batteryC==null?'√−1':numberText(device.batteryC)+'°C'} icon="thermal" amount={null} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
  </View>
  <Surface><Row title="Processor & graphics" icon="cpu" subtitle={device?.cpuFrequency==null?'Open hardware details':numberText(device.cpuFrequency/1000,2)+' GHz · highest readable core'} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/>
  <Row title="Display & system" icon="display" subtitle={device?.dashboardDisplayHz==null?'Display details':numberText(device.dashboardDisplayHz,0)+' Hz'} onPress={()=>nav.navigate('Hardware',{group:'display'})}/><Divider/>
@@ -78,7 +78,7 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
  const header=<View style={{gap:14,paddingBottom:14}}>
    <Surface style={{gap:12}}>
      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy muted style={{fontSize:12,letterSpacing:1}}>SYSTEM-WIDE FPS</Copy><Copy style={{fontSize:12,color:running?p.good:p.muted}}>● {stateLabel[s.state]??s.state}</Copy></View>
-     <View style={{flexDirection:'row',alignItems:'baseline',gap:8}}><Copy style={{fontSize:52,fontWeight:'800',color:p.accent,fontVariant:['tabular-nums']}}>{running?numberText(s.fps):'—'}</Copy><Copy muted>FPS</Copy></View>
+     <View style={{flexDirection:'row',alignItems:'baseline',gap:8}}><Copy style={{fontSize:52,fontWeight:'800',color:p.accent,fontVariant:['tabular-nums']}}>{running?numberText(s.fps):'√−1'}</Copy><Copy muted>FPS</Copy></View>
      {running?<Copy muted>{s.foregroundPackage?(q.labels[s.foregroundPackage]??s.foregroundPackage):'Waiting for foreground app'}</Copy>:<Copy muted>Start monitoring to see live presentation FPS.</Copy>}
      {running?<LiveGraph points={live}/>:null}
      {running&&live.every(x=>x.fps==null)?<Copy muted style={{fontSize:12}}>Waiting for measured samples.</Copy>:null}
@@ -102,13 +102,10 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
  </Modal></>;
 }
 function Tools({nav}:{nav:Nav}){
- const {p,tap}=useUI(),{included}=useQ();
- return <PageScroll><Copy muted>Utilities for your device.</Copy>
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
-  <Pressable accessibilityRole="button" onPress={()=>{tap();nav.navigate('Games');}} style={({pressed})=>({width:'47%',minHeight:146,backgroundColor:p.surface,borderRadius:22,padding:18,gap:12,opacity:pressed ? .7 : 1})}>
-   <Glyph name="games" size={34}/><Copy style={{fontWeight:'700',fontSize:19}}>Games</Copy><Copy muted>{included.length} in library</Copy>
-  </Pressable>
- </View></PageScroll>;
+ const {p,tap}=useUI(),{included,connection}=useQ();
+ const cards=[{name:'Games',icon:'games',subtitle:included.length+' in library',open:()=>nav.navigate('Games')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')}];
+ return <PageScroll><View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:connection?.authorized&&connection.connected?p.good:p.muted}}/><Copy muted style={{fontSize:12}}>{connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for advanced tools'}</Copy></View>
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{cards.map(card=><Pressable key={card.name} accessibilityRole="button" onPress={()=>{tap();card.open();}} style={({pressed})=>({width:'47%',minHeight:146,backgroundColor:p.surface,borderRadius:22,padding:18,gap:12,opacity:pressed ? .7 : 1})}><Glyph name={card.icon} size={34}/><Copy style={{fontWeight:'700',fontSize:19}}>{card.name}</Copy><Copy muted>{card.subtitle}</Copy></Pressable>)}</View></PageScroll>;
 }
 export function GamesPage(){
  useVisible('Games');const inset=useSafeAreaInsets();const q=useQ(),{p}=useUI(),[adding,setAdding]=useState(false),[error,setError]=useState('');
@@ -173,14 +170,14 @@ export function PermissionsPage(){
  <Action title="Open Android app settings" onPress={()=>void Linking.openSettings().catch(e=>setError(String(e)))}/><ErrorText text={error||q.connectionError}/></PageScroll>;
 }
 export function AboutPage(){
- useVisible('About');const [version,setVersion]=useState('—');useEffect(()=>{let alive=true;bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
- return <PageScroll><Surface><Copy style={{fontSize:32,fontWeight:'800'}}>QTools</Copy><Copy muted>Version {version} · com.qtools.originos</Copy><Copy>System utilities for Android.</Copy><Copy muted>Offline · rootless · no ads. Measurement availability depends on Android and the device.</Copy></Surface>
+ useVisible('About');const [version,setVersion]=useState('√−1');useEffect(()=>{let alive=true;bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
+ return <PageScroll><Surface><Copy style={{fontSize:32,fontWeight:'800'}}>QTools</Copy><Copy muted>Version {version} · com.qtools.originos</Copy><Copy>System utilities for Android.</Copy><Copy muted>Offline · rootless · no ads. Measurement availability depends on Android and the device. √−1 means a reading is unavailable.</Copy></Surface>
 </PageScroll>;
 }
 export function DiagnosticsPage(){
  useVisible('Diagnostics');const q=useQ(),{p}=useUI(),s=q.snapshot;
  return <PageScroll><Surface><Section>Sampler</Section>{[
- ['State',s.state],['Target',s.packageName??'—'],['Foreground',s.foregroundPackage??'—'],['App switches',s.gameSwitches??0],['Latency reads',s.readCount??0],['Mean read',numberText(s.meanReadMs)+' ms'],['Slowest read',numberText(s.maxReadMs)+' ms'],['Buffer span',numberText(s.bufferSpanMs)+' ms'],['Next delay',numberText(s.nextDelayMs)+' ms'],['Slow reads',s.slowReads??0],['Idle samples',s.idleSamples??0],['Frame intervals',s.frames??0],['Discontinuities',s.gaps??0],['Overlap losses',s.overlapLosses??0],['Layer/reset gaps',s.layerChanges??0],['Largest buffer',s.bufferFrames??0],['Elapsed monitor time',duration(s.elapsedMs)],['Observed current app',duration(s.observedMs)],['App CPU',numberText(s.appCpuMs==null?null:s.appCpuMs/1000)+' s'],['Service CPU',numberText(s.serviceCpuMs==null?null:s.serviceCpuMs/1000)+' s']
+ ['State',s.state],['Target',s.packageName??'√−1'],['Foreground',s.foregroundPackage??'√−1'],['App switches',s.gameSwitches??0],['Latency reads',s.readCount??0],['Mean read',numberText(s.meanReadMs)+' ms'],['Slowest read',numberText(s.maxReadMs)+' ms'],['Buffer span',numberText(s.bufferSpanMs)+' ms'],['Next delay',numberText(s.nextDelayMs)+' ms'],['Slow reads',s.slowReads??0],['Idle samples',s.idleSamples??0],['Frame intervals',s.frames??0],['Discontinuities',s.gaps??0],['Overlap losses',s.overlapLosses??0],['Layer/reset gaps',s.layerChanges??0],['Largest buffer',s.bufferFrames??0],['Elapsed monitor time',duration(s.elapsedMs)],['Observed current app',duration(s.observedMs)],['App CPU',numberText(s.appCpuMs==null?null:s.appCpuMs/1000)+' s'],['Service CPU',numberText(s.serviceCpuMs==null?null:s.serviceCpuMs/1000)+' s']
  ].map(([label,value],i)=><React.Fragment key={label}>{i>0?<Divider/>:null}<Row title={String(label)} tail={<Copy muted style={{maxWidth:'50%',textAlign:'right'}}>{value}</Copy>}/></React.Fragment>)}
  <Copy muted>CPU counters exclude dumpsys child processes. Missing frame intervals are excluded from statistics.</Copy>{s.layer||s.lastRenderingLayer?<Copy muted>{s.layer??s.lastRenderingLayer}</Copy>:null}</Surface>
  <Section>Debug tools</Section><Action title="List rendering layers" disabled={q.running||q.busy} onPress={()=>void q.run(n=>n.layers())}/>

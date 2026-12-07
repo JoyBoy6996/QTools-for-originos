@@ -401,10 +401,10 @@ class FpsOverlayService : Service() {
 
     private inner class FpsView : View(windowContext) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var fps = "—"
-        private var average = "—"
-        private var low = "—"
-        private var frameTime = "—"
+        private var fps = "√−1"
+        private var average = "√−1"
+        private var low = "√−1"
+        private var frameTime = "√−1"
         private var graph = FloatArray(0)
         private var style = OverlaySettings()
         private var signature = ""
@@ -414,13 +414,13 @@ class FpsOverlayService : Service() {
         fun update(j: JSONObject, settings: OverlaySettings, record: JSONObject?, choosingDuration: Boolean) {
             fun format(name: String): String {
                 val number = j.optDouble(name, Double.NaN)
-                return if (number.isFinite()) String.format(Locale.US, "%.1f", number) else "—"
+                return if (number.isFinite()) String.format(Locale.US, "%.1f", number) else "√−1"
             }
             val nextFps = format("fps")
             val nextAvg = format("average")
             val nextLow = format("low")
             val frame = j.optDouble("fps", Double.NaN)
-            val nextTime = if (frame.isFinite() && frame > 0) String.format(Locale.US, "%.2f", 1000 / frame) else "—"
+            val nextTime = if (frame.isFinite() && frame > 0) String.format(Locale.US, "%.2f", 1000 / frame) else "√−1"
             val array = j.optJSONArray("frameTimes")
             val nextGraph = if (settings.graph && array != null) FloatArray(min(60, array.length())) {
                 array.optDouble(array.length() - min(60, array.length()) + it, 0.0).toFloat()

@@ -23,9 +23,9 @@ export function appendLive(points:LivePoint[],at:number,fps:unknown,reset=false)
   return [...kept,next];
 }
 export const percent=(used:unknown,total:unknown)=>typeof used==='number'&&typeof total==='number'&&Number.isFinite(used)&&Number.isFinite(total)&&total>0?Math.max(0,Math.min(100,100*used/total)):null;
-export const numberText=(v:unknown,digits=1)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(digits):'—';
+export const numberText=(v:unknown,digits=1)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(digits):'√−1';
 export function duration(ms:unknown){
-  if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return '—';
+  if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return '√−1';
   const n=Math.floor(ms/1000),d=Math.floor(n/86400),h=Math.floor(n/3600)%24,m=Math.floor(n/60)%60,s=n%60;
   return [d?d+'d':'',h?h+'h':'',m?m+'m':'',s||(!d&&!h&&!m)?s+'s':''].filter(Boolean).join(' ');
 }

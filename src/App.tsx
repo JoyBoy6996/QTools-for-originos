@@ -8,6 +8,8 @@ import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
 import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,AboutPage,DiagnosticsPage} from './Screens';
 import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScreen';
+import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './AppManager';
+import {ShellPage} from './ShellScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
@@ -24,6 +26,11 @@ function Navigator(){
  <Stack.Navigator screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'700'}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
+ <Stack.Screen name="AppManager" component={AppManagerPage} options={{title:"App Manager"}}/>
+ <Stack.Screen name="AppDetails" component={AppDetailsPage} options={{title:"App details"}}/>
+ <Stack.Screen name="AppHistory" component={AppHistoryPage} options={{title:"Operation history"}}/>
+ <Stack.Screen name="ApkInstall" component={ApkInstallPage} options={{title:"Install APKs"}}/>
+ <Stack.Screen name="Shell" component={ShellPage} options={{title:"ADB Shell"}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>
  <Stack.Screen name="Session" component={SessionPage} options={{title:'Session details'}}/>
  <Stack.Screen name="ReportDetails" component={ReportDetailsPage} options={{title:"More metrics"}}/>

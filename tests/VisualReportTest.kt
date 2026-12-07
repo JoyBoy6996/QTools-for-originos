@@ -15,7 +15,7 @@ class VisualReportTest {
         val d=VisualReport.Data(legacy())
         assertEquals(8,d.metrics().size)
         assertEquals("119.2",d.metrics()[2].value)
-        assertEquals("—",d.metrics()[7].value)
+        assertEquals("√−1",d.metrics()[7].value)
         assertEquals(2,d.primary().size)
         assertEquals(66.0,d.primary()[1].series[0].points[0].max,0.001)
         assertTrue(d.primary()[1].spikes)

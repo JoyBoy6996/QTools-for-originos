@@ -101,11 +101,11 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  const warnings=analysis(item,validThreshold?soc:90,validThreshold?batt:45);
  const available=secondaryKinds.filter(k=>compactSeries(item,k).length>0);
  return <><Surface style={{padding:12}}>{available.length?available.map(k=><Row key={k} title={chartTitles[k]} onPress={()=>onFull(k)}/>):<Copy muted>No additional recorded graphs.</Copy>}</Surface>{warnings.length?<Surface><Copy style={{fontWeight:'700',color:p.warning}}>Performance observations</Copy>{warnings.map(w=><Copy key={w}>{w}</Copy>)}</Surface>:null}
- {t?.metadata?<Fold title="Recorded device information">{Object.entries(t.metadata).map(([k,v])=><Row key={k} title={k} tail={<Copy style={{maxWidth:'58%',textAlign:'right'}}>{String(v??'—')}</Copy>}/>)}</Fold>:null}
+ {t?.metadata?<Fold title="Recorded device information">{Object.entries(t.metadata).map(([k,v])=><Row key={k} title={k} tail={<Copy style={{maxWidth:'58%',textAlign:'right'}}>{String(v??'√−1')}</Copy>}/>)}</Fold>:null}
   <Fold title="Performance" initial subtitle="FPS, frame pacing and stability">
  <Stats items={[[ '5% low',fmt(stat?.low5)],[stat?'1% low':'Recent 1% low',fmt(item.low)],['0.1% low',fmt(stat?.low01)],['Interval jitter',fmt(stat?.jitter)+'%']]}/>
- <Stats items={[[item.minimumKind==='interval'?'Min interval FPS':'Minimum FPS',fmt(item.minimum)],['Max interval FPS',fmt(item.maximum)],['P50 (ms)',fmt(stat?.p50,2)],['P95 (ms)',fmt(stat?.p95,2)],['P99 (ms)',fmt(stat?.p99,2)],['P99.9 (ms)',fmt(stat?.p999,2)],['Over 33.3ms',String(stat?.over33??'—')],['Over 50ms',String(stat?.over50??'—')],['Over 100ms',String(stat?.over100??'—')]]}/>
- {stat?.ranges?<Surface><Copy style={{fontWeight:'700'}}>Presentation interval distribution</Copy>{['≤8.33ms','8.33–16.67ms','16.67–33.33ms','33.33–50ms','>50ms'].map((n,i)=><Row key={n} title={n} tail={<Copy>{fmt(100*(stat.ranges?.[i]??0)/Math.max(1,item.frames??1))}% · {stat.rangeMs?duration(stat.rangeMs[i]):'—'}</Copy>}/>)}</Surface>:null}
+ <Stats items={[[item.minimumKind==='interval'?'Min interval FPS':'Minimum FPS',fmt(item.minimum)],['Max interval FPS',fmt(item.maximum)],['P50 (ms)',fmt(stat?.p50,2)],['P95 (ms)',fmt(stat?.p95,2)],['P99 (ms)',fmt(stat?.p99,2)],['P99.9 (ms)',fmt(stat?.p999,2)],['Over 33.3ms',String(stat?.over33??'√−1')],['Over 50ms',String(stat?.over50??'√−1')],['Over 100ms',String(stat?.over100??'√−1')]]}/>
+ {stat?.ranges?<Surface><Copy style={{fontWeight:'700'}}>Presentation interval distribution</Copy>{['≤8.33ms','8.33–16.67ms','16.67–33.33ms','33.33–50ms','>50ms'].map((n,i)=><Row key={n} title={n} tail={<Copy>{fmt(100*(stat.ranges?.[i]??0)/Math.max(1,item.frames??1))}% · {stat.rangeMs?duration(stat.rangeMs[i]):'√−1'}</Copy>}/>)}</Surface>:null}
  <Copy muted style={{fontSize:12}}>Full-session percentiles and slow-tail FPS are histogram estimates. Jitter is frame-interval coefficient of variation (standard deviation / mean × 100). Long intervals are not deadline-jank counts.</Copy>
  
  </Fold>
@@ -116,7 +116,7 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  {!validThreshold?<ErrorText text="Enter CPU/GPU 40–150°C and battery 20–80°C; defaults used until valid."/>:null}
  </Fold>
  <Fold title="Battery & power" subtitle="Device-wide energy and discharge">
- <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Net drain',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'—'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'—'],['FPS/W',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Power coverage',finite(t?.powerCoverageMs)?fmt(100*(t?.powerCoverageMs??0)/total)+'%':'—']]}/>
+ <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Net drain',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'√−1'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'√−1'],['FPS/W',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Power coverage',finite(t?.powerCoverageMs)?fmt(100*(t?.powerCoverageMs??0)/total)+'%':'√−1']]}/>
  
  <Copy muted style={{fontSize:12}}>Signed battery power is voltage × current; negative means discharge. Energy integrates adjacent valid readings only, excluding gaps and sign crossings. FPS/W requires at least 80% measured FPS and discharge coverage; it is a device-wide approximation.</Copy>
  </Fold>
@@ -128,9 +128,9 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  <Fold title="Applications & measurement quality" subtitle="Observed application performance and source coverage">
  {(item.appStats??[]).map(a=><View key={a.packageName} style={{gap:4}}><Row title={labels[a.packageName]??a.packageName} subtitle={'Observed '+duration(a.observedMs)+' · '+a.frames+' intervals'} tail={<Copy>{fmt(a.average)} FPS</Copy>}/><Divider/></View>)}
  {!item.appStats?.length?<Copy muted>{(item.apps??[item.packageName]).map(a=>labels[a]??a).join(', ')}</Copy>:null}
- <Copy muted>Detected foreground changes: {t?.appEvents?.length??'—'}. Observed time does not equal app dwell time.</Copy>
+ <Copy muted>Detected foreground changes: {t?.appEvents?.length??'√−1'}. Observed time does not equal app dwell time.</Copy>
  {(t?.appEvents??[]).slice(0,512).map((e,i)=><Row key={i} title={labels[e.packageName]??e.packageName} tail={<Copy muted>{duration(e.ms)}</Copy>}/>)}
- <Stats items={[[ 'Elapsed',duration(total)],['Observed',duration(item.observedMs)],['Read errors',String(t?.failedReads??'—')],['Discarded',String(t?.discardedSamples??'—')],['Hardware resolution',t?fmt(t.bucketMs/1000,1)+'s':'—']]}/>
+ <Stats items={[[ 'Elapsed',duration(total)],['Observed',duration(item.observedMs)],['Read errors',String(t?.failedReads??'√−1')],['Discarded',String(t?.discardedSamples??'√−1')],['Hardware resolution',t?fmt(t.bucketMs/1000,1)+'s':'√−1']]}/>
  {Object.entries(tracks).map(([k,v])=><Row key={k} title={k} subtitle={(v.sources??[]).join(', ')} tail={<Copy muted>{fmt(100*v.coveredMs/total,0)}%</Copy>}/>)}
  <Copy muted>Coverage is an estimate from adjacent valid samples. Missing values are not replaced with zero. Long recordings use bounded min/mean/max buckets.</Copy>
  </Fold>

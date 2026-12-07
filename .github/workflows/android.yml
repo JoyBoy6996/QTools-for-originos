@@ -41,6 +41,7 @@ jobs:
           node --experimental-strip-types tests/report-model.test.mjs
           node --experimental-strip-types tests/compact-report.test.mjs
           node --experimental-strip-types tests/quality-model.test.mjs
+          node --experimental-strip-types tests/tools-model.test.mjs
           # Pure models are type-checked before expensive Android generation below.
       - name: Generate Android project
         run: bash scripts/bootstrap.sh
@@ -87,6 +88,8 @@ jobs:
 
           apk = Path(sys.argv[1])
           with ZipFile(apk) as archive:
+              assert archive.read('assets/uad/uad_lists.json') == Path('assets/uad/uad_lists.json').read_bytes(), 'UAD database missing or changed'
+              assert archive.read('assets/uad/LICENSE') == Path('assets/uad/LICENSE').read_bytes(), 'UAD license missing or changed'
               bundle = archive.getinfo('assets/index.android.bundle')
               if bundle.file_size == 0:
                   raise SystemExit('The JavaScript bundle is empty')

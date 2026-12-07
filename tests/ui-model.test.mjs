@@ -29,6 +29,6 @@ assert.deepEqual(appendLive(points,3000,144,true),[{at:3000,fps:144}]);
 for(let i=1;i<200;i++)points=appendLive(points,3000+i*500,120);
 assert.ok(points.length<=61);assert.ok(points.at(-1).at-points[0].at<=30000);
 assert.equal(percent(1,0),null);assert.equal(percent(null,100),null);assert.equal(percent(200,100),100);assert.equal(percent(30,100),30);
-assert.equal(numberText(0),'0.0');assert.equal(numberText(null),'—');
-assert.equal(duration(648575000),'7d 12h 9m 35s');assert.equal(duration(66000),'1m 6s');assert.equal(duration(undefined),'—');
+assert.equal(numberText(0),'0.0');assert.equal(numberText(null),'√−1');
+assert.equal(duration(648575000),'7d 12h 9m 35s');assert.equal(duration(66000),'1m 6s');assert.equal(duration(undefined),'√−1');
 console.log('PASS: '+combos+' theme/accent/system combinations, text contrast, validated preferences, bounded live series and formats');

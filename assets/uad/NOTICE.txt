@@ -1,0 +1,6 @@
+Unmodified Universal Android Debloater Next Generation package database
+Source: https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation
+Revision: 61fda8ba7b07aff0fb1351e705455ae3961fb868
+Original path: resources/assets/uad_lists.json
+Git blob: 20d344aacb4ce1eea89f31ecb24015afaa8d363c
+License: GPL-3.0; see accompanying LICENSE. Database source is included in this repository and distributed as a separate data asset. QTools uses the database as advisory input to its independent protective policy. No guarantee of removability.

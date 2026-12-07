@@ -1,0 +1,238 @@
+package com.qtools.originos
+
+import android.app.Activity
+import android.app.usage.StorageStatsManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.provider.Settings
+import com.facebook.react.modules.core.DeviceEventManagerModule
+import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.bridge.LifecycleEventListener
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.zip.ZipFile
+
+/** Separate module and workers; never block the FPS checkpoint/metrics workers. */
+class QToolsUtilities(private val context:ReactApplicationContext):ReactContextBaseJavaModule(context){
+    override fun getName()="QToolsUtilities"
+    private val main=Handler(Looper.getMainLooper())
+    private val packageWorker=Executors.newSingleThreadExecutor()
+    private val shellWorker=Executors.newSingleThreadExecutor()
+    private val storageWorker=Executors.newSingleThreadExecutor()
+    private val packages=ToolsAccess(context,PackageService::class.java,"package_tools"){IPackageService.Stub.asInterface(it)}
+    private val shell=ToolsAccess(context,ShellService::class.java,"shell_tools"){IShellService.Stub.asInterface(it)}
+    private val user=Process.myUid()/100000
+    private val pm=context.packageManager
+    private val prefs=context.getSharedPreferences("qtools_tools",android.content.Context.MODE_PRIVATE)
+    private val storage=ToolStorage(context)
+    private var configuredBinder:android.os.IBinder?=null
+    private var configuredRevision:String?=null
+    @Volatile private var closed=false
+    private var installRequest:Promise?=null
+    private val installCode=0x5151
+    private var shellId:String?=null
+    private val activityEvents=object:BaseActivityEventListener(){
+        override fun onActivityResult(activity:Activity,requestCode:Int,resultCode:Int,data:Intent?){
+            if(requestCode!=installCode)return
+            val p=installRequest?:return;installRequest=null
+            if(resultCode!=Activity.RESULT_OK){p.resolve(null);return}
+            val uris=mutableListOf<Uri>()
+            val clip=data?.clipData
+            if(clip!=null)for(i in 0 until clip.itemCount)clip.getItemAt(i).uri?.let{uris.add(it)}
+            else data?.data?.let{uris.add(it)}
+            submit(storageWorker,p){ToolInstaller.install(context,uris)}
+        }
+    }
+    private var watching=false
+    private val changes=object:BroadcastReceiver(){
+        override fun onReceive(c:Context,intent:Intent){
+            try{context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("qtools.packagesChanged",null)}catch(_:Exception){}
+        }
+    }
+    @ReactMethod fun watchPackages(enabled:Boolean){
+        main.post{
+            if(enabled&&!watching&&!closed){
+                val filter=IntentFilter().apply{addAction(Intent.ACTION_PACKAGE_ADDED);addAction(Intent.ACTION_PACKAGE_REMOVED);addAction(Intent.ACTION_PACKAGE_CHANGED);addDataScheme("package")}
+                try{androidx.core.content.ContextCompat.registerReceiver(context,changes,filter,androidx.core.content.ContextCompat.RECEIVER_EXPORTED);watching=true}catch(_:Exception){}
+            }else if(!enabled&&watching){try{context.unregisterReceiver(changes)}catch(_:Exception){};watching=false}
+        }
+    }
+    private val lifecycle=object:LifecycleEventListener{
+        override fun onHostResume(){}
+        override fun onHostPause(){releaseShellInternal()}
+        override fun onHostDestroy(){releaseShellInternal()}
+    }
+    override fun initialize(){super.initialize();context.addActivityEventListener(activityEvents);context.addLifecycleEventListener(lifecycle)}
+    private fun submit(worker:java.util.concurrent.ExecutorService,p:Promise,work:()->Any?){
+        if(closed){p.reject("CLOSED","QTools closed");return}
+        try{worker.execute{try{p.resolve(work())}catch(e:Exception){p.reject("TOOLS",e.message?:e.javaClass.simpleName,e)}}}
+        catch(e:Exception){p.reject("TOOLS",e)}
+    }
+    private fun packageService():IPackageService{
+        var s=packages.get();var rev=UadUpdate.revision(context)
+        if(configuredBinder!=s.asBinder()||configuredRevision!=rev){
+            if(rev!=null){
+                val candidate=rev
+                try{
+                    val file=UadUpdate.file(context,candidate)
+                    require(file.isFile&&file.length() in 100..4_000_000)
+                    ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,candidate)}
+                }catch(_:Exception){
+                    // Invalid local update must never leave operations without the bundled baseline.
+                    UadUpdate.prefs(context).edit().remove("uadRevision").commit()
+                    packages.disconnect();s=packages.get();rev=null
+                }
+            }
+            configuredBinder=s.asBinder();configuredRevision=rev
+        }
+        return s
+    }
+    private fun packageCall(p:Promise,work:(IPackageService)->Any?)=submit(packageWorker,p){
+        try{work(packageService())}finally{packages.idleAfter()}
+    }
+    private fun localInfo(pkg:String,permissions:Boolean=false):PackageInfo?=try{
+        pm.getPackageInfo(pkg,PackageManager.MATCH_UNINSTALLED_PACKAGES or (if(permissions)PackageManager.GET_PERMISSIONS else 0))
+    }catch(_:Exception){null}
+    private fun version(p:PackageInfo)=if(Build.VERSION.SDK_INT>=28)p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong()
+    private fun apkFiles(a:ApplicationInfo):List<File>?{
+        val base=a.sourceDir?:return null
+        val files=(listOf(base)+(a.splitSourceDirs?.toList()?:emptyList())).distinct().map{File(it)}
+        return files.takeIf{it.isNotEmpty()&&it.all{f->f.isFile&&f.length()>0}}
+    }
+    private fun metadata(row:JSONObject,detail:Boolean):JSONObject{
+        val pkg=row.getString("pkg");val info=localInfo(pkg,detail);val a=info?.applicationInfo
+        row.put("label",try{if(a!=null)pm.getApplicationLabel(a).toString()else pkg}catch(_:Exception){pkg})
+        row.put("version",info?.versionName?:JSONObject.NULL)
+        row.put("versionCode",info?.let{version(it)}?:JSONObject.NULL)
+        row.put("installedAt",info?.firstInstallTime?.takeIf{it>0}?:JSONObject.NULL)
+        row.put("updatedAt",info?.lastUpdateTime?.takeIf{it>0}?:JSONObject.NULL)
+        val files=if(a!=null)apkFiles(a)else null
+        row.put("apkBytes",files?.sumOf{it.length()}?:JSONObject.NULL)
+        row.put("launchable",row.optBoolean("installed")&&try{pm.getLaunchIntentForPackage(pkg)!=null}catch(_:Exception){false})
+        if(detail){
+            row.put("targetSdk",a?.targetSdkVersion?:JSONObject.NULL).put("minSdk",a?.minSdkVersion?:JSONObject.NULL)
+            row.put("installer",try{if(Build.VERSION.SDK_INT>=30)pm.getInstallSourceInfo(pkg).installingPackageName?:JSONObject.NULL else @Suppress("DEPRECATION") (pm.getInstallerPackageName(pkg)?:JSONObject.NULL)}catch(_:Exception){JSONObject.NULL})
+            row.put("parts",files?.let{JSONArray(it.map{f->JSONObject().put("name",f.name).put("bytes",f.length())})}?:JSONObject.NULL)
+            val arch=linkedSetOf<String>();var readAll=files!=null
+            for(file in files?:emptyList())try{ZipFile(file).use{zip->val e=zip.entries();while(e.hasMoreElements()){val name=e.nextElement().name;if(name.startsWith("lib/")&&name.endsWith(".so"))arch.add(name.substringAfter("lib/").substringBefore('/'))}}}catch(_:Exception){readAll=false}
+            row.put("architectures",if(readAll)JSONArray(arch.toList().sorted())else JSONObject.NULL)
+            val perms=JSONArray()
+            info?.requestedPermissions?.forEachIndexed{i,name->perms.put(JSONObject().put("name",name).put("granted",info.requestedPermissionsFlags?.getOrNull(i)?.let{(it and PackageInfo.REQUESTED_PERMISSION_GRANTED)!=0}?:JSONObject.NULL))}
+            row.put("permissions",if(info!=null)perms else JSONObject.NULL)
+            if(Build.VERSION.SDK_INT>=26&&a!=null&&row.optBoolean("installed"))try{
+                val mgr=context.getSystemService(StorageStatsManager::class.java)
+                val stats=mgr?.queryStatsForPackage(a.storageUuid,pkg,Process.myUserHandle())
+                if(stats!=null)row.put("storage",JSONObject().put("appBytes",stats.appBytes).put("dataBytes",stats.dataBytes).put("cacheBytes",stats.cacheBytes))
+            }catch(_:Exception){}
+        }
+        return row
+    }
+    @ReactMethod fun inventory(p:Promise)=packageCall(p){s->
+        val result=JSONObject(s.inventory(user));val rows=result.getJSONArray("rows")
+        for(i in 0 until rows.length())metadata(rows.getJSONObject(i),false)
+        result.toString()
+    }
+    @ReactMethod fun inspectPackage(pkg:String,p:Promise)=packageCall(p){s->metadata(JSONObject(s.inspect(pkg,user)),true).toString()}
+    private fun log(pkg:String,action:String,result:JSONObject)=ToolHistory.append(context,pkg,action,user,result)
+    @ReactMethod fun packageAction(pkg:String,action:String,risk:String,p:Promise)=packageCall(p){s->
+        val result=try{JSONObject(s.change(pkg,user,action,risk))}catch(e:Exception){JSONObject().put("ok",false).put("message",e.message?:"Operation failed")}
+        log(pkg,action,result);result.toString()
+    }
+    @ReactMethod fun packageHistory(p:Promise)=submit(packageWorker,p){ToolHistory.read(context)}
+    @ReactMethod fun clearPackageHistory(p:Promise)=submit(packageWorker,p){ToolHistory.clear(context);true}
+    @ReactMethod fun backupApk(pkg:String,p:Promise)=packageCall(p){s->
+        val before=localInfo(pkg)?.let{version(it)}?:error("Package version unavailable; backup cannot be verified")
+        try{
+            val path=storage.backup(s,pkg,user){localInfo(pkg)?.let{version(it)}==before}
+            log(pkg,"backup",JSONObject().put("ok",true).put("message",path));path
+        }catch(e:Exception){log(pkg,"backup",JSONObject().put("ok",false).put("message",e.message?:"Backup failed"));throw e}
+    }
+    @ReactMethod fun databaseUpdate(p:Promise)=submit(packageWorker,p){
+        var temp:File?=null
+        try{
+            val (revision,file)=UadUpdate.fetch(context);temp=file
+            // Use the raw binding here so a corrupted previously saved update can be recovered.
+            val s=packages.get()
+            val result=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,revision)}
+            UadUpdate.commit(context,revision,file)
+            configuredBinder=s.asBinder();configuredRevision=revision
+            result
+        }catch(e:Exception){configuredBinder=null;configuredRevision=null;packages.disconnect();throw e}
+        finally{temp?.delete();packages.idleAfter()}
+    }
+    @ReactMethod fun databaseNotice(p:Promise)=submit(storageWorker,p){
+        context.assets.open("uad/NOTICE.txt").bufferedReader().use{it.readText()}+"\n"+context.assets.open("uad/LICENSE").bufferedReader().use{it.readText()}
+    }
+    @ReactMethod fun exportToolText(kind:String,content:String,p:Promise)=submit(storageWorker,p){storage.text(kind,content)}
+    @ReactMethod fun copyText(value:String,p:Promise){
+        main.post{try{require(value.length<=1_100_000);val mgr=context.getSystemService(ClipboardManager::class.java)?:error("Clipboard unavailable");mgr.setPrimaryClip(ClipData.newPlainText("QTools",value));p.resolve(true)}catch(e:Exception){p.reject("CLIPBOARD",e)}}
+    }
+    @ReactMethod fun openAppInfo(pkg:String,p:Promise){
+        main.post{try{require(PackagePolicy.validPackage.matches(pkg));(currentActivity?:error("Open QTools first")).startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));p.resolve(true)}catch(e:Exception){p.reject("APP_INFO",e)}}
+    }
+    @ReactMethod fun installerSettings(p:Promise){
+        main.post{try{(currentActivity?:error("Open QTools first")).startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+context.packageName)));p.resolve(true)}catch(e:Exception){p.reject("INSTALL",e)}}
+    }
+    @ReactMethod fun chooseInstall(p:Promise){
+        main.post{if(installRequest!=null){p.reject("INSTALL","Picker already open");return@post}
+            try{
+                require(Build.VERSION.SDK_INT>=28){"APK installation requires Android 9 or newer"}
+                check(pm.canRequestPackageInstalls()){"Allow QTools to install unknown apps first"}
+                val a=currentActivity?:error("Open QTools first")
+                installRequest=p
+                a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),installCode)
+            }catch(e:Exception){installRequest=null;p.reject("INSTALL",e)}
+        }
+    }
+    @ReactMethod fun installationStatus(p:Promise)=submit(storageWorker,p){ToolInstaller.status(context)}
+    @ReactMethod fun continueInstall(p:Promise){
+        main.post{try{val intent=ToolInstallReceiver.pending?:error("Installer confirmation unavailable; cancel and retry");(currentActivity?:error("Open QTools first")).startActivity(intent);p.resolve(true)}catch(e:Exception){p.reject("INSTALL",e)}}
+    }
+    @ReactMethod fun cancelInstall(p:Promise)=submit(storageWorker,p){
+        val o=JSONObject(ToolInstaller.status(context));val id=o.optInt("session",-1)
+        if(id>=0&&o.optString("state") in setOf("submitted","confirmation")){
+            pm.packageInstaller.abandonSession(id);ToolInstallReceiver.pending=null
+            o.put("state","failed").put("message","Installation cancelled; refresh to confirm");prefs.edit().putString(ToolInstallReceiver.KEY,o.toString()).commit()
+        };o.toString()
+    }
+    @ReactMethod fun shellIdentity(p:Promise)=submit(shellWorker,p){try{shell.get().identity()}finally{shell.idleAfter()}}
+    @ReactMethod fun startShell(command:String,p:Promise)=submit(shellWorker,p){
+        try{val result=JSONObject(shell.get().start(command));shellId=result.getString("id");if(result.optString("state")!="running"&&!result.optBoolean("more")){shellId=null;shell.disconnect()}else shell.idleAfter(40000);result.toString()}catch(e:Exception){shell.disconnect();throw e}
+    }
+    @ReactMethod fun readShell(id:String,after:Double,p:Promise)=submit(shellWorker,p){
+        try{val result=JSONObject(shell.get().read(id,after.toLong()));if(result.optString("state")!="running"&&!result.optBoolean("more")){shellId=null;shell.disconnect()}else shell.idleAfter(40000);result.toString()}catch(e:Exception){shell.disconnect();throw e}
+    }
+    @ReactMethod fun cancelShell(id:String,p:Promise)=submit(shellWorker,p){try{shell.get().cancel(id);true}finally{shell.idleAfter(40000)}}
+    private fun releaseShellInternal(){
+        try{shellWorker.execute{try{val id=shellId;if(id!=null)shell.get().cancel(id)}catch(_:Exception){}finally{shellId=null;shell.disconnect()}}}catch(_:Exception){}
+    }
+    @ReactMethod fun releaseShell(){releaseShellInternal()}
+    @ReactMethod fun loadToolPrefs(p:Promise)=submit(storageWorker,p){prefs.getString("ui","{}")?:"{}"}
+    @ReactMethod fun saveToolPrefs(raw:String,p:Promise)=submit(storageWorker,p){
+        require(raw.length<=1_000_000){"Tool history too large"};val patch=JSONObject(raw);val data=JSONObject(prefs.getString("ui","{}")?:"{}");for(key in listOf("manager","shell"))if(patch.has(key))data.put(key,patch.getJSONObject(key));check(data.toString().length<=1_000_000);check(prefs.edit().putString("ui",data.toString()).commit());true
+    }
+    override fun invalidate(){
+        closed=true;context.removeActivityEventListener(activityEvents);context.removeLifecycleEventListener(lifecycle)
+        watchPackages(false);main.post{installRequest?.reject("CLOSED","QTools closed");installRequest=null}
+        packages.close();shell.close();packageWorker.shutdownNow();shellWorker.shutdownNow();storageWorker.shutdownNow();super.invalidate()
+    }
+}
