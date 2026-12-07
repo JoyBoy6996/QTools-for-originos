@@ -30,7 +30,7 @@ s=s.replace(needle,needle+'\n  override fun onCreate(savedInstanceState: android
 p.write_text(s)
 p=Path('android/app/build.gradle')
 s=p.read_text()
-s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"',1)
+s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"',1)
 s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
 s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
@@ -48,10 +48,12 @@ permissions = '''    <uses-permission android:name="android.permission.ACCESS_NE
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 '''
 s = s.replace('    <application', permissions + '    <application', 1)
 queries = '''    <queries>
+        <package android:name="com.vivo.networkstate" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

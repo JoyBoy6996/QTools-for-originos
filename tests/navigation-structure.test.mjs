@@ -92,3 +92,12 @@ assert.ok(overlayView.includes('text(fps, baseW / 2f')&&overlayView.includes('te
 assert.ok(packageService.includes('queryStatsForPackage')&&toolModule.includes('ACTION_USAGE_ACCESS_SETTINGS'));
 assert.ok(manager.includes('storageBreakdown(a.storage)')&&manager.includes('Allow Usage Access'));
 console.log('PASS: simplified interactive overlay and storage fallback wiring (static checks)');
+
+const networkScreen=read('src/NetworkLockScreen.tsx'),networkModule=read('native/NetworkLockModule.kt'),networkTransaction=read('native/NetworkLockTransaction.kt');
+assert.ok(app.includes('<Stack.Screen name="NetworkLock"'));
+assert.ok(screens.includes("nav.navigate('NetworkLock')")&&screens.includes('BETA'));
+assert.ok(networkModule.includes('Cellinfo_Lockrat_Lockband')&&networkModule.includes('BandLockActivity')&&!networkModule.includes('BandLockExtActivity'));
+assert.ok(networkModule.includes('noBackupFilesDir')&&networkModule.includes('active.compareAndSet(false,true)'));
+assert.ok(networkTransaction.includes('finally {cleanup=recover(store)}'));
+assert.ok(networkScreen.includes('Restore previous assistant')&&app.includes('checkNetworkRecovery'));
+console.log('PASS: Beta network lock route, fixed targets, serialized transaction and private recovery wiring');

@@ -10,19 +10,21 @@ import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPa
 import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScreen';
 import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './AppManager';
 import {ShellPage} from './ShellScreen';
+import {NetworkLockPage} from './NetworkLockScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
 function Navigator(){
- const {p,ready,reduce}=useUI();
- const checking=useRef(false),pending=useRef(false);
+ const {p,ready,reduce,showDialog}=useUI();
+ const checking=useRef(false),pending=useRef(false),recoverySeen=useRef(false),recoveryReading=useRef(false);
+ const checkNetworkRecovery=useCallback(async()=>{if(recoveryReading.current||!navigationRef.isReady())return;recoveryReading.current=true;try{const state=JSON.parse(await NativeModules.QToolsNetworkLock.status());if(state.busy)return;if(!state.recovery){recoverySeen.current=false;return;}if(navigationRef.getCurrentRoute()?.name==='NetworkLock'||recoverySeen.current)return;recoverySeen.current=true;showDialog('Assistant recovery required','A previous Network Lock request may have left your assistant configuration changed. Open Network Lock to review and restore it. No network settings will be changed.',[{text:'Later',style:'cancel'},{text:'Open recovery',onPress:()=>{if(navigationRef.isReady())navigationRef.navigate('NetworkLock');}}]);}catch{}finally{recoveryReading.current=false;}},[showDialog]);
  const openCompleted=useCallback(async function drain(){if(!navigationRef.isReady())return;if(checking.current){pending.current=true;return;}checking.current=true;try{const id=await NativeModules.QTools.consumeCompletedSession();if(typeof id==='string'&&id&&navigationRef.isReady()){const route=navigationRef.getCurrentRoute();if(route?.name!=='Session'||(route.params as {id?:string}|undefined)?.id!==id)navigationRef.navigate('Session',{id});}}catch{}finally{checking.current=false;if(pending.current){pending.current=false;void drain();}}},[]);
- useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active')void openCompleted();});return()=>{event.remove();app.remove();};},[openCompleted]);
+ useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
  if(!ready)return <View style={{flex:1,backgroundColor:p.bg,justifyContent:'center'}}><StatusBar barStyle={p.light?'dark-content':'light-content'}/><Loading text="Opening QTools…"/></View>;
  const base=p.light?DefaultTheme:DarkTheme;
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>
- <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>void openCompleted()}>
+ <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>{void openCompleted();void checkNetworkRecovery();}}>
  <Stack.Navigator screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'700'}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
@@ -31,6 +33,7 @@ function Navigator(){
  <Stack.Screen name="AppHistory" component={AppHistoryPage} options={{title:"Operation history"}}/>
  <Stack.Screen name="ApkInstall" component={ApkInstallPage} options={{title:"Install APKs"}}/>
  <Stack.Screen name="Shell" component={ShellPage} options={{title:"ADB Shell"}}/>
+ <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock · Beta"}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>
  <Stack.Screen name="Session" component={SessionPage} options={{title:'Session details'}}/>
  <Stack.Screen name="ReportDetails" component={ReportDetailsPage} options={{title:"More metrics"}}/>
