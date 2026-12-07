@@ -1,5 +1,5 @@
 import React, {useEffect, useState, useCallback, useRef} from 'react';
-import {Alert,AppState,DeviceEventEmitter,NativeModules,Pressable,View,FlatList,ScrollView} from 'react-native';
+import {Alert,AppState,DeviceEventEmitter,NativeModules,Pressable,View,FlatList,ScrollView,RefreshControl} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -8,6 +8,7 @@ import {useUI,Copy,Section,Surface,Row,Divider,Action,Loading,ErrorText,Glyph} f
 import {duration} from './UIModel';
 import {useQ} from './Controller';
 import {GameIcon} from './GameIcon';
+import {sessionLabel} from './QualityModel';
 import {PerformanceReport,FullReportGraph,CompareReport,AdvancedReport} from './PerformanceReport';
 import type {ReportSession,ReportKind,Window} from './ReportModel';
 
@@ -42,8 +43,9 @@ function useSessions(enabled:boolean,revision?:string,recording=false){
   useEffect(()=>{
     alive.current=true;
     const sub=AppState.addEventListener('change',state=>{if(state==='active'){if(visible.current)void load();else dirty.current=true;}});
+    const renamed=DeviceEventEmitter.addListener('qtools.historyRenamed',(entry:Session)=>{setRows(old=>old.map(v=>v.id===entry.id?{...v,customName:entry.customName}:v));dirty.current=true;if(visible.current){dirty.current=false;void load();}});
     const deleted=DeviceEventEmitter.addListener('qtools.historyDeleted',(id:string)=>{setRows(old=>old.filter(x=>x.id!==id));dirty.current=true;if(visible.current){dirty.current=false;void load();}});
-    return()=>{alive.current=false;sub.remove();deleted.remove();};
+    return()=>{alive.current=false;sub.remove();deleted.remove();renamed.remove();};
   },[load]);
   useEffect(()=>{
     if(!enabled)return;
@@ -71,7 +73,7 @@ export function SessionList({header,enabled,onOpen}:{header:React.ReactElement;e
   const h=useSessions(enabled,snapshot.recording?.id,Boolean(snapshot.recording?.active));
   return <FlatList data={h.rows} keyExtractor={item=>item.id} contentContainerStyle={{padding:20,paddingBottom:24}}
     ListHeaderComponent={header} ItemSeparatorComponent={Divider}
-    renderItem={({item})=><SessionRow item={item} label={titleFor(item.packageName,labels)} onOpen={onOpen}/>}
+    renderItem={({item})=><SessionRow item={item} label={sessionLabel(item,labels)} onOpen={onOpen}/>}
     ListEmptyComponent={h.busy?<Loading text="Loading sessions…"/>:h.error?null:<Surface><Glyph name="FPS" size={32}/><Copy style={{fontWeight:'700'}}>No recordings yet</Copy><Copy muted>Start the monitor and tap the overlay to record, or use Record on the FPS page.</Copy></Surface>}
     ListFooterComponent={<View style={{gap:10,paddingVertical:10}}><ErrorText text={h.error}/>{h.more?<Action title={h.busy?'Loading…':'Load more sessions'} disabled={h.busy} onPress={()=>void h.load(false)}/>:h.error?<Action title="Retry" onPress={()=>void h.load()}/>:null}</View>}
     refreshing={h.busy&&h.rows.length>0} onRefresh={()=>void h.load()} keyboardShouldPersistTaps="handled"/>;
@@ -83,9 +85,10 @@ function useSession(id:string){
     native.historyDetail(id).then((raw:string)=>{if(alive)setItem(JSON.parse(raw) as Session);}).catch((e:unknown)=>{if(alive)setError(String(e));}).finally(()=>{if(alive)setBusy(false);});
     return()=>{alive=false;};
   },[id,attempt]);
+  useEffect(()=>{const sub=DeviceEventEmitter.addListener('qtools.historyRenamed',(entry:Session)=>{if(entry.id===id)setItem(old=>old?{...old,customName:entry.customName}:old);});return()=>sub.remove();},[id]);
   return {item,error,busy,retry:()=>retry(n=>n+1)};
 }
-export function PageScroll({children,scrollEnabled=true}:{children:React.ReactNode;scrollEnabled?:boolean}){const inset=useSafeAreaInsets();return <ScrollView scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:14,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
+export function PageScroll({children,scrollEnabled=true,refreshControl}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:14,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
 export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Session'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const {labels}=useQ(),h=useSession(route.params.id),[deleting,setDeleting]=useState(false),[error,setError]=useState('');
@@ -94,14 +97,14 @@ export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Se
  const onCompare=useCallback(()=>navigation.navigate('Compare',{id:route.params.id}),[navigation,route.params.id]);
  const onFull=useCallback((kind:ReportKind,cursor?:number|null,window?:Window)=>navigation.navigate('Graph',{id:route.params.id,kind,cursor,window}),[navigation,route.params.id]);
  const onMore=useCallback(()=>navigation.navigate('ReportDetails',{id:route.params.id}),[navigation,route.params.id]);
- useEffect(()=>{if(h.item)navigation.setOptions({title:titleFor(h.item.packageName,labels)});},[h.item,labels,navigation]);
+ useEffect(()=>{if(h.item)navigation.setOptions({title:sessionLabel(h.item,labels)});},[h.item,labels,navigation]);
  if(h.busy)return <Loading/>;
  if(!h.item)return <PageScroll><ErrorText text={h.error||'Session unavailable'}/><Action title="Retry" onPress={h.retry}/></PageScroll>;
  const item=h.item;
  function remove(){tap();Alert.alert('Delete this recording?','This cannot be undone.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
  if(deletion.current)return;deletion.current=true;setDeleting(true);try{await native.deleteHistory(item.id);DeviceEventEmitter.emit('qtools.historyDeleted',item.id);if(navigation.isFocused())navigation.goBack();}catch(e){setError(String(e));}finally{deletion.current=false;setDeleting(false);}
  }}]);}
- return <View style={{flex:1}}><PerformanceReport item={item} labels={labels} onFull={onFull} onCompare={onCompare} onMore={onMore} onDelete={remove} setHeader={setHeader}/>{deleting?<Loading text="Deleting…"/>:null}<ErrorText text={error}/></View>;
+ return <View style={{flex:1}}><PerformanceReport key={item.id} item={item} labels={labels} onFull={onFull} onCompare={onCompare} onMore={onMore} onDelete={remove} setHeader={setHeader}/>{deleting?<Loading text="Deleting…"/>:null}<ErrorText text={error}/></View>;
 }
 
 export function ReportDetailsPage({route,navigation}:NativeStackScreenProps<Routes,'ReportDetails'>){
@@ -112,7 +115,7 @@ export function ReportDetailsPage({route,navigation}:NativeStackScreenProps<Rout
 export function GraphPage({route}:NativeStackScreenProps<Routes,'Graph'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Graph');},[setTab]));
  const h=useSession(route.params.id),[drag,setDrag]=useState(false);
- return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}>{h.item?<FullReportGraph item={h.item} kind={route.params.kind} onDrag={setDrag} initialCursor={route.params.cursor} initialWindow={route.params.window}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
+ return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}>{h.item?<FullReportGraph key={h.item.id+':'+route.params.kind} item={h.item} kind={route.params.kind} onDrag={setDrag} initialCursor={route.params.cursor} initialWindow={route.params.window}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
 }
 export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Compare');},[setTab]));
@@ -123,8 +126,8 @@ export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  useEffect(()=>{let live=true;setOther(null);setCompareError('');if(compareId)native.historyDetail(compareId).then((raw:string)=>{if(live)setOther(JSON.parse(raw) as Session);}).catch((e:unknown)=>{if(live)setCompareError(String(e));});return()=>{live=false;};},[compareId]);
  if(other&&h.item)return <PageScroll scrollEnabled={!drag}><CompareReport a={h.item} b={other} labels={labels} onDrag={setDrag} onChoose={()=>{setCompareId(null);setOther(null);}}/></PageScroll>;
  return <FlatList data={list.rows.filter(x=>x.id!==route.params.id)} keyExtractor={x=>x.id} contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
-  ListHeaderComponent={<View style={{gap:12}}>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'700'}}>{titleFor(h.item.packageName,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}<ErrorText text={compareError}/>{compareId&&!compareError?<Loading text="Loading comparison…"/>:null}<Section>Choose another session</Section></View>}
-  renderItem={({item})=><SessionRow item={item} label={titleFor(item.packageName,labels)} onOpen={choose}/>}
+  ListHeaderComponent={<View style={{gap:12}}>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'700'}}>{sessionLabel(h.item,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}<ErrorText text={compareError}/>{compareId&&!compareError?<Loading text="Loading comparison…"/>:null}<Section>Choose another session</Section></View>}
+  renderItem={({item})=><SessionRow item={item} label={sessionLabel(item,labels)} onOpen={choose}/>}
   ItemSeparatorComponent={Divider} ListEmptyComponent={list.busy?<Loading/>:<Copy muted>No other sessions yet.</Copy>}
   ListFooterComponent={<View style={{gap:8}}><ErrorText text={list.error}/>{list.more?<Action title="Load more" disabled={list.busy} onPress={()=>void list.load(false)}/>:null}</View>}/>;
 }

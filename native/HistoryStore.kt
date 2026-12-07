@@ -81,6 +81,16 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
         val values=ContentValues().apply { put("payload",item.toString()) }
         check(db.update("sessions",values,"id = ? AND status != ?",arrayOf(id,"recording"))==1) { "Session not found" }
     }
+    fun isCompleted(id:String):Boolean {
+        ready().query("sessions",arrayOf("status"),"id = ?",arrayOf(id),null,null,null,"1").use{c->return c.moveToFirst()&&c.getString(0)=="completed"}
+    }
+    fun rename(id:String,name:String){
+        val db=ready()
+        val item=JSONObject(detail(id))
+        if(name.isBlank())item.remove("customName") else item.put("customName",name)
+        val values=ContentValues().apply{put("payload",item.toString())}
+        check(db.update("sessions",values,"id = ? AND status != ?",arrayOf(id,"recording"))==1){"Session not found"}
+    }
     fun delete(id: String) {
         check(ready().delete("sessions","id = ? AND status != ?",arrayOf(id,"recording")) == 1) { "Session not found" }
     }

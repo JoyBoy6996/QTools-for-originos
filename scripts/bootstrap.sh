@@ -24,7 +24,7 @@ p=Path('android/app/src/main/java/com/qtools/MainActivity.kt')
 s=p.read_text()
 needle='class MainActivity : ReactActivity() {'
 assert needle in s, 'MainActivity template changed'
-s=s.replace(needle,needle+'\n  override fun onCreate(savedInstanceState: android.os.Bundle?) {\n    super.onCreate(null)\n  }',1)
+s=s.replace(needle,needle+'\n  override fun onCreate(savedInstanceState: android.os.Bundle?) {\n    super.onCreate(null)\n  }\n  override fun onNewIntent(intent: android.content.Intent) {\n    setIntent(intent)\n    super.onNewIntent(intent)\n  }',1)
 p.write_text(s)
 p=Path('android/app/build.gradle')
 s=p.read_text()

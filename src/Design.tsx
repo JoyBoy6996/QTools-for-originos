@@ -1,25 +1,29 @@
-import React,{createContext,useContext,useEffect,useState,useRef} from 'react';
+import React,{createContext,useContext,useEffect,useState,useRef,useCallback} from 'react';
 import {AccessibilityInfo,NativeModules,Pressable,Text,View,StyleSheet,useColorScheme,ActivityIndicator,StyleProp,ViewStyle,TextStyle} from 'react-native';
 import Svg,{Path} from 'react-native-svg';
 import {defaults,preferences,palette,Preferences} from './UIModel';
+import {qualityDefaults,qualityPreferences,QualityPreferences} from './QualityModel';
 type Palette=ReturnType<typeof palette>;
 const native=NativeModules.QTools;
-type ThemeState={p:Palette;prefs:Preferences;ready:boolean;reduce:boolean;error:string;save:(patch:Partial<Preferences>)=>void;tap:()=>void};
+type ThemeState={quality:QualityPreferences;saveQuality:(patch:Partial<QualityPreferences>|((current:QualityPreferences)=>Partial<QualityPreferences>))=>void;p:Palette;prefs:Preferences;ready:boolean;reduce:boolean;error:string;save:(patch:Partial<Preferences>)=>void;tap:()=>void};
 const ThemeContext=createContext<ThemeState|null>(null);
 export function useUI(){const value=useContext(ThemeContext);if(!value)throw Error('Missing theme');return value;}
 export function DesignProvider({children}:{children:React.ReactNode}){
  const [prefs,setPrefs]=useState(defaults),[ready,setReady]=useState(false),[reduce,setReduce]=useState(true),[error,setError]=useState('');
+ const [quality,setQuality]=useState(qualityDefaults),qualityRef=useRef(qualityDefaults);
+ const qualityQueue=useRef<Promise<void>>(Promise.resolve());
  const scheme=useColorScheme();
  const ref=useRef(defaults);
  const queue=useRef<Promise<void>>(Promise.resolve());
- useEffect(()=>{let alive=true;Promise.resolve().then(()=>native.getUiPreferences()).then((raw:string)=>{if(alive){ref.current=preferences(JSON.parse(raw));setPrefs(ref.current);}}).catch(()=>{if(alive)setError('Could not load appearance preferences.');}).finally(()=>{if(alive)setReady(true);});
+ useEffect(()=>{let alive=true;Promise.all([Promise.resolve().then(()=>native.getUiPreferences()).then((raw:string)=>{if(alive){ref.current=preferences(JSON.parse(raw));setPrefs(ref.current);}}).catch(()=>{if(alive)setError('Could not load appearance preferences.');}),Promise.resolve().then(()=>native.getQualityPreferences()).then((raw:string)=>{if(alive){qualityRef.current=qualityPreferences(JSON.parse(raw));setQuality(qualityRef.current);}}).catch(()=>{if(alive)setError('Could not load quality preferences.');})]).finally(()=>{if(alive)setReady(true);});
  AccessibilityInfo.isReduceMotionEnabled().then(v=>{if(alive)setReduce(v);}).catch(()=>{});
  const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduce);return()=>{alive=false;sub.remove();};},[]);
  function save(patch:Partial<Preferences>){const next=preferences({...ref.current,...patch});ref.current=next;setPrefs(next);setError('');
  queue.current=queue.current.catch(()=>{}).then(async()=>{try{await native.saveUiPreferences(JSON.stringify(next));}catch{setError('Appearance changed, but could not be saved.');}});}
+ const saveQuality=useCallback((patch:Partial<QualityPreferences>|((current:QualityPreferences)=>Partial<QualityPreferences>))=>{const current=qualityRef.current,next=qualityPreferences({...current,...(typeof patch==='function'?patch(current):patch)});qualityRef.current=next;setQuality(next);setError('');qualityQueue.current=qualityQueue.current.catch(()=>{}).then(async()=>{try{await native.saveQualityPreferences(JSON.stringify(next));}catch{setError('Could not save preferences.');}});},[]);
  function tap(){if(ref.current.haptics)native?.uiHaptic?.();}
  const p=React.useMemo(()=>palette(prefs,scheme==='light'),[prefs,scheme]);
- return <ThemeContext.Provider value={{p,prefs,ready,reduce,error,save,tap}}>{children}</ThemeContext.Provider>;
+ return <ThemeContext.Provider value={{p,prefs,quality,saveQuality,ready,reduce,error,save,tap}}>{children}</ThemeContext.Provider>;
 }
 const paths:Record<string,string>={
  Home:'M3 10 L12 3 L21 10 V21 H15 V14 H9 V21 H3 Z',

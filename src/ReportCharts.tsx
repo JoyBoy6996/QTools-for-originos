@@ -2,11 +2,13 @@ import React,{useMemo,useState,useRef,useEffect} from 'react';
 import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions,Modal,ScrollView} from 'react-native';
 import Svg,{Path,Line,Circle,Text as SvgText,Defs,ClipPath,Rect,G} from 'react-native-svg';
 import {Copy,Surface,useUI,Glyph,Action,Row} from './Design';
+import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
 import {Series,Window,domains,pointAt,connected,normalizeWindow,zoomWindow,fmt,axisTicks,defaultHidden,toggleSeries,reportColor} from './ReportModel';
-type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean};
+type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
 const time=(n:number)=>{const s=Math.max(0,Math.round(n/1000)),m=Math.floor(s/60);return m?m+'m'+String(s%60).padStart(2,'0')+'s':s+'s';};
-export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,onToggleCores,individual,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true}:Props){
- const {p,tap}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[hidden,setHidden]=useState<string[]>(()=>defaultHidden(series,exclusiveOverlay)),[options,setOptions]=useState(false),[pan,setPan]=useState(false);
+export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,onToggleCores,individual,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
+ const {p,tap,quality,saveQuality}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[localHidden,setLocalHidden]=useState<string[]>(()=>defaultHidden(series,exclusiveOverlay)),[options,setOptions]=useState(false),[pan,setPan]=useState(false);
+ const hidden=useMemo(()=>preferenceKey?rememberedHidden(series,quality.hiddenSeries[preferenceKey],defaultHidden(series,exclusiveOverlay),exclusiveOverlay):localHidden,[series,quality.hiddenSeries,preferenceKey,exclusiveOverlay,localHidden]);
  const touch=useRef<{x:number;y:number;localX:number;moved:boolean}|null>(null);
  const gesture=useRef<{origin:number;distance:number;window:Window;center:number;initialX:number}|null>(null);
  const active=useMemo(()=>series.filter(s=>s.points.length>0&&!hidden.includes(s.id)).map(s=>({...s,color:reportColor(s.color,p.light,p.ink)})),[series,hidden,p.light,p.ink]);
@@ -32,7 +34,9 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  function finish(){gesture.current=null;touch.current=null;onDrag?.(false);}
  useEffect(()=>()=>{if(gesture.current)onDrag?.(false);},[onDrag]);
  const tickLabel=(v:number)=>indices?String(Math.round(v)):time(v);
- const toggle=(id:string)=>setHidden(old=>toggleSeries(series,old,id,exclusiveOverlay));
+ const toggle=(id:string)=>{if(!preferenceKey){setLocalHidden(old=>toggleSeries(series,old,id,exclusiveOverlay));return;}
+   saveQuality(current=>{const stored=current.hiddenSeries[preferenceKey],old=rememberedHidden(series,stored,defaultHidden(series,exclusiveOverlay),exclusiveOverlay),next=toggleSeries(series,old,id,exclusiveOverlay);return {hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(stored,series.map(s=>s.id),next,exclusiveOverlay?overlayChoice(series,next,stored?.overlayUnit):undefined)}};});};
+ const resetVisibility=()=>{if(!preferenceKey){setLocalHidden(defaultHidden(series,exclusiveOverlay));return;}saveQuality(current=>{const hiddenSeries={...current.hiddenSeries};delete hiddenSeries[preferenceKey];return {hiddenSeries};});};
  const selected=cursor!==null&&cursor>=window.start&&cursor<=window.end;
  // Graph coordinates are clipped to the plotting rectangle; missing buckets stay gaps.
  return <Surface style={{padding:12,gap:6}}>
@@ -88,8 +92,8 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
   {units.length>2?<Copy muted style={{fontSize:10}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
   <Modal transparent visible={options} onRequestClose={()=>setOptions(false)} animationType="none"><Pressable onPress={()=>setOptions(false)} style={{flex:1,backgroundColor:'#0009',justifyContent:'center',padding:20}}><Pressable onPress={()=>{}}><Surface style={{maxHeight:screen.height*.8}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}><Copy style={{fontWeight:'700'}}>Chart options</Copy>{series.filter(s=>s.points.length).map(s=><Row key={s.id} title={s.label} onPress={()=>toggle(s.id)} tail={<Copy muted>{hidden.includes(s.id)?'Off':'On'}</Copy>}/>)}
   {series.some(s=>s.id==='batteryPowerW'||s.id.endsWith(':batteryPowerW'))?<Copy muted style={{fontSize:12}}>Battery draw is positive when discharging and negative while charging.</Copy>:null}
-  {onToggleCores?<Action title={individual?'Show CPU clusters':'Show individual cores'} onPress={()=>{setHidden([]);onToggleCores();setOptions(false);}}/>:null}
+  {onToggleCores?<Action title={individual?'Show CPU clusters':'Show individual cores'} onPress={()=>{onToggleCores();setOptions(false);}}/>:null}
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[ ['Zoom in',()=>setWindow(zoomWindow(window,total,2,cursor??(window.start+window.end)/2,indices?1:1000))],['Zoom out',()=>setWindow(zoomWindow(window,total,.5,cursor??(window.start+window.end)/2,indices?1:1000))],[pan?'Inspect mode':'Pan mode',()=>setPan(v=>!v)],['Reset',()=>{setWindow({start:0,end:total});setCursor(null);setPan(false);}]].map(([label,fn])=><Action key={String(label)} title={String(label)} onPress={()=>{(fn as ()=>void)();setOptions(false);}}/>)}</View>
-  <Action title="Done" onPress={()=>setOptions(false)}/></ScrollView></Surface></Pressable></Pressable></Modal>
+  <Action title="Reset visible series" onPress={resetVisibility}/><Action title="Done" onPress={()=>setOptions(false)}/></ScrollView></Surface></Pressable></Pressable></Modal>
  </Surface>;
 });

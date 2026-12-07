@@ -233,7 +233,7 @@ internal object VisualReport {
     }
     private fun name(context:Context,pkg:String):String=try{context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg,0)).toString()}catch(_:Exception){pkg}
     private fun blocks(context:Context,data:Data,appendix:Boolean):List<Block>{
-        val item=data.item;val pkg=item.optString("packageName");val label=name(context,pkg);val version=data.meta.optString("appVersion","").takeIf{it.isNotBlank()&&it!="null"}
+        val item=data.item;val pkg=item.optString("packageName");val label=LocalReports.label(context,item);val version=data.meta.optString("appVersion","").takeIf{it.isNotBlank()&&it!="null"}
         val date=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(item.optLong("startedAt")))
         val status=item.optString("historyStatus","").replaceFirstChar{it.uppercase()}
         val out=mutableListOf<Block>()
@@ -241,7 +241,7 @@ internal object VisualReport {
             s.text("QTools",22f,y+23,23f,MINT,true);s.text("Performance report",118f,y+23,15f,INK,true)
             s.line(20f,y+34,580f,y+34,GRID,.7f)
             s.icon(context,pkg,22f,y+43);s.label(label+(version?.let{" ("+it+")"}?:""),70f,y+57,322f,16f,INK,true)
-            s.label(date+" · "+duration(data.end),70f,y+73,355f,10f,MUTED)
+            s.label((if(item.optString("customName").isNotBlank())name(context,pkg)+" · " else "")+date+" · "+duration(data.end),70f,y+73,355f,10f,MUTED)
             s.text(status,578f,y+58,10f,if(status=="Completed")MINT else MUTED,align=Paint.Align.RIGHT)
         })
         val warnings=data.warnings()

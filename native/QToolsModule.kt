@@ -16,6 +16,10 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.app.Activity
+import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.bridge.LifecycleEventListener
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -75,6 +79,124 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     override fun getName() = "QTools"
 
+    private var folderRequest:Promise?=null
+    private var awakeRequested=false
+    private val folderCode=0x5147
+    private val activityEvents=object:BaseActivityEventListener(){
+        override fun onActivityResult(activity:Activity,requestCode:Int,resultCode:Int,data:Intent?){
+            if(requestCode!=folderCode)return
+            val promise=folderRequest?:return
+            folderRequest=null
+            if(resultCode!=Activity.RESULT_OK){promise.resolve(null);return}
+            try{
+                val result=data?:error("No folder selected")
+                val uri=result.data?:error("No folder selected")
+                LocalReports.remember(context,uri,result.flags)
+                promise.resolve(uri.toString())
+            }catch(e:Exception){promise.reject("FOLDER",e)}
+        }
+        override fun onNewIntent(intent:Intent){
+            if(intent.hasExtra(CompletionNotice.EXTRA)){
+                // MainActivity also updates its intent so a cold or not-yet-ready navigator can consume it.
+                main.post { try{context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("qtools.openSession",null)}catch(_:Exception){} }
+            }
+        }
+    }
+    private fun applyAwake(enabled:Boolean){
+        currentActivity?.window?.let{window->
+            if(enabled)window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    private val lifecycle=object:LifecycleEventListener{
+        override fun onHostResume(){applyAwake(awakeRequested)}
+        override fun onHostPause(){applyAwake(false)}
+        override fun onHostDestroy(){applyAwake(false);awakeRequested=false}
+    }
+    override fun initialize(){
+        super.initialize()
+        context.addActivityEventListener(activityEvents)
+        context.addLifecycleEventListener(lifecycle)
+    }
+    @ReactMethod
+    fun setScreenAwake(enabled:Boolean){main.post{awakeRequested=enabled;applyAwake(enabled&&context.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED)}}
+    @ReactMethod
+    fun consumeCompletedSession(promise:Promise){
+        main.post {
+            val intent=currentActivity?.intent
+            val id=intent?.getStringExtra(CompletionNotice.EXTRA)
+            intent?.removeExtra(CompletionNotice.EXTRA)
+            promise.resolve(id?.takeIf{it.isNotBlank()})
+        }
+    }
+    @ReactMethod
+    fun getReportFolder(promise:Promise){try{promise.resolve(LocalReports.tree(context)?.toString())}catch(e:Exception){promise.reject("FOLDER",e)}}
+    @ReactMethod
+    fun chooseReportFolder(promise:Promise){
+        main.post {
+            if(folderRequest!=null){promise.reject("FOLDER","Folder picker already open");return@post}
+            try{
+                val activity=currentActivity?:error("Open QTools first")
+                folderRequest=promise
+                val intent=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                if(Build.VERSION.SDK_INT>=26)intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:QTools"))
+                activity.startActivityForResult(intent,folderCode)
+            }catch(e:Exception){folderRequest=null;promise.reject("FOLDER",e)}
+        }
+    }
+    @ReactMethod
+    fun saveReportToDevice(id:String,format:String,promise:Promise){
+        try{worker.execute{
+            try{
+                val item=JSONObject(historyStore.detail(id))
+                val tree=LocalReports.tree(context)?:error("Select the QTools folder again")
+                exportWorker.execute{
+                    var temp:java.io.File?=null
+                    try{
+                        val generated=ReportExport.write(context,item,format)
+                        temp=generated
+                        promise.resolve(LocalReports.save(context,tree,generated,item,format))
+                    }catch(e:Exception){promise.reject("SAVE_REPORT",e)}
+                    finally{temp?.delete()}
+                }
+            }catch(e:Exception){promise.reject("SAVE_REPORT",e)}
+        }}catch(e:Exception){promise.reject("CLOSED",e)}
+    }
+    @ReactMethod
+    fun openSavedReport(uri:String,format:String,promise:Promise){
+        main.post{
+            try{
+                val activity=currentActivity?:error("Open QTools first")
+                activity.startActivity(LocalReports.openIntent(context,uri,format))
+                promise.resolve("Opened")
+            }catch(e:Exception){promise.reject("OPEN_REPORT",e)}
+        }
+    }
+    @ReactMethod
+    fun getQualityPreferences(promise:Promise){promise.resolve(uiPrefs.getString("quality","{}")?:"{}")}
+    @ReactMethod
+    fun saveQualityPreferences(raw:String,promise:Promise)=submitCheckpoint(promise){
+        require(raw.length<=65536){"Preferences too large"}
+        val input=JSONObject(raw)
+        val format=input.optString("exportFormat","pdf")
+        val destination=input.optString("exportDestination","save")
+        require(format in setOf("pdf","png","csv","json")&&destination in setOf("save","share"))
+        val clean=JSONObject().put("exportFormat",format).put("exportDestination",destination)
+            .put("rememberExport",input.optBoolean("rememberExport",true))
+            .put("individualCpu",input.optBoolean("individualCpu",false))
+            .put("keepAwake",input.optBoolean("keepAwake",false))
+            .put("recordingNotifications",input.optBoolean("recordingNotifications",true))
+            .put("hiddenSeries",input.optJSONObject("hiddenSeries")?:JSONObject())
+        check(uiPrefs.edit().putString("quality",clean.toString()).commit()){"Could not save preferences"}
+        clean.toString()
+    }
+    @ReactMethod
+    fun renameSession(id:String,name:String,promise:Promise)=submitCheckpoint(promise){
+        historyStore.rename(id,name.trim().take(80))
+        historyStore.detail(id)
+    }
+
+
     // UI-only preferences: deliberately isolated from recording and overlay state.
     private val uiPrefs by lazy { context.getSharedPreferences("qtools_ui", android.content.Context.MODE_PRIVATE) }
 
@@ -123,6 +245,9 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private val metrics = DeviceMetrics(context)
     private val hardware = HardwareAccess(context,DeviceMetrics(context))
     private val metricsWorker = Executors.newSingleThreadScheduledExecutor()
+    // Only the metrics worker touches this cache; Home reuses recent processor samples.
+    private var processorSample:JSONObject?=null
+    private fun readHardware(group:String):JSONObject=hardware.snapshot(group).also{if(group=="processor")processorSample=it}
     private val telemetry = SessionTelemetry()
     private var telemetryTask: ScheduledFuture<*>? = null
     private var metadataPackage=""
@@ -152,7 +277,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
                     if(now-(last[group]?:-10000L)<period)continue
                     last[group]=now
                     try {
-                        val raw=hardware.snapshot(group)
+                        val raw=readHardware(group)
                         if(group=="battery"){raw.optJSONObject("values")?.remove("cpuTemperature");raw.optJSONObject("values")?.remove("gpuTemperature")}
                         telemetry.sample(id,raw.optLong("sampledAt",SystemClock.elapsedRealtime()),raw)
                     } catch(_:Exception){telemetry.fail(id)}
@@ -168,7 +293,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun hardwareDetails(group: String, promise: Promise) {
         try { metricsWorker.execute {
-            try { promise.resolve(hardware.snapshot(group).toString()) }
+            try { promise.resolve(readHardware(group).toString()) }
             catch(error:Exception) { promise.reject("HARDWARE",error) }
         } } catch(error:Exception) { promise.reject("CLOSED",error) }
     }
@@ -176,7 +301,16 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun deviceDiagnostics(promise: Promise) {
         try { metricsWorker.execute {
-            try { promise.resolve(metrics.snapshot().toString()) }
+            try {
+                val data=metrics.snapshot()
+                if(data.isNull("cpuUsage"))try{
+                    val cached=processorSample?.takeIf{SystemClock.elapsedRealtime()-it.optLong("sampledAt",0) in 0L..3000L}
+                    val sample=cached?:if(telemetry.currentId()==null)readHardware("processor")else null
+                    val cpu=sample?.optJSONObject("values")?.optDouble("cpuUsage",Double.NaN)
+                    if(cpu!=null&&cpu.isFinite()&&cpu in 0.0..100.0)data.put("cpuUsage",cpu)
+                }catch(_:Exception){}
+                promise.resolve(data.toString())
+            }
             catch (error: Exception) { promise.reject("DEVICE_DIAGNOSTICS", error) }
         } } catch (error: Exception) { promise.reject("CLOSED", error) }
     }
@@ -376,6 +510,8 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         val id = record.optString("id")
         if (id.isBlank() || id == savedFinalId) return
         val terminal = interrupted || !record.optBoolean("active")
+        // Avoid overwriting renamed completed sessions or repeating notifications after a bridge restart.
+        if(terminal)try{if(historyStore.isCompleted(id)){savedFinalId=id;historyError=null;return}}catch(_:Exception){}
         updateTelemetry(record,terminal)
         val now = SystemClock.elapsedRealtime()
         if (!terminal && id == lastRecordingId && now - lastRecordingWrite < 5000) return
@@ -386,7 +522,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             telemetry.snapshot(id)?.let { copy.put("telemetry",it) }
             historyStore.saveRecording(copy, status)
             lastRecordingId = id; lastRecordingWrite = now
-            if (terminal) savedFinalId = id
+            if (terminal) {
+                savedFinalId = id
+                if(status=="completed")try{iconWorker.execute{CompletionNotice.post(context,copy)}}catch(_:Exception){}
+            }
             historyError = null
         } catch (error: Exception) {
             historyError = "Session history: " + (error.message ?: error.javaClass.simpleName)
@@ -639,6 +778,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     override fun invalidate() {
         main.post {
             closed = true
+            applyAwake(false);awakeRequested=false
+            folderRequest?.reject("CLOSED","QTools closed");folderRequest=null
+            context.removeActivityEventListener(activityEvents)
+            context.removeLifecycleEventListener(lifecycle)
             pending?.promise?.reject("CLOSED", "QTools module closed")
             pending = null
             service = null

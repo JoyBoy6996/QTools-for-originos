@@ -18,14 +18,14 @@ internal object ReportExport {
         require(format in setOf("json","csv","pdf","png"))
         val dir=File(context.cacheDir,"session_exports").apply { mkdirs() }
         dir.listFiles()?.filter { System.currentTimeMillis()-it.lastModified()>24*3600000L }?.forEach { it.delete() }
-        val file=File(dir,"QTools-"+UUID.randomUUID().toString().take(12)+"."+format)
+        val file=File(dir,LocalReports.filename(LocalReports.label(context,item),item.optLong("startedAt"),format))
         try {
             when(format){
                 "json"->file.writeText(item.toString(2))
                 "csv"->file.bufferedWriter().use { w->
                     fun row(vararg v:Any?){w.appendLine(v.joinToString(","){csv(it)})}
                     row("record_type","metric","start_ms","end_ms","average","minimum","maximum","count","value")
-                    for(key in listOf("id","packageName","startedAt","updatedAt","recordingElapsedMs","observedMs","historyStatus","note","average","minimum","maximum","low","frames"))row("summary",key,null,null,null,null,null,null,item.opt(key))
+                    for(key in listOf("id","packageName","startedAt","updatedAt","recordingElapsedMs","observedMs","historyStatus","customName","note","average","minimum","maximum","low","frames"))row("summary",key,null,null,null,null,null,null,item.opt(key))
                     val stats=item.optJSONObject("frameStatistics")
                     if(stats!=null)for(k in stats.keys())row("frame_statistics",k,null,null,null,null,null,null,stats.opt(k))
                     val points=item.optJSONArray("points")?:JSONArray()

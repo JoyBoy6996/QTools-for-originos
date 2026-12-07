@@ -1,6 +1,7 @@
-import React,{createContext,useContext,useEffect,useRef,useState,useMemo} from 'react';
+import React,{createContext,useContext,useEffect,useRef,useState,useMemo,useCallback} from 'react';
 import {AppState,PermissionsAndroid,Platform,NativeModules} from 'react-native';
-import {appendLive,LivePoint} from './UIModel';
+import {appendLive,LivePoint,percent} from './UIModel';
+import {appendTrend,TrendPoint} from './QualityModel';
 export type Diagnostics = {
   status(): Promise<string>;
   connectionStatus(): Promise<string>;
@@ -76,13 +77,28 @@ function useController() {
   const [diagnosticOutput,setDiagnosticOutput]=useState('');
   const [device, setDevice] = useState<Record<string, any> | null>(null);
   const [deviceError, setDeviceError] = useState('');
-  async function refreshDevice() {
-    if (!native) return;
-    try { setDevice(JSON.parse(await native.deviceDiagnostics())); setDeviceError(''); }
-    catch (error) { setDeviceError(String(error)); }
-  }
   const [tab,setTab]=useState<string>('Home');
   const visible=useRef(tab);visible.current=tab;
+  const [cpuTrend,setCpuTrend]=useState<TrendPoint[]>([]),[ramTrend,setRamTrend]=useState<TrendPoint[]>([]),[deviceRefreshing,setDeviceRefreshing]=useState(false);
+  const deviceRequest=useRef<Promise<void>|null>(null);
+  const refreshDevice=useCallback((manual=false):Promise<void>=>{
+    const bridge=native;if(!bridge)return Promise.resolve();
+    if(manual)setDeviceRefreshing(true);
+    if(deviceRequest.current)return deviceRequest.current;
+    const task=Promise.resolve().then(async()=>{
+      try{
+        const next=JSON.parse(await bridge.deviceDiagnostics());
+        if(visible.current!=='Home'||AppState.currentState!=='active')return;
+        setDevice(next);setDeviceError('');
+        const now=Date.now();
+        setCpuTrend(old=>appendTrend(old,now,next.cpuUsage));
+        setRamTrend(old=>appendTrend(old,now,percent(next.ramUsed,next.ramTotal)));
+      }catch(error){if(visible.current==='Home'&&AppState.currentState==='active'){setDevice(null);setDeviceError(String(error));const now=Date.now();setCpuTrend(old=>appendTrend(old,now,null));setRamTrend(old=>appendTrend(old,now,null));}}
+      finally{deviceRequest.current=null;setDeviceRefreshing(false);}
+    });
+    deviceRequest.current=task;
+    return task;
+  },[]);
   useEffect(() => {
     if (tab !== 'Home') return;
     let disposed = false;
@@ -93,7 +109,7 @@ function useController() {
     }
     void update();
     return () => {disposed = true; if(timer)clearTimeout(timer);};
-  }, [tab]);
+  }, [tab,refreshDevice]);
   const [gamePackage, setGamePackage] = useState('');
   const [busy, setBusy] = useState(false);
   const [overlay, setOverlay] = useState<OverlayConfig>(defaultOverlay);
@@ -347,7 +363,7 @@ function useController() {
     }
   }
 
-  return {device,deviceError,refreshDevice,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
+  return {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
   connection,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
   extraGames,toggleExtra,appsLoading,appsError,gamesBusy,loadApps,snapshot,running,busy,output,actionError,diagnosticOutput,gamePackage,setGamePackage,control,record,run,live};
 }

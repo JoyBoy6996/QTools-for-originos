@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useRef,useCallback} from 'react';
-import {Alert,FlatList,Linking,NativeModules,Pressable,StyleSheet,Switch,TextInput,View,Modal} from 'react-native';
+import {Alert,FlatList,Linking,RefreshControl,NativeModules,Pressable,StyleSheet,Switch,TextInput,View,Modal} from 'react-native';
 import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle} from 'react-native-svg';
@@ -10,31 +10,33 @@ import {duration,numberText,percent,LivePoint,modes,accents,palette} from './UIM
 import type {Routes} from './Routes';
 export {HardwareDetails as HardwarePage} from './HardwareDetails';
 import {GameIcon} from './GameIcon';
+import {TrendPoint,trendPath,trendDots} from './QualityModel';
 import {RangeSlider} from './RangeSlider';
 import {SessionList,PageScroll} from './HistoryScreen';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
 const thermal=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=6?['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v]:'Unavailable';
 function useVisible(name:string){const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab(name);},[setTab,name]));}
-function Meter({label,value,icon,amount,onPress}:{label:string;value:string;icon:string;amount:number|null;onPress:()=>void}){
+function Meter({label,value,icon,amount,onPress,trend}:{label:string;value:string;icon:string;amount:number|null;onPress:()=>void;trend?:TrendPoint[]}){
  const {p,tap}=useUI();
  return <Pressable accessibilityRole="button" accessibilityLabel={label+', '+value} onPress={()=>{tap();onPress();}} style={({pressed})=>({flexBasis:'47%',flexGrow:1,backgroundColor:p.surface,borderRadius:20,padding:16,gap:10,opacity:pressed ? .7 : 1,minHeight:122})}>
    <Glyph name={icon}/><Copy muted style={{fontSize:13}}>{label}</Copy><Copy style={{fontSize:25,fontWeight:'700'}}>{value}</Copy>
-   {amount!=null?<View style={{height:4,borderRadius:4,backgroundColor:p.raised}}><View style={{height:4,borderRadius:4,backgroundColor:p.accent,width:(amount+'%') as `${number}%`}}/></View>:null}
+   {trend?<Svg viewBox="0 0 140 32" width="100%" height={32}><Line x1={0} y1={30} x2={140} y2={30} stroke={p.line}/><Path d={trendPath(trend)} stroke={p.accent} strokeWidth={1.8} fill="none" strokeLinejoin="round"/>{trendDots(trend).map(v=><Circle key={v.at} cx={v.x} cy={v.y} r={2} fill={p.accent}/>)}</Svg>:amount!=null?<View style={{height:32,justifyContent:'center'}}><View style={{height:4,borderRadius:4,backgroundColor:p.raised}}><View style={{height:4,borderRadius:4,backgroundColor:p.accent,width:(amount+'%') as `${number}%`}}/></View></View>:<View style={{height:32}}/>}
  </Pressable>;
 }
 function Home({nav}:{nav:Nav}){
- const {device,deviceError,refreshDevice}=useQ(),{p}=useUI();
+ const {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend}=useQ(),{p}=useUI();
+ const cpu=typeof device?.cpuUsage==='number'&&Number.isFinite(device.cpuUsage)&&device.cpuUsage>=0&&device.cpuUsage<=100?device.cpuUsage:null;
  const ram=percent(device?.ramUsed,device?.ramTotal),storage=percent(device?.storageUsed,device?.storageTotal);
  const friendly=device?.device?.toLowerCase()==='vivo i2405'?'iQOO Neo 10':device?.device??'Your device';
- return <PageScroll><View style={{gap:5,paddingBottom:6}}><Copy muted style={{fontSize:12,letterSpacing:1.5}}>DEVICE OVERVIEW</Copy><Copy style={{fontSize:30,fontWeight:'800'}}>{friendly}</Copy>
+ return <PageScroll refreshControl={<RefreshControl refreshing={deviceRefreshing} onRefresh={()=>void refreshDevice(true)} tintColor={p.accent} colors={[p.accent]} progressBackgroundColor={p.surface}/>}><View style={{gap:5,paddingBottom:6}}><Copy muted style={{fontSize:12,letterSpacing:1.5}}>DEVICE OVERVIEW</Copy><Copy style={{fontSize:30,fontWeight:'800'}}>{friendly}</Copy>
  <Copy muted>{device?.soc??'Hardware information'} · {device?.os??'Android'}</Copy>
  {device?.device&&friendly!==device.device?<Copy muted style={{fontSize:12}}>{device.device}</Copy>:null}
  {device?<Copy style={{color:device.thermalStatus>=3?p.warning:p.muted,fontSize:13}}>Thermal status · {thermal(device.thermalStatus)}</Copy>:null}</View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
-   <Meter label="Battery" value={device?.batteryPercent==null?'—':numberText(device.batteryPercent,0)+'%'} icon="battery" amount={percent(device?.batteryPercent,100)} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
-   <Meter label="Memory" value={ram==null?'—':numberText(ram,0)+'%'} icon="memory" amount={ram} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
+   <Meter label="CPU usage" value={cpu==null?'—':numberText(cpu,0)+'%'} icon="cpu" amount={cpu} trend={cpuTrend} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/>
+   <Meter label="Memory" value={ram==null?'—':numberText(ram,0)+'%'} icon="memory" amount={ram} trend={ramTrend} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
    <Meter label="Storage" value={storage==null?'—':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'storage'})}/>
    <Meter label="Battery temp" value={device?.batteryC==null?'—':numberText(device.batteryC)+'°C'} icon="thermal" amount={null} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
  </View>
@@ -58,9 +60,10 @@ const LiveGraph=React.memo(function LiveGraph({points}:{points:LivePoint[]}){
  </Svg><View style={{flexDirection:'row',justifyContent:'space-between',marginTop:-12}}><Copy muted style={{fontSize:11}}>30s ago</Copy><Copy muted style={{fontSize:11}}>0–{peak} FPS</Copy><Copy muted style={{fontSize:11}}>Now</Copy></View></View>;
 });
 function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
- const q=useQ(),{p,reduce}=useUI(),[menu,setMenu]=useState(false);
+ const q=useQ(),{p,reduce,quality}=useUI(),[menu,setMenu]=useState(false);
  const {snapshot:s,running,busy,live}=q;
  const rec=s.recording?.active===true;
+ useEffect(()=>{bridge.setScreenAwake(Boolean(enabled&&running&&quality.keepAwake));return()=>bridge.setScreenAwake(false);},[enabled,running,quality.keepAwake]);
  const [notice,setNotice]=useState('');
  useEffect(()=>{if(!enabled||!running||rec)setMenu(false);},[enabled,running,rec]);
  const starting=useRef(false),[preflight,setPreflight]=useState(false);
@@ -147,7 +150,9 @@ export function OverlayPage(){
  <ErrorText text={q.overlayError}/></PageScroll>;
 }
 function Settings({nav}:{nav:Nav}){
- const {prefs}=useUI(),q=useQ();return <PageScroll><Copy muted>APPEARANCE</Copy><Surface><Row title="Theme & accent" subtitle={prefs.mode+' · '+prefs.accent} icon="palette" onPress={()=>nav.navigate('Appearance')}/></Surface>
+ const {prefs,p,quality,saveQuality,error}=useUI(),q=useQ();return <PageScroll><Copy muted>APPEARANCE</Copy><Surface><Row title="Theme & accent" subtitle={prefs.mode+' · '+prefs.accent} icon="palette" onPress={()=>nav.navigate('Appearance')}/></Surface>
+ <Copy muted>MONITORING</Copy><Surface><Row title="Keep screen awake" subtitle="Only while live FPS monitoring is visible" tail={<Switch accessibilityLabel="Keep screen awake" value={quality.keepAwake} onValueChange={keepAwake=>saveQuality({keepAwake})} trackColor={{true:p.accent}}/>}/><Divider/><Row title="Recording notifications" subtitle={q.notificationAllowed===false?'Android notification permission required':'Notify when a completed session is saved'} tail={<Switch accessibilityLabel="Recording notifications" value={quality.recordingNotifications} onValueChange={recordingNotifications=>{saveQuality({recordingNotifications});if(recordingNotifications&&q.notificationAllowed===false)void q.requestConnection('notifications');}} trackColor={{true:p.accent}}/>}/></Surface><ErrorText text={error}/>
+ <Copy muted>REPORTS</Copy><Surface><Row title="Reset chart preferences" subtitle="Restore default overlays and CPU clusters" icon="sliders" onPress={()=>Alert.alert('Reset chart preferences?','Saved recordings and export preferences are unchanged.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>saveQuality({individualCpu:false,hiddenSeries:{}})}])}/></Surface>
  <Copy muted>GENERAL</Copy><Surface><Row title="Permissions" subtitle={q.connection?.authorized&&q.overlay.permitted?'Essential permissions allowed':'Manage app access'} icon="shield" onPress={()=>nav.navigate('Permissions')}/><Divider/>
  <Row title="Advanced diagnostics" subtitle="Troubleshooting and technical data" icon="cpu" onPress={()=>nav.navigate('Diagnostics')}/></Surface>
  <Copy muted>ABOUT</Copy><Surface><Row title="About QTools" icon="info" onPress={()=>nav.navigate('About')}/></Surface></PageScroll>;
