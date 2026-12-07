@@ -744,7 +744,8 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private fun remoteReady(remote:IQToolsService)=remote is DaemonFpsProxy||(Shizuku.pingBinder()&&isAuthorized()&&remote.asBinder().isBinderAlive)
     // Status probes must not block FPS checkpoints or acquire a mutation gate.
     @ReactMethod fun selectedProviderStatus(promise:Promise){
-        if(closed||!providerStatusBusy.compareAndSet(false,true)){
+        if(closed){promise.reject("CLOSED","QTools module closed");return}
+        if(!providerStatusBusy.compareAndSet(false,true)){
             promise.reject("BUSY","Provider status check already in progress");return
         }
         try{providerStatusWorker.execute{

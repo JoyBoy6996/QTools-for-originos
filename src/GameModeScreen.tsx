@@ -24,25 +24,30 @@ export function GameModePage(){
  const [selected,setSelected]=useState<PickApp|null>(null),[picker,setPicker]=useState(false),[state,setState]=useState<Status|null>(null),[mode,setMode]=useState<Mode>('standard'),[fps,setFps]=useState(0),[scale,setScale]=useState(100),[busy,setBusy]=useState(false),[drag,setDrag]=useState(false),[details,setDetails]=useState(false),[error,setError]=useState(''),[technical,setTechnical]=useState(false),[notice,setNotice]=useState('');
  const live=useRef(false),working=useRef(false),target=useRef<string|null>(null);
  const provider=q.providerStatus;
- const daemon=(provider?.provider??q.connection?.provider)==='daemon';
- const authorized=!!provider?.connected&&!!provider.authorized&&provider.provider===(daemon?'daemon':'shizuku');
+ const selectedProvider=q.connection?.provider??provider?.provider;
+ const daemon=selectedProvider==='daemon';
+ const authorized=!!provider?.connected&&!!provider.authorized&&provider.provider===selectedProvider;
+ const readyRef=useRef(authorized);readyRef.current=authorized;
+ const providerRef=useRef(selectedProvider);providerRef.current=selectedProvider;
  const read=useCallback(async(pkg:string,loadDraft:boolean)=>{
   if(working.current||!live.current||AppState.currentState!=='active')return;
   working.current=true;setBusy(true);setError('');
+  const startedProvider=providerRef.current;
   try{const result=JSON.parse(await native.inspect(pkg)) as Status;
-   if(live.current&&target.current===pkg){setState(result);if(loadDraft){setMode(result.current??'standard');setFps(typeof result.actualFps==='number'&&caps.includes(result.actualFps)?result.actualFps:0);setScale(typeof result.actualScale==='number'&&scales.includes(result.actualScale)?result.actualScale:100);}}
-  }catch(e){if(live.current&&target.current===pkg){setState(null);setError(errorText(e));}}
+   if(live.current&&target.current===pkg&&providerRef.current===startedProvider){setState(result);if(loadDraft){setMode(result.current??'standard');setFps(typeof result.actualFps==='number'&&caps.includes(result.actualFps)?result.actualFps:0);setScale(typeof result.actualScale==='number'&&scales.includes(result.actualScale)?result.actualScale:100);}}
+  }catch(e){if(live.current&&target.current===pkg&&providerRef.current===startedProvider){setState(null);setError(errorText(e));}}
   finally{working.current=false;setBusy(false);}
  },[]);
  useFocusEffect(useCallback(()=>{
   live.current=true;void q.refreshProviderStatus();
-  const sub=AppState.addEventListener('change',s=>{if(s==='active')void q.refreshProviderStatus();});
+  if(readyRef.current&&target.current)void read(target.current,true);
+  const sub=AppState.addEventListener('change',s=>{if(s==='active'){void q.refreshProviderStatus();if(readyRef.current&&target.current)void read(target.current,false);}});
   return()=>{live.current=false;sub.remove();};
- },[q.refreshProviderStatus]));
+ },[q.refreshProviderStatus,read]));
+ React.useEffect(()=>{setState(null);},[selectedProvider]);
  React.useEffect(()=>{
-  if(!authorized){setState(null);return;}
-  if(live.current&&target.current)void read(target.current,true);
- },[authorized,daemon,read]);
+  if(authorized&&live.current&&target.current&&!working.current)void read(target.current,true);
+ },[authorized,selectedProvider,read]);
  function pick(app:PickApp){if(working.current)return;setPicker(false);target.current=app.packageName;setSelected(app);setState(null);setNotice('');setError('');setDetails(false);setTechnical(false);if(authorized)void read(app.packageName,true);}
  async function perform(reset:boolean,launch:boolean){
   const pkg=target.current;

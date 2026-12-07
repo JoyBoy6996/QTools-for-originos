@@ -158,24 +158,31 @@ function useController() {
   }
   const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
   const [providerStatus,setProviderStatus]=useState<{connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null}|null>(null);
-  const providerProbe=useRef(false),providerGeneration=useRef(0);
-  const refreshProviderStatus=useCallback(async()=>{
-    if(!native||providerProbe.current||AppState.currentState!=='active')return;
+  const providerProbe=useRef(false),providerGeneration=useRef(0),providerPending=useRef(false),providerVisible=useRef(false);
+  const refreshProviderStatus=useCallback(async function probe(){
+    if(!native||AppState.currentState!=='active')return;
+    if(providerProbe.current){providerPending.current=true;return;}
     providerProbe.current=true;
     const generation=providerGeneration.current;
     try{
       const next=JSON.parse(await native.selectedProviderStatus()) as {connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null};
-      if(generation===providerGeneration.current)setProviderStatus(next);
+      if(generation===providerGeneration.current)setProviderStatus(old=>old?.provider===next.provider&&old.connected===next.connected&&old.authorized===next.authorized&&old.uid===next.uid?old:next);
     }catch{if(generation===providerGeneration.current)setProviderStatus(null);}
-    finally{providerProbe.current=false;}
+    finally{
+      providerProbe.current=false;
+      const pending=providerPending.current;providerPending.current=false;
+      if(pending&&providerVisible.current&&AppState.currentState==='active')void probe();
+    }
   },[]);
   useEffect(()=>{
-    providerGeneration.current++;setProviderStatus(null);
+    providerGeneration.current++;providerPending.current=false;setProviderStatus(null);
+    providerVisible.current=['Home','GameMode','PrivilegeProvider'].includes(tab);
+    if(!providerVisible.current)return;
     void refreshProviderStatus();
-    const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshProviderStatus();else {providerGeneration.current++;setProviderStatus(null);}});
+    const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshProviderStatus();else {providerGeneration.current++;providerPending.current=false;setProviderStatus(null);}});
     const timer=setInterval(()=>void refreshProviderStatus(),5000);
-    return()=>{providerGeneration.current++;sub.remove();clearInterval(timer);};
-  },[connection?.provider,refreshProviderStatus]);
+    return()=>{providerVisible.current=false;providerGeneration.current++;providerPending.current=false;sub.remove();clearInterval(timer);};
+  },[tab,connection?.provider,refreshProviderStatus]);
   useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
   const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);

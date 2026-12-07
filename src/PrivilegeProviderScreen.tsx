@@ -43,17 +43,19 @@ export function PrivilegeProviderPage(){
   finally{
    try{if(live.current){const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current)setState(s);}}catch{}
    working.current=false;setBusy(null);
+   void q.refreshProviderStatus();
   }
  }
  const selected=state?.selected===true,active=state?.connected===true;
  const blocked=!!busy||q.running||state?.monitoring===true||q.connectionBusy;
  const activation=state?.activationBridge;
- const hint=activation==='permission'?'Grant Shizuku access, then tap Start daemon.':activation==='wrong_uid'?'Restart Shizuku in ADB shell mode (UID 2000), not root mode.':activation==='offline'?'Start Shizuku and return here.':'Shizuku is used only to activate the native daemon.';
+ const hint=activation==='permission'?'Grant Shizuku access, then tap Start daemon.':activation==='wrong_uid'?'Restart Shizuku in ADB shell mode (UID 2000), not root mode.':activation==='offline'?'Start Shizuku and return here.':'Shizuku activates the daemon and supports the separate ADB Shell.';
+ const shizukuStatus=activation==='ready'?'Connected · UID 2000':activation==='permission'?'Permission required':activation==='wrong_uid'?'ADB shell mode required':activation==='offline'?'Not running':'Checking…';
  const stop=()=>showDialog('Stop QTools Daemon?','Supported tools will disconnect. You can activate again with Shizuku.',[{text:'Cancel',style:'cancel'},{text:'Stop',onPress:()=>void action('stop')}]);
  return <PageScroll>
   <Section>Connection method</Section>
-  <Surface><Row title="Shizuku" subtitle={!state?'Checking selection…':!selected?'Selected · Existing provider':'Available as alternative'} icon="shield" tail={<Action title={!selected?'Selected':'Select'} disabled={blocked||!state||!selected} onPress={()=>void action('shizuku')}/>}/><Divider/>
-  <Row title="QTools Daemon" subtitle={selected?'Selected · Experimental':'Native ADB · Experimental'} icon="cpu" tail={<Action title={selected?'Selected':'Select'} disabled={blocked||selected||!active} onPress={()=>void action('daemon')}/>}/></Surface>
+  <Surface><Row title="Shizuku" subtitle={(!state?'':!selected?'Selected · ':'Alternative · ')+shizukuStatus} icon="shield" tail={<Action title={!selected?'Selected':'Select'} disabled={blocked||!state||!selected} onPress={()=>void action('shizuku')}/>}/><Divider/>
+  <Row title="QTools Daemon" subtitle={selected?(active?'Selected · Connected':'Selected · Not connected'):(active?'Available · Connected':'Native ADB · Experimental')} icon="cpu" tail={<Action title={selected?'Selected':'Select'} disabled={blocked||selected||!active} onPress={()=>void action('daemon')}/>}/></Surface>
   <Section>Daemon control</Section>
   <Surface style={{gap:12}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:active?p.good:p.muted}}/><Copy style={{fontWeight:'700',fontSize:20,color:active?p.good:p.ink}}>{busy==='start'?'Activating…':!state?'Checking…':active?'Running':'Not running'}</Copy></View>

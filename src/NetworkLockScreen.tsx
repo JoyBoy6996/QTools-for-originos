@@ -5,16 +5,15 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
-import {useQ} from './Controller';
 import {errorText,useToolVisible} from './ToolCommon';
 const native=NativeModules.QToolsNetworkLock;
 type Status={owner:boolean;shizuku:boolean;provider?:'daemon'|'shizuku';connected?:boolean;monitoring?:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
 type Result={requested?:boolean;trigger?:string;error?:string;cleanup?:'RESTORED'|'CHANGED_EXTERNALLY'|'FAILED';recovery:boolean};
 export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'NetworkLock'>){
- useToolVisible('NetworkLock');const {p,showDialog}=useUI(),q=useQ();
+ useToolVisible('NetworkLock');const {p,showDialog}=useUI();
  const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const live=useRef(false),locked=useRef(false),reading=useRef(false);
- const refresh=useCallback(async()=>{if(reading.current)return;reading.current=true;try{const next=JSON.parse(await native.status()) as Status;if(live.current)setStatus(next);}catch(e){if(live.current)setError(errorText(e));}finally{reading.current=false;}},[]);
+ const refresh=useCallback(async()=>{if(reading.current||!live.current||AppState.currentState!=='active')return;reading.current=true;try{const next=JSON.parse(await native.status()) as Status;if(live.current)setStatus(next);}catch(e){if(live.current){setStatus(null);setError(errorText(e));}}finally{reading.current=false;}},[]);
  useFocusEffect(useCallback(()=>{live.current=true;void refresh();const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});const timer=setInterval(()=>void refresh(),2000);return()=>{live.current=false;sub.remove();clearInterval(timer);};},[refresh]));
  async function run(target:'rat'|'band'|'recover'){
   if(locked.current||!live.current||AppState.currentState!=='active')return;
@@ -36,7 +35,7 @@ export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'Netw
  const canOpen=!!status?.owner&&connected&&!status.recovery&&!working&&!status.monitoring;
  return <PageScroll>
   <Surface><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="network" size={28}/><View style={{flex:1}}><Copy style={{fontWeight:'700',fontSize:19}}>Network Lock</Copy><Copy muted style={{fontSize:12}}>Vivo / iQOO native controls</Copy></View></View>
-  <Divider/><Row title={daemon?'QTools Daemon':'Shizuku'} subtitle={connected?'Connected · UID 2000':daemon?'Activate daemon in Settings':'Wireless debugging authorization required'} tail={<Action title="Providers" disabled={working} onPress={()=>navigation.navigate('PrivilegeProvider')}/>}/>
+  <Divider/><Row title={daemon?'QTools Daemon':'Shizuku'} subtitle={!status?'Checking…':connected?'Connected · UID 2000':daemon?'Activate daemon in Settings':'Wireless debugging authorization required'} tail={<Action title="Providers" disabled={working} onPress={()=>navigation.navigate('PrivilegeProvider')}/>}/>
   {status?.monitoring?<Copy muted>Stop FPS monitoring before opening Network Lock.</Copy>:null}
   <Row title="NetworkState" subtitle={status?.version??(status?'Package unavailable':'Checking…')}/>
   <Row title="Secure settings" subtitle={status?.secure?'Granted · may persist after launch':'Granted when you tap a lock option'}/>
