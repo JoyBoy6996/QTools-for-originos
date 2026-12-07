@@ -158,10 +158,13 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
         JSONObject().put("cleanup",result.name).put("recovery",store.pending()).toString()
     }
     private class Journal(private val context:Context):AssistantStore {
-        private val file=AtomicFile(File(context.noBackupFilesDir,"network-lock-assistant.json"))
+        private val journalPath=File(context.noBackupFilesDir,"network-lock-assistant.json")
+        private val file=AtomicFile(journalPath)
         override fun current()=Settings.Secure.getString(context.contentResolver,"assistant")
         override fun write(value:String?)=Settings.Secure.putString(context.contentResolver,"assistant",value)
-        override fun pending()=file.exists()
+        // AtomicFile.exists() is not part of the public Android SDK. A legacy
+        // backup may also hold a committed journal after an interrupted write.
+        override fun pending():Boolean=journalPath.exists()||File(journalPath.path+".bak").exists()
         override fun snapshot():AssistantSnapshot{
             val j=JSONObject(file.readFully().toString(Charsets.UTF_8))
             check(j.has("previous")&&j.has("temporary")){"Invalid recovery journal"}
