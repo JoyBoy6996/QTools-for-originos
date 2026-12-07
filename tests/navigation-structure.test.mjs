@@ -110,3 +110,11 @@ assert.ok(refreshPolicy.includes('boot:Boolean=false')&&refreshPolicy.includes('
 assert.ok(refreshReceiver.includes('Intent.ACTION_BOOT_COMPLETED')&&read('scripts/bootstrap.sh').includes('android:name="com.qtools.RefreshRateReceiver" android:exported="false"'));
 assert.ok(refreshUI.includes('Restore on reboot')&&refreshUI.includes('Reset to system default'));
 console.log('PASS: refresh-rate route, direct RMS protocol, isolated recovery and opt-in boot wiring');
+
+const gameMode=read('native/GameModeService.kt'),gameModeUI=read('src/GameModeScreen.tsx'),monster=read('src/MonsterModeScreen.tsx');
+assert.ok(app.includes('<Stack.Screen name="GameMode"')&&app.includes('<Stack.Screen name="MonsterMode"'));
+assert.ok(screens.includes("nav.navigate('GameMode')")&&screens.includes("nav.navigate('MonsterMode')"));
+assert.ok(gameMode.includes('listOf("/system/bin/cmd","game")+args')&&!gameMode.includes('/system/bin/sh'));
+assert.ok(gameModeUI.includes('FPS override cannot unlock higher in-game FPS.')&&gameModeUI.includes('Reset to default'));
+assert.ok(monster.includes('Linking.openURL(MONSTER_URL)')&&monster.includes('clearInterval')&&!monster.includes('native.apply'));
+console.log('PASS: game mode and isolated monster prank routes');

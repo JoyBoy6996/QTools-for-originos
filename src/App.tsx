@@ -12,6 +12,8 @@ import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './App
 import {ShellPage} from './ShellScreen';
 import {NetworkLockPage} from './NetworkLockScreen';
 import {RefreshRatePage} from './RefreshRateScreen';
+import {GameModePage} from './GameModeScreen';
+import {MonsterModePage} from './MonsterModeScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
@@ -36,6 +38,8 @@ function Navigator(){
  <Stack.Screen name="Shell" component={ShellPage} options={{title:"ADB Shell"}}/>
  <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock"}}/>
  <Stack.Screen name="RefreshRate" component={RefreshRatePage} options={{title:"Force Refresh Rate"}}/>
+ <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor"}}/>
+ <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>
  <Stack.Screen name="Session" component={SessionPage} options={{title:'Session details'}}/>
  <Stack.Screen name="ReportDetails" component={ReportDetailsPage} options={{title:"More metrics"}}/>

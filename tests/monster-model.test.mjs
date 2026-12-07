@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {monsterProgress,MONSTER_DURATION,MONSTER_URL} from '../src/MonsterModel.ts';
+assert.equal(MONSTER_DURATION,20000);
+assert.equal(MONSTER_URL,'https://youtu.be/QDia3e12czc');
+assert.equal(monsterProgress(0).pct,0);
+assert.equal(monsterProgress(10000).pct,50);
+assert.equal(monsterProgress(19999).done,false);
+assert.equal(monsterProgress(20000).done,true);
+assert.equal(monsterProgress(30000).pct,100);
+assert.equal(monsterProgress(-1).pct,0);
+console.log('PASS: 20-second monster activation model and fixed link');

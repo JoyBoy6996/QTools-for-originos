@@ -3,7 +3,7 @@ import {View, Text, StyleSheet, GestureResponderEvent} from 'react-native';
 import {useUI} from './Design';
 import {sliderPercent} from './HardwareModel';
 
-export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=false}: {label:string;value:number;onCommit:(value:number)=>void|Promise<void>;onPreview?:(value:number)=>void;onDrag?:(active:boolean)=>void;disabled?:boolean}) {
+export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=false,formatValue}: {label:string;value:number;formatValue?:(value:number)=>string;onCommit:(value:number)=>void|Promise<void>;onPreview?:(value:number)=>void;onDrag?:(active:boolean)=>void;disabled?:boolean}) {
   const {p,tap}=useUI();
   const [width,setWidth] = useState(1);
   const [draft,setDraft] = useState(value);
@@ -26,9 +26,9 @@ export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=fals
     latest.current=next;setDraft(next);onPreview?.(next);
   }
   return <View style={s.wrap}>
-    <View style={s.row}><Text style={[s.label,{color:p.ink}]}>{label}</Text><Text style={[s.label,{color:p.ink}]}>{draft}%</Text></View>
+    <View style={s.row}><Text style={[s.label,{color:p.ink}]}>{label}</Text><Text style={[s.label,{color:p.ink}]} >{formatValue?formatValue(draft):draft+'%'}</Text></View>
     <View accessible accessibilityRole="adjustable" accessibilityLabel={label}
-      accessibilityValue={{min:0,max:100,now:draft}} accessibilityState={{disabled:locked}}
+      accessibilityValue={formatValue?{text:formatValue(draft)}:{min:0,max:100,now:draft}} accessibilityState={{disabled:locked}}
       accessibilityActions={[{name:'increment'},{name:'decrement'}]}
       onAccessibilityAction={e=>{if(locked||pending.current)return;const n=Math.max(0,Math.min(100,latest.current+(e.nativeEvent.actionName==='increment'?1:-1)));latest.current=n;setDraft(n);onPreview?.(n);tap();void commit();}}
       onLayout={e=>setWidth(e.nativeEvent.layout.width)}
