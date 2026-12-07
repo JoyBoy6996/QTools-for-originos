@@ -14,7 +14,11 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Shizuku v13 Context constructor. All destructive actions are structured and guarded here. */
-class PackageService(private val context:Context):IPackageService.Stub(){
+class PackageService private constructor(private val context:Context,private val standalone:Boolean):IPackageService.Stub(){
+    constructor(context:Context):this(context,false)
+    companion object {
+        internal fun forDaemon(context:Context)=PackageService(context,true)
+    }
     private val runner=DumpRunner(20000,4_000_000)
     private val user=context.applicationInfo.uid/100000
     private val pm=context.packageManager
@@ -26,7 +30,10 @@ class PackageService(private val context:Context):IPackageService.Stub(){
     private fun db()=updated?:base
     private fun guard(target:Int=user){
         check(Process.myUid()==2000){"Start Shizuku using wireless debugging (shell UID 2000)"}
-        check(Binder.getCallingUid()==context.applicationInfo.uid){"Unauthorized caller"}
+        if(!standalone)check(Binder.getCallingUid()==context.applicationInfo.uid){"Unauthorized caller"}
+        else {
+            check(user==0&&runner.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}
+        }
         require(target==user){"Only QTools' Android user is supported"}
     }
     private fun validatePackage(p:String){require(p.length<=300&&PackagePolicy.validPackage.matches(p)){"Invalid package ID"}}
@@ -52,7 +59,7 @@ class PackageService(private val context:Context):IPackageService.Stub(){
     }
     /** Conservative: protect default handlers and all active admin/accessibility/IME packages. */
     private fun activeProtection():Set<String>{
-        val out=linkedSetOf(context.packageName,"com.qtools.originos","moe.shizuku.privileged.api")
+        val out=linkedSetOf(context.packageName,"com.qtools"+".originos","moe.shizuku.privileged.api")
         val intents=listOf(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
             Intent(Intent.ACTION_DIAL),
@@ -123,8 +130,8 @@ class PackageService(private val context:Context):IPackageService.Stub(){
                 val manager=shellContext.getSystemService(android.app.usage.StorageStatsManager::class.java)?:error("Storage service unavailable")
                 val stats=manager.queryStatsForPackage(info.storageUuid,pkg,android.os.UserHandle.getUserHandleForUid(user*100000))
                 out.put("storage",JSONObject().put("appBytes",stats.appBytes).put("dataBytes",stats.dataBytes).put("cacheBytes",stats.cacheBytes))
-                out.put("storageSource","Shizuku")
-            }catch(e:Exception){out.put("storageError","Shizuku: "+e.javaClass.simpleName)}
+                out.put("storageSource",if(standalone)"QTools Daemon" else "Shizuku")
+            }catch(e:Exception){out.put("storageError",(if(standalone)"QTools Daemon" else "Shizuku")+": "+e.javaClass.simpleName)}
             finally{Binder.restoreCallingIdentity(identity)}
         }
         return out.toString()
@@ -189,9 +196,26 @@ class PackageService(private val context:Context):IPackageService.Stub(){
         guard();require(Regex("[a-f0-9]{40}").matches(revision))
         val raw=ParcelFileDescriptor.AutoCloseInputStream(source).bufferedReader().use{r->
             val b=StringBuilder();val c=CharArray(8192);while(true){val n=r.read(c);if(n<0)break;require(b.length+n<=4_000_000);b.append(c,0,n)};b.toString()}
+        return loadRawDatabase(raw,revision)
+    }
+    @Synchronized internal fun loadRawDatabase(raw:String,revision:String):String {
+        guard();require(Regex("[a-f0-9]{40}").matches(revision))
         val candidate=PackagePolicy.checkDatabase(raw)
-        updated=PackagePolicy.merged(base,candidate);this.revision=revision;reverse=null
+        val merged=PackagePolicy.merged(base,candidate)
+        updated=merged;this.revision=revision;reverse=null
         return JSONObject().put("revision",revision).put("count",db().length()).toString()
     }
+    @Synchronized internal fun databaseRevision():String{guard();return revision}
+    @Synchronized internal fun readApkChunk(pkg:String,user:Int,part:Int,offset:Long):String{
+        guard(user);val f=paths(pkg).getOrNull(part)?:error("APK part unavailable")
+        val size=f.length();val modified=f.lastModified()
+        require(offset in 0..size){"Invalid APK offset"}
+        val bytes=ByteArray(minOf(262144L,size-offset).toInt())
+        java.io.RandomAccessFile(f,"r").use{it.seek(offset);it.readFully(bytes)}
+        check(f.length()==size&&f.lastModified()==modified){"APK changed during backup"}
+        return JSONObject().put("name",f.name).put("bytes",size).put("modified",modified)
+            .put("offset",offset).put("data",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP)).toString()
+    }
+    internal fun closeForDaemon(){runner.close()}
     override fun destroy(){runner.close();kotlin.system.exitProcess(0)}
 }

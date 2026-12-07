@@ -64,6 +64,9 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var fps:QToolsService?=null
     private var hardware:HardwareService?=null
     private var game:GameModeEngine?=null
+    private val packageContext=DaemonPackageContext(owner,apk)
+    private var packageEngine:PackageService?=null
+    private var databaseUpload:DaemonDatabaseUpload?=null
     private var monitoring=false
     @Volatile private var stopping=false
     private var leaseGeneration=0L
@@ -120,6 +123,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{fps?.closeForDaemon()}catch(_:Exception){}
         try{hardware?.closeForDaemon()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
+        try{packageEngine?.closeForDaemon()}catch(_:Exception){}
+        databaseUpload=null
         monitoring=false
     }
     private fun handle(s:Socket,closeListener:()->Unit){
@@ -173,10 +178,27 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         monitoring=true;renewMonitor()
         return try{action()}catch(e:Exception){try{fps?.stopMonitoring()}catch(_:Exception){};monitoring=false;renewMonitor();throw e}
     }
+    private fun packageService():PackageService{
+        check(!monitoring){"Stop FPS monitoring before using App Manager"}
+        return packageEngine?:PackageService.forDaemon(packageContext.get()).also{packageEngine=it}
+    }
+    private fun network(op:String):String{
+        check(!monitoring){"Stop FPS monitoring before using Network Lock"}
+        val r=DumpRunner(5000,65536)
+        try{
+            check(r.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}
+            when(op){
+                "network.grant"->r.run(listOf("/system/bin/pm","grant","--user","0","com.qtools"+".originos","android.permission.WRITE_SECURE_SETTINGS"))
+                "network.assist"->r.run(listOf("/system/bin/input","keyevent","KEYCODE_ASSIST"))
+                else->error("Unsupported network operation")
+            }
+            return "Accepted"
+        }finally{r.close()}
+    }
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("transport","Encrypted loopback")
-            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode"))).toString()
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock"))).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
         "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
@@ -196,6 +218,16 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         "game.inspect"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().inspect(a.getString("pkg"))}
         "game.apply"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().apply(a.getString("pkg"),a.getString("mode"),a.getInt("fps"),a.getInt("scale"))}
         "game.reset"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().reset(a.getString("pkg"))}
+        "package.inventory"->packageService().inventory(a.getInt("user"))
+        "package.inspect"->packageService().inspect(a.getString("pkg"),a.getInt("user"))
+        "package.change"->packageService().change(a.getString("pkg"),a.getInt("user"),a.getString("action"),a.getString("risk"))
+        "package.parts"->packageService().apkParts(a.getString("pkg"),a.getInt("user"))
+        "package.chunk"->packageService().readApkChunk(a.getString("pkg"),a.getInt("user"),a.getInt("part"),a.getLong("offset"))
+        "package.dbState"->packageService().databaseRevision()
+        "package.dbBegin"->{packageService();databaseUpload=DaemonDatabaseUpload(a.getString("revision"),a.getInt("size"));"Ready"}
+        "package.dbChunk"->{check(!monitoring);val upload=databaseUpload?:error("No database upload");upload.append(a.getInt("offset"),android.util.Base64.decode(a.getString("data"),android.util.Base64.NO_WRAP));"Accepted"}
+        "package.dbCommit"->{val service=packageService();val upload=databaseUpload?:error("No database upload");databaseUpload=null;service.loadRawDatabase(upload.finish(),upload.revision)}
+        "network.grant","network.assist"->network(op)
         else->error("Unsupported operation")
     }
 }

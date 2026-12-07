@@ -69,7 +69,7 @@ export function PrivilegeProviderPage(){
   {!active&&state?.error&&state.error!=='No activation key yet'?<Copy muted style={{fontSize:12}}>{state.error}</Copy>:null}</Surface>
   <Section>Automatic authentication</Section><Surface><Copy>Credentials are managed internally. No manual key, PC, shared file or clipboard is needed.</Copy><Copy muted>Reactivation may be required after reboot or Android process termination. Stop the daemon before upgrading or uninstalling QTools.</Copy></Surface>
   {active?<Surface><Action title="Stop & reset credentials" disabled={blocked} onPress={()=>showDialog('Reset daemon credentials?','This stops the authenticated daemon and clears its key. The next activation generates a new key automatically.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>void action('rotate')}])}/></Surface>:null}
-  <Section>Supported tools</Section><Surface><Copy>FPS monitor and recording, hardware metrics, Game Mode Editor.</Copy><Copy muted>App Manager, ADB Shell and Network Lock still use Shizuku. Force Refresh Rate is independent. Stop FPS monitoring before switching providers or using Game Mode through the daemon.</Copy></Surface>
+  <Section>Supported tools</Section><Surface><Copy>FPS monitor and recording, hardware metrics, Game Mode Editor, App Manager and Network Lock.</Copy><Copy muted>ADB Shell and legacy capture still use Shizuku. Force Refresh Rate is independent. Stop FPS monitoring before switching providers or using Game Mode, App Manager or Network Lock through the daemon.</Copy></Surface>
   {notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}<ErrorText text={error||q.connectionError}/>
  </PageScroll>;
 }

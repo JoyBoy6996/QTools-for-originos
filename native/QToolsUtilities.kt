@@ -106,8 +106,22 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
         }
         return s
     }
+    private fun daemonPackages():DaemonPackageProxy{
+        val s=DaemonPackageProxy(DaemonClient(context))
+        val revision=UadUpdate.revision(context)
+        if(revision!=null&&s.databaseRevision()!=revision){
+            val file=UadUpdate.file(context,revision)
+            require(file.isFile&&file.length() in 100..4_000_000){"Saved UAD update unavailable; update the database again"}
+            ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,revision)}
+        }
+        return s
+    }
     private fun packageCall(p:Promise,work:(IPackageService)->Any?)=submit(packageWorker,p){
-        try{work(packageService())}finally{packages.idleAfter()}
+        DaemonProvider.beginGame()
+        try{
+            val s=if(DaemonProvider.selected(context))daemonPackages() else packageService()
+            work(s)
+        }finally{packages.idleAfter();DaemonProvider.endGame()}
     }
     private fun localInfo(pkg:String,permissions:Boolean=false):PackageInfo?=try{
         pm.getPackageInfo(pkg,PackageManager.MATCH_UNINSTALLED_PACKAGES or (if(permissions)PackageManager.GET_PERMISSIONS else 0))
@@ -179,11 +193,15 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
         try{
             val (revision,file)=UadUpdate.fetch(context);temp=file
             // Use the raw binding here so a corrupted previously saved update can be recovered.
-            val s=packages.get()
-            val result=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,revision)}
-            UadUpdate.commit(context,revision,file)
-            configuredBinder=s.asBinder();configuredRevision=revision
-            result
+            DaemonProvider.beginGame()
+            try{
+                val daemon=DaemonProvider.selected(context)
+                val s:IPackageService=if(daemon)DaemonPackageProxy(DaemonClient(context)) else packages.get()
+                val result=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,revision)}
+                UadUpdate.commit(context,revision,file)
+                if(!daemon){configuredBinder=s.asBinder();configuredRevision=revision}
+                result
+            }finally{DaemonProvider.endGame()}
         }catch(e:Exception){configuredBinder=null;configuredRevision=null;packages.disconnect();throw e}
         finally{temp?.delete();packages.idleAfter()}
     }

@@ -50,6 +50,8 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
     }
     private fun owner()=Build.VERSION.SDK_INT>=28&&Process.myUserHandle()==UserHandle.getUserHandleForUid(1000)
     private fun authorized()=try{Shizuku.pingBinder()&&!Shizuku.isPreV11()&&Shizuku.getUid()==2000&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
+    private fun daemonSelected()=DaemonProvider.selected(app)
+    private fun providerReady()=if(daemonSelected())try{DaemonClient(app).status(1800);true}catch(_:Exception){false}else authorized()
     private fun secure()=app.checkSelfPermission(WSS)==PackageManager.PERMISSION_GRANTED
     private fun foreground(){
         check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground first"}
@@ -64,12 +66,14 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
     @Suppress("DEPRECATION")
     private fun status():String {
         val version=try{app.packageManager.getPackageInfo(PACKAGE,0).versionName}catch(_:Exception){null}
-        return JSONObject().put("owner",owner()).put("shizuku",authorized()).put("secure",secure())
+        return JSONObject().put("owner",owner()).put("shizuku",authorized()).put("provider",if(daemonSelected())"daemon" else "shizuku").put("connected",providerReady()).put("secure",secure())
             .put("version",version?:JSONObject.NULL).put("rat",owner()&&available(Target.RAT))
             .put("band",owner()&&available(Target.BAND)).put("recovery",store.pending())
             .put("busy",active.get()).toString()
     }
-    @ReactMethod fun status(p:Promise){try{p.resolve(status())}catch(e:Exception){p.reject("NETWORK_LOCK",e)}}
+    private val statusWorker=Executors.newSingleThreadExecutor()
+    @ReactMethod fun status(p:Promise){try{statusWorker.execute{try{p.resolve(status())}catch(e:Exception){p.reject("NETWORK_LOCK",e)}}}catch(e:Exception){p.reject("NETWORK_LOCK",e)}}
+    override fun invalidate(){statusWorker.shutdownNow();super.invalidate()}
     private fun submit(p:Promise,work:()->String){
         if(!active.compareAndSet(false,true)){p.reject("BUSY","Network Lock is already working");return}
         try{worker.execute{
@@ -104,8 +108,11 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
     }
     private fun grant(){
         if(secure())return
-        val (type,service)=remote("android.content.pm.IPackageManager","package")
-        invoke(type.getMethod("grantRuntimePermission",String::class.java,String::class.java,Int::class.javaPrimitiveType!!),service,app.packageName,WSS,0)
+        if(daemonSelected())DaemonClient(app).call("network.grant")
+        else {
+            val (type,service)=remote("android.content.pm.IPackageManager","package")
+            invoke(type.getMethod("grantRuntimePermission",String::class.java,String::class.java,Int::class.javaPrimitiveType!!),service,app.packageName,WSS,0)
+        }
         check(secure()){"Secure settings grant was rejected"}
     }
     private fun primary(){
@@ -129,8 +136,10 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
             // Fall back only for a missing/denied primary API, never for an
             // ambiguous Binder or transport failure which may have queued a launch.
             if(e !is NoSuchMethodException&&e !is IllegalAccessException&&e !is SecurityException)throw e
-            check(authorized()){"Primary assist unavailable and Shizuku disconnected"}
-            assistKey();"Assist key"
+            check(providerReady()){"Primary assist unavailable and selected provider disconnected"}
+            foreground()
+            if(daemonSelected())DaemonClient(app).call("network.assist") else assistKey()
+            "Assist key"
         }}finally{SystemClock.sleep(500)}
     }
     @ReactMethod fun launch(target:String,consent:Boolean,p:Promise)=submit(p){
@@ -140,22 +149,29 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
         check(!store.pending()){"Restore the original assistant first"}
         check(available(selection)){"NetworkState target missing, disabled or not a trusted system package"}
         foreground()
-        check(authorized()){"Connect and authorize Shizuku (shell UID 2000)"}
-        exemptions();grant()
-        foreground()
-        val result=NetworkLockTransaction.launch(store,selection.component.flattenToString()){trigger()}
-        JSONObject().put("requested",result.requested).put("trigger",result.trigger?:JSONObject.NULL)
-            .put("error",result.error?:JSONObject.NULL).put("cleanup",result.cleanup?.name?:JSONObject.NULL)
-            .put("recovery",store.pending()).toString()
+        DaemonProvider.beginGame()
+        try{
+            check(providerReady()){"Connect the selected privilege provider (shell UID 2000)"}
+            if(daemonSelected())check(!DaemonClient(app).status().optBoolean("monitoring")){"Stop FPS monitoring before opening Network Lock"}
+            exemptions();grant()
+            foreground()
+            val result=NetworkLockTransaction.launch(store,selection.component.flattenToString()){trigger()}
+            JSONObject().put("requested",result.requested).put("trigger",result.trigger?:JSONObject.NULL)
+                .put("error",result.error?:JSONObject.NULL).put("cleanup",result.cleanup?.name?:JSONObject.NULL)
+                .put("recovery",store.pending()).toString()
+        }finally{DaemonProvider.endGame()}
     }
     @ReactMethod fun recover(consent:Boolean,p:Promise)=submit(p){
         check(consent){"Explicit recovery consent required"}
         check(owner()){"Only the owner user is supported"}
         foreground()
         check(store.pending()){"No pending assistant recovery"}
-        if(!secure()){check(authorized()){"Authorize Shizuku to restore the assistant"};exemptions();grant()}
-        val result=NetworkLockTransaction.recover(store)
-        JSONObject().put("cleanup",result.name).put("recovery",store.pending()).toString()
+        DaemonProvider.beginGame()
+        try{
+            if(!secure()){check(providerReady()){"Authorize the selected provider to restore the assistant"};exemptions();grant()}
+            val result=NetworkLockTransaction.recover(store)
+            JSONObject().put("cleanup",result.name).put("recovery",store.pending()).toString()
+        }finally{DaemonProvider.endGame()}
     }
     private class Journal(private val context:Context):AssistantStore {
         private val journalPath=File(context.noBackupFilesDir,"network-lock-assistant.json")

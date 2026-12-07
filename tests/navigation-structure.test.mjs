@@ -130,7 +130,7 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.3'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.4'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
@@ -156,3 +156,13 @@ assert.ok(daemonMain.includes('if(stopAfterReply)closeListener()')&&daemonMain.i
 assert.ok(daemonWire.includes('AES/GCM/NoPadding')&&daemonWire.includes('server-proof')&&daemonWire.includes('VERSION=2'));
 assert.ok(read('scripts/bootstrap.sh').includes('android.permission.INTERNET'));
 console.log('PASS: protocol v2, encrypted loopback and stop ordering');
+
+const packageProxy=read('native/DaemonPackageProxy.kt'), packageContext=read('native/DaemonPackageContext.kt'), dbUpload=read('native/DaemonDatabaseUpload.kt');
+assert.ok(packageService.includes('PackagePolicy.denied(action,risk,system')&&packageService.includes('if(!standalone)check(Binder.getCallingUid()==context.applicationInfo.uid)'));
+assert.ok(packageContext.includes('ctx.applicationInfo.uid==owner&&ctx.applicationInfo.sourceDir==apk'));
+assert.ok(packageProxy.includes('package.chunk')&&packageProxy.includes('package.dbCommit')&&dbUpload.includes('out.size()==size'));
+assert.ok(toolModule.includes('DaemonProvider.selected(context))daemonPackages()')&&toolModule.includes('DaemonProvider.endGame()'));
+assert.ok(networkModule.includes('NetworkLockTransaction.launch(store')&&networkModule.includes('NetworkLockTransaction.recover(store)')&&networkModule.includes('call("network.grant")'));
+assert.ok(manager.includes('daemon={daemon}')&&networkScreen.includes("status?.provider==='daemon'"));
+assert.ok(!daemonWire.includes('"shell"')&&!daemonWire.includes('"exec"'));
+console.log('PASS: typed package/network daemon integration and existing protection/recovery paths');

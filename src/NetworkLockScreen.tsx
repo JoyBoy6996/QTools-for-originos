@@ -6,7 +6,7 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {errorText,useToolVisible} from './ToolCommon';
 const native=NativeModules.QToolsNetworkLock;
-type Status={owner:boolean;shizuku:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
+type Status={owner:boolean;shizuku:boolean;provider?:'daemon'|'shizuku';connected?:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
 type Result={requested?:boolean;trigger?:string;error?:string;cleanup?:'RESTORED'|'CHANGED_EXTERNALLY'|'FAILED';recovery:boolean};
 export function NetworkLockPage(){
  useToolVisible('NetworkLock');const {p,showDialog}=useUI(),q=useQ();
@@ -33,10 +33,12 @@ export function NetworkLockPage(){
   if(working||status?.recovery)return;
   showDialog(target==='rat'?'Open RAT Lock?':'Open Band Lock?','Vivo/iQOO native network utility. QTools temporarily changes the system assistant to request the OEM screen and restores it afterward. Secure settings permission may remain granted. Network changes made in the OEM interface can interrupt mobile data, calls, SMS and emergency service. QTools does not restore radio settings.',[{text:'Cancel',style:'cancel'},{text:'Open native screen',onPress:()=>void run(target)}]);
  }
- const canOpen=!!status?.owner&&!!status.shizuku&&!status.recovery&&!working;
+ const daemon=status?.provider==='daemon';
+ const connected=status?.connected??status?.shizuku??false;
+ const canOpen=!!status?.owner&&connected&&!status.recovery&&!working;
  return <PageScroll>
   <Surface><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="network" size={28}/><View style={{flex:1}}><Copy style={{fontWeight:'700',fontSize:19}}>Network Lock</Copy><Copy muted style={{fontSize:12}}>Vivo / iQOO native controls</Copy></View></View>
-  <Divider/><Row title="Shizuku" subtitle={status?.shizuku?'Connected · UID 2000':'Wireless debugging authorization required'} tail={!status?.shizuku?<Action title="Connect" disabled={working||q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:<Glyph name="check" color={p.good}/>}/>
+  <Divider/><Row title={daemon?'QTools Daemon':'Shizuku'} subtitle={connected?'Connected · UID 2000':daemon?'Activate daemon in Settings':'Wireless debugging authorization required'} tail={!connected?<Action title={daemon?'Retry':'Connect'} disabled={working||q.connectionBusy} onPress={()=>{if(daemon)void refresh();else void q.requestConnection('shizuku');}}/>:<Glyph name="check" color={p.good}/>}/>
   <Row title="NetworkState" subtitle={status?.version??(status?'Package unavailable':'Checking…')}/>
   <Row title="Secure settings" subtitle={status?.secure?'Granted · may persist after launch':'Granted only after explicit launch consent'}/>
   {status&&!status.owner?<Copy style={{color:p.warning}}>Only Android 9+ owner user is supported.</Copy>:null}</Surface>

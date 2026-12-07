@@ -3,6 +3,7 @@ import {AppState,DeviceEventEmitter,FlatList,View,Pressable,Share,Text,ScrollVie
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useQ} from './Controller';
 import {Action,Copy,Divider,ErrorText,Glyph,Loading,Row,Section,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {GameIcon} from './GameIcon';
@@ -28,7 +29,8 @@ function confirmMessage(action:AppAction,app:AppRow){
  return prefix+'\n\n'+(action==='restore'?'Restore the system package for the current user. Deleted data will not be restored.':'Enable the application again.');
 }
 export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppManager'>){
- useToolVisible('AppManager');const {p,showDialog}=useUI(),inset=useSafeAreaInsets();
+ useToolVisible('AppManager');const {p,showDialog}=useUI(),inset=useSafeAreaInsets(),q=useQ();
+ const daemon=q.connection?.provider==='daemon';
  const [data,setData]=useState<Inventory|null>(null),[prefs,setPrefs]=useState<AppPrefs>(appPrefs(null)),[query,setQuery]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState<string[]>([]),[multi,setMulti]=useState(false),[progress,setProgress]=useState('');
  const live=useRef(false),request=useRef(false),batch=useRef(false),prefsRef=useRef(prefs);prefsRef.current=prefs;
  const refresh=useCallback(async()=>{if(request.current||batch.current)return;request.current=true;setBusy(true);setError('');try{const next=JSON.parse(await tools.inventory()) as Inventory;if(live.current)setData(next);}catch(e){if(live.current){setError(errorText(e));setData(null);}}finally{request.current=false;if(live.current)setBusy(false);}},[]);
@@ -66,7 +68,7 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
  const filterMenu=()=>showDialog('Filter & sort','Risk: '+prefs.risk+' · Sort: '+prefs.sort,[{text:'Risk classification',onPress:()=>showDialog('Risk filter','',risks.map(r=>({text:r,onPress:()=>updatePrefs({risk:r})})),'menu')},{text:'Sort by',onPress:()=>showDialog('Sort applications','',sorts.map(sort=>({text:sort,onPress:()=>updatePrefs({sort})})),'menu')},{text:prefs.descending?'Use ascending order':'Use descending order',onPress:()=>updatePrefs({descending:!prefs.descending})},{text:'Reset filters',onPress:()=>updatePrefs(appPrefs(null))},{text:'Close',style:'cancel'}],'menu');
  const overflow=()=>showDialog('App Manager','',[{text:'UAD-ng protection',icon:'shield',onPress:databaseMenu},{text:'Install APKs',icon:'download',onPress:()=>navigation.navigate('ApkInstall')},{text:'Operation history',icon:'note',onPress:()=>navigation.navigate('AppHistory')},{text:multi?'Exit selection':'Select applications',onPress:()=>{setMulti(v=>!v);setSelected([]);}},{text:'Close',style:'cancel'}],'menu');
  const header=<View style={{gap:6}}>
-  <ToolConnection uid={data?.uid} onRefresh={()=>void refresh()}/>
+  <ToolConnection daemon={daemon} uid={data?.uid} onRefresh={()=>void refresh()}/>
   <Surface style={{padding:8,borderRadius:14}}><View style={{flexDirection:'row',alignItems:'center'}}>{([['Installed',installed.length],['User',installed.filter(a=>!a.system).length],['System',installed.filter(a=>a.system).length]] as [string,number][]).map(([label,count])=><View key={label} style={{flex:1,alignItems:'center',gap:1}}><Copy style={{fontSize:20,fontWeight:'700',color:p.accent}}>{data?count:unavailable}</Copy><Copy muted style={{fontSize:10}}>{label}</Copy></View>)}<ToolIcon icon="menu" label="App Manager actions" onPress={overflow}/></View></Surface>
   <View style={{flexDirection:'row',alignItems:'center',gap:6}}><View style={{flex:1}}><ToolInput value={query} onChangeText={setQuery} placeholder="Search apps"/></View><ToolIcon icon="sliders" label="Filter and sort" onPress={filterMenu}/></View>
   <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:5}}>{filters.map(f=><Chip key={f} title={f} active={prefs.filter===f} onPress={()=>updatePrefs({filter:f})}/>)}</ScrollView>
@@ -74,7 +76,7 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
   {multi?<Surface><Row title={selected.length+' selected'} tail={<Chip title="Select visible" onPress={()=>setSelected(old=>[...new Set([...old,...shown.map(a=>a.pkg)])])}/>}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{(['disable','enable','uninstall','restore','backup'] as AppAction[]).map(action=><Chip key={action} title={actionTitles[action]} onPress={()=>{if(!busy&&selected.length)batchMenu(action);}}/>)}</View><Chip title="Clear selection" onPress={()=>setSelected([])}/></Surface>:null}
  </View>;
  return <View style={{flex:1,paddingHorizontal:12,paddingTop:6,gap:4}}>{header}<FlatList data={shown} keyExtractor={a=>a.pkg} contentContainerStyle={{paddingBottom:inset.bottom+16,gap:3}} keyboardShouldPersistTaps="handled" refreshing={busy&&!progress} onRefresh={()=>void refresh()} initialNumToRender={12} windowSize={7}
-  renderItem={({item})=><AppLine app={item} multi={multi} selected={selected.includes(item.pkg)} onPress={()=>{if(busy)return;if(multi)select(item.pkg);else navigation.navigate('AppDetails',{pkg:item.pkg});}} onLongPress={()=>{if(!busy){setMulti(true);select(item.pkg);}}}/>} ListEmptyComponent={!data&&busy?<Loading/>:<Copy muted>{data?'No matching applications':'Connect Shizuku to load applications'}</Copy>}/></View>;
+  renderItem={({item})=><AppLine app={item} multi={multi} selected={selected.includes(item.pkg)} onPress={()=>{if(busy)return;if(multi)select(item.pkg);else navigation.navigate('AppDetails',{pkg:item.pkg});}} onLongPress={()=>{if(!busy){setMulti(true);select(item.pkg);}}}/>} ListEmptyComponent={!data&&busy?<Loading/>:<Copy muted>{data?'No matching applications':daemon?'Activate QTools Daemon to load applications':'Connect Shizuku to load applications'}</Copy>}/></View>;
 }
 export function AppDetailsPage({route,navigation}:NativeStackScreenProps<Routes,'AppDetails'>){
  useToolVisible('AppDetails');const {p,showDialog}=useUI(),[app,setApp]=useState<AppRow|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[perms,setPerms]=useState(false),[parts,setParts]=useState(false),[infoOpen,setInfoOpen]=useState(false),[message,setMessage]=useState('');

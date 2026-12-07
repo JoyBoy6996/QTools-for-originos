@@ -150,7 +150,7 @@ export function AppearancePage(){
 }
 export function PermissionsPage({navigation:nav}:NativeStackScreenProps<Routes,'Permissions'>){
  useVisible('Permissions');const q=useQ(),{p}=useUI(),[error,setError]=useState('');
- return <PageScroll><Copy muted>QTools uses the selected privilege provider for supported tools and Android overlay access for the floating monitor. App Manager, ADB Shell and Network Lock still require Shizuku.</Copy>
+ return <PageScroll><Copy muted>QTools uses the selected privilege provider for supported tools and Android overlay access for the floating monitor. ADB Shell and legacy capture still require Shizuku.</Copy>
  <Surface><Row title="Privilege provider" subtitle="Select and activate a provider" icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/><Row title="Shizuku" icon="shield" subtitle={q.connection==null?'Checking…':!q.connection.connected?'Not running':q.connection.authorized?'Connected':'Permission required'} tail={q.connection?.connected&&!q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}/>
  {q.connection?.connected===false?<Copy muted>Start Shizuku in its own app, then return here.</Copy>:null}<Divider/>
  <Row title="Display over other apps" icon="display" subtitle={q.overlay.permitted?'Allowed':'Required for FPS widget'} tail={!q.overlay.permitted?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>:null}/><Divider/>

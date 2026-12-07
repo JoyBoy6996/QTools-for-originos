@@ -91,7 +91,7 @@ internal class DaemonClient(private val context:Context) {
     fun call(op:String,args:JSONObject=JSONObject(),timeoutOverrideMs:Long?=null):String {
         require(op in DaemonWire.operations)
         check(Process.myUid()/100000==0){"Daemon supports the Android owner profile only"}
-        val timeout=timeoutOverrideMs?:if(op.startsWith("game."))95000L else 12000L
+        val timeout=timeoutOverrideMs?:if(op.startsWith("game.")||op.startsWith("package."))95000L else 12000L
         require(timeout in 1L..95000L)
         val sendBy=DaemonSocketIO.deadline(minOf(5000L,timeout))
         val end=DaemonSocketIO.deadline(timeout)
