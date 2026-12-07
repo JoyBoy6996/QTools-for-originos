@@ -151,3 +151,8 @@ assert.ok(module.includes('service.launch(key)')&&module.includes('DaemonProvide
 assert.ok(!module.includes('fun showDaemonKey')&&!providerUI.includes('showDaemonKey')&&!providerUI.includes('Clipboard'));
 assert.ok(providerUI.includes('bridge.startDaemon()')&&providerUI.includes('Grant Shizuku permission'));
 console.log('PASS: one-tap activation, fixed launcher, native credential pipe and themed controls');
+
+assert.ok(daemonMain.includes('if(stopAfterReply)closeListener()')&&daemonMain.includes('Daemon busy; request was not executed'));
+assert.ok(daemonWire.includes('AES/GCM/NoPadding')&&daemonWire.includes('server-proof')&&daemonWire.includes('VERSION=2'));
+assert.ok(read('scripts/bootstrap.sh').includes('android.permission.INTERNET'));
+console.log('PASS: protocol v2, encrypted loopback and stop ordering');

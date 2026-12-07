@@ -33,7 +33,7 @@ object QToolsDaemonMain {
                 val owner=installedOwner(apk)
                 DaemonServer(key,owner,apk).run()
             }finally{key.fill(0)}
-        }catch(e:Exception){Log.e("QToolsDaemon","Startup/exit: "+e.javaClass.simpleName);kotlin.system.exitProcess(1)}
+        }catch(e:Exception){Log.e("QToolsDaemon","Startup/exit: "+e.javaClass.simpleName+": "+(e.message?:"unavailable").take(200));kotlin.system.exitProcess(1)}
         kotlin.system.exitProcess(0)
     }
     private fun installedOwner(apk:String):Int {
@@ -75,17 +75,26 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 server.reuseAddress=true
                 server.bind(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127,0,0,1)),DaemonWire.PORT),8)
                 synchronized(lock){renewExpiry()}
-                Log.i("QToolsDaemon","Authenticated loopback listener ready; protocol "+DaemonWire.VERSION)
-                while(!stopping){
+                Log.i("QToolsDaemon","Encrypted loopback listener ready; protocol "+DaemonWire.VERSION+"; owner UID "+owner)
+                // Only the authenticated STOP handler closes the listener after
+                // attempting its reply; unrelated connections cannot race it.
+                while(true){
                     val s=server.accept()
+                    if(stopping){s.close();continue}
                     try{connections.execute{
-                        try{s.use{handle(it)}}catch(_:Exception){}
-                        finally{if(stopping)try{server.close()}catch(_:Exception){}}
+                        try{s.use{handle(it){server.close()}}}catch(_:Exception){}
                     }}catch(_:RejectedExecutionException){try{s.close()}catch(_:Exception){}}
                 }
             }
         }catch(e:java.net.SocketException){if(!stopping)throw e}
-        finally{connections.shutdownNow();synchronized(lock){cleanup()};timers.shutdownNow();ioTimers.shutdownNow()}
+        finally{
+            synchronized(lock){stopping=true}
+            connections.shutdown()
+            try{if(!connections.awaitTermination(4,TimeUnit.SECONDS))connections.shutdownNow()}
+            catch(_:InterruptedException){connections.shutdownNow();Thread.currentThread().interrupt()}
+            synchronized(lock){cleanup()}
+            timers.shutdownNow();ioTimers.shutdownNow()
+        }
     }
     private fun renewExpiry(){
         val generation=++expiryGeneration
@@ -113,7 +122,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{game?.close()}catch(_:Exception){}
         monitoring=false
     }
-    private fun handle(s:Socket){
+    private fun handle(s:Socket,closeListener:()->Unit){
         if(!s.inetAddress.isLoopbackAddress)return
         s.tcpNoDelay=true
         val handshake=ioTimers.schedule({try{s.close()}catch(_:Exception){}},3,TimeUnit.SECONDS)
@@ -128,6 +137,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             raw=DaemonWire.open(key,"request",sn,cn,encrypted)
         }finally{handshake.cancel(false)}
         val envelope=JSONObject().put("version",DaemonWire.VERSION)
+        val authenticatedAt=SystemClock.elapsedRealtime()
+        var stopAfterReply=false
         synchronized(lock){
             try{
                 check(!stopping&&!s.isClosed){"Daemon stopping or connection expired"}
@@ -135,17 +146,22 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 val op=request.getString("op")
                 require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
                 check(op=="stop"||request.getString("apk")==apk){"APK changed; stop and reactivate daemon"}
+                // Reject stale requests instead of executing a queued mutation after the client gives up.
+                check(SystemClock.elapsedRealtime()-authenticatedAt<=2000){"Daemon busy; request was not executed"}
                 val value=dispatch(op,request.getJSONObject("args"))
+                stopAfterReply=op=="stop"&&stopping
                 envelope.put("ok",true).put("value",value)
                 if(!stopping)renewExpiry()
             }catch(e:Exception){envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
         }
-        var reply=envelope.toString().toByteArray(Charsets.UTF_8)
-        if(reply.size>DaemonWire.MAX_REPLY)reply=JSONObject().put("version",DaemonWire.VERSION).put("ok",false).put("error","Response exceeded limit").toString().toByteArray(Charsets.UTF_8)
-        val encrypted=DaemonWire.seal(key,"response",sn,cn,reply)
-        val deadline=ioTimers.schedule({try{s.close()}catch(_:Exception){}},3,TimeUnit.SECONDS)
-        try{DaemonSocketIO.write(s,DaemonWire.header(encrypted.size,DaemonWire.MAX_REPLY+DaemonWire.GCM_TAG_BYTES),encrypted)}
-        finally{deadline.cancel(false)}
+        try{
+            var reply=envelope.toString().toByteArray(Charsets.UTF_8)
+            if(reply.size>DaemonWire.MAX_REPLY)reply=JSONObject().put("version",DaemonWire.VERSION).put("ok",false).put("error","Response exceeded limit").toString().toByteArray(Charsets.UTF_8)
+            val encrypted=DaemonWire.seal(key,"response",sn,cn,reply)
+            val deadline=ioTimers.schedule({try{s.close()}catch(_:Exception){}},3,TimeUnit.SECONDS)
+            try{DaemonSocketIO.write(s,DaemonWire.header(encrypted.size,DaemonWire.MAX_REPLY+DaemonWire.GCM_TAG_BYTES),encrypted)}
+            finally{deadline.cancel(false)}
+        }finally{if(stopAfterReply)closeListener()}
     }
     private fun fps()=fps?:QToolsService().also{fps=it}
     private fun hardware()=hardware?:HardwareService("QTools Daemon").also{hardware=it}
