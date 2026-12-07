@@ -132,3 +132,12 @@ assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.i
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
 assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.0.0'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
+
+const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
+assert.ok(app.includes('name="PrivilegeProvider"')&&screens.includes("nav.navigate('PrivilegeProvider')"));
+assert.ok(daemonMain.includes('s.peerCredentials.uid!=owner')&&daemonMain.includes('Process.myUid()!=2000'));
+assert.ok(daemonClient.includes('s.peerCredentials.uid==2000')&&daemonClient.includes('DaemonWire.equal(tag'));
+assert.ok(!daemonWire.includes('"exec"')&&!daemonWire.includes('"shell"'));
+assert.ok(module.includes('remoteReady(remote)')&&module.includes('monitorConnectionStatus')&&module.includes('selectDaemon'));
+assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.QToolsDaemonMain'));
+console.log('PASS: opt-in daemon route, peer identity, authenticated operation allowlist and provider checks');

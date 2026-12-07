@@ -5,6 +5,7 @@ import {appendTrend,TrendPoint} from './QualityModel';
 export type Diagnostics = {
   status(): Promise<string>;
   connectionStatus(): Promise<string>;
+  monitorConnectionStatus(): Promise<string>;
   deviceDiagnostics(): Promise<string>;
   timeStats(packageName: string): Promise<string>;
   overlaySettings(): Promise<string>;
@@ -154,7 +155,7 @@ function useController() {
     try { await native.requestOverlayPermission(); }
     catch (error) { setOverlayError(String(error)); }
   }
-  const [connection,setConnection]=useState<{connected:boolean;authorized:boolean}|null>(null);
+  const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
   useEffect(()=>{if(tab==='Home'&&connection?.connected&&connection.authorized){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
   const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);
@@ -228,8 +229,8 @@ function useController() {
       if(!native||disposed||refreshing||AppState.currentState!=='active')return;
       refreshing=true;
       try{
-        const status=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean};
-        if(!disposed){setConnection(old=>old?.connected===status.connected&&old?.authorized===status.authorized?old:status);setConnectionError('');}
+        const status=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'};
+        if(!disposed){setConnection(old=>old?.connected===status.connected&&old?.authorized===status.authorized&&old?.provider===status.provider?old:status);setConnectionError('');}
         if(settings){const allowed=Platform.OS!=='android'||Number(Platform.Version)<33||await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);if(!disposed){setNotificationAllowed(allowed);void refreshOverlay();}}
       }catch(error){if(!disposed){setConnection(null);setConnectionError(String(error));}}
       finally{refreshing=false;}
@@ -297,9 +298,9 @@ function useController() {
         const current=JSON.parse(await native.overlaySettings()) as OverlayConfig;
         setOverlay(current);
         if(!current.permitted)throw Error('Allow display over other apps in Permissions.');
-        const state=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean};
-        if(!state.connected)throw Error('Start Shizuku, then try again.');
-        if(!state.authorized)throw Error('Grant Shizuku access in Permissions.');
+        const state=JSON.parse(await native.monitorConnectionStatus()) as {connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'};
+        if(!state.connected)throw Error('Activate the selected privilege provider in Settings.');
+        if(!state.authorized)throw Error('Grant access to the selected privilege provider.');
         setOverlayError('');setLive([]);lastSample.current=null;
       }
       if (start && Platform.OS === 'android' && Number(Platform.Version) >= 33) {

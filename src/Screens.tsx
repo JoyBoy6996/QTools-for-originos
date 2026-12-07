@@ -68,8 +68,9 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
  const starting=useRef(false),[preflight,setPreflight]=useState(false);
  const stateLabel:Record<string,string>={stopped:'Ready',monitoring:'Live',idle:'Idle',warming:'Warming up',waiting_game:'Waiting for app',searching:'Finding surface',paused:'Paused',unavailable:'No FPS data',disconnected:'Disconnected',error:'Error'};
  async function start(){if(starting.current)return;starting.current=true;setPreflight(true);setNotice('');try{
-   const c=JSON.parse(await bridge.connectionStatus());const o=JSON.parse(await bridge.overlaySettings());
-   if(!c.connected||!c.authorized||!o.permitted){nav.navigate('Permissions');return;}
+   const c=JSON.parse(await bridge.monitorConnectionStatus());const o=JSON.parse(await bridge.overlaySettings());
+   if(!o.permitted){nav.navigate('Permissions');return;}
+   if(!c.connected||!c.authorized){nav.navigate(c.provider==='daemon'?'PrivilegeProvider':'Permissions');return;}
    await q.control(true,true);
  }catch(e){setNotice(String(e));}finally{starting.current=false;setPreflight(false);}}
  function stop(){if(rec)showDialog('Stop FPS monitor?','Your current recording will be finalized.',[{text:'Cancel',style:'cancel'},{text:'Stop',onPress:()=>void q.control(false)}]);else void q.control(false);}
@@ -136,7 +137,7 @@ function Settings({nav}:{nav:Nav}){
  const {prefs,quality,saveQuality,error,showDialog}=useUI(),q=useQ();return <PageScroll><Copy muted>APPEARANCE</Copy><Surface><Row title="Theme & accent" subtitle={prefs.mode+' · '+prefs.accent} icon="palette" onPress={()=>nav.navigate('Appearance')}/></Surface>
  <Copy muted>MONITORING</Copy><Surface><Row title="Keep screen awake" subtitle="Only while live FPS monitoring is visible" tail={<ThemedSwitch accessibilityLabel="Keep screen awake" value={quality.keepAwake} onValueChange={keepAwake=>saveQuality({keepAwake})}/>}/><Divider/><Row title="Recording notifications" subtitle={q.notificationAllowed===false?'Android notification permission required':'Notify when a completed session is saved'} tail={<ThemedSwitch accessibilityLabel="Recording notifications" value={quality.recordingNotifications} onValueChange={recordingNotifications=>{saveQuality({recordingNotifications});if(recordingNotifications&&q.notificationAllowed===false)void q.requestConnection('notifications');}}/>}/></Surface><ErrorText text={error}/>
  <Copy muted>REPORTS</Copy><Surface><Row title="Reset chart preferences" subtitle="Restore default overlays and CPU clusters" icon="sliders" onPress={()=>showDialog('Reset chart preferences?','Saved recordings and export preferences are unchanged.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>saveQuality({individualCpu:false,hiddenSeries:{}})}])}/></Surface>
- <Copy muted>GENERAL</Copy><Surface><Row title="Permissions" subtitle={q.connection?.authorized&&q.overlay.permitted?'Essential permissions allowed':'Manage app access'} icon="shield" onPress={()=>nav.navigate('Permissions')}/><Divider/>
+ <Copy muted>GENERAL</Copy><Surface><Row title="Privilege provider" subtitle={q.connection?.provider==='daemon'?'QTools Daemon · Experimental':'Shizuku'} icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/><Row title="Permissions" subtitle={q.connection?.authorized&&q.overlay.permitted?'Essential permissions allowed':'Manage app access'} icon="shield" onPress={()=>nav.navigate('Permissions')}/><Divider/>
  <Row title="Advanced diagnostics" subtitle="Troubleshooting and technical data" icon="cpu" onPress={()=>nav.navigate('Diagnostics')}/></Surface>
  </PageScroll>;
 }
@@ -146,10 +147,10 @@ export function AppearancePage(){
  <Section>Accent colour</Section><Surface>{accents.map((accent,i)=><React.Fragment key={accent}>{i>0?<Divider/>:null}<Row title={accent} onPress={()=>save({accent})} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,backgroundColor:palette({...prefs,accent},p.light).accent,borderWidth:1,borderColor:p.line}}/>{prefs.accent===accent?<Glyph name="check"/>:null}</View>}/></React.Fragment>)}</Surface>
  <Surface><Row title="Haptic feedback" subtitle="Subtle feedback for app controls" tail={<ThemedSwitch accessibilityLabel="Haptic feedback" value={prefs.haptics} onValueChange={haptics=>save({haptics})}/>}/></Surface><ErrorText text={error}/></PageScroll>;
 }
-export function PermissionsPage(){
+export function PermissionsPage({navigation:nav}:NativeStackScreenProps<Routes,'Permissions'>){
  useVisible('Permissions');const q=useQ(),{p}=useUI(),[error,setError]=useState('');
- return <PageScroll><Copy muted>QTools uses Shizuku for frame data and Android overlay access for the floating monitor.</Copy>
- <Surface><Row title="Shizuku" icon="shield" subtitle={q.connection==null?'Checking…':!q.connection.connected?'Not running':q.connection.authorized?'Connected':'Permission required'} tail={q.connection?.connected&&!q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}/>
+ return <PageScroll><Copy muted>QTools uses the selected privilege provider for supported tools and Android overlay access for the floating monitor. App Manager, ADB Shell and Network Lock still require Shizuku.</Copy>
+ <Surface><Row title="Privilege provider" subtitle="Select and activate a provider" icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/><Row title="Shizuku" icon="shield" subtitle={q.connection==null?'Checking…':!q.connection.connected?'Not running':q.connection.authorized?'Connected':'Permission required'} tail={q.connection?.connected&&!q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}/>
  {q.connection?.connected===false?<Copy muted>Start Shizuku in its own app, then return here.</Copy>:null}<Divider/>
  <Row title="Display over other apps" icon="display" subtitle={q.overlay.permitted?'Allowed':'Required for FPS widget'} tail={!q.overlay.permitted?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>:null}/><Divider/>
  <Row title="Notifications" icon="info" subtitle={q.notificationAllowed==null?'Checking…':q.notificationAllowed?'Allowed':'Optional monitoring controls'} tail={q.notificationAllowed===false?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('notifications')}/>:null}/></Surface>

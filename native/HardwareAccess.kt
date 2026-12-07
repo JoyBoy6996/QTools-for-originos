@@ -68,7 +68,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         for(key in v.keys()) {
             if(key=="cores"||key=="thermalSensors")continue
             if(values.isNull(key)&&!v.isNull(key)){
-                values.put(key,v.get(key));sources.put(key,s.optString(key,"Shizuku"));statuses.remove(key)
+                values.put(key,v.get(key));sources.put(key,s.optString(key,"Shell"));statuses.remove(key)
             }else if(values.isNull(key)&&!status.isNull(key)){
                 val local=statuses.optString(key)
                 val other=status.optString(key)
@@ -77,7 +77,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         }
         // Prefer a complete paired capacity reading over mixing two battery supplies.
         if(!v.isNull("batteryHealthPercent")&&!s.isNull("batteryHealthPercent")&&sources.optString("batteryHealthPercent")==s.optString("batteryHealthPercent")) {
-            for(key in listOf("batteryFullMah","batteryDesignMah","batterySupply"))if(!v.isNull(key)){values.put(key,v.get(key));sources.put(key,s.optString(key,"Shizuku"));statuses.remove(key)}
+            for(key in listOf("batteryFullMah","batteryDesignMah","batterySupply"))if(!v.isNull(key)){values.put(key,v.get(key));sources.put(key,s.optString(key,"Shell"));statuses.remove(key)}
         }
         val a=values.optJSONArray("cores");val b=v.optJSONArray("cores")
         if(b!=null){
@@ -96,7 +96,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
             values.put("cpuCores",cores.size)
             val max=cores.values.mapNotNull { it.optDouble("mhz",Double.NaN).takeIf { f->f.isFinite() } }.maxOrNull()
             values.put("cpuFrequency",max?:JSONObject.NULL)
-            if(max!=null){sources.put("cpuFrequency","Direct / Shizuku · core samples");statuses.remove("cpuFrequency");sources.put("cpuCores","Direct / Shizuku · CPU topology")}
+            if(max!=null){sources.put("cpuFrequency","Direct / shell · core samples");statuses.remove("cpuFrequency");sources.put("cpuCores","Direct / shell · CPU topology")}
         }
         val thermal=v.optJSONArray("thermalSensors")
         if(thermal!=null){
@@ -135,6 +135,14 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         val missingCore=cores!=null&&(0 until cores.length()).any { i-> val c=cores.getJSONObject(i);c.opt("online")!=false&&(c.isNull("mhz")||c.isNull("usage")||c.isNull("maxMHz")||c.isNull("scalingMaxMHz")) }
         val missingThermal=values.optJSONArray("thermalSensors")?.length()==0
         val needsShell=(values.keys().asSequence().any { values.isNull(it) }||missingCore||missingThermal)
+        if(group in setOf("processor","memory","storage","battery")&&needsShell&&DaemonProvider.selected(context)){
+            main.post{release()}
+            val message=try{
+                merge(result,JSONObject(DaemonClient(context).call("hardware",JSONObject().put("group",group).put("skipGpu",!values.isNull("gpuUsage")))))
+                "QTools Daemon connected"
+            }catch(_:Exception){"QTools Daemon unavailable"}
+            return result.put("shell",message).put("sampledAt",SystemClock.elapsedRealtime())
+        }
         if(group in setOf("processor","memory","storage","battery")&&needsShell&&authorized()) {
             touch()
             val service=remote

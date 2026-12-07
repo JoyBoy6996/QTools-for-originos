@@ -27,14 +27,16 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
         check(info.category==ApplicationInfo.CATEGORY_GAME||(info.flags and ApplicationInfo.FLAG_IS_GAME)!=0||
             react.getSharedPreferences("qtools_games",android.content.Context.MODE_PRIVATE).getStringSet("extra_games",emptySet()).orEmpty().contains(pkg)){"Select a game from your QTools game library"}
     }
+    private fun provider():IGameModeService=if(DaemonProvider.selected(react))DaemonGameProxy(DaemonClient(react))else access.get()
     private fun submit(p:Promise,work:()->String){
         if(!busy.compareAndSet(false,true)){p.reject("BUSY","Game Mode operation in progress");return}
+        try{DaemonProvider.beginGame()}catch(e:Exception){busy.set(false);p.reject("BUSY",e);return}
         try{worker.execute{
             var value:String?=null;var failure:Exception?=null
             try{value=work()}catch(e:Exception){failure=e}
-            finally{access.idleAfter();busy.set(false)}
+            finally{access.idleAfter();DaemonProvider.endGame();busy.set(false)}
             if(failure!=null)p.reject("GAME_MODE",failure)else p.resolve(value)
-        }}catch(e:Exception){busy.set(false);p.reject("GAME_MODE",e)}
+        }}catch(e:Exception){DaemonProvider.endGame();busy.set(false);p.reject("GAME_MODE",e)}
     }
     private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Game Mode Editor in the foreground"}}
     private fun decorate(pkg:String,state:JSONObject):String=state
@@ -47,11 +49,11 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
         if(!prefs.contains("original:"+pkg))edit.putString("original:"+pkg,before)
         check(edit.commit()){"Could not save pre-change configuration"}
     }
-    @ReactMethod fun inspect(pkg:String,p:Promise)=submit(p){validate(pkg);decorate(pkg,JSONObject(access.get().inspect(pkg)))}
+    @ReactMethod fun inspect(pkg:String,p:Promise)=submit(p){validate(pkg);decorate(pkg,JSONObject(provider().inspect(pkg)))}
     @ReactMethod fun apply(pkg:String,mode:String,fps:Double,scale:Double,p:Promise)=submit(p){
         foreground();validate(pkg)
         require(mode in GameModePolicy.modes&&fps==fps.toInt().toDouble()&&scale==scale.toInt().toDouble()&&fps.toInt() in GameModePolicy.fpsValues&&scale.toInt() in GameModePolicy.scales){"Invalid configuration"}
-        val service=access.get();val before=service.inspect(pkg)
+        val service=provider();val before=service.inspect(pkg)
         val info=JSONObject(before);val available=info.getJSONArray("available")
         check(info.getBoolean("canMode")&&(0 until available.length()).any{available.getString(it)==mode}&&(mode!="custom"||info.getBoolean("canCustom"))){"Requested mode is not supported"}
         foreground();stage(pkg,before)
@@ -63,7 +65,7 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
         decorate(pkg,result)
     }
     @ReactMethod fun reset(pkg:String,p:Promise)=submit(p){
-        foreground();validate(pkg);val service=access.get();val before=service.inspect(pkg)
+        foreground();validate(pkg);val service=provider();val before=service.inspect(pkg)
         check(JSONObject(before).getBoolean("canReset")){"Reset unsupported by firmware"}
         foreground();val edit=prefs.edit().putBoolean("pending:"+pkg,true)
         if(!prefs.contains("original:"+pkg))edit.putString("original:"+pkg,before)

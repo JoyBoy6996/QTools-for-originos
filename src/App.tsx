@@ -14,6 +14,7 @@ import {NetworkLockPage} from './NetworkLockScreen';
 import {RefreshRatePage} from './RefreshRateScreen';
 import {GameModePage} from './GameModeScreen';
 import {MonsterModePage} from './MonsterModeScreen';
+import {PrivilegeProviderPage} from './PrivilegeProviderScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
@@ -48,6 +49,7 @@ function Navigator(){
  <Stack.Screen name="Overlay" component={OverlayPage} options={{title:'Overlay customization'}}/>
  <Stack.Screen name="Appearance" component={AppearancePage} options={{title:'Appearance'}}/>
  <Stack.Screen name="Permissions" component={PermissionsPage}/>
+ <Stack.Screen name="PrivilegeProvider" component={PrivilegeProviderPage} options={{title:'Privilege provider'}}/>
  <Stack.Screen name="Diagnostics" component={DiagnosticsPage} options={{title:'Advanced diagnostics'}}/>
  </Stack.Navigator>
  </NavigationContainer></>;

@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
+    branches: [main, feature/native-daemon]
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -47,6 +47,7 @@ jobs:
       - name: Validate bootstrap script syntax
         run: |
           bash -n scripts/bootstrap.sh
+          bash -n scripts/start-qtools-daemon.sh
           python3 - <<'PY'
           from pathlib import Path
           source = Path('scripts/bootstrap.sh').read_text()
@@ -167,7 +168,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check production signing prerequisites
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.production_sign }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         run: |
           python3 - <<'PY'
           import json
@@ -177,7 +178,7 @@ jobs:
               raise SystemExit('Production signing blocked: unresolved high or critical npm runtime advisories')
           PY
       - name: Sign production APK
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.production_sign }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         env:
           QTOOLS_RELEASE_KEYSTORE_B64: ${{ secrets.QTOOLS_RELEASE_KEYSTORE_B64 }}
           QTOOLS_RELEASE_STORE_PASSWORD: ${{ secrets.QTOOLS_RELEASE_STORE_PASSWORD }}
@@ -201,7 +202,7 @@ jobs:
           "$apksigner" verify --print-certs production/QTools-v1.0.0-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
           (cd production && sha256sum QTools-v1.0.0-arm64.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.production_sign }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         with:
           name: QTools-arm64-production
           path: production/

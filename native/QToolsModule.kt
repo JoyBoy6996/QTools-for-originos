@@ -345,7 +345,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         try {
             val connected = Shizuku.pingBinder()
             promise.resolve(JSONObject().put("connected",connected)
-                .put("authorized",connected && isAuthorized()).toString())
+                .put("authorized",connected && isAuthorized()).put("provider",if(DaemonProvider.selected(context))"daemon" else "shizuku").toString())
         } catch (error: Exception) { promise.reject("SHIZUKU",error) }
     }
 
@@ -544,7 +544,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
 
     private fun recordingCommand(minutes: Int): String {
         val remote = monitorRemote ?: error("Start FPS monitoring first")
-        check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
+        check(remoteReady(remote))
         if (minutes >= 0) {
             // Flush the last completed record before replacing it.
             val current = JSONObject(remote.monitorSnapshot()).optJSONObject("recording")
@@ -680,7 +680,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         val remote = monitorRemote
         if (remote != null) {
             try {
-                check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
+                check(remoteReady(remote))
                 checkpoint.record(remote.stopMonitoring())
                 persistCheckpoint()
             } catch (_: Exception) {
@@ -707,7 +707,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private fun refreshCheckpoint(): String {
         val remote = monitorRemote ?: return checkpoint.current()
         try {
-            check(Shizuku.pingBinder() && isAuthorized() && remote.asBinder().isBinderAlive)
+            check(remoteReady(remote))
             checkpoint.record(remote.monitorSnapshot())
             OverlayRuntime.publish(overlayToken, compactSnapshot())
             persistCheckpoint()
@@ -731,6 +731,47 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     private fun isAuthorized() = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    private fun remoteReady(remote:IQToolsService)=remote is DaemonFpsProxy||(Shizuku.pingBinder()&&isAuthorized()&&remote.asBinder().isBinderAlive)
+    @ReactMethod fun monitorConnectionStatus(promise:Promise)=submitCheckpoint(promise){
+        val daemon=DaemonProvider.selected(context)
+        val connected=if(daemon)try{DaemonClient(context).status();true}catch(_:Exception){false}else Shizuku.pingBinder()
+        JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected).put("authorized",connected&&(daemon||isAuthorized())).toString()
+    }
+    @ReactMethod fun daemonStatus(promise:Promise)=submitCheckpoint(promise){
+        val out=try{DaemonClient(context).status().put("connected",true)}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
+        out.put("selected",DaemonProvider.selected(context)).toString()
+    }
+    @ReactMethod fun selectDaemon(enabled:Boolean,promise:Promise)=submitCheckpoint(promise){
+        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before switching"}
+        if(enabled)DaemonClient(context).status()
+        DaemonProvider.set(context,enabled)
+        "Provider saved"
+    }
+    @ReactMethod fun stopDaemon(promise:Promise)=submitCheckpoint(promise){
+        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring first"}
+        DaemonClient(context).call("stop")
+        "Stop acknowledged. Refresh status to confirm."
+    }
+    @ReactMethod fun showDaemonKey(promise:Promise){
+        try{worker.execute{
+            try{
+                val key=DaemonKey.getOrCreate(context)
+                val display=try{DaemonWire.hex(key)}finally{key.fill(0)}
+                main.post{
+                    val activity=currentActivity
+                    if(activity==null||activity.isFinishing||activity.isDestroyed){promise.reject("DAEMON","Open QTools in the foreground");return@post}
+                    try{
+                        val dialog=android.app.AlertDialog.Builder(activity).setTitle("Private activation key")
+                            .setMessage(display+"\n\nEnter only in your trusted ADB terminal. Do not share this key.")
+                            .setPositiveButton("Close",null).create()
+                        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        dialog.show()
+                        promise.resolve("Key displayed")
+                    }catch(e:Exception){promise.reject("DAEMON",e)}
+                }
+            }catch(e:Exception){promise.reject("DAEMON",e)}
+        }}catch(e:Exception){promise.reject("DAEMON",e)}
+    }
 
     private fun withService(promise: Promise, call: (IQToolsService) -> String) {
         main.post {
@@ -743,8 +784,12 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
                 return@post
             }
             try {
-                check(Shizuku.pingBinder() && isAuthorized()) { "Start Shizuku and grant permission first" }
                 val request = ServiceRequest(promise, call)
+                if(DaemonProvider.selected(context)){
+                    dispatch(DaemonFpsProxy(DaemonClient(context)),request)
+                    return@post
+                }
+                check(Shizuku.pingBinder() && isAuthorized()) { "Start Shizuku and grant permission first" }
                 val remote = service
                 if (remote != null && remote.asBinder().isBinderAlive) {
                     dispatch(remote, request)
@@ -768,6 +813,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private fun dispatch(remote: IQToolsService, request: ServiceRequest) {
         try { worker.execute {
             try {
+                check((remote is DaemonFpsProxy)==DaemonProvider.selected(context)){"Privilege provider changed; retry"}
                 request.promise.resolve(request.call(remote))
             } catch (error: Exception) {
                 request.promise.reject("DUMP_FAILED", error)

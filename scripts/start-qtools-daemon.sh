@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Explicit owner-authorized activation; no root or automatic restart.
+adb shell -T 'set -eu; [ "$(id -u)" = 2000 ] || exit 1; [ "$(am get-current-user)" = 0 ] || exit 1; command -v nohup >/dev/null; command -v setsid >/dev/null; command -v app_process >/dev/null; APK=$(pm path --user 0 com.qtools.originos | sed -n "s/^package:\(.*\/base\.apk\)$/\1/p"); [ -n "$APK" ] && [ -r "$APK" ] || exit 1; printf "Enter QTools activation key: "; IFS= read -r TOKEN || exit 1; [ "${#TOKEN}" -eq 64 ] || exit 2; case "$TOKEN" in *[!0-9a-fA-F]*) exit 2;; esac; QTOOLS_DAEMON_TOKEN="$TOKEN" QTOOLS_DAEMON_APK="$APK" CLASSPATH="$APK" nohup setsid app_process /system/bin --nice-name=qtools-daemon com.qtools.QToolsDaemonMain </dev/null >/dev/null 2>&1 & unset TOKEN; echo "Launch requested. Verify authenticated status in QTools."'

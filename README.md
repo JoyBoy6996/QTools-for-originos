@@ -57,3 +57,7 @@ Built with passion for the OriginOS community.
 Build with `bash scripts/bootstrap.sh` and the Android workflow. The generated app is tested with TypeScript and Kotlin JVM checks. See [release preparation](docs/release-v1.0.0.md) and [development history](docs/development-history.md) for implementation details and known limitations.
 
 Third-party notices: [UAD license](assets/uad/LICENSE), [UAD notice](assets/uad/NOTICE.txt), [Force Refresh Rate MIT notice](assets/licenses/forcehz-MIT.txt). The independent Network Lock integration references GPL-3.0 upstream behavior; verify the exact implementation and distribution obligations before publishing. No project-wide license is asserted here.
+
+## Experimental native daemon
+
+See [native daemon integration and device tests](docs/native-daemon.md). This is a separate development branch; the v1.0.0 beta remains unchanged. The optional provider supports FPS, hardware and Game Mode through explicit authorized ADB activation. Other privileged tools retain Shizuku.

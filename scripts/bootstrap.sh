@@ -45,6 +45,9 @@ assert s.count('versionName "1.0"') == 1, 'Android versionName template changed'
 s = s.replace('versionCode 1', 'versionCode 2', 1)
 s = s.replace('versionName "1.0"', 'versionName "1.0.0"', 1)
 p.write_text(s)
+rules=Path('android/app/proguard-rules.pro')
+with rules.open('a') as out:
+    out.write('\n-keep class com.qtools.QToolsDaemonMain { public static void main(java.lang.String[]); }\n')
 p=Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon').replace(
     '<application',
