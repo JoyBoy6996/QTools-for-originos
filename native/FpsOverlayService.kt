@@ -58,7 +58,7 @@ class FpsOverlayService : Service() {
     private var commandPendingUntil = 0L
     private val menuTimeout = Runnable {
         if (choosing && !stopping && OverlayRuntime.reading?.token == token && Settings.canDrawOverlays(this) &&
-            OverlaySettings.load(this).let { it.enabled && !it.locked && it.opacity > 0 } &&
+            OverlaySettings.load(this).let { it.enabled && it.opacity > 0 } &&
             (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
             !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) {
             choosing = false
@@ -97,7 +97,6 @@ class FpsOverlayService : Service() {
             when (intent?.action) {
                 ACTION_STOP -> { terminate(true); return START_NOT_STICKY }
                 ACTION_HIDE -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(enabled = !it.enabled) })
-                ACTION_LOCK -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(locked = !it.locked) })
                 ACTION_RECORD -> { cancelMenu(); sendRecording(if (isRecording()) -1 else 0); resizeWidget() }
             }
             safeRender()
@@ -149,7 +148,6 @@ class FpsOverlayService : Service() {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .addAction(Notification.Action.Builder(null, if (isRecording()) "Stop recording" else "Record manually", action(ACTION_RECORD, 14)).build())
-            .addAction(Notification.Action.Builder(null, if (config.locked) "Interactive mode" else "Touch-through", action(ACTION_LOCK, 12)).build())
             .addAction(Notification.Action.Builder(null, "Stop monitor", action(ACTION_STOP, 13)).build())
             .build()
     }
@@ -209,13 +207,12 @@ class FpsOverlayService : Service() {
         val recordingActive = recording?.optBoolean("active") == true
         val layoutChanged = recordingLayout != recordingActive
         recordingLayout = recordingActive
-        val key = status + config.enabled + config.locked + recordingActive
+        val key = status + config.enabled + recordingActive
         if (notificationKey != key) {
             notifications.notify(ID, notification(if (recordingActive) "Recording • " + status else status))
             notificationKey = key
         }
         if (!show || config.opacity == 0) { cancelMenu(); removeWidget(); return }
-        if (config.locked && choosing) cancelMenu()
         if (widget == null && SystemClock.elapsedRealtime() < retryWindowAt) return
         try {
             if (widget == null) createWidget()
@@ -302,14 +299,12 @@ class FpsOverlayService : Service() {
     private fun sizeAndFlags(p: WindowManager.LayoutParams) {
         val scale = 0.75f + 0.75f * config.size / 100f
         val area = bounds()
-        p.width = min(dp(if (choosing) 208f else (if (config.detailed) 184f else 104f) * scale), max(1, area.width()))
-        p.height = min(dp(if (choosing) 66f else (if (config.detailed) 82f else 38f) * scale + (if (config.graph) 32f * scale else 0f) + (if (recordingLayout) 17f * scale else 0f)), max(1, area.height()))
+        p.width = min(dp(if (choosing) 208f else 76f * scale), max(1, area.width()))
+        p.height = min(dp(if (choosing) 66f else (if (recordingLayout) 53f else 38f) * scale), max(1, area.height()))
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            (if (config.locked) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
-        val maximum = if (Build.VERSION.SDK_INT >= 31) (getSystemService(InputManager::class.java)?.maximumObscuringOpacityForTouch ?: 0.8f) else 1f
-        p.alpha = OverlayPolicy.opacity(config.opacity / 100f, config.locked, maximum)
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        p.alpha = config.opacity / 100f
     }
 
     private fun restorePosition(p: WindowManager.LayoutParams) {
@@ -336,16 +331,15 @@ class FpsOverlayService : Service() {
         sizeAndFlags(p)
         restorePosition(p)
         v.setOnTouchListener { _, event ->
-            if (config.locked) return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     dragging = true; moved = false; dragX = event.rawX; dragY = event.rawY; startX = p.x; startY = p.y; true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (!dragging) return@setOnTouchListener false
-                    if (choosing) return@setOnTouchListener true
                     if (!moved && kotlin.math.hypot((event.rawX-dragX).toDouble(), (event.rawY-dragY).toDouble()) < android.view.ViewConfiguration.get(v.context).scaledTouchSlop) return@setOnTouchListener true
                     moved = true
+                    if (choosing) { cancelMenu(); dragging = false; resizeWidget(); return@setOnTouchListener true }
                     val area = bounds()
                     p.x = (startX + (event.rawX - dragX).toInt()).coerceIn(area.left, max(area.left, area.right - p.width))
                     p.y = (startY + (event.rawY - dragY).toInt()).coerceIn(area.top, max(area.top, area.bottom - p.height))
@@ -414,7 +408,7 @@ class FpsOverlayService : Service() {
         fun update(j: JSONObject, settings: OverlaySettings, record: JSONObject?, choosingDuration: Boolean) {
             fun format(name: String): String {
                 val number = j.optDouble(name, Double.NaN)
-                return if (number.isFinite()) String.format(Locale.US, "%.1f", number) else "√−1"
+                return if (number.isFinite()) String.format(Locale.US, "%.0f", number) else "√−1"
             }
             val nextFps = format("fps")
             val nextAvg = format("average")
@@ -427,7 +421,7 @@ class FpsOverlayService : Service() {
             } else FloatArray(0)
             val active = record?.optBoolean("active") == true
             val seconds = (record?.optLong("recordingElapsedMs") ?: 0L) / 1000
-            val time = String.format(Locale.US,"%d:%02d",seconds/60,seconds%60)
+            val time = String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60)
             val nextSignature = listOf(nextFps, nextAvg, nextLow, nextTime, settings, nextGraph.contentHashCode(), active, time, choosingDuration).joinToString("|")
             if (signature == nextSignature) return
             signature = nextSignature
@@ -439,9 +433,8 @@ class FpsOverlayService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat(); val h = height.toFloat()
-            val baseW = if (menu) 208f else if (style.detailed) 184f else 104f
-            val contentH = (if (style.detailed) 82f else 38f) + if (style.graph) 32f else 0f
-            val baseH = if (menu) 66f else contentH + if (recording) 17f else 0f
+            val baseW = if (menu) 208f else 76f
+            val baseH = if (menu) 66f else if (recording) 53f else 38f
             val scale = min(w / baseW, h / baseH)
             canvas.save()
             canvas.scale(scale, scale)
@@ -469,27 +462,10 @@ class FpsOverlayService : Service() {
                 canvas.restore()
                 return
             }
-            text(fps, 9f, 27f, 23f, accent, true)
-            text("FPS", if (style.detailed) 100f else 77f, 26f, 10f, accent)
-            if (style.detailed) {
-                text("AVG " + average, 9f, 47f, 12f, Color.WHITE)
-                text("1% " + low, 96f, 47f, 12f, Color.WHITE)
-                text("Frame interval " + frameTime + " ms", 9f, 66f, 11f, 0xffc4ceda.toInt())
-            }
-            if (style.graph && graph.isNotEmpty()) {
-                paint.color = accent
-                val graphTop = contentH - 28f
-                val stride = (baseW - 18f) / graph.size
-                for (i in graph.indices) {
-                    val bar = graph[i].coerceIn(0f, 80f) / 80f * 23f
-                    val x = 9f + i * stride
-                    canvas.drawRect(x, graphTop + 24f - max(1f, bar), x + max(0.5f, stride - 0.6f), graphTop + 24f, paint)
-                }
-            }
-            if (recording) {
-                paint.color = 0xffff6969.toInt(); canvas.drawCircle(10f,contentH + 7f,2.7f,paint)
-                text("REC " + recTime, 17f, contentH + 11f, 10f, 0xffff6969.toInt(), true)
-            } else if (!style.locked) text("••", baseW - 19f, 11f, 10f, accent)
+            paint.textAlign = Paint.Align.CENTER
+            text(fps, baseW / 2f, 27f, 23f, accent, true)
+            if (recording) text("● " + recTime, baseW / 2f, 45f, if(recTime.length > 5) 9f else 11f, 0xffff6969.toInt(), true)
+            paint.textAlign = Paint.Align.LEFT
             canvas.restore()
         }
     }
@@ -501,6 +477,5 @@ class FpsOverlayService : Service() {
         private const val ACTION_STOP = "com.qtools.originos.STOP_MONITOR"
         private const val ACTION_HIDE = "com.qtools.originos.TOGGLE_OVERLAY"
         private const val ACTION_RECORD = "com.qtools.originos.TOGGLE_RECORDING"
-        private const val ACTION_LOCK = "com.qtools.originos.TOGGLE_LOCK"
     }
 }

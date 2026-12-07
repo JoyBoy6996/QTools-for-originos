@@ -12,8 +12,8 @@ internal data class OverlaySettings(val enabled: Boolean = false, val locked: Bo
     companion object {
         fun parse(raw: String): OverlaySettings {
             val j = JSONObject(raw)
-            return OverlaySettings(j.optBoolean("enabled", false), j.optBoolean("locked", false),
-                j.optBoolean("detailed", false), j.optBoolean("graph", false),
+            return OverlaySettings(j.optBoolean("enabled", false), false,
+                false, false,
                 (if (j.optInt("sizeScale", 1) == 2) j.optInt("size",33) else ((j.optInt("size",100).coerceIn(75,150)-75)*100.0/75).toInt()).coerceIn(0,100), j.optInt("opacity",75).coerceIn(0,100),
                 j.optString("color", "mint").takeIf { it in setOf("mint", "white", "amber", "cyan") } ?: "mint")
         }

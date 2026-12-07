@@ -1,6 +1,6 @@
 export const unavailable='√−1';
 export type Risk='Recommended'|'Advanced'|'Expert'|'Unsafe'|'Critical'|'Unknown'|'Unclassified';
-export type AppRow={pkg:string;label:string;system:boolean;installed:boolean;enabled:boolean;risk:Risk;upstreamRisk?:string|null;version?:string|null;versionCode?:number|null;installedAt?:number|null;updatedAt?:number|null;apkBytes?:number|null;launchable:boolean;description?:string|null;dependencies?:string[];neededBy?:string[];targetSdk?:number|null;minSdk?:number|null;installer?:string|null;parts?:{name:string;bytes:number}[]|null;architectures?:string[]|null;permissions?:{name:string;granted:boolean|null}[]|null;storage?:{appBytes:number;dataBytes:number;cacheBytes:number}};
+export type AppRow={pkg:string;label:string;system:boolean;installed:boolean;enabled:boolean;risk:Risk;upstreamRisk?:string|null;version?:string|null;versionCode?:number|null;installedAt?:number|null;updatedAt?:number|null;apkBytes?:number|null;launchable:boolean;description?:string|null;dependencies?:string[];neededBy?:string[];targetSdk?:number|null;minSdk?:number|null;installer?:string|null;parts?:{name:string;bytes:number}[]|null;architectures?:string[]|null;permissions?:{name:string;granted:boolean|null}[]|null;storage?:{appBytes:number;dataBytes:number;cacheBytes:number};storageSource?:string;storageError?:string;storageAccessRequired?:boolean};
 export type Inventory={user:number;uid:number;revision:string;count:number;rows:AppRow[]};
 export type AppAction='disable'|'enable'|'uninstall'|'restore'|'forceStop'|'clearData'|'backup';
 export type Operation={pkg:string;action:AppAction;user:number;at:number;result:{ok:boolean;verified?:boolean;message:string;before?:AppRow;after?:AppRow}};
@@ -10,6 +10,12 @@ export const sorts=['Name','APK size','Installed date','Updated date'] as const;
 export type Filter=typeof filters[number];export type RiskFilter=typeof risks[number];export type Sort=typeof sorts[number];
 export const riskColor=(risk:Risk,light:boolean)=>({Recommended:light?'#00694F':'#86D8A6',Advanced:light?'#805100':'#EAC66B',Expert:light?'#98500B':'#ED9B55',Unsafe:light?'#AE2340':'#F08090',Critical:light?'#AE2340':'#FF6379',Unknown:light?'#59595F':'#A8A8AD',Unclassified:light?'#59595F':'#A8A8AD'}[risk]);
 export const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+export function storageBreakdown(storage:AppRow['storage']){
+ if(!storage)return null;
+ const {appBytes,dataBytes,cacheBytes}=storage;
+ if(![appBytes,dataBytes,cacheBytes].every(v=>finite(v)&&v>=0)||cacheBytes>dataBytes)return null;
+ return {app:appBytes,data:dataBytes-cacheBytes,cache:cacheBytes,total:appBytes+dataBytes};
+}
 export function sizeText(value:unknown):string{
  if(!finite(value)||value<0)return unavailable;
  if(value>=1073741824)return (value/1073741824).toFixed(2)+' GiB';

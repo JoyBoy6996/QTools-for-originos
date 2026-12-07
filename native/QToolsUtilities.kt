@@ -138,11 +138,19 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
             val perms=JSONArray()
             info?.requestedPermissions?.forEachIndexed{i,name->perms.put(JSONObject().put("name",name).put("granted",info.requestedPermissionsFlags?.getOrNull(i)?.let{(it and PackageInfo.REQUESTED_PERMISSION_GRANTED)!=0}?:JSONObject.NULL))}
             row.put("permissions",if(info!=null)perms else JSONObject.NULL)
-            if(Build.VERSION.SDK_INT>=26&&a!=null&&row.optBoolean("installed"))try{
+            if(!row.has("storage")&&Build.VERSION.SDK_INT>=26&&a!=null&&row.optBoolean("installed"))try{
                 val mgr=context.getSystemService(StorageStatsManager::class.java)
                 val stats=mgr?.queryStatsForPackage(a.storageUuid,pkg,Process.myUserHandle())
-                if(stats!=null)row.put("storage",JSONObject().put("appBytes",stats.appBytes).put("dataBytes",stats.dataBytes).put("cacheBytes",stats.cacheBytes))
-            }catch(_:Exception){}
+                if(stats!=null){
+                    row.put("storage",JSONObject().put("appBytes",stats.appBytes).put("dataBytes",stats.dataBytes).put("cacheBytes",stats.cacheBytes))
+                    row.put("storageSource","Android StorageStats")
+                    row.remove("storageError")
+                }else row.put("storageError","Android storage service unavailable")
+            }catch(e:Exception){
+                val prior=row.optString("storageError")
+                row.put("storageError",listOf(prior,"Android: "+e.javaClass.simpleName).filter{it.isNotBlank()}.joinToString(" · "))
+                row.put("storageAccessRequired",e is SecurityException)
+            }
         }
         return row
     }
@@ -188,6 +196,9 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     }
     @ReactMethod fun openAppInfo(pkg:String,p:Promise){
         main.post{try{require(PackagePolicy.validPackage.matches(pkg));(currentActivity?:error("Open QTools first")).startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));p.resolve(true)}catch(e:Exception){p.reject("APP_INFO",e)}}
+    }
+    @ReactMethod fun usageAccessSettings(p:Promise){
+        main.post{try{(currentActivity?:error("Open QTools first")).startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));p.resolve(true)}catch(e:Exception){p.reject("USAGE_ACCESS",e)}}
     }
     @ReactMethod fun installerSettings(p:Promise){
         main.post{try{(currentActivity?:error("Open QTools first")).startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+context.packageName)));p.resolve(true)}catch(e:Exception){p.reject("INSTALL",e)}}

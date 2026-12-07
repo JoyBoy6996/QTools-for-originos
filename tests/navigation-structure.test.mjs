@@ -83,3 +83,12 @@ assert.ok(read('native/QToolsPackage.kt').includes('QToolsUtilities(context)'));
 assert.ok(read('scripts/bootstrap.sh').includes('assets/uad/'));
 assert.ok(read('src/UIModel.ts').includes("'√−1'")&&read('native/VisualReport.kt').includes('"√−1"'));
 console.log('PASS: advanced tool routes, native policy, verified APK backups, installer sessions, fixed shell limits and display-only missing values (static checks)');
+
+const overlayView=read('native/FpsOverlayService.kt'),overlaySettings=read('native/OverlaySettings.kt');
+assert.ok(!overlayView.includes('ACTION_LOCK')&&!overlayView.includes('FLAG_NOT_TOUCHABLE'));
+assert.ok(!screens.includes('accessibilityLabel="Touch-through"'));
+assert.ok(overlaySettings.includes('false,\n                false, false,'));
+assert.ok(overlayView.includes('text(fps, baseW / 2f')&&overlayView.includes('text("● " + recTime, baseW / 2f'));
+assert.ok(packageService.includes('queryStatsForPackage')&&toolModule.includes('ACTION_USAGE_ACCESS_SETTINGS'));
+assert.ok(manager.includes('storageBreakdown(a.storage)')&&manager.includes('Allow Usage Access'));
+console.log('PASS: simplified interactive overlay and storage fallback wiring (static checks)');

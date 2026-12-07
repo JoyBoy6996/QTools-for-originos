@@ -116,6 +116,17 @@ class PackageService(private val context:Context):IPackageService.Stub(){
         out.put("description",record?.optString("description")?:JSONObject.NULL)
         out.put("dependencies",record?.optJSONArray("dependencies")?:JSONArray())
         out.put("neededBy",JSONArray(dependencies(pkg,all).toList().sorted()))
+        if(pkg in all && info != null && android.os.Build.VERSION.SDK_INT >= 26){
+            val identity=Binder.clearCallingIdentity()
+            try{
+                val shellContext=context.createPackageContext("com.android.shell",0)
+                val manager=shellContext.getSystemService(android.app.usage.StorageStatsManager::class.java)?:error("Storage service unavailable")
+                val stats=manager.queryStatsForPackage(info.storageUuid,pkg,android.os.UserHandle.getUserHandleForUid(user*100000))
+                out.put("storage",JSONObject().put("appBytes",stats.appBytes).put("dataBytes",stats.dataBytes).put("cacheBytes",stats.cacheBytes))
+                out.put("storageSource","Shizuku")
+            }catch(e:Exception){out.put("storageError","Shizuku: "+e.javaClass.simpleName)}
+            finally{Binder.restoreCallingIdentity(identity)}
+        }
         return out.toString()
     }
     @Synchronized override fun change(pkg:String,user:Int,action:String,acknowledgedRisk:String):String{

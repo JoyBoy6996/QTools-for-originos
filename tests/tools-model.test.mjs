@@ -29,3 +29,8 @@ assert.equal(hash,'20d344aacb4ce1eea89f31ecb24015afaa8d363c');
 const db=JSON.parse(raw);assert.equal(Object.keys(db).length,5399);
 assert.ok(Object.values(db).every(v=>['Recommended','Advanced','Expert','Unsafe'].includes(v.removal)&&Array.isArray(v.dependencies)&&Array.isArray(v.neededBy)));
 console.log('PASS: package eligibility, filters, real upstream database integrity, missing values, command history and bounded console');
+
+const {storageBreakdown}=await import('../src/ToolsModel.ts');
+assert.deepEqual(storageBreakdown({appBytes:100,dataBytes:80,cacheBytes:20}),{app:100,data:60,cache:20,total:180});
+assert.equal(storageBreakdown({appBytes:100,dataBytes:5,cacheBytes:20}),null);
+assert.equal(storageBreakdown(undefined),null);

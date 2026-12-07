@@ -47,6 +47,7 @@ permissions = '''    <uses-permission android:name="android.permission.ACCESS_NE
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 '''
 s = s.replace('    <application', permissions + '    <application', 1)

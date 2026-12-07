@@ -87,7 +87,7 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
      {running?<Action title={rec?'Stop recording':'Record'} disabled={busy} icon={rec?'stop':'plus'} onPress={()=>rec?void q.record(-1):setMenu(true)}/>:null}
      {running?<Copy muted style={{fontSize:12}}>Recording is optional. Tap the interactive overlay or use Record here.</Copy>:null}
    </Surface>
-   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, opacity, touch and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
+   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, opacity and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
    <ErrorText text={notice||s.error||s.overlayError||s.historyError||q.actionError||q.overlayError}/>
    <Section>Sessions</Section>
  </View>;
@@ -134,15 +134,11 @@ export function OverlayPage(){
  async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
  return <PageScroll scrollEnabled={!dragging}>
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
- <View style={{backgroundColor:'#0F141B',borderRadius:10,padding:10,opacity:preview.opacity/100,minWidth:86*scale}}><Copy style={{color,fontSize:24*scale,fontWeight:'700'}}>120.0 <Copy style={{color,fontSize:10*scale}}>FPS</Copy></Copy>{preview.detailed?<Copy style={{color:'#fff',fontSize:11*scale}}>AVG 119.8    1% 96.0</Copy>:null}
- {preview.graph?<Svg width={90*scale} height={25*scale} viewBox="0 0 90 25"><Path d="M0 18 L10 12 L20 15 L30 5 L40 11 L50 8 L60 15 L70 9 L90 12" fill="none" stroke={color} strokeWidth={1.5}/></Svg>:null}</View></Surface>
- <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Divider/>
- <Row title="Detailed mode" tail={<ThemedSwitch accessibilityLabel="Detailed mode" disabled={disabled} value={o.detailed} onValueChange={detailed=>void commit({detailed})}/>}/><Divider/>
- <Row title="Frame-time graph" tail={<ThemedSwitch accessibilityLabel="Frame-time graph" disabled={disabled} value={o.graph} onValueChange={graph=>void commit({graph})}/>}/><Divider/>
- <Row title="Touch-through" subtitle={o.locked?'Use notification or FPS page to record':'Tap to record · drag to move'} tail={<ThemedSwitch accessibilityLabel="Touch-through" disabled={disabled} value={o.locked} onValueChange={locked=>void commit({locked})}/>}/></Surface>
+ <View style={{backgroundColor:'#0F141B',borderRadius:8,padding:8,opacity:preview.opacity/100,minWidth:76*scale,alignItems:'center'}}><Copy style={{color,fontSize:23*scale,fontWeight:'700'}}>120</Copy><Copy style={{color:'#ff6969',fontSize:11*scale,fontWeight:'600'}}>● 02:35</Copy></View><Copy muted style={{fontSize:12}}>Timer appears only during recording.</Copy></Surface>
+ <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Tap to record or stop · drag to move.</Copy></Surface>
  <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={setDragging} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
  <RangeSlider label="Opacity" value={o.opacity} disabled={disabled} onDrag={setDragging} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
- <Copy muted style={{fontSize:12}}>0% opacity removes the widget. Android limits touch-through opacity.</Copy></Surface>
+ <Copy muted style={{fontSize:12}}>0% opacity removes the widget. Touches on the widget are handled by QTools.</Copy></Surface>
  <Section>Overlay colour</Section><Surface>{['white','mint','cyan','amber'].map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled} onPress={()=>void commit({color:c})} tail={o.color===c?<Glyph name="check"/>:null}/>)}</Surface>
  <ErrorText text={q.overlayError}/></PageScroll>;
 }
