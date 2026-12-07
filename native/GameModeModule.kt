@@ -34,7 +34,7 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
         try{worker.execute{
             var value:String?=null;var failure:Exception?=null
             try{value=work()}catch(e:Exception){failure=e}
-            finally{access.idleAfter();DaemonProvider.endGame();busy.set(false)}
+            finally{try{access.idleAfter()}finally{DaemonProvider.endGame();busy.set(false)}}
             if(failure!=null)p.reject("GAME_MODE",failure)else p.resolve(value)
         }}catch(e:Exception){DaemonProvider.endGame();busy.set(false);p.reject("GAME_MODE",e)}
     }
@@ -87,5 +87,5 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
             }catch(e:Exception){p.reject("INSTALLED_APPS",e)}
         }}catch(e:Exception){p.reject("INSTALLED_APPS",e)}
     }
-    override fun invalidate(){access.close();worker.shutdownNow();inventoryWorker.shutdownNow();super.invalidate()}
+    override fun invalidate(){access.close();worker.shutdown();inventoryWorker.shutdownNow();super.invalidate()}
 }

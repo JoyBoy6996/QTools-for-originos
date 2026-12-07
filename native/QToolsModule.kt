@@ -343,9 +343,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod
     fun connectionStatus(promise: Promise) {
         try {
-            val connected = Shizuku.pingBinder()
+            val connected = try{Shizuku.pingBinder()}catch(_:Exception){false}
+            val authorized=connected&&try{isAuthorized()}catch(_:Exception){false}
             promise.resolve(JSONObject().put("connected",connected)
-                .put("authorized",connected && isAuthorized()).put("provider",if(DaemonProvider.selected(context))"daemon" else "shizuku").toString())
+                .put("authorized",authorized).put("provider",if(DaemonProvider.selected(context))"daemon" else "shizuku").toString())
         } catch (error: Exception) { promise.reject("SHIZUKU",error) }
     }
 
@@ -738,23 +739,33 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected).put("authorized",connected&&(daemon||isAuthorized())).toString()
     }
     @ReactMethod fun daemonStatus(promise:Promise)=submitCheckpoint(promise){
-        val out=try{DaemonClient(context).status().put("connected",true)}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
+        val out=try{DaemonClient(context).status().put("connected",true)}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
         out.put("selected",DaemonProvider.selected(context)).toString()
     }
     @ReactMethod fun selectDaemon(enabled:Boolean,promise:Promise)=submitCheckpoint(promise){
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before switching"}
-        if(enabled)DaemonClient(context).status()
-        DaemonProvider.set(context,enabled)
-        "Provider saved"
+        val previous=DaemonProvider.selected(context)
+        if(previous==enabled)return@submitCheckpoint "Provider unchanged"
+        val daemon=if(enabled)DaemonClient(context).status() else try{DaemonClient(context).status()}catch(_:Exception){null}
+        check(daemon?.optBoolean("monitoring")!=true){"Prior daemon monitor is still active; wait for its lease to expire"}
+        DaemonProvider.set(context,enabled,!enabled&&daemon==null)
+        if(!enabled&&daemon==null)"Provider saved. Allow 20 seconds before starting FPS." else "Provider saved"
     }
-    @ReactMethod fun stopDaemon(promise:Promise)=submitCheckpoint(promise){
+    private fun stopDaemonInternal(rotate:Boolean):String {
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring first"}
-        DaemonClient(context).call("stop")
-        "Stop acknowledged. Refresh status to confirm."
+        DaemonProvider.beginGame()
+        try{
+            DaemonClient(context).call("stop")
+            if(rotate)DaemonKey.clearAfterStop(context)
+            return if(rotate)"Stop acknowledged; activation key cleared. Generate a new key when needed." else "Stop acknowledged. Refresh status to confirm."
+        }finally{DaemonProvider.endGame()}
     }
+    @ReactMethod fun stopDaemon(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(false)}
+    @ReactMethod fun rotateDaemonKey(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(true)}
     @ReactMethod fun showDaemonKey(promise:Promise){
         try{worker.execute{
             try{
+                check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
                 val key=DaemonKey.getOrCreate(context)
                 val display=try{DaemonWire.hex(key)}finally{key.fill(0)}
                 main.post{
@@ -764,7 +775,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
                         val dialog=android.app.AlertDialog.Builder(activity).setTitle("Private activation key")
                             .setMessage(display+"\n\nEnter only in your trusted ADB terminal. Do not share this key.")
                             .setPositiveButton("Close",null).create()
-                        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        checkNotNull(dialog.window).addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                         dialog.show()
                         promise.resolve("Key displayed")
                     }catch(e:Exception){promise.reject("DAEMON",e)}
@@ -814,6 +825,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         try { worker.execute {
             try {
                 check((remote is DaemonFpsProxy)==DaemonProvider.selected(context)){"Privilege provider changed; retry"}
+                DaemonProvider.checkMonitorStart(context)
                 request.promise.resolve(request.call(remote))
             } catch (error: Exception) {
                 request.promise.reject("DUMP_FAILED", error)
