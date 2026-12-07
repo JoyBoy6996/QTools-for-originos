@@ -1,27 +1,34 @@
-# QTools Daemon — experimental integration
+# QTools Daemon — v1.1.0-alpha.2
 
-This branch is based on v1.0.0 beta. It implements an optional, owner-authorized shell UID 2000 provider using Android abstract Unix-domain sockets, kernel peer UID checks on both ends and per-request HMAC-SHA256 authentication. No TCP listener or unrestricted command endpoint. The activation key remains in native app-private no-backup storage, with explicit secure dialog display. The key is intentionally disclosed to a trusted ADB host; it is not hardware-backed. Activation is manual, no root or boot restart. No external network access is needed for the daemon.
+Experimental branch, versionCode 4. Same application ID com.qtools.originos. The working v1.0.0 beta is untouched.
 
-## Activation and lifecycle
-Use Bash/WSL with authorized ADB and a single selected device. Install this branch's test APK; go to Settings > Privilege provider > Show private activation key. Run `bash scripts/start-qtools-daemon.sh` and enter the key in the private terminal (input may echo). Refresh status; select QTools Daemon only after authentication. App ID com.qtools.originos, generated class com.qtools.QToolsDaemonMain, owner profile only. The fixed socket may be occupied by another process: never weaken peer checks or broadly kill processes. If activation fails, inspect `adb logcat -d -s QToolsDaemon appproc AndroidRuntime`. Stop the daemon explicitly before upgrade/uninstall. If the key is lost or stop cannot be verified, reboot before reactivation. The old daemon expires after 24 hours without authenticated requests. The FPS monitor lease expires after 15 seconds without an authenticated FPS snapshot/record request; app loss does not leave a sampler running indefinitely. The daemon itself may remain after closing UI, subject to Android/OEM cleanup. No automatic reactivation.
+## One-tap activation
+1. Start Shizuku in ADB shell mode (UID 2000). Grant QTools access when prompted.
+2. Open QTools > Settings > Privilege provider > Start daemon.
+3. The native app obtains a private 32-byte credential from its no-backup storage and sends it through an authorized, dedicated Shizuku UserService. The service only accepts the owner app's Binder UID and starts the installed base APK's daemon entry point with a fixed argv. The credential is transferred over stdin and cleared from byte arrays; it is never returned to JS, passed through argv or written to a shared script/clipboard.
+4. The daemon checks shell UID, active owner profile and installed APK/UID. QTools authenticates the local socket peer and HMAC response before selecting it. The activation UserService is released independently. No claim of survival after Shizuku stops until device tests pass.
+5. Stop FPS monitoring before switching providers, stopping the daemon or resetting credentials. The themed screen refreshes while visible and after resuming.
+
+No private app-directory permissions are changed. The fixed launch routine is packaged in the APK instead of executing a writable script from app data. The prior PC script remains a legacy maintainer fallback for an already-known key; Alpha 2 intentionally does not reveal or export newly generated credentials. Manual PC-only activation without an existing key is not offered. No automatic launch on boot or hidden watchdog.
+
+## Failure and recovery
+- Offline or denied Shizuku: start it or grant permission. Root-mode Shizuku is not supported for this operation.
+- Duplicate activation: reuse an authenticated daemon; never claim success from launch alone. If a different/stale process owns the socket, authenticated verification fails; do not kill arbitrary processes or weaken authentication.
+- After timeout, refresh first. If the daemon cannot be stopped/authenticated, reboot before retrying. If its private key is corrupt, reboot and clear app data only after exporting important records and resolving active tool overrides. Do not clear data while the old daemon might remain.
+- Stop daemon is authenticated; credential reset clears the key only after authenticated STOP acknowledgement. If the reply is lost, retain the original key.
+- Stop before upgrading or uninstalling. Reboot if cleanup is uncertain. The daemon has a 24-hour inactivity expiry and an approximately 15-second FPS monitor lease; these are not hard real-time guarantees under deep sleep.
+- Startup uses Android app_process/nohup/setsid. Whether the pipe is inherited, the detached process survives Shizuku service destruction, and SELinux permits the local socket depends on actual OEM firmware.
 
 ## Scope
-FPS monitor, history checkpoint integration, hardware metrics, Game Mode Editor use existing engines with a typed authenticated transport. Legacy frame capture, App Manager, ADB Shell and Network Lock retain Shizuku; Force Refresh Rate and Monster Mode are independent. Game Mode daemon operations are serialized and blocked while daemon FPS sampling is active. Native provider selection is explicit and does not fall back/retry mutations. Game Mode retains app-side journal and existing shell input validation. The daemon is not a generic Shizuku replacement. On-device pairing is not implemented. The transport is not audited by an external security assessor; SELinux, standalone ART, read/write deadlines, OEM process survival, memory, CPU and packaging must be tested. App Manager and Network Lock need a distinct context/Binder/recovery design before migration.
+FPS monitor, recording and session checkpoints, hardware metrics and Game Mode Editor use the native provider. Legacy capture, App Manager, ADB Shell and Network Lock retain Shizuku; Force Refresh Rate and Monster Mode are independent. No generic command endpoint, TCP listener, external network exposure or root support. Fixed framed authenticated local Unix socket IPC with peer UID checks on both ends and bounded client work. Game Mode journal, command validation and uncertainty handling remain intact.
 
 ## Device acceptance
-1. Confirm official Shizuku path still works for all existing tools.
-2. Activate with owner-profile ADB and verify UID 2000, protocol 1, increasing uptime; unplug/disable ADB, close/reopen QTools, verify status.
-3. Test duplicate activation, key mismatch, wrong UID peer and malformed payloads; do not bypass checks.
-4. Select daemon; exercise FPS/overlay/recording and history, hardware readings, Game Mode inspect/apply/reset. Compare source, accuracy and overhead to Shizuku. Verify provider switching blocked during FPS or a Game Mode request.
-5. Stop FPS, stop daemon, refresh status. Force-stop QTools while monitoring; after 15 seconds the daemon should cease sampling, with final local history limited to saved checkpoints. Verify no hidden monitor, no wake lock and no repeated process launch.
-6. Reboot, verify inactive; reactivate manually. Stop before upgrade/uninstall. Test lost-key recovery via reboot. No persistence across reboot is claimed.
-7. Validate actual OriginOS builds, idle PSS/CPU and battery use. Test denial by SELinux without falling back to an unauthenticated endpoint.
+- Install the new test APK (same signing identity required for in-place update; export data and reset overrides before uninstall).
+- Test Shizuku offline, denied, wrong UID, authorized start, duplicate tap, and startup timeout. Verify UID 2000 and uptime.
+- Stop Shizuku after activation; reopen QTools and compare uptime, FPS, recording/history, hardware and Game Mode. Test disconnect, background, app force-stop, idle, reboot and shutdown. Verify no duplicate monitor or unwanted launch.
+- Select Shizuku, validate existing tools, select a running daemon again. Test switching during active recording or Game Mode request; blocked.
+- Stop/reset credentials, activate again, verify authenticated status. No key appears in UI, shell command history, logs or shared storage.
+- Measure overhead and test actual OriginOS versions and Shizuku forks. This branch is not a production release.
 
-Production signing remains gated on the main branch; this is an experimental test artifact, not a stable release.
-
-## Internal review and safeguards
-The implementation review checked nonce/HMAC binding, exact peer UID, bounded message sizes, shell-identity guard, fixed opcode surface, stale APK rejection, and explicit shutdown. The lifecycle review added generation-safe lease cancellation, bounded client workers with no queued requests, a send deadline, a provider-switch cooldown for uncertain daemon state, an active-owner check at monitor start, and authenticated stop-and-rotate. A delayed or blocked local connect can still consume a bounded worker; sustained local denial of service and OEM suspension are device-dependent. Do not claim that the 15-second lease is a hard real-time guarantee under deep sleep or a stalled kernel call.
-
-The pure Kotlin wire source was compiled and checked on a host JVM: valid HMAC, wrong key, swapped nonce, replay, altered payload, direction separation, key parsing and frame bounds passed. This does not exercise Android sockets, SELinux, APK loading, or the device's shell services. Full Android CI and physical validation are separate gates. No automatic retries of Game Mode mutations. Rotation is available only after authenticated STOP acknowledgment; if the key is lost, reboot to remove the old process before any reset/reinstall. If the daemon cannot be reached while switching back to Shizuku, wait for the 20-second cooldown before starting a new monitor.
-
-Test artifact version: 1.1.0-alpha.1 (versionCode 3). The Android application ID is unchanged. Installing over v1.0.0 beta requires the same signing identity, and reverting to the older version may require an uninstall. Export important reports and reset active tool overrides before changing builds. This branch is not a production release.
+## Reference
+Shizuku API UserService documentation: https://github.com/RikkaApps/Shizuku-API/blob/master/README.md ; Android LocalSocket: https://developer.android.com/reference/android/net/LocalSocket ; AOSP RuntimeInit: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/com/android/internal/os/RuntimeInit.java . Source review and host-side policy tests are not proof of Android launch/SELinux compatibility.

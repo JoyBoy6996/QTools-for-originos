@@ -16,10 +16,18 @@ object QToolsDaemonMain {
     @JvmStatic fun main(args:Array<String>) {
         if(Process.myUid()!=2000){Log.e("QToolsDaemon","Shell UID required");return}
         try {
-            val key=DaemonWire.key(System.getenv("QTOOLS_DAEMON_TOKEN")?:error("Missing activation key"))
-            val apk=System.getenv("QTOOLS_DAEMON_APK")?:error("Missing APK path")
-            val owner=installedOwner(apk)
-            try{DaemonServer(key,owner,apk).run()}finally{key.fill(0)}
+            // Keep the old explicit PC activation mode for existing maintainer keys.
+            val key=if(args.contentEquals(arrayOf("--key-stdin")))
+                java.io.FileInputStream(java.io.FileDescriptor.in).use{DaemonActivationPolicy.readKey(it)}
+            else {
+                require(args.isEmpty()){"Unknown activation mode"}
+                DaemonWire.key(System.getenv("QTOOLS_DAEMON_TOKEN")?:error("Missing activation credential"))
+            }
+            try{
+                val apk=System.getenv("QTOOLS_DAEMON_APK")?:error("Missing APK path")
+                val owner=installedOwner(apk)
+                DaemonServer(key,owner,apk).run()
+            }finally{key.fill(0)}
         }catch(e:Exception){Log.e("QToolsDaemon","Startup/exit: "+e.javaClass.simpleName)}
         kotlin.system.exitProcess(0)
     }

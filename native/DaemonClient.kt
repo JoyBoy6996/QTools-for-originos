@@ -40,6 +40,14 @@ internal object DaemonProvider {
     fun selected(c:Context)=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).getBoolean("daemon",false)
     @Synchronized fun set(c:Context,daemon:Boolean,offlineSwitch:Boolean=false) {
         check(!gameBusy){"Finish the Game Mode operation before switching"}
+        save(c,daemon,offlineSwitch)
+    }
+    // Activation holds the same exclusive mutation gate until authentication succeeds.
+    @Synchronized fun selectActivated(c:Context){
+        check(gameBusy){"Activation gate is not held"}
+        save(c,true,false)
+    }
+    private fun save(c:Context,daemon:Boolean,offlineSwitch:Boolean){
         val notBefore=if(offlineSwitch)SystemClock.elapsedRealtime()+20000 else 0L
         check(c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).edit().putBoolean("daemon",daemon).putLong("notBefore",notBefore).commit()){"Could not save provider"}
     }
@@ -79,11 +87,12 @@ internal class DaemonClient(private val context:Context) {
         val pool=ThreadPoolExecutor(0,2,30,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
     }
-    fun call(op:String,args:JSONObject=JSONObject()):String {
+    fun call(op:String,args:JSONObject=JSONObject(),timeoutOverrideMs:Long?=null):String {
         require(op in DaemonWire.operations)
         check(Process.myUid()/100000==0){"Daemon supports the Android owner profile only"}
-        val timeout=if(op.startsWith("game."))95000L else 12000L
-        val sendBy=DaemonSocketIO.deadline(5000)
+        val timeout=timeoutOverrideMs?:if(op.startsWith("game."))95000L else 12000L
+        require(timeout in 1L..95000L)
+        val sendBy=DaemonSocketIO.deadline(minOf(5000L,timeout))
         val end=DaemonSocketIO.deadline(timeout)
         val task=pool.submit<String>{exchange(op,args,sendBy,end)}
         try{return task.get(timeout,TimeUnit.MILLISECONDS)}
@@ -116,7 +125,7 @@ internal class DaemonClient(private val context:Context) {
             }
         }finally{key.fill(0)}
     }
-    fun status()=JSONObject(call("status")).also{
+    fun status(timeoutMs:Long?=null)=JSONObject(call("status",timeoutOverrideMs=timeoutMs)).also{
         check(it.getInt("uid")==2000&&it.getInt("protocol")==DaemonWire.VERSION){"Daemon identity mismatch"}
     }
 }

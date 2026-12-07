@@ -130,7 +130,7 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.1'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.2'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
@@ -141,3 +141,12 @@ assert.ok(!daemonWire.includes('"exec"')&&!daemonWire.includes('"shell"'));
 assert.ok(module.includes('remoteReady(remote)')&&module.includes('monitorConnectionStatus')&&module.includes('selectDaemon'));
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.QToolsDaemonMain'));
 console.log('PASS: opt-in daemon route, peer identity, authenticated operation allowlist and provider checks');
+
+const activationService=read('native/DaemonActivationService.kt'), activationPolicy=read('native/DaemonActivationPolicy.kt'), providerUI=read('src/PrivilegeProviderScreen.tsx');
+assert.ok(activationService.includes('Binder.getCallingUid()==context.applicationInfo.uid')&&activationService.includes('Process.myUid()==2000'));
+assert.ok(activationService.includes('proc.outputStream.use')&&activationService.includes('key.fill(0)')&&!activationService.includes('sh","-c'));
+assert.ok(activationPolicy.includes('"--key-stdin"')&&daemonMain.includes('FileDescriptor.in'));
+assert.ok(module.includes('service.launch(key)')&&module.includes('DaemonProvider.selectActivated(context)')&&module.includes('activationAccess.disconnect()'));
+assert.ok(!module.includes('fun showDaemonKey')&&!providerUI.includes('showDaemonKey')&&!providerUI.includes('Clipboard'));
+assert.ok(providerUI.includes('bridge.startDaemon()')&&providerUI.includes('Grant Shizuku permission'));
+console.log('PASS: one-tap activation, fixed launcher, native credential pipe and themed controls');

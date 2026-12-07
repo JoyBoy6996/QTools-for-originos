@@ -4,7 +4,7 @@
 
 Advanced rootless toolkit for OriginOS. Developed by **JoyBoy**, with contributions from **Mahesh & Aditya**.
 
-**v1.1.0-alpha.1 · native daemon test branch** · Android ARM64 · Package `com.qtools.originos`
+**v1.1.0-alpha.2 · native daemon test branch** · Android ARM64 · Package `com.qtools.originos`
 
 The stable release is not published yet. The production-signing gate, dependency review, license review and final device checks must be completed first.
 
@@ -60,4 +60,4 @@ Third-party notices: [UAD license](assets/uad/LICENSE), [UAD notice](assets/uad/
 
 ## Experimental native daemon
 
-See [native daemon integration and device tests](docs/native-daemon.md). This is a separate development branch; the v1.0.0 beta remains unchanged. The optional provider supports FPS, hardware and Game Mode through explicit authorized ADB activation. Other privileged tools retain Shizuku.
+See [native daemon integration and device tests](docs/native-daemon.md). This is a separate development branch; the v1.0.0 beta remains unchanged. The optional provider supports FPS, hardware and Game Mode through explicit one-tap activation using an authorized Shizuku shell bridge. Other privileged tools retain Shizuku.

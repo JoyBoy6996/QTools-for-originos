@@ -55,7 +55,9 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private var checkpointTask: ScheduledFuture<*>? = null
     private var service: IQToolsService? = null
     private var pending: ServiceRequest? = null
-    private var closed = false
+    @Volatile private var closed = false
+    private val activationAccess=ToolsAccess(context,DaemonActivationService::class.java,"daemon_activation_v1"){IDaemonActivationService.Stub.asInterface(it)}
+    private var lastDaemonLaunch=Long.MIN_VALUE
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qtools")
@@ -740,7 +742,15 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
     @ReactMethod fun daemonStatus(promise:Promise)=submitCheckpoint(promise){
         val out=try{DaemonClient(context).status().put("connected",true)}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
-        out.put("selected",DaemonProvider.selected(context)).toString()
+        val shizuku=try{
+            when{
+                !Shizuku.pingBinder()->"offline"
+                !isAuthorized()->"permission"
+                Shizuku.getUid()!=2000->"wrong_uid"
+                else->"ready"
+            }
+        }catch(_:Exception){"offline"}
+        out.put("selected",DaemonProvider.selected(context)).put("activationBridge",shizuku).toString()
     }
     @ReactMethod fun selectDaemon(enabled:Boolean,promise:Promise)=submitCheckpoint(promise){
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before switching"}
@@ -762,26 +772,55 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
     @ReactMethod fun stopDaemon(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(false)}
     @ReactMethod fun rotateDaemonKey(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(true)}
-    @ReactMethod fun showDaemonKey(promise:Promise){
-        try{worker.execute{
+    private fun activationForeground(){
+        check(!closed&&context.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground to activate"}
+    }
+    @ReactMethod fun startDaemon(promise:Promise)=submitCheckpoint(promise){
+        activationForeground()
+        check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
+        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before activating"}
+        DaemonProvider.beginGame()
+        try{
+            val client=DaemonClient(context)
+            // Idempotent start: never spawn a second daemon if the current one authenticates.
+            val existing=try{client.status(2500)}catch(_:Exception){null}
+            if(existing!=null){
+                check(!existing.optBoolean("monitoring")){"The daemon already has a monitor session; wait for its lease to expire"}
+                DaemonProvider.selectActivated(context)
+                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge","ready").toString()
+            }
+            check(Shizuku.pingBinder()){"Start Shizuku first"}
+            check(isAuthorized()){"Grant Shizuku access first"}
+            check(Shizuku.getUid()==2000){"Shizuku must be started in ADB shell mode, not root mode"}
+            val now=SystemClock.elapsedRealtime()
+            check(lastDaemonLaunch==Long.MIN_VALUE||now-lastDaemonLaunch>=DaemonActivationPolicy.START_TIMEOUT_MS){"Previous activation is still settling; refresh status"}
+            val service=activationAccess.get()
+            activationForeground()
+            val key=DaemonKey.getOrCreate(context)
             try{
-                check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
-                val key=DaemonKey.getOrCreate(context)
-                val display=try{DaemonWire.hex(key)}finally{key.fill(0)}
-                main.post{
-                    val activity=currentActivity
-                    if(activity==null||activity.isFinishing||activity.isDestroyed){promise.reject("DAEMON","Open QTools in the foreground");return@post}
-                    try{
-                        val dialog=android.app.AlertDialog.Builder(activity).setTitle("Private activation key")
-                            .setMessage(display+"\n\nEnter only in your trusted ADB terminal. Do not share this key.")
-                            .setPositiveButton("Close",null).create()
-                        checkNotNull(dialog.window).addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                        dialog.show()
-                        promise.resolve("Key displayed")
-                    }catch(e:Exception){promise.reject("DAEMON",e)}
-                }
-            }catch(e:Exception){promise.reject("DAEMON",e)}
-        }}catch(e:Exception){promise.reject("DAEMON",e)}
+                lastDaemonLaunch=SystemClock.elapsedRealtime()
+                service.launch(key)
+            }finally{key.fill(0)}
+            val deadline=SystemClock.elapsedRealtime()+DaemonActivationPolicy.START_TIMEOUT_MS
+            var verified:JSONObject?=null
+            while(!closed&&SystemClock.elapsedRealtime()<deadline){
+                val remaining=deadline-SystemClock.elapsedRealtime()
+                if(remaining<=0)break
+                verified=try{client.status(minOf(2500L,remaining))}catch(_:Exception){null}
+                if(verified!=null)break
+                val sleep=(deadline-SystemClock.elapsedRealtime()).coerceIn(0L,DaemonActivationPolicy.START_RETRY_MS)
+                if(sleep>0)Thread.sleep(sleep)
+            }
+            val ready=checkNotNull(verified){"Daemon startup could not be authenticated. Refresh status; if an old process occupies the socket, stop it or reboot before retrying."}
+            check(!ready.optBoolean("monitoring")){"Daemon already has a monitor session"}
+            // If the app closed during activation, leave selection unchanged; user can reconnect.
+            activationForeground()
+            DaemonProvider.selectActivated(context)
+            ready.put("connected",true).put("selected",true).put("activationBridge","ready").toString()
+        }finally{
+            activationAccess.disconnect()
+            DaemonProvider.endGame()
+        }
     }
 
     private fun withService(promise: Promise, call: (IQToolsService) -> String) {
@@ -848,6 +887,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
                     main.post { try { Shizuku.unbindUserService(args, connection, true) } catch (_: Exception) {} }
                 }
             } } catch (_: Exception) {}
+            activationAccess.close()
             hardware.close()
             metricsWorker.shutdownNow()
             iconWorker.shutdownNow()
