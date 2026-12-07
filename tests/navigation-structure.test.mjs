@@ -189,3 +189,9 @@ assert.ok(screens.includes('manage privilege providers')&&screens.includes("navi
 assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPolicy.backgroundAlpha(style.opacity)')&&overlayView.includes('paint.alpha = 255')&&!overlayView.includes('config.opacity == 0'));
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
 console.log('PASS: Alpha 6 provider status, direct OEM activities, recovery compatibility and background-only opacity');
+
+assert.ok(controller.includes('providerPending.current=true')&&controller.includes('providerGeneration.current')&&controller.includes("['Home','GameMode','PrivilegeProvider'].includes(tab)"));
+assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
+assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
+assert.ok(networkScreen.indexOf('Tap to open directly.')<networkScreen.indexOf('title="NR Lock"'));
+assert.ok(providerUI.includes('shizukuStatus')&&providerUI.includes('void q.refreshProviderStatus()'));

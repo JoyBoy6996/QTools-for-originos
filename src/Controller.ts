@@ -159,7 +159,7 @@ function useController() {
   const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
   const [providerStatus,setProviderStatus]=useState<{connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null}|null>(null);
   const providerProbe=useRef(false),providerGeneration=useRef(0),providerPending=useRef(false),providerVisible=useRef(false);
-  const refreshProviderStatus=useCallback(async function probe(){
+  const refreshProviderStatus=useCallback(async function probe():Promise<void>{
     if(!native||AppState.currentState!=='active')return;
     if(providerProbe.current){providerPending.current=true;return;}
     providerProbe.current=true;

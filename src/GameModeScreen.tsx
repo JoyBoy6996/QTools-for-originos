@@ -53,15 +53,16 @@ export function GameModePage(){
   const pkg=target.current;
   if(!pkg||working.current||!live.current||!authorized||AppState.currentState!=='active')return;
   working.current=true;setBusy(true);setError('');setNotice('');
+  const startedProvider=providerRef.current;
   try{
    const next=JSON.parse(await(reset?native.reset(pkg):native.apply(pkg,mode,fps,scale))) as Status;
-   if(live.current&&target.current===pkg){
+   if(live.current&&target.current===pkg&&providerRef.current===startedProvider){
     setState(next);if(reset&&next.verified){setMode('standard');setFps(0);setScale(100);}
     if(!next.verified||next.pending)setError('Command outcome is not verified. Review current configuration before retrying.');
     else{setNotice(reset?'Reset submitted; Standard mode confirmed.':mode==='custom'?'Custom mode and requested limits confirmed by Game Manager.':'Requested mode confirmed.');
      if(launch&&AppState.currentState==='active')await NativeModules.QTools.launchApp(pkg);}
    }
-  }catch(e){if(live.current&&target.current===pkg){setError(errorText(e)+' · Refresh configuration before retrying.');setState(null);}}
+  }catch(e){if(live.current&&target.current===pkg&&providerRef.current===startedProvider){setError(errorText(e)+' · Refresh configuration before retrying.');setState(null);}}
   finally{working.current=false;setBusy(false);}
  }
  const canApply=authorized&&!busy&&!!state?.canMode&&!state.pending&&state.available.includes(mode)&&(mode!=='custom'||state.canCustom);
