@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const app=read('src/App.tsx'), screens=read('src/Screens.tsx'), history=read('src/HistoryScreen.tsx'),controller=read('src/Controller.ts');
-const routes=['Root','Hardware','AppManager','AppDetails','AppHistory','ApkInstall','Shell','Games','Session','ReportDetails','Compare','Graph','Overlay','Appearance','Permissions','Diagnostics','About'];
+const routes=['Root','Hardware','AppManager','AppDetails','AppHistory','ApkInstall','Shell','Games','Session','ReportDetails','Compare','Graph','Overlay','Appearance','Permissions','Diagnostics'];
 for(const name of routes)assert.ok(app.includes('<Stack.Screen name="'+name+'"'),'Unregistered route '+name);
 assert.ok(screens.includes("nav.navigate('Session',{id})"));
 assert.ok(history.includes("navigation.navigate('Graph'"));
@@ -95,7 +95,7 @@ console.log('PASS: simplified interactive overlay and storage fallback wiring (s
 
 const networkScreen=read('src/NetworkLockScreen.tsx'),networkModule=read('native/NetworkLockModule.kt'),networkTransaction=read('native/NetworkLockTransaction.kt');
 assert.ok(app.includes('<Stack.Screen name="NetworkLock"'));
-assert.ok(screens.includes("nav.navigate('NetworkLock')")&&!screens.includes('BETA')&&!networkScreen.includes('BETA')&&!app.includes('Network Lock · Beta'));
+assert.ok(screens.includes("nav.navigate('NetworkLock')")&&!networkScreen.includes('BETA')&&!app.includes('Network Lock · Beta'));
 assert.ok(networkModule.includes('Cellinfo_Lockrat_Lockband')&&networkModule.includes('BandLockActivity')&&!networkModule.includes('BandLockExtActivity'));
 assert.ok(networkModule.includes('noBackupFilesDir')&&networkModule.includes('active.compareAndSet(false,true)'));
 assert.ok(networkTransaction.includes('finally {cleanup=recover(store)}'));
@@ -118,3 +118,10 @@ assert.ok(gameMode.includes('listOf("/system/bin/cmd","game")+args')&&!gameMode.
 assert.ok(gameModeUI.includes('FPS override cannot unlock higher in-game FPS.')&&gameModeUI.includes('Reset to default'));
 assert.ok(monster.includes('Linking.openURL(MONSTER_URL)')&&monster.includes('clearInterval')&&!monster.includes('native.apply'));
 console.log('PASS: game mode and isolated monster prank routes');
+
+assert.ok(screens.includes("const tabs=['Home','Tools','FPS','Settings','About']")&&!screens.includes("nav.navigate('About')"));
+assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
+assert.ok(screens.includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes("require('./assets/qtools_icon.png')"));
+assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
+assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
+console.log('PASS: About tab, tool tags, prank cleanup, dashboard CPU cache and Game Mode help/readback wiring');

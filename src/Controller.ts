@@ -81,6 +81,7 @@ function useController() {
   const visible=useRef(tab);visible.current=tab;
   const [cpuTrend,setCpuTrend]=useState<TrendPoint[]>([]),[ramTrend,setRamTrend]=useState<TrendPoint[]>([]),[deviceRefreshing,setDeviceRefreshing]=useState(false);
   const deviceRequest=useRef<Promise<void>|null>(null);
+  const cpuWarmup=useRef(Date.now());const [cpuLoading,setCpuLoading]=useState(true);
   const refreshDevice=useCallback((manual=false):Promise<void>=>{
     const bridge=native;if(!bridge)return Promise.resolve();
     if(manual)setDeviceRefreshing(true);
@@ -90,10 +91,12 @@ function useController() {
         const next=JSON.parse(await bridge.deviceDiagnostics());
         if(visible.current!=='Home'||AppState.currentState!=='active')return;
         setDevice(next);setDeviceError('');
+        const valid=typeof next.cpuUsage==='number'&&Number.isFinite(next.cpuUsage)&&next.cpuUsage>=0&&next.cpuUsage<=100;
+        setCpuLoading(!valid&&Date.now()-cpuWarmup.current<10000);
         const now=Date.now();
         setCpuTrend(old=>appendTrend(old,now,next.cpuUsage));
         setRamTrend(old=>appendTrend(old,now,percent(next.ramUsed,next.ramTotal)));
-      }catch(error){if(visible.current==='Home'&&AppState.currentState==='active'){setDevice(null);setDeviceError(String(error));const now=Date.now();setCpuTrend(old=>appendTrend(old,now,null));setRamTrend(old=>appendTrend(old,now,null));}}
+      }catch(error){if(visible.current==='Home'&&AppState.currentState==='active'){setDevice(null);setCpuLoading(false);setDeviceError(String(error));const now=Date.now();setCpuTrend(old=>appendTrend(old,now,null));setRamTrend(old=>appendTrend(old,now,null));}}
       finally{deviceRequest.current=null;setDeviceRefreshing(false);}
     });
     deviceRequest.current=task;
@@ -103,12 +106,14 @@ function useController() {
     if (tab !== 'Home') return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    cpuWarmup.current=Date.now();
     async function update() {
       if (AppState.currentState === 'active' && !disposed) await refreshDevice();
       if (!disposed) timer = setTimeout(update, 2000);
     }
+    const sub=AppState.addEventListener('change',state=>{if(state==='active'&&!disposed){cpuWarmup.current=Date.now();void refreshDevice();}});
     void update();
-    return () => {disposed = true; if(timer)clearTimeout(timer);};
+    return () => {disposed = true; if(timer)clearTimeout(timer);sub.remove();};
   }, [tab,refreshDevice]);
   const [gamePackage, setGamePackage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -150,6 +155,7 @@ function useController() {
     catch (error) { setOverlayError(String(error)); }
   }
   const [connection,setConnection]=useState<{connected:boolean;authorized:boolean}|null>(null);
+  useEffect(()=>{if(tab==='Home'&&connection?.connected&&connection.authorized){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
   const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);
   const [connectionBusy,setConnectionBusy]=useState(false);
@@ -214,7 +220,8 @@ function useController() {
   const monitoringRequested = useRef(false);
   const notificationPrompted=useRef(false);
   useEffect(()=>{
-    if(tab!=='Settings'&&tab!=='Permissions')return;
+    if(!['Home','Tools','GameMode','Settings','Permissions','AppManager','Shell','NetworkLock'].includes(tab))return;
+    const settings=tab==='Settings'||tab==='Permissions';
     let disposed=false;
     let refreshing=false;
     async function update(){
@@ -222,9 +229,8 @@ function useController() {
       refreshing=true;
       try{
         const status=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean};
-        const allowed=Platform.OS!=='android'||Number(Platform.Version)<33||await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-        if(!disposed){setConnection(status);setNotificationAllowed(allowed);setConnectionError('');}
-        if(!disposed)void refreshOverlay();
+        if(!disposed){setConnection(old=>old?.connected===status.connected&&old?.authorized===status.authorized?old:status);setConnectionError('');}
+        if(settings){const allowed=Platform.OS!=='android'||Number(Platform.Version)<33||await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);if(!disposed){setNotificationAllowed(allowed);void refreshOverlay();}}
       }catch(error){if(!disposed){setConnection(null);setConnectionError(String(error));}}
       finally{refreshing=false;}
     }
@@ -363,7 +369,7 @@ function useController() {
     }
   }
 
-  return {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
+  return {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
   connection,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
   extraGames,toggleExtra,appsLoading,appsError,gamesBusy,loadApps,snapshot,running,busy,output,actionError,diagnosticOutput,gamePackage,setGamePackage,control,record,run,live};
 }

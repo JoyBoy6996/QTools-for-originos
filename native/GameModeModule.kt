@@ -17,7 +17,7 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
     private val worker=Executors.newSingleThreadExecutor()
     private val inventoryWorker=Executors.newSingleThreadExecutor()
     private val busy=AtomicBoolean(false)
-    private val access=ToolsAccess(react,GameModeService::class.java,"game_mode"){IGameModeService.Stub.asInterface(it)}
+    private val access=ToolsAccess(react,GameModeService::class.java,"game_mode_v2"){IGameModeService.Stub.asInterface(it)}
     private val prefs=react.getSharedPreferences("qtools_game_mode",android.content.Context.MODE_PRIVATE)
     private fun validate(pkg:String){
         require(GameModePolicy.validPackage(pkg)){"Invalid package"}

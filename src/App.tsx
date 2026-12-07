@@ -6,7 +6,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {DesignProvider,useUI,Loading} from './Design';
 import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
-import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,AboutPage,DiagnosticsPage} from './Screens';
+import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage} from './Screens';
 import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScreen';
 import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './AppManager';
 import {ShellPage} from './ShellScreen';
@@ -49,7 +49,6 @@ function Navigator(){
  <Stack.Screen name="Appearance" component={AppearancePage} options={{title:'Appearance'}}/>
  <Stack.Screen name="Permissions" component={PermissionsPage}/>
  <Stack.Screen name="Diagnostics" component={DiagnosticsPage} options={{title:'Advanced diagnostics'}}/>
- <Stack.Screen name="About" component={AboutPage} options={{title:'About QTools'}}/>
  </Stack.Navigator>
  </NavigationContainer></>;
 }

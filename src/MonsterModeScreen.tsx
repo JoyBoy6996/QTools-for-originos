@@ -34,7 +34,6 @@ export function MonsterModePage(){
   {progress!==null?<Surface><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Copy style={{color:p.accent,flex:1,fontSize:13}}>{stage}</Copy><Copy style={{fontWeight:'700',fontVariant:['tabular-nums']}}>{progress}%</Copy></View><View accessibilityRole="progressbar" accessibilityValue={{min:0,max:100,now:progress}} style={{height:7,borderRadius:7,backgroundColor:p.line,overflow:'hidden'}}><View style={{height:7,borderRadius:7,backgroundColor:p.accent,width:(progress+'%') as `${number}%`}}/></View><Copy muted style={{fontSize:11}}>{revealed?'You got Rickrolled! No system settings were changed.':'Please do not close QTools'}</Copy></Surface>:null}
   <Action title={running?'Activating…':'Activate'} icon="zap" primary disabled={running||!selected||loading} onPress={activate}/>
   {running?<Action title="Cancel" onPress={cancel}/>:null}
-  {revealed?<Action title="Open video again" onPress={()=>void Linking.openURL(MONSTER_URL).catch(e=>setError(errorText(e)))}/>:null}
   <ErrorText text={error}/><ToolAppPicker visible={picker} apps={apps} onClose={()=>setPicker(false)} onPick={app=>{setPicker(false);setSelected(app);setProgress(null);setRevealed(false);setError('');}}/>
  </PageScroll>;
 }

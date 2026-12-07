@@ -304,10 +304,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             try {
                 val data=metrics.snapshot()
                 if(data.isNull("cpuUsage"))try{
-                    val cached=processorSample?.takeIf{SystemClock.elapsedRealtime()-it.optLong("sampledAt",0) in 0L..3000L}
-                    val sample=cached?:if(telemetry.currentId()==null)readHardware("processor")else null
-                    val cpu=sample?.optJSONObject("values")?.optDouble("cpuUsage",Double.NaN)
-                    if(cpu!=null&&cpu.isFinite()&&cpu in 0.0..100.0)data.put("cpuUsage",cpu)
+                    val cached=DashboardCpuPolicy.valid(processorSample,SystemClock.elapsedRealtime())
+                    val sample=if(cached==null&&telemetry.currentId()==null)readHardware("processor")else null
+                    val cpu=cached?:DashboardCpuPolicy.valid(sample,SystemClock.elapsedRealtime())
+                    if(cpu!=null)data.put("cpuUsage",cpu)
                 }catch(_:Exception){}
                 promise.resolve(data.toString())
             }

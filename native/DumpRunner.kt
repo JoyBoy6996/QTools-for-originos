@@ -12,7 +12,7 @@ internal class DumpRunner(private val deadlineMs: Long = 4500L, private val maxC
         Thread(runnable, "qtools-dump-reader").apply { isDaemon = true }
     }
 
-    fun run(command: List<String>): String {
+    fun run(command: List<String>, acceptNonzero: (String)->Boolean = {false}): String {
         val process = ProcessBuilder(command).redirectErrorStream(true).start()
         val task = try {
             readers.submit(Callable {
@@ -27,7 +27,8 @@ internal class DumpRunner(private val deadlineMs: Long = 4500L, private val maxC
                     }
                 }
                 val result = text.toString()
-                check(process.waitFor() == 0) { result.take(512).ifBlank { "Diagnostic command failed" } }
+                val exit=process.waitFor()
+                check(exit == 0 || acceptNonzero(result)) { result.take(4096).ifBlank { "Diagnostic command failed (exit $exit)" } }
                 result
             })
         } catch (error: Exception) {

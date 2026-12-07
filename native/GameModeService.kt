@@ -24,7 +24,9 @@ class GameModeService(private val context:Context):IGameModeService.Stub(){
         return result
     }
     private fun read(pkg:String):JSONObject{
-        val cap=GameModePolicy.capabilities(command(listOf("help")))
+        val help=runner.run(listOf("/system/bin/cmd","game","help"),GameModePolicy::validHelp).trim()
+        check(GameModePolicy.validHelp(help)){"Unrecognized Game Mode help: "+help.take(3000)}
+        val cap=GameModePolicy.capabilities(help)
         check(cap.read){"This firmware does not expose Game Mode read commands"}
         val raw=command(listOf("list-modes",pkg))
         val parsed=GameModePolicy.parseModes(raw)
@@ -34,7 +36,8 @@ class GameModeService(private val context:Context):IGameModeService.Stub(){
             .put("canMode",cap.mode&&parsed.current!=null)
             .put("canCustom",cap.custom&&cap.fpsOff.isNotEmpty()&&parsed.current!=null&&"custom" in parsed.available)
             .put("canReset",cap.reset&&cap.mode&&parsed.current!=null&&"standard" in parsed.available)
-            .put("fpsOff",cap.fpsOff)
+            .put("fpsOff",cap.fpsOff).put("customCommand",cap.customCommand).put("customUser",cap.customUser)
+            .put("help",help).also{out->GameModePolicy.parseCustom(config)?.let{out.put("actualFps",it.fps).put("actualScale",it.scale)}}
     }
     @Synchronized override fun inspect(pkg:String):String{guard(pkg);return read(pkg).toString()}
     @Synchronized override fun apply(pkg:String,mode:String,fps:Int,scale:Int):String{
@@ -44,20 +47,25 @@ class GameModeService(private val context:Context):IGameModeService.Stub(){
         check(before.getBoolean("canMode")&&(0 until available.length()).any{available.getString(it)==mode}){"Game mode not supported"}
         if(mode=="custom"){
             check(before.getBoolean("canCustom")){"Custom intervention syntax unavailable"}
-            command(GameModePolicy.customArgs(pkg,fps,scale,user,before.getString("fpsOff")))
+            command(GameModePolicy.customArgs(pkg,fps,scale,user,before.getString("fpsOff"),before.getString("customCommand"),before.getBoolean("customUser")))
         }
         command(GameModePolicy.modeArgs(pkg,mode,user))
         val after=read(pkg)
-        return after.put("verified",after.optString("current")==mode).toString()
+        val modeOk=after.optString("current")==mode
+        val configOk=mode!="custom"||GameModePolicy.customMatches(after.getString("configs"),fps,scale)
+        return after.put("modeVerified",modeOk).put("configVerified",configOk).put("verified",modeOk&&configOk).toString()
     }
     @Synchronized override fun reset(pkg:String):String{
         guard(pkg);val before=read(pkg)
         check(before.getBoolean("canReset")){"Reset unsupported by firmware"}
+        // Neutralize Custom separately; standard reset may only affect non-custom modes.
+        if(before.getBoolean("canCustom"))command(GameModePolicy.customArgs(pkg,0,100,user,before.getString("fpsOff"),before.getString("customCommand"),before.getBoolean("customUser")))
         command(listOf("reset","--user",user.toString(),pkg))
         // Reset may not change the current mode; explicitly select Standard.
         command(GameModePolicy.modeArgs(pkg,"standard",user))
         val after=read(pkg)
-        return after.put("verified",after.optString("current")=="standard").toString()
+        val configOk=GameModePolicy.neutralOrAbsentCustom(after.getString("configs"))
+        return after.put("configVerified",configOk).put("verified",after.optString("current")=="standard"&&configOk).toString()
     }
     override fun destroy(){runner.close();kotlin.system.exitProcess(0)}
 }

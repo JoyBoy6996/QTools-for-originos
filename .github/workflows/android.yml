@@ -111,6 +111,7 @@ jobs:
           # actual launcher icon from badging and verify its bytes, not its name.
           python3 - "$APK_PATH" <<'PY'
           import re
+          import struct
           import sys
           from pathlib import Path
           from zipfile import ZipFile
@@ -120,12 +121,30 @@ jobs:
           icons.update(re.findall(r"^application:.*? icon='([^']+)'", badging, re.M))
           if not icons:
               raise SystemExit('No launcher icon found in APK metadata')
-          source = Path('assets/qtools_icon.jpg').read_bytes()
+          source = Path('assets/qtools_icon.png').read_bytes()
           with ZipFile(sys.argv[1]) as apk:
+              assert source[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', source[16:24]) == (512, 512)
+              # AAPT can re-encode PNGs. Prefer exact bytes; otherwise compare decoded pixels.
+              import subprocess, tempfile
               for icon in sorted(icons):
-                  if icon in apk.namelist() and apk.read(icon) == source:
+                  if icon not in apk.namelist():
+                      continue
+                  candidate = apk.read(icon)
+                  if candidate == source:
                       print(f'QTools launcher icon verified: {icon}')
                       break
+                  if candidate[:8] != source[:8]:
+                      continue
+                  with tempfile.TemporaryDirectory() as tmp:
+                      a = Path(tmp) / 'source.png'
+                      b = Path(tmp) / 'candidate.png'
+                      a.write_bytes(source)
+                      b.write_bytes(candidate)
+                      def pixels(path):
+                          return subprocess.check_output(['convert', str(path), '-alpha', 'on', '-depth', '8', 'rgba:-'])
+                      if struct.unpack('>II', candidate[16:24]) == (512, 512) and pixels(a) == pixels(b):
+                          print(f'QTools launcher icon pixels verified: {icon}')
+                          break
               else:
                   raise SystemExit(f'Launcher icon content did not match supplied asset: {sorted(icons)}')
           PY

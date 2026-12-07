@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useRef,useCallback} from 'react';
-import {FlatList,Linking,RefreshControl,NativeModules,Pressable,StyleSheet,TextInput,View,Modal} from 'react-native';
+import {FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,TextInput,View,Modal} from 'react-native';
 import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle} from 'react-native-svg';
@@ -25,7 +25,7 @@ function Meter({label,value,icon,amount,onPress,trend}:{label:string;value:strin
  </Pressable>;
 }
 function Home({nav}:{nav:Nav}){
- const {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend}=useQ(),{p}=useUI();
+ const {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading}=useQ(),{p}=useUI();
  const cpu=typeof device?.cpuUsage==='number'&&Number.isFinite(device.cpuUsage)&&device.cpuUsage>=0&&device.cpuUsage<=100?device.cpuUsage:null;
  const ram=percent(device?.ramUsed,device?.ramTotal),storage=percent(device?.storageUsed,device?.storageTotal);
  const friendly=device?.device?.toLowerCase()==='vivo i2405'?'iQOO Neo 10':device?.device??'Your device';
@@ -35,7 +35,7 @@ function Home({nav}:{nav:Nav}){
  {device?<Copy style={{color:device.thermalStatus>=3?p.warning:p.muted,fontSize:13}}>Thermal status · {thermal(device.thermalStatus)}</Copy>:null}</View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
-   <Meter label="CPU usage" value={cpu==null?'√−1':numberText(cpu,0)+'%'} icon="cpu" amount={cpu} trend={cpuTrend} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/>
+   <Meter label="CPU usage" value={cpu==null?(cpuLoading?'Sampling…':'√−1'):numberText(cpu,0)+'%'} icon="cpu" amount={cpu} trend={cpuTrend} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/>
    <Meter label="Memory" value={ram==null?'√−1':numberText(ram,0)+'%'} icon="memory" amount={ram} trend={ramTrend} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
    <Meter label="Storage" value={storage==null?'√−1':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'storage'})}/>
    <Meter label="Battery temp" value={device?.batteryC==null?'√−1':numberText(device.batteryC)+'°C'} icon="thermal" amount={null} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
@@ -103,9 +103,9 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
 }
 function Tools({nav}:{nav:Nav}){
  const {p,tap}=useUI(),{included,connection}=useQ();
- const cards=[{name:'Games',icon:'games',subtitle:included.length+' in library',open:()=>nav.navigate('Games')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'RAT & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Hidden Ultra Monster Mode',icon:'flame',subtitle:'Advanced performance',open:()=>nav.navigate('MonsterMode')}];
+ const cards=[{name:'Games',icon:'games',subtitle:included.length+' in library',open:()=>nav.navigate('Games')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'RAT & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Hidden Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Advanced performance',open:()=>nav.navigate('MonsterMode')}];
  return <PageScroll><View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:connection?.authorized&&connection.connected?p.good:p.muted}}/><Copy muted style={{fontSize:12}}>{connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy></View>
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{cards.map(card=><Pressable key={card.name} accessibilityRole="button" onPress={()=>{tap();card.open();}} style={({pressed})=>({width:'47%',minHeight:146,backgroundColor:p.surface,borderRadius:22,padding:18,gap:12,opacity:pressed ? .7 : 1})}><Glyph name={card.icon} size={34}/><Copy style={{fontWeight:'700',fontSize:19}}>{card.name}</Copy><Copy muted>{card.subtitle}</Copy></Pressable>)}</View></PageScroll>;
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{cards.map(card=><Pressable key={card.name} accessibilityRole="button" onPress={()=>{tap();card.open();}} style={({pressed})=>({width:'47%',minHeight:146,backgroundColor:p.surface,borderRadius:22,padding:18,gap:12,opacity:pressed ? .7 : 1})}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:4}}><Glyph name={card.icon} size={30}/>{card.tag?<View style={{paddingHorizontal:6,paddingVertical:4,borderRadius:7,backgroundColor:card.tag==='EXCLUSIVE'?(p.light?'#EDE2FA':'#39294B'):p.raised}}><Copy style={{fontSize:9,fontWeight:'800',color:card.tag==='EXCLUSIVE'?(p.light?'#693A9E':'#D5ADFF'):p.warning}}>{card.tag}</Copy></View>:null}</View><Copy style={{fontWeight:'700',fontSize:19}}>{card.name}</Copy><Copy muted>{card.subtitle}</Copy></Pressable>)}</View></PageScroll>;
 }
 export function GamesPage(){
  useVisible('Games');const inset=useSafeAreaInsets();const q=useQ(),{p}=useUI(),[adding,setAdding]=useState(false),[error,setError]=useState('');
@@ -148,7 +148,7 @@ function Settings({nav}:{nav:Nav}){
  <Copy muted>REPORTS</Copy><Surface><Row title="Reset chart preferences" subtitle="Restore default overlays and CPU clusters" icon="sliders" onPress={()=>showDialog('Reset chart preferences?','Saved recordings and export preferences are unchanged.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>saveQuality({individualCpu:false,hiddenSeries:{}})}])}/></Surface>
  <Copy muted>GENERAL</Copy><Surface><Row title="Permissions" subtitle={q.connection?.authorized&&q.overlay.permitted?'Essential permissions allowed':'Manage app access'} icon="shield" onPress={()=>nav.navigate('Permissions')}/><Divider/>
  <Row title="Advanced diagnostics" subtitle="Troubleshooting and technical data" icon="cpu" onPress={()=>nav.navigate('Diagnostics')}/></Surface>
- <Copy muted>ABOUT</Copy><Surface><Row title="About QTools" icon="info" onPress={()=>nav.navigate('About')}/></Surface></PageScroll>;
+ </PageScroll>;
 }
 export function AppearancePage(){
  useVisible('Appearance');const {p,prefs,save,error}=useUI();
@@ -166,9 +166,19 @@ export function PermissionsPage(){
  <Action title="Open Android app settings" onPress={()=>void Linking.openSettings().catch(e=>setError(String(e)))}/><ErrorText text={error||q.connectionError}/></PageScroll>;
 }
 export function AboutPage(){
- useVisible('About');const [version,setVersion]=useState('√−1');useEffect(()=>{let alive=true;bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
- return <PageScroll><Surface><Copy style={{fontSize:32,fontWeight:'800'}}>QTools</Copy><Copy muted>Version {version} · com.qtools.originos</Copy><Copy>System utilities for Android.</Copy><Copy muted>Offline · rootless · no ads. Measurement availability depends on Android and the device. √−1 means a reading is unavailable.</Copy></Surface>
-</PageScroll>;
+ const {p}=useUI(),[version,setVersion]=useState('√−1'),[error,setError]=useState('');
+ useEffect(()=>{let alive=true;bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
+ function open(url:string){setError('');void Linking.openURL(url).catch(e=>setError(String(e)));}
+ return <PageScroll><View style={{alignItems:'center',gap:8,paddingVertical:14}}>
+ <Image source={require('./assets/qtools_icon.png')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:124,height:124,borderRadius:25}}/>
+ <Copy style={{fontSize:32,fontWeight:'800'}}>QTools</Copy><Copy muted style={{textAlign:'center'}}>Advanced rootless toolkit for <Copy style={{color:p.accent,fontWeight:'700'}}>OriginOS.</Copy></Copy>
+ <View style={{backgroundColor:p.surface,borderRadius:18,paddingHorizontal:14,paddingVertical:7}}><Copy muted style={{fontSize:12}}>Version {version}</Copy></View></View>
+ <Surface><Copy muted style={{fontSize:11,fontWeight:'700'}}>DEVELOPED BY</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="code" size={25}/><Copy style={{fontSize:20,fontWeight:'700'}}>JoyBoy</Copy></View><Divider/><Copy muted style={{fontSize:11,fontWeight:'700'}}>CONTRIBUTORS</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="users" size={25}/><Copy style={{fontSize:18,fontWeight:'700'}}>Mahesh &amp; Aditya</Copy></View></Surface>
+ <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open('https://t.me/iqoo_neo10')}/></Surface>
+ <Action title="Donate to support us" icon="heart" primary onPress={()=>open('https://t.me/iqoo_neo10_channel/1235')}/><ErrorText text={error}/>
+ <Copy muted style={{textAlign:'center',fontStyle:'italic',fontSize:13,paddingVertical:12}}>Built with passion for the OriginOS community.</Copy>
+ <Copy muted style={{fontSize:11,textAlign:'center'}}>Measurement availability depends on firmware. √−1 means a reading is unavailable. Third-party notices are bundled with the app.</Copy>
+ </PageScroll>;
 }
 export function DiagnosticsPage(){
  useVisible('Diagnostics');const q=useQ(),{p}=useUI(),s=q.snapshot;
@@ -183,7 +193,7 @@ export function DiagnosticsPage(){
  <Copy muted>Stop monitoring before debug commands. TimeStats contains OS history, not an independent reference. Manual capture starts after 8 seconds; keep the target rendering.</Copy>
  <ErrorText text={s.error||s.historyError||s.overlayError}/>{q.diagnosticOutput?<Surface><Copy style={{fontFamily:'monospace',fontSize:12}}>{q.diagnosticOutput}</Copy></Surface>:null}</PageScroll>;
 }
-const tabs=['Home','Tools','FPS','Settings'] as const;
+const tabs=['Home','Tools','FPS','Settings','About'] as const;
 type Tab=typeof tabs[number];
 export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  const {p,tap}=useUI(),{setTab}=useQ(),focused=useIsFocused();
@@ -193,9 +203,9 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
  <View style={{paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:29,fontWeight:'800'}}>{tab==='Home'?'QTools':tab==='FPS'?'FPS Monitor':tab}</Copy>{tab==='Home'?<Pressable accessibilityRole="button" accessibilityLabel="Permissions" onPress={()=>navigation.navigate('Permissions')} style={{padding:12}}><Glyph name="shield"/></Pressable>:null}</View>
  <View style={{flex:1}}>{visited.map(t=><View key={t} pointerEvents={tab===t?'auto':'none'} style={[StyleSheet.absoluteFillObject,{opacity:tab===t?1:0,zIndex:tab===t?1:0}]} accessibilityElementsHidden={tab!==t} importantForAccessibility={tab===t?'auto':'no-hide-descendants'}>
- {t==='Home'?<Home nav={navigation}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation}/>}
+ {t==='Home'?<Home nav={navigation}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:t==='Settings'?<Settings nav={navigation}/>:<AboutPage/>}
  </View>)}</View>
- <View style={{marginHorizontal:16,marginTop:6,marginBottom:8,backgroundColor:p.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:28,padding:5,flexDirection:'row',gap:3,elevation:p.light?3:0}}>
- {tabs.map(t=><Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:tab===t}} onPress={()=>choose(t)} style={({pressed})=>({flex:1,minHeight:54,alignItems:'center',justifyContent:'center',gap:4,borderRadius:23,backgroundColor:tab===t?p.raised:'transparent',opacity:pressed ? .7 : 1})}><Glyph name={t} color={tab===t?p.accent:p.muted}/><Copy style={{fontSize:11,color:tab===t?p.ink:p.muted,fontWeight:tab===t?'700':'500'}}>{t}</Copy></Pressable>)}
+ <View style={{marginHorizontal:10,marginTop:6,marginBottom:8,backgroundColor:p.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:28,padding:5,flexDirection:'row',gap:3,elevation:p.light?3:0}}>
+ {tabs.map(t=><Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:tab===t}} onPress={()=>choose(t)} style={({pressed})=>({flex:1,minHeight:54,alignItems:'center',justifyContent:'center',gap:4,borderRadius:23,backgroundColor:tab===t?p.raised:'transparent',opacity:pressed ? .7 : 1})}><Glyph name={t} color={tab===t?p.accent:p.muted}/><Copy style={{fontSize:10,color:tab===t?p.ink:p.muted,fontWeight:tab===t?'700':'500'}}>{t}</Copy></Pressable>)}
  </View></SafeAreaView>;
 }
