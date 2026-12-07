@@ -1,0 +1,110 @@
+import React,{useCallback,useMemo,useRef,useState} from 'react';
+import {AppState,FlatList,NativeModules,Pressable,RefreshControl,View} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {Action,Copy,Divider,ErrorText,Glyph,Loading,Surface,useUI} from './Design';
+import {useQ} from './Controller';
+import {Chip,errorText,ToolConnection,ToolInput,useToolVisible} from './ToolCommon';
+import {GameIcon} from './GameIcon';
+import {sizeText} from './ToolsModel';
+import {ramBytes,ramGroups} from './RamModel';
+import type {RamBoost,RamFilter,RamGroup,RamProcess,RamSummary} from './RamModel';
+
+const native=NativeModules.QToolsRamMonitor as {summary():Promise<string>;processes():Promise<string>;quickBoost(consent:boolean):Promise<string>};
+const filters:RamFilter[]=['All','Apps','System'];
+const memoryText=(value:number|null,metric:RamGroup['metric'])=>value===null?'Unavailable':sizeText(value)+(metric?' '+metric:'');
+export function RamMonitorPage(){
+ useToolVisible('RamMonitor');
+ const q=useQ(),{p,tap,showDialog}=useUI(),inset=useSafeAreaInsets();
+ const [summary,setSummary]=useState<RamSummary|null>(null),[rows,setRows]=useState<RamProcess[]|null>(null),[summaryError,setSummaryError]=useState(''),[processError,setProcessError]=useState(''),[boostError,setBoostError]=useState(''),[result,setResult]=useState<RamBoost|null>(null),[filter,setFilter]=useState<RamFilter>('All'),[search,setSearch]=useState(''),[expanded,setExpanded]=useState<Set<string>>(new Set()),[working,setWorking]=useState<'read'|'boost'|null>(null);
+ const live=useRef(false),generation=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|null>(null);
+ const selected=q.connection?.provider??q.providerStatus?.provider;
+ const authorized=!!q.providerStatus?.connected&&!!q.providerStatus.authorized&&q.providerStatus.provider===selected;
+ const provider=useRef(selected);provider.current=selected;
+ const allowed=useRef(false);allowed.current=authorized&&!q.running;
+ const visible=()=>live.current&&AppState.currentState==='active';
+ const readSummary=useCallback(async()=>{
+  if(!live.current||AppState.currentState!=='active'||summaryBusy.current)return;
+  summaryBusy.current=true;const token=generation.current;
+  try{
+   const next=JSON.parse(await native.summary()) as RamSummary;
+   if(live.current&&token===generation.current){setSummary(next);setSummaryError('');}
+  }catch(e){if(live.current&&token===generation.current){setSummary(null);setSummaryError(errorText(e));}}
+  finally{summaryBusy.current=false;}
+ },[]);
+ const readProcesses=useCallback(async()=>{
+  if(!live.current||AppState.currentState!=='active'||!allowed.current||task.current)return;
+  const token=generation.current,startProvider=provider.current;
+  task.current='read';setWorking('read');
+  try{
+   const data=JSON.parse(await native.processes()) as {rows:RamProcess[]};
+   if(!Array.isArray(data.rows))throw Error('Invalid process response');
+   if(live.current&&token===generation.current&&provider.current===startProvider&&allowed.current){
+    setRows(data.rows);setProcessError('');
+   }
+  }catch(e){if(live.current&&token===generation.current&&provider.current===startProvider){setRows(null);setProcessError(errorText(e));}}
+  finally{task.current=null;if(live.current)setWorking(null);}
+ },[]);
+ useFocusEffect(useCallback(()=>{
+  live.current=true;generation.current++;setWorking(task.current);void q.refreshProviderStatus();void readSummary();void readProcesses();
+  const memTimer=setInterval(()=>void readSummary(),1000);
+  const procTimer=setInterval(()=>void readProcesses(),5000);
+  const sub=AppState.addEventListener('change',state=>{
+   generation.current++;
+   if(state==='active'){void q.refreshProviderStatus();void readSummary();void readProcesses();}
+  });
+  return()=>{live.current=false;generation.current++;clearInterval(memTimer);clearInterval(procTimer);sub.remove();};
+ },[q.refreshProviderStatus,readSummary,readProcesses]));
+ React.useEffect(()=>{
+  generation.current++;setRows(null);setProcessError('');setResult(null);setBoostError('');
+  if(authorized&&!q.running)void readProcesses();
+ },[selected,authorized,q.running,readProcesses]);
+ function refresh(){void q.refreshProviderStatus();void readSummary();void readProcesses();}
+ async function boost(){
+  if(!visible()||!allowed.current||task.current)return;
+  const token=generation.current,startProvider=provider.current;
+  task.current='boost';setWorking('boost');setResult(null);setBoostError('');
+  try{
+   const next=JSON.parse(await native.quickBoost(true)) as RamBoost;
+   if(live.current&&token===generation.current&&provider.current===startProvider)setResult(next);
+  }catch(e){if(live.current&&token===generation.current&&provider.current===startProvider)setBoostError(errorText(e)+' · Refresh memory before retrying.');}
+  finally{
+   task.current=null;
+   if(live.current){setWorking(null);void readSummary();void readProcesses();}
+  }
+ }
+ const groups=useMemo(()=>ramGroups(rows??[],filter,search),[rows,filter,search]);
+ const delta=result?result.afterBytes-result.beforeBytes:0;
+ function toggle(key:string){tap();setExpanded(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});}
+ const renderGroup=({item:g}:{item:RamGroup})=><Surface style={{padding:12,gap:8}}>
+  <Pressable accessibilityRole="button" accessibilityState={{expanded:expanded.has(g.key)}} onPress={()=>toggle(g.key)} style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:44}}>
+   {g.packageName?<GameIcon pkg={g.packageName} label={g.label} size={40}/>:<Glyph name="cpu" size={30}/>}
+   <View style={{flex:1,gap:3}}><Copy style={{fontWeight:'700'}}>{g.label}</Copy><Copy muted style={{fontSize:11}}>{g.packageName??('PID '+g.rows[0].pid)}{g.rows.length>1?' · '+g.rows.length+' processes':''}</Copy></View>
+   <Copy style={{fontSize:12,fontWeight:'700'}}>{memoryText(g.bytes,g.metric)}</Copy>
+   <Glyph name={expanded.has(g.key)?'down':'next'} size={16}/>
+  </Pressable>
+  {expanded.has(g.key)?<><Divider/>{g.rows.map(r=>{const mem=ramBytes([r]);return <View key={r.pid} style={{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6}}><View style={{flex:1,gap:3}}><Copy style={{fontSize:12}}>{r.name}</Copy><Copy muted style={{fontSize:11}}>PID {r.pid} · UID {r.uid??'Unavailable'}</Copy></View><Copy style={{fontSize:12}}>{memoryText(mem.bytes,mem.metric)}</Copy></View>;})}</>:null}
+ </Surface>;
+ return <FlatList data={groups} keyExtractor={g=>g.key} renderItem={renderGroup} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
+  refreshControl={<RefreshControl refreshing={working==='read'&&rows===null} onRefresh={refresh} tintColor={p.accent}/>}
+  ListHeaderComponent={<View style={{gap:12}}>
+   <View style={{flexDirection:'row',gap:10}}>
+    <View style={{flex:1}}><Surface><Copy muted>Total RAM</Copy><Copy style={{fontSize:21,fontWeight:'700'}}>{summary?sizeText(summary.totalBytes):'Unavailable'}</Copy></Surface></View>
+    <View style={{flex:1}}><Surface><Copy muted>Available RAM</Copy><Copy style={{fontSize:21,fontWeight:'700',color:p.good}}>{summary?sizeText(summary.availableBytes):'Unavailable'}</Copy></Surface></View>
+   </View>
+   <ErrorText text={summaryError}/>
+   <ToolConnection uid={authorized?2000:undefined} daemon={selected==='daemon'} checking={!q.providerStatus} onRefresh={refresh}/>
+   <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!authorized||q.running||working!==null} onPress={()=>showDialog('Quick Boost?','Android will kill eligible cached/background processes across the device. Apps may reload and some background work may be interrupted. No apps will be force-stopped, and reclaimed memory may be temporary.',[{text:'Cancel',style:'cancel'},{text:'Boost',onPress:()=>void boost()}])}/>
+   {result?<Surface><Copy style={{fontWeight:'700',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
+   <ErrorText text={boostError}/>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:18,fontWeight:'700'}}>Running processes</Copy><Pressable accessibilityRole="button" accessibilityLabel="Refresh processes" onPress={refresh}><Glyph name="down" size={22}/></Pressable></View>
+   <View style={{flexDirection:'row',gap:8}}>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</View>
+   <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID"/>
+   <Copy muted style={{fontSize:11}}>Apps = user-installed; System = system and unmapped processes. PSS preferred, RSS fallback (includes shared pages); order uses the displayed estimate. Firmware may restrict readings.</Copy>
+   {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!authorized?<Copy muted>Connect the selected privilege provider for the process list.</Copy>:null}
+   <ErrorText text={processError}/>
+   {working==='read'&&rows===null?<Loading text="Reading processes…"/>:null}
+   {rows!==null?<Copy muted style={{fontSize:11}}>{groups.length} entries · {rows.length} detectable processes · RAM ↓</Copy>:null}
+  </View>}
+  ListEmptyComponent={rows!==null?<Copy muted>No matching processes.</Copy>:null}/>;
+}

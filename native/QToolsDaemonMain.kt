@@ -203,7 +203,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("transport","Encrypted loopback")
-            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock"))).toString()
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor"))).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
         "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
@@ -238,6 +238,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             "Accepted"
         }
         "package.dbCommit"->{val service=packageService();val upload=databaseUpload?:error("No database upload");databaseUpload=null;service.loadRawDatabase(upload.finish(),upload.revision)}
+        "ram.processes"->{check(!monitoring){"Stop FPS monitoring before sampling processes"};require(a.length()==0);RamEngine.processes()}
+        "ram.boost"->{check(!monitoring){"Stop FPS monitoring before Quick Boost"};require(a.length()==0);RamEngine.boost()}
         "network.grant","network.assist"->network(op)
         else->error("Unsupported operation")
     }

@@ -34,3 +34,17 @@ const {storageBreakdown}=await import('../src/ToolsModel.ts');
 assert.deepEqual(storageBreakdown({appBytes:100,dataBytes:80,cacheBytes:20}),{app:100,data:60,cache:20,total:180});
 assert.equal(storageBreakdown({appBytes:100,dataBytes:5,cacheBytes:20}),null);
 assert.equal(storageBreakdown(undefined),null);
+
+
+// RAM totals never mix RSS and PSS and never treat unavailable readings as zero.
+const {ramGroups,ramBytes}=await import('../src/RamModel.ts');
+const ramRow=(pid,extra={})=>({pid,uid:10123,name:'com.example',rssKiB:200,pssKiB:100,packageName:'com.example',label:'Example',system:false,...extra});
+const ramRows=[ramRow(1),ramRow(2,{name:'com.example:remote',pssKiB:null,rssKiB:300}),ramRow(3,{name:'init',packageName:null,label:'init',system:true,pssKiB:null,rssKiB:null})];
+assert.deepEqual(ramBytes(ramRows.slice(0,2)),{bytes:500*1024,metric:'RSS'});
+assert.deepEqual(ramBytes([ramRows[0]]),{bytes:100*1024,metric:'PSS'});
+assert.deepEqual(ramBytes([ramRows[2]]),{bytes:null,metric:null});
+assert.equal(ramGroups([...ramRows,ramRows[0]],'All','')[0].rows.length,2);
+assert.equal(ramGroups(ramRows,'Apps','2').length,1);
+assert.equal(ramGroups(ramRows,'System','')[0].label,'init');
+assert.equal(ramGroups(ramRows,'All','does not exist').length,0);
+console.log('PASS: RAM grouping, PID search, filters, deduplication and memory metric fallbacks');

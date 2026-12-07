@@ -176,7 +176,7 @@ function useController() {
   },[]);
   useEffect(()=>{
     providerGeneration.current++;providerPending.current=false;setProviderStatus(null);
-    providerVisible.current=['Home','GameMode','PrivilegeProvider'].includes(tab);
+    providerVisible.current=['Home','GameMode','PrivilegeProvider'].includes(tab)||tab==='RamMonitor';
     if(!providerVisible.current)return;
     void refreshProviderStatus();
     const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshProviderStatus();else {providerGeneration.current++;providerPending.current=false;setProviderStatus(null);}});

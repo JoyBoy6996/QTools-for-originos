@@ -200,3 +200,13 @@ assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.in
 assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
 assert.ok(networkScreen.indexOf('Tap to open directly.')<networkScreen.indexOf('title="NR Lock"'));
 assert.ok(providerUI.includes('shizukuStatus')&&providerUI.includes('void q.refreshProviderStatus()'));
+
+
+const ramModule=read('native/RamMonitorModule.kt'),ramEngine=read('native/RamEngine.kt'),ramUI=read('src/RamMonitorScreen.tsx');
+assert.ok(app.includes('name="RamMonitor"')&&screens.includes("nav.navigate('RamMonitor')"));
+assert.ok(read('native/QToolsPackage.kt').includes('RamMonitorModule(context)'));
+assert.ok(daemonWire.includes('"ram.processes","ram.boost"')&&daemonMain.includes('"ram.boost"->'));
+assert.ok(ramEngine.includes('listOf("/system/bin/am","kill-all")')&&!ramEngine.includes('force-stop')&&!ramEngine.includes('trim-caches'));
+assert.ok(ramModule.includes('check(consent)')&&ramModule.includes('foreground();idleMonitor()')&&ramModule.includes('DaemonProvider.beginGame()'));
+assert.ok(ramUI.includes('clearInterval(memTimer)')&&ramUI.includes('clearInterval(procTimer)')&&ramUI.includes('native.quickBoost(true)'));
+console.log('PASS: eighth tool route, bounded native RAM operations and explicit Quick Boost');

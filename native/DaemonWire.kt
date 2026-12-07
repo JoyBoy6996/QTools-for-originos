@@ -17,7 +17,7 @@ internal object DaemonWire {
     const val HOST="127.0.0.1"
     const val PORT=49377
     const val GCM_TAG_BYTES=16
-    val operations=setOf("status","stop","hardware","fps.start","fps.auto","fps.system","fps.snapshot","fps.stop","fps.record","fps.recordStop","fps.segments","fps.layers","fps.timeStats","game.inspect","game.apply","game.reset","package.inventory","package.inspect","package.change","package.parts","package.chunk","package.dbState","package.dbBegin","package.dbChunk","package.dbCommit","network.grant","network.assist")
+    val operations=setOf("status","stop","hardware","fps.start","fps.auto","fps.system","fps.snapshot","fps.stop","fps.record","fps.recordStop","fps.segments","fps.layers","fps.timeStats","game.inspect","game.apply","game.reset","package.inventory","package.inspect","package.change","package.parts","package.chunk","package.dbState","package.dbBegin","package.dbChunk","package.dbCommit","network.grant","network.assist","ram.processes","ram.boost")
     private val rng=SecureRandom()
     fun random()=ByteArray(NONCE).also{rng.nextBytes(it)}
     fun hex(b:ByteArray)=b.joinToString(""){(it.toInt() and 255).toString(16).padStart(2,'0')}
