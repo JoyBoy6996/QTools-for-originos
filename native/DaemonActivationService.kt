@@ -14,6 +14,7 @@ class DaemonActivationService(private val context:Context):IDaemonActivationServ
         try{
             check(Process.myUid()==2000&&Binder.getCallingUid()==context.applicationInfo.uid){"Authorized Shizuku shell required"}
             check(context.applicationInfo.uid/100000==0){"Only the Android owner profile is supported"}
+            check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
             require(key.size==DaemonActivationPolicy.KEY_BYTES){"Invalid activation credential"}
             check(lastLaunch?.let{SystemClock.elapsedRealtime()-it>=DaemonActivationPolicy.START_TIMEOUT_MS}!=false){"Activation already requested; refresh status"}
             val apk=context.applicationInfo.sourceDir

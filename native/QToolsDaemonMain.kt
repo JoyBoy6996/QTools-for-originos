@@ -18,7 +18,7 @@ object QToolsDaemonMain {
         try {
             // Keep the old explicit PC activation mode for existing maintainer keys.
             val key=if(args.contentEquals(arrayOf("--key-stdin")))
-                java.io.FileInputStream(java.io.FileDescriptor.in).use{DaemonActivationPolicy.readKey(it)}
+                java.io.FileInputStream(java.io.FileDescriptor.`in`).use{DaemonActivationPolicy.readKey(it)}
             else {
                 require(args.isEmpty()){"Unknown activation mode"}
                 DaemonWire.key(System.getenv("QTOOLS_DAEMON_TOKEN")?:error("Missing activation credential"))
@@ -28,7 +28,7 @@ object QToolsDaemonMain {
                 val owner=installedOwner(apk)
                 DaemonServer(key,owner,apk).run()
             }finally{key.fill(0)}
-        }catch(e:Exception){Log.e("QToolsDaemon","Startup/exit: "+e.javaClass.simpleName)}
+        }catch(e:Exception){Log.e("QToolsDaemon","Startup/exit: "+e.javaClass.simpleName);kotlin.system.exitProcess(1)}
         kotlin.system.exitProcess(0)
     }
     private fun installedOwner(apk:String):Int {

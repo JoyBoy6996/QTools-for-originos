@@ -48,5 +48,11 @@ internal class ToolsAccess<T>(private val context:Context,clazz:Class<*>,tag:Str
     }
     fun idleAfter(ms:Long=12000){main.post{main.removeCallbacks(idle);if(!closed)main.postDelayed(idle,ms)}}
     fun disconnect(){main.post{release()}}
+    /** Worker-only: wait until the unbind request has actually been issued on main. */
+    fun disconnectAndWait(){
+        val done=CountDownLatch(1)
+        check(main.post{try{release()}finally{done.countDown()}}){"Could not release activation service"}
+        check(done.await(3,TimeUnit.SECONDS)){"Activation service release timed out"}
+    }
     fun close(){closed=true;main.post{release()}}
 }

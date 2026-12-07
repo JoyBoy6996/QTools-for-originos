@@ -145,8 +145,8 @@ console.log('PASS: opt-in daemon route, peer identity, authenticated operation a
 const activationService=read('native/DaemonActivationService.kt'), activationPolicy=read('native/DaemonActivationPolicy.kt'), providerUI=read('src/PrivilegeProviderScreen.tsx');
 assert.ok(activationService.includes('Binder.getCallingUid()==context.applicationInfo.uid')&&activationService.includes('Process.myUid()==2000'));
 assert.ok(activationService.includes('proc.outputStream.use')&&activationService.includes('key.fill(0)')&&!activationService.includes('sh","-c'));
-assert.ok(activationPolicy.includes('"--key-stdin"')&&daemonMain.includes('FileDescriptor.in'));
-assert.ok(module.includes('service.launch(key)')&&module.includes('DaemonProvider.selectActivated(context)')&&module.includes('activationAccess.disconnect()'));
+assert.ok(activationPolicy.includes('"--key-stdin"')&&daemonMain.includes('FileDescriptor.`in`'));
+assert.ok(module.includes('service.launch(key)')&&module.includes('DaemonProvider.selectActivated(context)')&&module.includes('activationAccess.disconnectAndWait()')&&module.includes('activationAccess.disconnect()'));
 assert.ok(!module.includes('fun showDaemonKey')&&!providerUI.includes('showDaemonKey')&&!providerUI.includes('Clipboard'));
 assert.ok(providerUI.includes('bridge.startDaemon()')&&providerUI.includes('Grant Shizuku permission'));
 console.log('PASS: one-tap activation, fixed launcher, native credential pipe and themed controls');

@@ -15,7 +15,7 @@ export function PrivilegeProviderPage(){
  const live=useRef(false),working=useRef(false);
  const refresh=useCallback(async(silent=false)=>{
   if(working.current||!live.current||AppState.currentState!=='active')return;
-  working.current=true;if(!silent)setBusy('refresh');
+  working.current=true;setBusy('refresh');
   try{const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current)setState(s);}
   catch(e){if(live.current&&!silent)setError(String(e));}
   finally{working.current=false;setBusy(null);}
@@ -64,7 +64,7 @@ export function PrivilegeProviderPage(){
   {active?<Action title={busy==='stop'?'Stopping…':'Stop daemon'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'?'Activating…':'Start daemon'} disabled={blocked||!state||activation!=='ready'} icon="play" onPress={()=>void action('start')}/>}
   {!active&&activation==='permission'?<Action title="Grant Shizuku permission" disabled={blocked} onPress={()=>void action('permission')}/>:null}
   {!active?<Copy muted style={{fontSize:12}}>{hint}</Copy>:<Copy muted style={{fontSize:12}}>Authenticated native connection. Shizuku is not needed for daemon-supported tools while the process remains active.</Copy>}
-  <Action title="Refresh status" disabled={!!busy} onPress={()=>void refresh()}/>
+  <Action title={busy==='refresh'?'Checking…':'Refresh status'} disabled={!!busy} onPress={()=>void refresh()}/>
   {!active&&state?.error&&state.error!=='No activation key yet'?<Copy muted style={{fontSize:12}}>{state.error}</Copy>:null}</Surface>
   <Section>Automatic authentication</Section><Surface><Copy>Credentials are managed internally. No manual key, PC, shared file or clipboard is needed.</Copy><Copy muted>Reactivation may be required after reboot or Android process termination. Stop the daemon before upgrading or uninstalling QTools.</Copy></Surface>
   {active?<Surface><Action title="Stop & reset credentials" disabled={blocked} onPress={()=>showDialog('Reset daemon credentials?','This stops the authenticated daemon and clears its key. The next activation generates a new key automatically.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>void action('rotate')}])}/></Surface>:null}

@@ -32,3 +32,6 @@ FPS monitor, recording and session checkpoints, hardware metrics and Game Mode E
 
 ## Reference
 Shizuku API UserService documentation: https://github.com/RikkaApps/Shizuku-API/blob/master/README.md ; Android LocalSocket: https://developer.android.com/reference/android/net/LocalSocket ; AOSP RuntimeInit: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/com/android/internal/os/RuntimeInit.java . Source review and host-side policy tests are not proof of Android launch/SELinux compatibility.
+
+## Review notes
+Activation policy is compiled and tested on a host JVM using the exact Git blob (c61405a889215844d7c769dd1cc3bbecc64050c0). Fixed argv, exact 32-byte input, incomplete/extra data rejection, partial reads and Kotlin stdin-field syntax passed. First review corrected Kotlin Java-field interop, process exit reporting and API-level guard. Second review added a bounded unbind acknowledgement, a second authenticated status probe after unbind, real Shizuku state reporting, stop/restart cooldown reset and non-inert status refresh controls. Actual detached-process behavior after Shizuku itself stops remains a device test; a successful post-unbind probe is not proof of indefinite survival.

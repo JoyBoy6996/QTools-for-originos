@@ -12,6 +12,8 @@ class DaemonActivationPolicyTest {
     @Test fun exactInputLengthAndNoTrailingData(){
         val key=ByteArray(32){it.toByte()}
         assertArrayEquals(key,DaemonActivationPolicy.readKey(ByteArrayInputStream(key)))
+        val split=object:ByteArrayInputStream(key){override fun read(b:ByteArray,off:Int,len:Int)=super.read(b,off,minOf(3,len))}
+        assertArrayEquals(key,DaemonActivationPolicy.readKey(split))
         for(n in listOf(0,1,31,33,64))assertTrue(runCatching{DaemonActivationPolicy.readKey(ByteArrayInputStream(ByteArray(n)))}.isFailure)
     }
 }

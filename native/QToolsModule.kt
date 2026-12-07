@@ -740,17 +740,17 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         val connected=if(daemon)try{DaemonClient(context).status();true}catch(_:Exception){false}else Shizuku.pingBinder()
         JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected).put("authorized",connected&&(daemon||isAuthorized())).toString()
     }
+    private fun activationBridgeState():String=try{
+        when{
+            !Shizuku.pingBinder()->"offline"
+            !isAuthorized()->"permission"
+            Shizuku.getUid()!=2000->"wrong_uid"
+            else->"ready"
+        }
+    }catch(_:Exception){"offline"}
     @ReactMethod fun daemonStatus(promise:Promise)=submitCheckpoint(promise){
-        val out=try{DaemonClient(context).status().put("connected",true)}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
-        val shizuku=try{
-            when{
-                !Shizuku.pingBinder()->"offline"
-                !isAuthorized()->"permission"
-                Shizuku.getUid()!=2000->"wrong_uid"
-                else->"ready"
-            }
-        }catch(_:Exception){"offline"}
-        out.put("selected",DaemonProvider.selected(context)).put("activationBridge",shizuku).toString()
+        val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
+        out.put("selected",DaemonProvider.selected(context)).put("activationBridge",activationBridgeState()).toString()
     }
     @ReactMethod fun selectDaemon(enabled:Boolean,promise:Promise)=submitCheckpoint(promise){
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before switching"}
@@ -766,6 +766,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         DaemonProvider.beginGame()
         try{
             DaemonClient(context).call("stop")
+            lastDaemonLaunch=Long.MIN_VALUE
             if(rotate)DaemonKey.clearAfterStop(context)
             return if(rotate)"Stop acknowledged; activation key cleared. Generate a new key when needed." else "Stop acknowledged. Refresh status to confirm."
         }finally{DaemonProvider.endGame()}
@@ -778,6 +779,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     @ReactMethod fun startDaemon(promise:Promise)=submitCheckpoint(promise){
         activationForeground()
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
+        check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before activating"}
         DaemonProvider.beginGame()
         try{
@@ -786,8 +788,9 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             val existing=try{client.status(2500)}catch(_:Exception){null}
             if(existing!=null){
                 check(!existing.optBoolean("monitoring")){"The daemon already has a monitor session; wait for its lease to expire"}
+                activationForeground()
                 DaemonProvider.selectActivated(context)
-                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge","ready").toString()
+                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState()).toString()
             }
             check(Shizuku.pingBinder()){"Start Shizuku first"}
             check(isAuthorized()){"Grant Shizuku access first"}
@@ -811,12 +814,15 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
                 val sleep=(deadline-SystemClock.elapsedRealtime()).coerceIn(0L,DaemonActivationPolicy.START_RETRY_MS)
                 if(sleep>0)Thread.sleep(sleep)
             }
-            val ready=checkNotNull(verified){"Daemon startup could not be authenticated. Refresh status; if an old process occupies the socket, stop it or reboot before retrying."}
+            checkNotNull(verified){"Daemon startup could not be authenticated. Refresh status; if an old process occupies the socket, stop it or reboot before retrying."}
+            // Verify again after the Shizuku activation binding has been released.
+            activationAccess.disconnectAndWait()
+            Thread.sleep(DaemonActivationPolicy.START_RETRY_MS)
+            val ready=try{client.status(2500)}catch(_:Exception){error("Daemon did not respond after activation service release. Refresh status or reboot before retrying.")}
             check(!ready.optBoolean("monitoring")){"Daemon already has a monitor session"}
-            // If the app closed during activation, leave selection unchanged; user can reconnect.
             activationForeground()
             DaemonProvider.selectActivated(context)
-            ready.put("connected",true).put("selected",true).put("activationBridge","ready").toString()
+            ready.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState()).toString()
         }finally{
             activationAccess.disconnect()
             DaemonProvider.endGame()
