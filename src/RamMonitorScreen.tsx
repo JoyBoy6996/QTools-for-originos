@@ -42,9 +42,9 @@ export function RamMonitorPage(){
    if(live.current&&token===generation.current&&provider.current===startProvider&&allowed.current){
     setRows(data.rows);setProcessError('');
    }
-  }catch(e){if(live.current&&token===generation.current&&provider.current===startProvider){setRows(null);setProcessError(errorText(e));}}
+  }catch(e){if(live.current&&token===generation.current&&provider.current===startProvider){setRows(null);setProcessError(errorText(e));void q.refreshProviderStatus();}}
   finally{task.current=null;if(live.current)setWorking(null);}
- },[]);
+ },[q.refreshProviderStatus]);
  useFocusEffect(useCallback(()=>{
   live.current=true;generation.current++;setWorking(task.current);void q.refreshProviderStatus();void readSummary();
   const memTimer=setInterval(()=>void readSummary(),1000);
