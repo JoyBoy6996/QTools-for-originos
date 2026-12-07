@@ -1,0 +1,110 @@
+package com.qtools.originos
+
+import android.content.Context
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
+import android.os.Process
+import android.os.SystemClock
+import android.util.AtomicFile
+import org.json.JSONObject
+import java.io.EOFException
+import java.io.File
+import java.io.FileNotFoundException
+import java.net.SocketTimeoutException
+
+internal object DaemonKey {
+    private fun file(c:Context)=AtomicFile(File(c.noBackupFilesDir,"qtools-daemon-key-v1"))
+    @Synchronized fun read(c:Context):ByteArray=DaemonWire.key(String(file(c).readFully(),Charsets.US_ASCII))
+    @Synchronized fun getOrCreate(c:Context):ByteArray {
+        try{return read(c)}catch(_:FileNotFoundException){}
+        val key=DaemonWire.random()
+        val storage=file(c)
+        val out=storage.startWrite()
+        try{out.write(DaemonWire.hex(key).toByteArray(Charsets.US_ASCII));storage.finishWrite(out)}
+        catch(e:Exception){storage.failWrite(out);throw e}
+        return key
+    }
+}
+internal object DaemonProvider {
+    private var gameBusy=false
+    fun selected(c:Context)=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).getBoolean("daemon",false)
+    @Synchronized fun set(c:Context,daemon:Boolean) {
+        check(!gameBusy){"Finish the Game Mode operation before switching"}
+        check(c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).edit().putBoolean("daemon",daemon).commit()){"Could not save provider"}
+    }
+    @Synchronized fun beginGame(){check(!gameBusy);gameBusy=true}
+    @Synchronized fun endGame(){gameBusy=false}
+}
+internal object DaemonSocketIO {
+    fun deadline(ms:Long)=SystemClock.elapsedRealtime()+ms
+    fun read(s:LocalSocket,size:Int,end:Long):ByteArray {
+        require(size in 1..DaemonWire.MAX_REPLY)
+        val b=ByteArray(size);var at=0
+        while(at<size){
+            val left=end-SystemClock.elapsedRealtime()
+            if(left<=0)throw SocketTimeoutException("Daemon read deadline")
+            s.soTimeout=left.coerceIn(1,Int.MAX_VALUE.toLong()).toInt()
+            val n=s.inputStream.read(b,at,size-at)
+            if(n<=0)throw EOFException("Daemon disconnected")
+            at+=n
+        }
+        return b
+    }
+    fun frame(s:LocalSocket,max:Int,end:Long)=read(s,DaemonWire.length(read(s,4,end),max),end)
+    fun write(s:LocalSocket,vararg parts:ByteArray) {
+        val out=s.outputStream
+        for(p in parts)out.write(p)
+        out.flush()
+    }
+}
+internal class DaemonClient(private val context:Context) {
+    fun call(op:String,args:JSONObject=JSONObject()):String {
+        require(op in DaemonWire.operations)
+        check(Process.myUid()/100000==0){"Daemon supports the Android owner profile only"}
+        val key=DaemonKey.read(context)
+        try {
+            val request=JSONObject().put("version",DaemonWire.VERSION).put("op",op)
+                .put("apk",context.applicationInfo.sourceDir).put("args",args).toString().toByteArray(Charsets.UTF_8)
+            val length=DaemonWire.header(request.size,DaemonWire.MAX_REQUEST)
+            LocalSocket().use{s->
+                s.connect(LocalSocketAddress(DaemonWire.SOCKET,LocalSocketAddress.Namespace.ABSTRACT))
+                check(s.peerCredentials.uid==2000){"Unexpected daemon peer UID"}
+                val sn=DaemonSocketIO.read(s,DaemonWire.NONCE,DaemonSocketIO.deadline(3000))
+                val cn=DaemonWire.random()
+                s.soTimeout=3000
+                DaemonSocketIO.write(s,cn,length,request,DaemonWire.tag(key,"request",sn,cn,request))
+                val end=DaemonSocketIO.deadline(if(op.startsWith("game."))90000 else 10000)
+                val reply=DaemonSocketIO.frame(s,DaemonWire.MAX_REPLY,end)
+                val tag=DaemonSocketIO.read(s,DaemonWire.NONCE,end)
+                check(DaemonWire.equal(tag,DaemonWire.tag(key,"response",sn,cn,request,reply))){"Daemon authentication failed"}
+                val json=JSONObject(String(reply,Charsets.UTF_8))
+                check(json.getInt("version")==DaemonWire.VERSION){"Daemon version mismatch"}
+                check(json.getBoolean("ok")){json.optString("error","Daemon request failed")}
+                return json.getString("value")
+            }
+        }finally{key.fill(0)}
+    }
+    fun status()=JSONObject(call("status")).also{
+        check(it.getInt("uid")==2000&&it.getInt("protocol")==DaemonWire.VERSION){"Daemon identity mismatch"}
+    }
+}
+internal class DaemonFpsProxy(private val client:DaemonClient):IQToolsService.Stub(){
+    override fun layers()=client.call("fps.layers")
+    override fun captureFrameTimes(packageName:String):String=error("Use Shizuku for the legacy capture diagnostic")
+    override fun startMonitoring(packageName:String)=client.call("fps.start",JSONObject().put("pkg",packageName))
+    override fun startAutoMonitoring(gamePackages:Array<String>)=client.call("fps.auto",JSONObject().put("packages",org.json.JSONArray(gamePackages)))
+    override fun startSystemMonitoring()=client.call("fps.system")
+    override fun monitorSnapshot()=client.call("fps.snapshot")
+    override fun stopMonitoring()=client.call("fps.stop")
+    override fun recordingStart(minutes:Int)=client.call("fps.record",JSONObject().put("minutes",minutes))
+    override fun recordingStop()=client.call("fps.recordStop")
+    override fun completedSegments(after:Int,before:Int)=client.call("fps.segments",JSONObject().put("after",after).put("before",before))
+    override fun timeStats(packageName:String)=client.call("fps.timeStats",JSONObject().put("pkg",packageName))
+    override fun destroy(){client.call("fps.stop")}
+}
+internal class DaemonGameProxy(private val client:DaemonClient):IGameModeService.Stub(){
+    override fun inspect(pkg:String)=client.call("game.inspect",JSONObject().put("pkg",pkg))
+    override fun apply(pkg:String,mode:String,fps:Int,scale:Int)=client.call("game.apply",JSONObject().put("pkg",pkg).put("mode",mode).put("fps",fps).put("scale",scale))
+    override fun reset(pkg:String)=client.call("game.reset",JSONObject().put("pkg",pkg))
+    override fun destroy(){}
+}

@@ -1,0 +1,152 @@
+package com.qtools.originos
+
+import android.net.LocalServerSocket
+import android.net.LocalSocket
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/** Starts only after explicit owner-authorized ADB activation. */
+object QToolsDaemonMain {
+    @JvmStatic fun main(args:Array<String>) {
+        if(Process.myUid()!=2000){Log.e("QToolsDaemon","Shell UID required");return}
+        try {
+            val key=DaemonWire.key(System.getenv("QTOOLS_DAEMON_TOKEN")?:error("Missing activation key"))
+            val apk=System.getenv("QTOOLS_DAEMON_APK")?:error("Missing APK path")
+            val owner=installedOwner(apk)
+            try{DaemonServer(key,owner,apk).run()}finally{key.fill(0)}
+        }catch(e:Exception){Log.e("QToolsDaemon","Startup/exit: "+e.javaClass.simpleName)}
+        kotlin.system.exitProcess(0)
+    }
+    private fun installedOwner(apk:String):Int {
+        val pkg="com.qtools"+".originos"
+        val runner=DumpRunner(3000,65536)
+        try {
+            check(runner.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Owner profile required"}
+            val installed=runner.run(listOf("/system/bin/pm","path","--user","0",pkg)).lineSequence()
+                .map{it.trim().removePrefix("package:")}.filter{it.endsWith("/base.apk")}.toList()
+            check(installed.size==1&&installed.single()==apk){"Installed APK mismatch"}
+            val row=runner.run(listOf("/system/bin/pm","list","packages","-U","--user","0",pkg)).lineSequence()
+                .map{it.trim()}.filter{it.startsWith("package:"+pkg+" uid:")}.toList()
+            val uid=row.single().substringAfter(" uid:").trim().toInt()
+            check(uid in 10000..19999){"Unexpected application UID"}
+            return uid
+        }finally{runner.close()}
+    }
+}
+private class DaemonServer(private val key:ByteArray,private val owner:Int,private val apk:String) {
+    private val started=SystemClock.elapsedRealtime()
+    private val timers=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
+    private var lease:ScheduledFuture<*>?=null
+    private var expiry:ScheduledFuture<*>?=null
+    private var fps:QToolsService?=null
+    private var hardware:HardwareService?=null
+    private var game:GameModeEngine?=null
+    private var monitoring=false
+    @Volatile private var stopping=false
+    private var leaseGeneration=0L
+    private var expiryGeneration=0L
+    private val lock=Any()
+    fun run(){
+        try{
+            LocalServerSocket(DaemonWire.SOCKET).use{server->
+                synchronized(lock){renewExpiry()}
+                while(!stopping){
+                    // Listener failures terminate instead of busy-spinning.
+                    server.accept().use{s->try{handle(s)}catch(_:Exception){}}
+                }
+            }
+        }finally{synchronized(lock){cleanup()};timers.shutdownNow()}
+    }
+    private fun renewExpiry(){
+        val generation=++expiryGeneration
+        expiry?.cancel(false)
+        expiry=timers.schedule({
+            synchronized(lock){if(generation==expiryGeneration){cleanup();kotlin.system.exitProcess(0)}}
+        },24,TimeUnit.HOURS)
+    }
+    private fun renewMonitor(){
+        val generation=++leaseGeneration
+        lease?.cancel(false)
+        if(monitoring)lease=timers.schedule({
+            synchronized(lock){
+                if(monitoring&&generation==leaseGeneration){
+                    try{fps?.stopMonitoring()}catch(_:Exception){}
+                    monitoring=false
+                }
+            }
+        },15,TimeUnit.SECONDS)
+    }
+    private fun cleanup(){
+        stopping=true;lease?.cancel(false);expiry?.cancel(false)
+        try{fps?.closeForDaemon()}catch(_:Exception){}
+        try{hardware?.closeForDaemon()}catch(_:Exception){}
+        try{game?.close()}catch(_:Exception){}
+        monitoring=false
+    }
+    private fun handle(s:LocalSocket){
+        if(s.peerCredentials.uid!=owner)return
+        val sn=DaemonWire.random()
+        s.soTimeout=3000
+        DaemonSocketIO.write(s,sn)
+        val end=DaemonSocketIO.deadline(3000)
+        val cn=DaemonSocketIO.read(s,DaemonWire.NONCE,end)
+        val raw=DaemonSocketIO.frame(s,DaemonWire.MAX_REQUEST,end)
+        val tag=DaemonSocketIO.read(s,DaemonWire.NONCE,end)
+        if(!DaemonWire.equal(tag,DaemonWire.tag(key,"request",sn,cn,raw)))return
+        val envelope=JSONObject().put("version",DaemonWire.VERSION)
+        synchronized(lock){
+            try{
+                val request=JSONObject(String(raw,Charsets.UTF_8))
+                val op=request.getString("op")
+                require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
+                check(op=="stop"||request.getString("apk")==apk){"APK changed; stop and reactivate daemon"}
+                val value=dispatch(op,request.getJSONObject("args"))
+                envelope.put("ok",true).put("value",value)
+                if(!stopping)renewExpiry()
+            }catch(e:Exception){envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
+        }
+        var reply=envelope.toString().toByteArray(Charsets.UTF_8)
+        if(reply.size>DaemonWire.MAX_REPLY)reply=JSONObject().put("version",DaemonWire.VERSION).put("ok",false).put("error","Response exceeded limit").toString().toByteArray(Charsets.UTF_8)
+        s.soTimeout=3000
+        DaemonSocketIO.write(s,DaemonWire.header(reply.size,DaemonWire.MAX_REPLY),reply,DaemonWire.tag(key,"response",sn,cn,raw,reply))
+    }
+    private fun fps()=fps?:QToolsService().also{fps=it}
+    private fun hardware()=hardware?:HardwareService("QTools Daemon").also{hardware=it}
+    private fun game()=game?:GameModeEngine(0).also{game=it}
+    private fun start(action:()->String):String {
+        check(!monitoring){"Stop the active monitor first"}
+        monitoring=true;renewMonitor()
+        return try{action()}catch(e:Exception){try{fps?.stopMonitoring()}catch(_:Exception){};monitoring=false;renewMonitor();throw e}
+    }
+    private fun dispatch(op:String,a:JSONObject):String=when(op){
+        "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
+            .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring)
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode"))).toString()
+        "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
+        "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
+        "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
+        "fps.auto"->{
+            val arr=a.getJSONArray("packages");require(arr.length() in 1..500)
+            val packages=Array(arr.length()){arr.getString(it)}
+            start{fps().startAutoMonitoring(packages)}
+        }
+        "fps.system"->start{fps().startSystemMonitoring()}
+        "fps.snapshot"->{check(fps!=null){"No monitor session"};renewMonitor();fps().monitorSnapshot()}
+        "fps.stop"->{val result=fps().stopMonitoring();monitoring=false;renewMonitor();result}
+        "fps.record"->{check(monitoring);val n=a.getInt("minutes");require(n in setOf(0,5,10,15,20));renewMonitor();fps().recordingStart(n)}
+        "fps.recordStop"->{check(monitoring);renewMonitor();fps().recordingStop()}
+        "fps.segments"->{val after=a.getInt("after");val before=a.getInt("before");require(after>=-1&&before>=after&&before.toLong()-after<=64);fps().completedSegments(after,before)}
+        "fps.layers"->{check(!monitoring);fps().layers()}
+        "fps.timeStats"->{check(!monitoring);fps().timeStats(a.getString("pkg"))}
+        "game.inspect"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().inspect(a.getString("pkg"))}
+        "game.apply"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().apply(a.getString("pkg"),a.getString("mode"),a.getInt("fps"),a.getInt("scale"))}
+        "game.reset"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().reset(a.getString("pkg"))}
+        else->error("Unsupported operation")
+    }
+}

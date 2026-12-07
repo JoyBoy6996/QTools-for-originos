@@ -103,9 +103,9 @@ class QToolsService : IQToolsService.Stub() {
     private fun dump(service: String, vararg args: String): String =
         runner.run(listOf("/system/bin/dumpsys", "-t", "3", service) + args)
 
+    internal fun closeForDaemon(){monitor.close();runner.close()}
     override fun destroy() {
-        monitor.close()
-        runner.close()
+        closeForDaemon()
         kotlin.system.exitProcess(0)
     }
 

@@ -8,10 +8,18 @@ import org.json.JSONObject
 
 /** Structured shell service, no arbitrary shell text or game process manipulation. */
 class GameModeService(private val context:Context):IGameModeService.Stub(){
-    private val user=context.applicationInfo.uid/100000
+    private val engine=GameModeEngine(context.applicationInfo.uid/100000)
+    private fun authorized(){check(Process.myUid()==2000&&Binder.getCallingUid()==context.applicationInfo.uid){"Authorized Shizuku shell required"}}
+    override fun inspect(pkg:String):String{authorized();return engine.inspect(pkg)}
+    override fun apply(pkg:String,mode:String,fps:Int,scale:Int):String{authorized();return engine.apply(pkg,mode,fps,scale)}
+    override fun reset(pkg:String):String{authorized();return engine.reset(pkg)}
+    // Shizuku's service lifecycle calls destroy independently of the application caller.
+    override fun destroy(){engine.close();kotlin.system.exitProcess(0)}
+}
+internal class GameModeEngine(private val user:Int){
     private val runner=DumpRunner(6000,48000)
     private fun guard(pkg:String){
-        check(Process.myUid()==2000&&Binder.getCallingUid()==context.applicationInfo.uid){"Authorized Shizuku shell required"}
+        check(Process.myUid()==2000){"Shell UID required"}
         require(GameModePolicy.validPackage(pkg)){"Invalid package ID"}
         val current=runner.run(listOf("/system/bin/am","get-current-user")).trim().toIntOrNull()
         check(current==user){"Only QTools' active Android user is supported"}
@@ -39,9 +47,10 @@ class GameModeService(private val context:Context):IGameModeService.Stub(){
             .put("fpsOff",cap.fpsOff).put("customCommand",cap.customCommand).put("customUser",cap.customUser)
             .put("help",help).also{out->GameModePolicy.parseCustom(config)?.let{out.put("actualFps",it.fps).put("actualScale",it.scale)}}
     }
-    @Synchronized override fun inspect(pkg:String):String{guard(pkg);return read(pkg).toString()}
-    @Synchronized override fun apply(pkg:String,mode:String,fps:Int,scale:Int):String{
+    @Synchronized fun inspect(pkg:String):String{guard(pkg);return read(pkg).toString()}
+    @Synchronized fun apply(pkg:String,mode:String,fps:Int,scale:Int):String{
         guard(pkg)
+        require(mode in GameModePolicy.modes&&fps in GameModePolicy.fpsValues&&scale in GameModePolicy.scales){"Invalid configuration"}
         val before=read(pkg)
         val available=before.getJSONArray("available")
         check(before.getBoolean("canMode")&&(0 until available.length()).any{available.getString(it)==mode}){"Game mode not supported"}
@@ -55,7 +64,7 @@ class GameModeService(private val context:Context):IGameModeService.Stub(){
         val configOk=mode!="custom"||GameModePolicy.customMatches(after.getString("configs"),fps,scale)
         return after.put("modeVerified",modeOk).put("configVerified",configOk).put("verified",modeOk&&configOk).toString()
     }
-    @Synchronized override fun reset(pkg:String):String{
+    @Synchronized fun reset(pkg:String):String{
         guard(pkg);val before=read(pkg)
         check(before.getBoolean("canReset")){"Reset unsupported by firmware"}
         // Neutralize Custom separately; standard reset may only affect non-custom modes.
@@ -67,5 +76,5 @@ class GameModeService(private val context:Context):IGameModeService.Stub(){
         val configOk=GameModePolicy.neutralOrAbsentCustom(after.getString("configs"))
         return after.put("configVerified",configOk).put("verified",after.optString("current")=="standard"&&configOk).toString()
     }
-    override fun destroy(){runner.close();kotlin.system.exitProcess(0)}
+    fun close(){runner.close()}
 }

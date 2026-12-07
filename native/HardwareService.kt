@@ -5,8 +5,8 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** Separate shell process. No recording APIs or arbitrary paths/commands are exposed. */
-class HardwareService : IHardwareService.Stub() {
-    private val probe=HardwareProbe(SystemClock::elapsedRealtime,"Shizuku")
+class HardwareService @JvmOverloads constructor(private val source:String="Shizuku") : IHardwareService.Stub() {
+    private val probe=HardwareProbe(SystemClock::elapsedRealtime,source)
     private val runner=DumpRunner(1600,262144)
     private val worker=Executors.newSingleThreadExecutor()
     @Volatile private var thermals=emptyList<HardwareMath.Thermal>()
@@ -27,7 +27,7 @@ class HardwareService : IHardwareService.Stub() {
         val needCpu=group=="processor"&&values.isNull("cpuUsage")&&status.optString("cpuUsage")!="Waiting for samples"
         if(needCpu&&cpuAt>0&&now-cpuAt<=6000&&cpuValue!=null) {
             values.put("cpuUsage",cpuValue)
-            sources.put("cpuUsage","Shizuku · dumpsys cpuinfo (OS interval)")
+            sources.put("cpuUsage",source+" · dumpsys cpuinfo (OS interval)")
             status.remove("cpuUsage")
         }
         if((needThermal||needCpu)&&!scheduled&&now-lastRequest>=4000) {
@@ -53,8 +53,9 @@ class HardwareService : IHardwareService.Stub() {
         }
         return result.toString()
     }
+    internal fun closeForDaemon(){worker.shutdownNow();runner.close()}
     override fun destroy() {
-        worker.shutdownNow();runner.close()
+        closeForDaemon()
         kotlin.system.exitProcess(0)
     }
 }
