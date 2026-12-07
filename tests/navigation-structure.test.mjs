@@ -130,17 +130,18 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.2'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('1.1.0-alpha.3'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
 assert.ok(app.includes('name="PrivilegeProvider"')&&screens.includes("nav.navigate('PrivilegeProvider')"));
-assert.ok(daemonMain.includes('s.peerCredentials.uid!=owner')&&daemonMain.includes('Process.myUid()!=2000'));
-assert.ok(daemonClient.includes('s.peerCredentials.uid==2000')&&daemonClient.includes('DaemonWire.equal(tag'));
+assert.ok(daemonMain.includes('InetAddress.getByAddress(byteArrayOf(127,0,0,1))')&&daemonMain.includes('Process.myUid()!=2000'));
+assert.ok(daemonClient.includes('Proxy.NO_PROXY')&&daemonClient.includes('DaemonWire.equal(proof')&&daemonClient.includes('DaemonWire.open(key,"response"'));
+assert.ok(daemonMain.includes('DaemonWire.open(key,"request"')&&daemonMain.includes('SynchronousQueue<Runnable>()')&&!daemonMain.includes('LocalServerSocket'));
 assert.ok(!daemonWire.includes('"exec"')&&!daemonWire.includes('"shell"'));
 assert.ok(module.includes('remoteReady(remote)')&&module.includes('monitorConnectionStatus')&&module.includes('selectDaemon'));
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.QToolsDaemonMain'));
-console.log('PASS: opt-in daemon route, peer identity, authenticated operation allowlist and provider checks');
+console.log('PASS: opt-in daemon route, loopback binding, authenticated operation allowlist and provider checks');
 
 const activationService=read('native/DaemonActivationService.kt'), activationPolicy=read('native/DaemonActivationPolicy.kt'), providerUI=read('src/PrivilegeProviderScreen.tsx');
 assert.ok(activationService.includes('Binder.getCallingUid()==context.applicationInfo.uid')&&activationService.includes('Process.myUid()==2000'));

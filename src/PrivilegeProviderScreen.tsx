@@ -6,7 +6,7 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {useToolVisible} from './ToolCommon';
 const bridge=NativeModules.QTools;
-type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid'};
+type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid'};
 type Operation='start'|'daemon'|'shizuku'|'stop'|'rotate'|'permission';
 const uptime=(ms:number)=>{const n=Math.max(0,Math.floor(ms/1000));return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');};
 export function PrivilegeProviderPage(){
@@ -60,6 +60,7 @@ export function PrivilegeProviderPage(){
   <Row title="UID" tail={<Copy muted>{active?state?.uid:'—'}</Copy>}/>
   <Row title="Authentication" tail={<Copy muted>{active?'Verified':'—'}</Copy>}/>
   <Row title="Protocol" tail={<Copy muted>{active?state?.protocol:'—'}</Copy>}/>
+  <Row title="Transport" tail={<Copy muted>{active?state?.transport:'Localhost'}</Copy>}/>
   <Row title="Uptime" tail={<Copy muted>{active?uptime(state?.uptimeMs??0):'—'}</Copy>}/>
   {active?<Action title={busy==='stop'?'Stopping…':'Stop daemon'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'?'Activating…':'Start daemon'} disabled={blocked||!state||activation!=='ready'} icon="play" onPress={()=>void action('start')}/>}
   {!active&&activation==='permission'?<Action title="Grant Shizuku permission" disabled={blocked} onPress={()=>void action('permission')}/>:null}

@@ -806,19 +806,20 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             }finally{key.fill(0)}
             val deadline=SystemClock.elapsedRealtime()+DaemonActivationPolicy.START_TIMEOUT_MS
             var verified:JSONObject?=null
+            var lastFailure="No authenticated response"
             while(!closed&&SystemClock.elapsedRealtime()<deadline){
                 val remaining=deadline-SystemClock.elapsedRealtime()
                 if(remaining<=0)break
-                verified=try{client.status(minOf(2500L,remaining))}catch(_:Exception){null}
+                verified=try{client.status(minOf(2500L,remaining))}catch(e:Exception){lastFailure=e.message?:e.javaClass.simpleName;null}
                 if(verified!=null)break
                 val sleep=(deadline-SystemClock.elapsedRealtime()).coerceIn(0L,DaemonActivationPolicy.START_RETRY_MS)
                 if(sleep>0)Thread.sleep(sleep)
             }
-            checkNotNull(verified){"Daemon startup could not be authenticated. Refresh status; if an old process occupies the socket, stop it or reboot before retrying."}
+            checkNotNull(verified){"Daemon startup failed: "+lastFailure.take(200)+". Refresh status or reboot before retrying."}
             // Verify again after the Shizuku activation binding has been released.
             activationAccess.disconnectAndWait()
             Thread.sleep(DaemonActivationPolicy.START_RETRY_MS)
-            val ready=try{client.status(2500)}catch(_:Exception){error("Daemon did not respond after activation service release. Refresh status or reboot before retrying.")}
+            val ready=try{client.status(2500)}catch(e:Exception){error("Daemon connection lost after activation service release: "+(e.message?:e.javaClass.simpleName))}
             check(!ready.optBoolean("monitoring")){"Daemon already has a monitor session"}
             activationForeground()
             DaemonProvider.selectActivated(context)

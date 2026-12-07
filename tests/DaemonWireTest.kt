@@ -13,6 +13,20 @@ class DaemonWireTest {
         assertFalse(DaemonWire.equal(tag,DaemonWire.tag(k,"request",a,b,"stop".toByteArray())))
         assertFalse(DaemonWire.equal(tag,DaemonWire.tag(k,"request",b,a,p)))
     }
+    @Test fun encryptedMessagesRejectTamperingReplayAndWrongKey(){
+        val k=DaemonWire.random();val sn=DaemonWire.random();val cn=DaemonWire.random()
+        val plain="status".toByteArray()
+        val sealed=DaemonWire.seal(k,"request",sn,cn,plain)
+        assertArrayEquals(plain,DaemonWire.open(k,"request",sn,cn,sealed))
+        assertFalse(sealed.contentEquals(plain))
+        val corrupt=sealed.clone().also{it[0]=(it[0].toInt() xor 1).toByte()}
+        assertTrue(runCatching{DaemonWire.open(k,"request",sn,cn,corrupt)}.isFailure)
+        assertTrue(runCatching{DaemonWire.open(k,"request",DaemonWire.random(),cn,sealed)}.isFailure)
+        assertTrue(runCatching{DaemonWire.open(DaemonWire.random(),"request",sn,cn,sealed)}.isFailure)
+        assertTrue(runCatching{DaemonWire.open(k,"response",sn,cn,sealed)}.isFailure)
+        val proof=DaemonWire.tag(k,"server-proof",sn,cn)
+        assertFalse(DaemonWire.equal(proof,DaemonWire.tag(k,"server-proof",sn,DaemonWire.random())))
+    }
     @Test fun strictKeyAndFrameBounds(){
         val k=DaemonWire.random();assertArrayEquals(k,DaemonWire.key(DaemonWire.hex(k)))
         for(s in listOf("","a".repeat(63),"z".repeat(64)))assertTrue(runCatching{DaemonWire.key(s)}.isFailure)

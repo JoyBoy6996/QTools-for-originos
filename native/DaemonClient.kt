@@ -1,8 +1,10 @@
 package com.qtools.originos
 
 import android.content.Context
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
+import java.net.Socket
+import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.Proxy
 import android.os.Process
 import android.os.SystemClock
 import android.util.AtomicFile
@@ -60,29 +62,28 @@ internal object DaemonProvider {
 }
 internal object DaemonSocketIO {
     fun deadline(ms:Long)=SystemClock.elapsedRealtime()+ms
-    fun read(s:LocalSocket,size:Int,end:Long):ByteArray {
-        require(size in 1..DaemonWire.MAX_REPLY)
+    fun read(s:Socket,size:Int,end:Long):ByteArray {
+        require(size in 1..(DaemonWire.MAX_REPLY+DaemonWire.GCM_TAG_BYTES))
         val b=ByteArray(size);var at=0
         while(at<size){
             val left=end-SystemClock.elapsedRealtime()
             if(left<=0)throw SocketTimeoutException("Daemon read deadline")
             s.soTimeout=left.coerceIn(1,Int.MAX_VALUE.toLong()).toInt()
-            val n=s.inputStream.read(b,at,size-at)
+            val n=s.getInputStream().read(b,at,size-at)
             if(n<=0)throw EOFException("Daemon disconnected")
             at+=n
         }
         return b
     }
-    fun frame(s:LocalSocket,max:Int,end:Long)=read(s,DaemonWire.length(read(s,4,end),max),end)
-    fun write(s:LocalSocket,vararg parts:ByteArray) {
-        val out=s.outputStream
+    fun frame(s:Socket,max:Int,end:Long)=read(s,DaemonWire.length(read(s,4,end),max),end)
+    fun write(s:Socket,vararg parts:ByteArray) {
+        val out=s.getOutputStream()
         for(p in parts)out.write(p)
         out.flush()
     }
 }
 internal class DaemonClient(private val context:Context) {
-    // Local connect lacks a portable timeout. Bound workers, reject excess work,
-    // and prevent a delayed connection from transmitting a stale request.
+    // Bounded loopback I/O, no proxy, no remote address or queued requests.
     private companion object {
         val pool=ThreadPoolExecutor(0,2,30,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
@@ -94,35 +95,40 @@ internal class DaemonClient(private val context:Context) {
         require(timeout in 1L..95000L)
         val sendBy=DaemonSocketIO.deadline(minOf(5000L,timeout))
         val end=DaemonSocketIO.deadline(timeout)
-        val task=pool.submit<String>{exchange(op,args,sendBy,end)}
+        val socket=Socket(Proxy.NO_PROXY)
+        val task=try{pool.submit<String>{socket.use{exchange(it,op,args,sendBy,end)}}}catch(e:Exception){socket.close();throw e}
         try{return task.get(timeout,TimeUnit.MILLISECONDS)}
         catch(e:ExecutionException){throw (e.cause?:e)}
         catch(e:TimeoutException){task.cancel(true);throw SocketTimeoutException("Daemon request deadline; outcome may be uncertain")}
         catch(e:InterruptedException){task.cancel(true);Thread.currentThread().interrupt();throw e}
+        finally{try{socket.close()}catch(_:Exception){}}
     }
-    private fun exchange(op:String,args:JSONObject,sendBy:Long,end:Long):String {
+    private fun exchange(s:Socket,op:String,args:JSONObject,sendBy:Long,end:Long):String {
         check(SystemClock.elapsedRealtime()<sendBy&&!Thread.currentThread().isInterrupted){"Daemon connection deadline"}
         val key=DaemonKey.read(context)
         try {
             val request=JSONObject().put("version",DaemonWire.VERSION).put("op",op)
                 .put("apk",context.applicationInfo.sourceDir).put("args",args).toString().toByteArray(Charsets.UTF_8)
-            val length=DaemonWire.header(request.size,DaemonWire.MAX_REQUEST)
-            LocalSocket().use{s->
-                s.connect(LocalSocketAddress(DaemonWire.SOCKET,LocalSocketAddress.Namespace.ABSTRACT))
-                check(s.peerCredentials.uid==2000){"Unexpected daemon peer UID"}
-                val sn=DaemonSocketIO.read(s,DaemonWire.NONCE,minOf(sendBy,DaemonSocketIO.deadline(3000)))
-                val cn=DaemonWire.random()
-                check(SystemClock.elapsedRealtime()<sendBy&&!Thread.currentThread().isInterrupted){"Daemon connection deadline"}
-                s.soTimeout=3000
-                DaemonSocketIO.write(s,cn,length,request,DaemonWire.tag(key,"request",sn,cn,request))
-                val reply=DaemonSocketIO.frame(s,DaemonWire.MAX_REPLY,end)
-                val tag=DaemonSocketIO.read(s,DaemonWire.NONCE,end)
-                check(DaemonWire.equal(tag,DaemonWire.tag(key,"response",sn,cn,request,reply))){"Daemon authentication failed"}
-                val json=JSONObject(String(reply,Charsets.UTF_8))
-                check(json.getInt("version")==DaemonWire.VERSION){"Daemon version mismatch"}
-                check(json.getBoolean("ok")){json.optString("error","Daemon request failed")}
-                return json.getString("value")
-            }
+            require(request.size in 1..DaemonWire.MAX_REQUEST)
+            val left=sendBy-SystemClock.elapsedRealtime()
+            check(left>0){"Daemon connection deadline"}
+            s.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127,0,0,1)),DaemonWire.PORT),left.toInt())
+            s.tcpNoDelay=true
+            check(s.inetAddress.isLoopbackAddress){"Unexpected daemon address"}
+            val cn=DaemonWire.random()
+            DaemonSocketIO.write(s,cn)
+            val sn=DaemonSocketIO.read(s,DaemonWire.NONCE,sendBy)
+            val proof=DaemonSocketIO.read(s,DaemonWire.NONCE,sendBy)
+            check(DaemonWire.equal(proof,DaemonWire.tag(key,"server-proof",sn,cn))){"Daemon authentication failed"}
+            val sealed=DaemonWire.seal(key,"request",sn,cn,request)
+            check(SystemClock.elapsedRealtime()<sendBy&&!Thread.currentThread().isInterrupted){"Daemon connection deadline"}
+            DaemonSocketIO.write(s,DaemonWire.header(sealed.size,DaemonWire.MAX_REQUEST+DaemonWire.GCM_TAG_BYTES),sealed)
+            val encrypted=DaemonSocketIO.frame(s,DaemonWire.MAX_REPLY+DaemonWire.GCM_TAG_BYTES,end)
+            val reply=DaemonWire.open(key,"response",sn,cn,encrypted)
+            val json=JSONObject(String(reply,Charsets.UTF_8))
+            check(json.getInt("version")==DaemonWire.VERSION){"Daemon version mismatch"}
+            check(json.getBoolean("ok")){json.optString("error","Daemon request failed")}
+            return json.getString("value")
         }finally{key.fill(0)}
     }
     fun status(timeoutMs:Long?=null)=JSONObject(call("status",timeoutOverrideMs=timeoutMs)).also{

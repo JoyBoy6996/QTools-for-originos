@@ -1,7 +1,12 @@
 package com.qtools.originos
 
-import android.net.LocalServerSocket
-import android.net.LocalSocket
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.RejectedExecutionException
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -14,7 +19,7 @@ import java.util.concurrent.TimeUnit
 /** Starts only after explicit owner-authorized ADB activation. */
 object QToolsDaemonMain {
     @JvmStatic fun main(args:Array<String>) {
-        if(Process.myUid()!=2000){Log.e("QToolsDaemon","Shell UID required");return}
+        if(Process.myUid()!=2000){Log.e("QToolsDaemon","Shell UID required");kotlin.system.exitProcess(1)}
         try {
             // Keep the old explicit PC activation mode for existing maintainer keys.
             val key=if(args.contentEquals(arrayOf("--key-stdin")))
@@ -50,6 +55,10 @@ object QToolsDaemonMain {
 private class DaemonServer(private val key:ByteArray,private val owner:Int,private val apk:String) {
     private val started=SystemClock.elapsedRealtime()
     private val timers=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
+    // Short unauthenticated handshakes run outside the operation lock; bound both
+    // concurrent connections and queued work. Closing deadlines also bound writes.
+    private val connections=ThreadPoolExecutor(0,4,20,TimeUnit.SECONDS,SynchronousQueue<Runnable>())
+    private val ioTimers=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     private var lease:ScheduledFuture<*>?=null
     private var expiry:ScheduledFuture<*>?=null
     private var fps:QToolsService?=null
@@ -62,14 +71,21 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val lock=Any()
     fun run(){
         try{
-            LocalServerSocket(DaemonWire.SOCKET).use{server->
+            ServerSocket().use{server->
+                server.reuseAddress=true
+                server.bind(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127,0,0,1)),DaemonWire.PORT),8)
                 synchronized(lock){renewExpiry()}
+                Log.i("QToolsDaemon","Authenticated loopback listener ready; protocol "+DaemonWire.VERSION)
                 while(!stopping){
-                    // Listener failures terminate instead of busy-spinning.
-                    server.accept().use{s->try{handle(s)}catch(_:Exception){}}
+                    val s=server.accept()
+                    try{connections.execute{
+                        try{s.use{handle(it)}}catch(_:Exception){}
+                        finally{if(stopping)try{server.close()}catch(_:Exception){}}
+                    }}catch(_:RejectedExecutionException){try{s.close()}catch(_:Exception){}}
                 }
             }
-        }finally{synchronized(lock){cleanup()};timers.shutdownNow()}
+        }catch(e:java.net.SocketException){if(!stopping)throw e}
+        finally{connections.shutdownNow();synchronized(lock){cleanup()};timers.shutdownNow();ioTimers.shutdownNow()}
     }
     private fun renewExpiry(){
         val generation=++expiryGeneration
@@ -97,19 +113,24 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{game?.close()}catch(_:Exception){}
         monitoring=false
     }
-    private fun handle(s:LocalSocket){
-        if(s.peerCredentials.uid!=owner)return
+    private fun handle(s:Socket){
+        if(!s.inetAddress.isLoopbackAddress)return
+        s.tcpNoDelay=true
+        val handshake=ioTimers.schedule({try{s.close()}catch(_:Exception){}},3,TimeUnit.SECONDS)
+        val cn:ByteArray
         val sn=DaemonWire.random()
-        s.soTimeout=3000
-        DaemonSocketIO.write(s,sn)
-        val end=DaemonSocketIO.deadline(3000)
-        val cn=DaemonSocketIO.read(s,DaemonWire.NONCE,end)
-        val raw=DaemonSocketIO.frame(s,DaemonWire.MAX_REQUEST,end)
-        val tag=DaemonSocketIO.read(s,DaemonWire.NONCE,end)
-        if(!DaemonWire.equal(tag,DaemonWire.tag(key,"request",sn,cn,raw)))return
+        val raw:ByteArray
+        try{
+            val end=DaemonSocketIO.deadline(3000)
+            cn=DaemonSocketIO.read(s,DaemonWire.NONCE,end)
+            DaemonSocketIO.write(s,sn,DaemonWire.tag(key,"server-proof",sn,cn))
+            val encrypted=DaemonSocketIO.frame(s,DaemonWire.MAX_REQUEST+DaemonWire.GCM_TAG_BYTES,end)
+            raw=DaemonWire.open(key,"request",sn,cn,encrypted)
+        }finally{handshake.cancel(false)}
         val envelope=JSONObject().put("version",DaemonWire.VERSION)
         synchronized(lock){
             try{
+                check(!stopping&&!s.isClosed){"Daemon stopping or connection expired"}
                 val request=JSONObject(String(raw,Charsets.UTF_8))
                 val op=request.getString("op")
                 require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
@@ -121,8 +142,10 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         }
         var reply=envelope.toString().toByteArray(Charsets.UTF_8)
         if(reply.size>DaemonWire.MAX_REPLY)reply=JSONObject().put("version",DaemonWire.VERSION).put("ok",false).put("error","Response exceeded limit").toString().toByteArray(Charsets.UTF_8)
-        s.soTimeout=3000
-        DaemonSocketIO.write(s,DaemonWire.header(reply.size,DaemonWire.MAX_REPLY),reply,DaemonWire.tag(key,"response",sn,cn,raw,reply))
+        val encrypted=DaemonWire.seal(key,"response",sn,cn,reply)
+        val deadline=ioTimers.schedule({try{s.close()}catch(_:Exception){}},3,TimeUnit.SECONDS)
+        try{DaemonSocketIO.write(s,DaemonWire.header(encrypted.size,DaemonWire.MAX_REPLY+DaemonWire.GCM_TAG_BYTES),encrypted)}
+        finally{deadline.cancel(false)}
     }
     private fun fps()=fps?:QToolsService().also{fps=it}
     private fun hardware()=hardware?:HardwareService("QTools Daemon").also{hardware=it}
@@ -136,7 +159,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     }
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
-            .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring)
+            .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("transport","Encrypted loopback")
             .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode"))).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
         "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))

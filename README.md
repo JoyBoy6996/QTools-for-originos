@@ -4,7 +4,7 @@
 
 Advanced rootless toolkit for OriginOS. Developed by **JoyBoy**, with contributions from **Mahesh & Aditya**.
 
-**v1.1.0-alpha.2 · native daemon test branch** · Android ARM64 · Package `com.qtools.originos`
+**v1.1.0-alpha.3 · native daemon test branch** · Android ARM64 · Package `com.qtools.originos`
 
 The stable release is not published yet. The production-signing gate, dependency review, license review and final device checks must be completed first.
 

@@ -119,7 +119,7 @@ jobs:
           "$aapt" dump badging "$APK_PATH" > apk-badging.txt
           grep -F "package: name='com.qtools.originos'" apk-badging.txt
           grep -F "application-label:'QTools'" apk-badging.txt
-          grep -E "^package: name='com.qtools.originos' versionCode='4' versionName='1.1.0-alpha.2'" apk-badging.txt
+          grep -E "^package: name='com.qtools.originos' versionCode='5' versionName='1.1.0-alpha.3'" apk-badging.txt
           # Android may shorten resource paths in optimized APKs. Resolve the
           # actual launcher icon from badging and verify its bytes, not its name.
           python3 - "$APK_PATH" <<'PY'
