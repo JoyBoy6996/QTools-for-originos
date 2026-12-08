@@ -1,4 +1,4 @@
-export const unavailable='√−1';
+export const unavailable='-';
 export type Risk='Recommended'|'Advanced'|'Expert'|'Unsafe'|'Critical'|'Unknown'|'Unclassified';
 export type AppRow={pkg:string;label:string;system:boolean;installed:boolean;enabled:boolean;risk:Risk;upstreamRisk?:string|null;version?:string|null;versionCode?:number|null;installedAt?:number|null;updatedAt?:number|null;apkBytes?:number|null;launchable:boolean;description?:string|null;dependencies?:string[];neededBy?:string[];targetSdk?:number|null;minSdk?:number|null;installer?:string|null;parts?:{name:string;bytes:number}[]|null;architectures?:string[]|null;permissions?:{name:string;granted:boolean|null}[]|null;storage?:{appBytes:number;dataBytes:number;cacheBytes:number};storageSource?:string;storageError?:string;storageAccessRequired?:boolean};
 export type Inventory={user:number;uid:number;revision:string;count:number;rows:AppRow[]};

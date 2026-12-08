@@ -32,7 +32,7 @@ internal object VisualReport {
     internal data class Chart(val title:String,val series:List<Series>,val spikes:Boolean=false,val footer:String?=null)
     internal data class Metric(val label:String,val value:String,val unit:String)
     private data class Block(val height:Float,val draw:(Sheet,Float)->Unit)
-    private fun fmt(n:Double,d:Int=1)=if(n.isFinite())String.format(Locale.US,"%."+d+"f",n)else "√−1"
+    private fun fmt(n:Double,d:Int=1)=if(n.isFinite())String.format(Locale.US,"%."+d+"f",n)else "-"
     private fun duration(ms:Long):String { val s=ms.coerceAtLeast(0)/1000;return if(s>=60) (s/60).toString()+"m "+(s%60)+"s" else s.toString()+"s" }
     private fun value(o:JSONObject?,k:String)=o?.optDouble(k,Double.NaN)?:Double.NaN
     internal class Data(val item:JSONObject){
@@ -249,7 +249,7 @@ internal object VisualReport {
             val lines=warnings.flatMap{wrap(it)}
             out.add(Block(32f+lines.size*14){s,y->s.rect(16f,y,568f,28f+lines.size*14,0xff2b2016.toInt(),9f);s.text("High temperature",29f,y+17,12f,ORANGE,true);lines.forEachIndexed{i,v->s.label(v,29f,y+32+i*14,540f,10f,ORANGE)}})
         }
-        val fields=listOf("Platform" to data.meta.optString("soc","√−1"),"Model" to data.meta.optString("device","√−1"),"OS" to data.meta.optString("android","√−1"),"Duration" to duration(data.end))
+        val fields=listOf("Platform" to data.meta.optString("soc","-"),"Model" to data.meta.optString("device","-"),"OS" to data.meta.optString("android","-"),"Duration" to duration(data.end))
         out.add(Block(51f){s,y->s.rect(16f,y,568f,47f,CARD,9f);fields.forEachIndexed{i,(k,v)->val x=30f+i*140;s.text(k,x,y+15,9f,MUTED);s.label(v,x,y+32,130f,12f,INK,true)}})
         out.add(Block(106f){s,y->s.rect(16f,y,568f,102f,CARD,10f);data.metrics().forEachIndexed{i,m->val x=87f+(i%4)*142;val top=y+15+(i/4)*46;s.text(m.label,x,top,9f,MUTED,align=Paint.Align.CENTER);s.text(m.value,x,top+18,20f,MINT,true,Paint.Align.CENTER);s.text(m.unit,x,top+31,9f,MUTED,align=Paint.Align.CENTER)}})
         val note=item.optString("note","")
@@ -268,7 +268,7 @@ internal object VisualReport {
             val fields2=listOf((if(stat==null)"Recent 1% low"else "1% low FPS") to value(item,"low"),"0.1% low FPS" to value(stat,"low01"),"P50 ms" to value(stat,"p50"),"P95 ms" to value(stat,"p95"),"P99 ms" to value(stat,"p99"),"P99.9 ms" to value(stat,"p999"),"Discharged Wh" to value(data.telemetry,"energyWh"),"Charging Wh" to value(data.telemetry,"chargingWh"))
             out.add(Block(106f){s,y->s.rect(16f,y,568f,102f,CARD,9f);s.text("Advanced statistics",29f,y+18,12f,MINT,true);fields2.forEachIndexed{i,(k,v)->val x=29f+i%4*140;s.text(k,x,y+38+i/4*33,9f,MUTED);s.text(fmt(v,2),x,y+53+i/4*33,13f,INK,true)}})
         }
-        val info=listOf("FPS and hardware are recorded samples, not guaranteed full device coverage.","Frame-time spikes are bucket peaks. Power draw is positive during discharge, negative during charge.","Interval jitter = standard deviation / mean × 100. Full-session lows are histogram estimates.","√−1 indicates unavailable readings. Hardware activity and power are device-wide.")
+        val info=listOf("FPS and hardware are recorded samples, not guaranteed full device coverage.","Frame-time spikes are bucket peaks. Power draw is positive during discharge, negative during charge.","Interval jitter = standard deviation / mean × 100. Full-session lows are histogram estimates.","A dash indicates unavailable readings. Hardware activity and power are device-wide.")
         out.add(Block(67f){s,y->s.line(20f,y,580f,y,GRID,.7f);info.forEachIndexed{i,v->s.label(v,22f,y+13+i*12,556f,8.5f,MUTED)};s.text("QTools · Gaming Performance Analysis",22f,y+63,9f,MINT,true)})
         return out
     }

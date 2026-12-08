@@ -73,7 +73,7 @@ export function GameModePage(){
   <Surface><Pressable accessibilityRole="button" disabled={busy} onPress={()=>{tap();void q.loadApps();setPicker(true);}} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:50}}>
    {selected?<GameIcon pkg={selected.packageName} label={selected.label} size={48}/>:<Glyph name="games" size={38}/>}
    <View style={{flex:1,gap:3}}><Copy style={{fontWeight:'700'}}>{selected?.label??'Select a game'}</Copy><Copy muted style={{fontSize:12}}>{selected?.packageName??'From your QTools game library'}</Copy></View><Glyph name="next"/>
-  </Pressable><Divider/><Row title="Active mode" tail={<Copy style={{color:p.accent}}>{state?.current?labels[state.current]:'√−1'}</Copy>}/>
+  </Pressable><Divider/><Row title="Active mode" tail={<Copy style={{color:p.accent}}>{state?.current?labels[state.current]:'-'}</Copy>}/>
   {selected?<Action title="Refresh configuration" disabled={busy||!authorized} onPress={()=>void read(selected.packageName,true)}/>:null}</Surface>
   {q.appsError?<ErrorText text={q.appsError}/>:null}
   <Section>Game mode</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>

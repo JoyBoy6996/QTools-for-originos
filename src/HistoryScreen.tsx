@@ -14,7 +14,7 @@ import type {ReportSession,ReportKind,Window} from './ReportModel';
 
 export type Session = ReportSession;
 const native = NativeModules.QTools;
-const fmt = (v?: number | null) => v == null || !Number.isFinite(v) ? '√−1' : v.toFixed(1);
+const fmt = (v?: number | null) => v == null || !Number.isFinite(v) ? '-' : v.toFixed(1);
 const titleFor = (pkg: string, labels: Record<string, string>) => labels[pkg] ?? (pkg==='android'?'System':pkg);
 
 function useSessions(enabled:boolean,revision?:string,recording=false){

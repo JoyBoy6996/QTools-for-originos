@@ -10,7 +10,7 @@ assert.equal(reportSummary(s)[2].value,'119.2');
 assert.equal(reportSummary(s)[4].value,'115.5');
 assert.equal(reportSummary(s)[5].value,'78.9');
 assert.equal(reportSummary(s)[7].value,'3.74');
-assert.equal(reportSummary(legacy)[7].value,'√−1');
+assert.equal(reportSummary(legacy)[7].value,'-');
 assert.equal(reportSummary(legacy)[0].unit,'Interval FPS');
 assert.deepEqual(primaryKinds.filter(k=>compactSeries(legacy,k).length),['overview','interval']);
 assert.equal(thermalHeadline(legacy),null);
@@ -41,7 +41,7 @@ for(const [lo,hi] of [[0,121],[-2,7.86],[0,3206],[0,.004],[0,100]]){const ticks=
 assert.deepEqual(axisTicks(NaN,10),[0,1]);
 assert.equal(displayDelta(1,2),'+1.0');
 assert.equal(displayDelta(2,1),'-1.0');
-assert.equal(displayDelta(undefined,2),'√−1');
+assert.equal(displayDelta(undefined,2),'-');
 assert.equal(reportColor('#EEEEEE',true,'#000000'),'#000000');
 assert.equal(reportColor('#83B9F5',false,'#000000'),'#83B9F5');
 console.log('PASS: compact summary, ordered graphs, legacy omission, cluster colors, real spikes, signed power, dual-axis toggles, warning, comparison and theme');

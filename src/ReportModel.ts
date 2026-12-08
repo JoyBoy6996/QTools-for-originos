@@ -8,7 +8,7 @@ export type Window={start:number;end:number};
 export const colors=['#56B4E9','#E69F00','#CC79A7','#009E73','#8B9FF7','#D55E00','#4FADC1','#C6A65B','#A3A3A3','#A569BD'];
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 export const elapsed=(s:ReportSession)=>Math.max(1,finite(s.recordingElapsedMs)?s.recordingElapsedMs:finite(s.observedMs)?s.observedMs:0);
-export const fmt=(x:unknown,d=1)=>finite(x)?x.toFixed(d):'√−1';
+export const fmt=(x:unknown,d=1)=>finite(x)?x.toFixed(d):'-';
 export const chartTitles={overview:'Combined performance',fps:'FPS timeline',interval:'Frame interval & spikes',recent:'Recent presentation intervals',cpuUsage:'CPU utilization',cpuFrequency:'CPU frequency',coreUsage:'Individual core utilization',coreFrequency:'Individual core frequency',limits:'CPU policy limits',gpu:'GPU frequency & utilization',temperature:'CPU temperature',gpuTemperature:'GPU temperature',batteryTemperature:'Battery temperature',power:'Battery power & charge',electrical:'Battery current & voltage',thermal:'Thermal status',memory:'Memory & swap',network:'Network activity',storage:'Storage I/O',display:'Display refresh rate'} as const;
 export type ReportKind=keyof typeof chartTitles;
 const specs:Record<string,[string,string]>={cpuUsage:['Total CPU','%'],gpuUsage:['GPU utilization','%'],gpuFrequency:['GPU frequency','MHz'],cpuTemperature:['CPU temperature','°C'],gpuTemperature:['GPU temperature','°C'],batteryC:['Battery temperature','°C'],batteryPercent:['Charge level','%'],batteryPowerW:['Signed battery power','W'],batteryMa:['Battery current','mA'],batteryVoltage:['Battery voltage','V'],thermalStatus:['Thermal severity','level'],thermalHeadroom:['Thermal headroom','ratio'],ramUsed:['RAM used','GiB'],ramAvailable:['RAM available','GiB'],swapUsed:['Swap used','GiB'],rxKBps:['Receive','kB/s'],txKBps:['Send','kB/s'],diskReadMiBs:['Read','MiB/s'],diskWriteMiBs:['Write','MiB/s'],dashboardDisplayHz:['Display refresh','Hz'],memoryFrequency:['DDR frequency','MHz'],gpuMaxFrequency:['GPU maximum','MHz']};
@@ -109,10 +109,10 @@ export function efficiency(s:ReportSession):number|null{
 }
 
 export function transferMiB(bytes:unknown):string{
- return finite(bytes)&&bytes>=0?fmt(bytes/1048576,2)+' MiB':'√−1';
+ return finite(bytes)&&bytes>=0?fmt(bytes/1048576,2)+' MiB':'-';
 }
 export function energyDelta(a:unknown,b:unknown):string{
- return finite(a)&&finite(b)&&a>=0&&b>=0?fmt(b-a,3)+' Wh':'√−1';
+ return finite(a)&&finite(b)&&a>=0&&b>=0?fmt(b-a,3)+' Wh':'-';
 }
 
 /** Approved primary report presentation. Stored telemetry and definitions are unchanged. */
@@ -180,6 +180,6 @@ export function reportColor(color:string,light:boolean,ink:string):string{
  return darker[color.toUpperCase()]??color;
 }
 export function displayDelta(a:unknown,b:unknown,d=1):string{
- if(!finite(a)||!finite(b))return '√−1';
+ if(!finite(a)||!finite(b))return '-';
  const v=b-a;return (v>0?'+':'')+fmt(v,d);
 }

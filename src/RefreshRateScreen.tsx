@@ -6,7 +6,7 @@ import {PageScroll} from './HistoryScreen';
 import {errorText,useToolVisible,Chip} from './ToolCommon';
 const native=NativeModules.QToolsRefreshRate;
 type Status={service:boolean;compatible:boolean;active:number|null;supported:number[];hardwareModes:number[];selected:number;boot:boolean;pending:string;message:string};
-const hz=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(1)+' Hz':'√−1';
+const hz=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(1)+' Hz':'-';
 export function RefreshRatePage(){
  useToolVisible('RefreshRate');const {p,showDialog}=useUI();
  const [status,setStatus]=useState<Status|null>(null),[choice,setChoice]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[readError,setReadError]=useState('');
