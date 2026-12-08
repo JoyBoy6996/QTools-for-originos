@@ -248,6 +248,7 @@ function useController() {
   const inAction = useRef(false);
   const running = active(snapshot.state);
   const monitoringRequested = useRef(false);
+  const monitorRead=useRef(false);
   const notificationPrompted=useRef(false);
   useEffect(()=>{
     if(!['Home','Tools','GameMode','Settings','Permissions','AppManager','Shell','NetworkLock','PrivilegeProvider'].includes(tab))return;
@@ -287,9 +288,10 @@ function useController() {
     let initial = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
-      if (!native || disposed) return;
+      if(!native||disposed||AppState.currentState!=='active')return;
+      if(monitorRead.current){if(timer)clearTimeout(timer);timer=setTimeout(poll,500);return;}
       if ((initial || monitoringRequested.current) && !inAction.current && AppState.currentState === 'active') {
-        initial = false;
+        initial = false;monitorRead.current=true;
         const version = operation.current;
         try {
           const next = JSON.parse(await native.monitorSnapshot()) as Snapshot;
@@ -307,8 +309,9 @@ function useController() {
             setActionError(error instanceof Error ? error.message : String(error));
             initial=true; // retry even when initial native snapshot read failed
           }
-        }
+        }finally{monitorRead.current=false;}
       }
+      if(timer)clearTimeout(timer);
       if(!disposed&&AppState.currentState==='active'&&(initial||monitoringRequested.current))timer=setTimeout(poll,visible.current==='FPS'?500:1500);
     }
     const sub=AppState.addEventListener('change',state=>{

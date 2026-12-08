@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Image,NativeModules,TextInput,View} from 'react-native';
+import {AppState,Image,NativeModules,TextInput,View} from 'react-native';
 import {useFocusEffect,useNavigation} from '@react-navigation/native';
+import {visiblePolling} from './VisiblePolling';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
 import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,useUI} from './Design';
@@ -40,7 +41,7 @@ export function ApkEditorPage(){
  },[]);
  const reload=useCallback(()=>void execute(()=>native.projects(),raw=>setProjects(JSON.parse(raw) as Project[])),[execute]);
  useFocusEffect(useCallback(()=>{focused.current=true;reload();return()=>{focused.current=false;focusEpoch.current++;native.cancel();native.clearKey();setPassword('');setKeySelected(false);setPreview(null);};},[reload]));
- useEffect(()=>{if(!busy)return;let active=true;const t=setInterval(()=>{void native.status().then(raw=>{if(active&&mounted.current)setStage(String(JSON.parse(raw).stage||''));}).catch(()=>{});},300);return()=>{active=false;clearInterval(t);};},[busy]);
+ useFocusEffect(useCallback(()=>{if(!busy)return;let active=true;const loop=visiblePolling(async()=>{const raw=await native.status();if(active&&mounted.current&&AppState.currentState==='active')setStage(String(JSON.parse(raw).stage||''));},300,AppState.currentState==='active');const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));return()=>{active=false;loop.dispose();sub.remove();};},[busy]));
  function accept(raw:string|null){if(raw===null)return;setProject(JSON.parse(raw) as Workspace);revision.current++;setRows([]);setMore(false);setOffset(0);setDraft(null);setPreview(null);}
  function start(raw:string|null){if(raw===null)return;accept(raw);setTab('Common');setQuery('');setXmlFile('AndroidManifest.xml');setPassword('');setAlias('');}
  function home(){if(running.current)return;setProject(null);setDraft(null);setPreview(null);setPassword('');setAlias('');setCustom(false);setKeySelected(false);native.clearKey();reload();}

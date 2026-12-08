@@ -6,12 +6,15 @@ import {Action,Copy,ErrorText,Row,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {useToolVisible,errorText} from './ToolCommon';
+import {visiblePolling} from './VisiblePolling';
+import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
 type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid'};
 type Operation='start'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop';
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
- const q=useQ(),{p,showDialog}=useUI(),[state,setState]=useState<Status|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const q=useQ(),{p,showDialog,quality}=useUI(),[state,setState]=useState<Status|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const period=qualityStatusPeriod(quality.efficiencyMode);
  const live=useRef(false),working=useRef(false);
  const refresh=useCallback(async(silent=false)=>{
   if(working.current||!live.current||AppState.currentState!=='active')return;
@@ -21,11 +24,11 @@ export function PrivilegeProviderPage(){
   finally{working.current=false;setBusy(null);}
  },[]);
  useFocusEffect(useCallback(()=>{
-  live.current=true;void refresh();
-  const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});
-  const timer=setInterval(()=>void refresh(true),5000);
-  return()=>{live.current=false;sub.remove();clearInterval(timer);};
- },[refresh]));
+  live.current=true;
+  const loop=visiblePolling(()=>refresh(true),period,AppState.currentState==='active');
+  const sub=AppState.addEventListener('change',s=>loop.setActive(s==='active'));
+  return()=>{live.current=false;sub.remove();loop.dispose();};
+ },[refresh,period]));
  async function action(kind:Operation){
   if(working.current||!live.current)return;
   working.current=true;setBusy(kind);setError('');setNotice('');

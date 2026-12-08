@@ -1,6 +1,7 @@
 import React,{useState,useRef,useCallback,useEffect} from 'react';
 import {AppState,FlatList,View,Text,TextInput,Pressable,Modal,ScrollView,Keyboard} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
+import {visiblePolling} from './VisiblePolling';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI} from './Design';
 import {tools,ensureFolder,errorText,useToolVisible,ToolConnection,ToolInput,Chip,ToolIcon} from './ToolCommon';
@@ -34,11 +35,12 @@ export function ShellPage(){
   if(q.connection?.connected&&q.connection.authorized){if(uid!==2000)void connect();}
   else if(uid===2000&&q.connection&&(q.connection.connected===false||q.connection.authorized===false))release('Shizuku disconnected');
  },[q.connection?.connected,q.connection?.authorized,uid,connect,release]);
- useEffect(()=>{
+ useFocusEffect(useCallback(()=>{
   if(uid===2000||!q.connection?.connected||!q.connection.authorized)return;
-  const retry=setInterval(()=>{if(focused.current)void connect();},3000);
-  return()=>clearInterval(retry);
- },[uid,q.connection?.connected,q.connection?.authorized,connect]);
+  const loop=visiblePolling(connect,3000,AppState.currentState==='active');
+  const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));
+  return()=>{loop.dispose();sub.remove();};
+ },[uid,q.connection?.connected,q.connection?.authorized,connect]));
  useEffect(()=>()=>{if(messageTimer.current)clearTimeout(messageTimer.current);},[]);
  const processResult=useCallback((result:ShellResult,g:number)=>{
   if(!focused.current||generation.current!==g)return false;

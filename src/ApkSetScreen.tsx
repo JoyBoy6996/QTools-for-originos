@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Image,NativeModules,TextInput,View} from 'react-native';
+import {AppState,Image,NativeModules,TextInput,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
+import {visiblePolling} from './VisiblePolling';
 import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {Chip,errorText,useToolVisible} from './ToolCommon';
@@ -45,9 +46,10 @@ export function ApkSetEditorPage(){
  },[]);
  const reload=useCallback(()=>void execute(()=>native.projects(),s=>setProjects(JSON.parse(s) as SetProject[])),[execute]);
  useFocusEffect(useCallback(()=>{focused.current=true;reload();return()=>{focused.current=false;epoch.current++;native.cancel();native.clearKey();setPassword('');setSelectedKey(false);setPreview(null);};},[reload]));
- useEffect(()=>{if(!busy)return;let live=true;const t=setInterval(()=>{void native.status().then(s=>{if(live)setStage(s);}).catch(()=>{});},350);return()=>{live=false;clearInterval(t);};},[busy]);
- useEffect(()=>{if(!installId.current||!install||!['submitted','confirmation'].includes(install.state))return;let live=true;
-  const t=setInterval(()=>{if(!focused.current)return;void installer.installationStatus().then(raw=>{const s=JSON.parse(raw) as Install;if(live&&s.id===installId.current)setInstall(s);}).catch(()=>{});},1000);return()=>{live=false;clearInterval(t);};},[install?.id,install?.state]);
+ useFocusEffect(useCallback(()=>{if(!busy)return;let live=true;const loop=visiblePolling(async()=>{const s=await native.status();if(live&&AppState.currentState==='active')setStage(s);},350,AppState.currentState==='active');const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));return()=>{live=false;loop.dispose();sub.remove();};},[busy]));
+ useFocusEffect(useCallback(()=>{if(!installId.current||!install||!['submitted','confirmation'].includes(install.state))return;let live=true;
+  const loop=visiblePolling(async()=>{const s=JSON.parse(await installer.installationStatus()) as Install;if(live&&AppState.currentState==='active'&&s.id===installId.current)setInstall(s);},1000,AppState.currentState==='active');
+  const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));return()=>{live=false;loop.dispose();sub.remove();};},[install?.id,install?.state]));
  function clearBrowser(){setPreview(null);setRows([]);setMore(false);setOffset(0);setDraft(null);setQuery('');setFile('AndroidManifest.xml');}
  function accept(raw:string|null,initial=false){
   if(raw===null)return;const s=JSON.parse(raw) as ApkSet;setProject(s);clearBrowser();

@@ -4,11 +4,13 @@ import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {errorText,useToolVisible,Chip} from './ToolCommon';
+import {visiblePolling} from './VisiblePolling';
+import {dashboardPeriod} from './QualityModel';
 const native=NativeModules.QToolsRefreshRate;
 type Status={service:boolean;compatible:boolean;active:number|null;supported:number[];hardwareModes:number[];selected:number;boot:boolean;pending:string;message:string};
 const hz=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(1)+' Hz':'-';
 export function RefreshRatePage(){
- useToolVisible('RefreshRate');const {p,showDialog}=useUI();
+ useToolVisible('RefreshRate');const {p,showDialog,quality}=useUI();const period=dashboardPeriod(quality.efficiencyMode);
  const [status,setStatus]=useState<Status|null>(null),[choice,setChoice]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[readError,setReadError]=useState('');
  const live=useRef(false),reading=useRef<Promise<void>|null>(null),mutating=useRef(false);
  const refresh=useCallback(()=>{if(reading.current||mutating.current||!live.current||AppState.currentState!=='active')return;
@@ -16,9 +18,9 @@ export function RefreshRatePage(){
    try{const state=JSON.parse(await native.status()) as Status;if(live.current){setReadError('');setStatus(state);setChoice(old=>old!==null&&state.supported.includes(old)?old:state.supported.includes(state.selected)?state.selected:state.supported.at(-1)??null);}}
    catch(e){if(live.current)setReadError(errorText(e));}
   }).finally(()=>{reading.current=null;});
-  reading.current=task;
+  reading.current=task;return task;
  },[]);
- useFocusEffect(useCallback(()=>{live.current=true;void refresh();const timer=setInterval(()=>void refresh(),1000);const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>{live.current=false;clearInterval(timer);sub.remove();};},[refresh]));
+ useFocusEffect(useCallback(()=>{live.current=true;const loop=visiblePolling(async()=>{await refresh();},period,AppState.currentState==='active');const sub=AppState.addEventListener('change',s=>loop.setActive(s==='active'));return()=>{live.current=false;loop.dispose();sub.remove();};},[refresh,period]));
  async function perform(action:()=>Promise<string>){
   if(mutating.current||!live.current||AppState.currentState!=='active')return;
   mutating.current=true;setBusy(true);setError('');

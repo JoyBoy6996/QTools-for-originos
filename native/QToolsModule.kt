@@ -398,7 +398,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     }
 
     fun resourceDiagnostics(promise:Promise){
-        try{metricsWorker.execute{
+        try{providerStatusWorker.execute{
             try{
                 val out=JSONObject().put("appPssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
                     .put("appCpuSeconds",android.os.Process.getElapsedCpuTime()/1000.0)
@@ -643,7 +643,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             }
             historyStore.saveRecording(copy, status,pages)
             // Never discard daemon data before the transaction has committed.
-            if(copy.optInt("detailVersion")==1&&copy.optInt("detailStoredThrough")>0){
+            if((pages.isNotEmpty()||terminal)&&copy.optInt("detailVersion")==1&&copy.optInt("detailStoredThrough")>0){
                 try{monitorRemote?.acknowledgeRecordingDetail(id,copy.getInt("detailStoredThrough"))}catch(_:Exception){}
             }
             lastRecordingId = id; lastRecordingWrite = now

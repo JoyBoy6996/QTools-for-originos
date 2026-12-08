@@ -2,6 +2,7 @@ import {accessMessage} from './UIModel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,BackHandler,FlatList,Image,Modal,NativeModules,Pressable,ScrollView,TextInput,View} from 'react-native';
 import {useFocusEffect,useNavigation} from '@react-navigation/native';
+import {visiblePolling} from './VisiblePolling';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action,Copy,Divider,ErrorText,Glyph,Loading,Row,Surface,ThemedSwitch,useUI} from './Design';
@@ -73,15 +74,16 @@ export function FileManagerPage(){
   live.current=true;generation.current++;setBusy(locked.current);
   void native.preferences().then(raw=>{if(live.current){const value=preferences(JSON.parse(raw));prefsRef.current=value;setPrefs(value);}}).catch(e=>{if(live.current)setError(errorText(e));});
   connect();
-  const timer=setInterval(()=>{
+  const loop=visiblePolling(async()=>{
    if(!live.current||locked.current||poll.current||AppState.currentState!=='active'||!connectedRef.current)return;
    poll.current=true;locked.current=true;const epoch=generation.current;
-   void Promise.all([request<FileJob[]>('file.jobs'),native.installStatus()]).then(([value,raw])=>{
+   await Promise.all([request<FileJob[]>('file.jobs'),native.installStatus()]).then(([value,raw])=>{
     if(live.current&&epoch===generation.current){setJobs(value);const now=Date.now(),bytes=value.reduce((sum,j)=>sum+j.bytes,0),old=speedRef.current;setSpeed(old&&bytes>=old.bytes?Math.round((bytes-old.bytes)*1000/Math.max(1,now-old.at)):0);speedRef.current={at:now,bytes};const i=JSON.parse(raw) as Install;if(i.id)setInstall(i);}
    }).catch(e=>{if(live.current&&epoch===generation.current){setError(errorText(e));if(/authentication|APK changed|Reactivate|Daemon disconnected|Connection refused/i.test(errorText(e)))setConnection(false);}})
    .finally(()=>{locked.current=false;poll.current=false;if(live.current)setBusy(false);});
-  },2500);
-  return()=>{live.current=false;generation.current++;clearInterval(timer);};
+  },2500,AppState.currentState==='active');
+  const sub=AppState.addEventListener('change',state=>{if(state!=='active')speedRef.current=null;loop.setActive(state==='active');});
+  return()=>{live.current=false;generation.current++;loop.dispose();sub.remove();};
  },[]));
  useFocusEffect(useCallback(()=>{
   const back=BackHandler.addEventListener('hardwareBackPress',()=>{

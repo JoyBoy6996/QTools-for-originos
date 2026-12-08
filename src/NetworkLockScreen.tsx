@@ -6,15 +6,17 @@ import type {Routes} from './Routes';
 import {Action,Copy,ErrorText,Row,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {errorText,useToolVisible} from './ToolCommon';
+import {visiblePolling} from './VisiblePolling';
+import {qualityStatusPeriod} from './QualityModel';
 const native=NativeModules.QToolsNetworkLock;
 type Status={owner:boolean;shizuku:boolean;provider?:'daemon'|'shizuku';connected?:boolean;monitoring?:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
 type Result={requested?:boolean;trigger?:string;error?:string;cleanup?:'RESTORED'|'CHANGED_EXTERNALLY'|'FAILED';recovery:boolean};
 export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'NetworkLock'>){
- useToolVisible('NetworkLock');const {p,showDialog}=useUI();
+ useToolVisible('NetworkLock');const {p,showDialog,quality}=useUI();const period=qualityStatusPeriod(quality.efficiencyMode);
  const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const live=useRef(false),locked=useRef(false),reading=useRef(false);
  const refresh=useCallback(async()=>{if(reading.current||!live.current||AppState.currentState!=='active')return;reading.current=true;try{const next=JSON.parse(await native.status()) as Status;if(live.current)setStatus(next);}catch(e){if(live.current){setStatus(null);setError(errorText(e));}}finally{reading.current=false;}},[]);
- useFocusEffect(useCallback(()=>{live.current=true;void refresh();const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});const timer=setInterval(()=>void refresh(),2000);return()=>{live.current=false;sub.remove();clearInterval(timer);};},[refresh]));
+ useFocusEffect(useCallback(()=>{live.current=true;const loop=visiblePolling(refresh,period,AppState.currentState==='active');const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));return()=>{live.current=false;sub.remove();loop.dispose();};},[refresh,period]));
  async function run(target:'rat'|'band'|'recover'){
   if(locked.current||!live.current||AppState.currentState!=='active')return;
   locked.current=true;setBusy(true);setError('');setNotice('');

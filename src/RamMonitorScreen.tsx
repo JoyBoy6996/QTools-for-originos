@@ -10,13 +10,16 @@ import {sizeText} from './ToolsModel';
 import {ramBytes,ramGroups} from './RamModel';
 import type {RamBoost,RamFilter,RamGroup,RamProcess,RamSummary} from './RamModel';
 
+import {visiblePolling} from './VisiblePolling';
+import {dashboardPeriod,qualityStatusPeriod} from './QualityModel';
 const native=NativeModules.QToolsRamMonitor as {summary():Promise<string>;processes():Promise<string>;quickBoost(consent:boolean):Promise<string>};
 const filters:RamFilter[]=['All','Apps','System'];
 const memoryText=(value:number|null,metric:RamGroup['metric'])=>value===null?'Unavailable':sizeText(value)+(metric?' '+metric:'');
 export function RamMonitorPage(){
  useToolVisible('RamMonitor');
- const q=useQ(),{p,tap,showDialog}=useUI(),inset=useSafeAreaInsets();
+ const q=useQ(),{p,tap,showDialog,quality}=useUI(),inset=useSafeAreaInsets();
  const [summary,setSummary]=useState<RamSummary|null>(null),[rows,setRows]=useState<RamProcess[]|null>(null),[summaryError,setSummaryError]=useState(''),[processError,setProcessError]=useState(''),[boostError,setBoostError]=useState(''),[result,setResult]=useState<RamBoost|null>(null),[filter,setFilter]=useState<RamFilter>('All'),[search,setSearch]=useState(''),[expanded,setExpanded]=useState<Set<string>>(new Set()),[working,setWorking]=useState<'read'|'boost'|null>(null);
+ const memPeriod=dashboardPeriod(quality.efficiencyMode),processPeriod=qualityStatusPeriod(quality.efficiencyMode);
  const live=useRef(false),generation=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|null>(null),confirming=useRef(false);
  const selected=q.connection?.provider??q.providerStatus?.provider;
  const authorized=!!q.providerStatus?.connected&&!!q.providerStatus.authorized&&q.providerStatus.provider===selected;
@@ -46,15 +49,14 @@ export function RamMonitorPage(){
   finally{task.current=null;if(live.current)setWorking(null);}
  },[q.refreshProviderStatus]);
  useFocusEffect(useCallback(()=>{
-  live.current=true;generation.current++;setWorking(task.current);void q.refreshProviderStatus();void readSummary();
-  const memTimer=setInterval(()=>void readSummary(),1000);
-  const procTimer=setInterval(()=>{if(allowed.current)void readProcesses();else if(!task.current&&!confirming.current&&AppState.currentState==='active')void q.refreshProviderStatus();},5000);
+  live.current=true;generation.current++;setWorking(task.current);
+  const memLoop=visiblePolling(readSummary,memPeriod,AppState.currentState==='active');
+  const procLoop=visiblePolling(async()=>{if(allowed.current)await readProcesses();else if(!task.current&&!confirming.current)await q.refreshProviderStatus();},processPeriod,AppState.currentState==='active');
   const sub=AppState.addEventListener('change',state=>{
-   generation.current++;
-   if(state==='active'){void q.refreshProviderStatus();void readSummary();}
+   generation.current++;memLoop.setActive(state==='active');procLoop.setActive(state==='active');
   });
-  return()=>{live.current=false;confirming.current=false;generation.current++;clearInterval(memTimer);clearInterval(procTimer);sub.remove();};
- },[q.refreshProviderStatus,readSummary,readProcesses]));
+  return()=>{live.current=false;confirming.current=false;generation.current++;memLoop.dispose();procLoop.dispose();sub.remove();};
+ },[q.refreshProviderStatus,readSummary,readProcesses,memPeriod,processPeriod]));
  React.useEffect(()=>{
   generation.current++;setRows(null);setProcessError('');setResult(null);setBoostError('');
   if(authorized&&!q.running)void readProcesses();
