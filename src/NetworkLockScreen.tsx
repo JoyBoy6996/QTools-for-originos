@@ -30,7 +30,6 @@ export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'Netw
   finally{locked.current=false;setBusy(false);void refresh();}
  }
  const working=busy||!!status?.busy;
- const daemon=status?.provider==='daemon';
  const connected=status?.connected??status?.shizuku??false;
  const canOpen=!!status?.owner&&connected&&!status.recovery&&!working&&!status.monitoring;
  function open(target:'rat'|'band'){showDialog(target==='rat'?'Open NR Lock?':'Open Band Lock?','Network changes may interrupt calls, mobile data, SMS and emergency service. QTools temporarily changes and restores the system assistant.',[{text:'Cancel',style:'cancel'},{text:'Open',onPress:()=>void run(target)}]);}

@@ -140,7 +140,7 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
     try{
      val result=checkNotNull(hatch).run(r,{closed||j.cancelled||j.paused}){done,total,stage->j.bytes=done;j.total=total;j.message=stage}
      j.hatchResult=result;j.message=result.optString("message");j.state=if(result.optBoolean("paused"))"cancelled" else "completed"
-     if(j.state=="completed"&&j.hatchOperation in setOf("extract","resume")&&j.message.startsWith("Extracted"))j.message+=" · Mission complete, Dattebayo!"
+     if(j.state=="completed"&&j.hatchOperation in setOf("extract","resume")&&(j.message.startsWith("Extracted")||j.message.startsWith("Smart Extract completed")||j.message.startsWith("Recovered completed Smart Extract")))j.message+=" · Mission complete, Dattebayo!"
     }finally{r.remove("password")}
     return
    }

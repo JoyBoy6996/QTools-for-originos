@@ -326,8 +326,8 @@ function useController() {
         setOverlay(current);
         if(!current.permitted)throw Error('Allow display over other apps in Permissions.');
         const state=JSON.parse(await native.monitorConnectionStatus()) as {connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'};
-        if(!state.connected)throw Error('Activate the selected privilege provider in Settings.');
-        if(!state.authorized)throw Error('Grant access to the selected privilege provider.');
+        if(!state.connected)throw Error('Connect in Access first.');
+        if(!state.authorized)throw Error('Grant permission in Access.');
         setOverlayError('');setLive([]);lastSample.current=null;
       }
       if (start && Platform.OS === 'android' && Number(Platform.Version) >= 33) {

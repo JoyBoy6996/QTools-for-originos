@@ -35,13 +35,13 @@ export function PrivilegeProviderPage(){
     if(live.current){setState(s);setNotice('Domain Expansion!');}
    }else if(kind==='permission'){
     await q.requestConnection('shizuku');
-   }else if(kind==='stop'){await bridge.stopDaemon();setNotice('Domain collapsed.');}
+   }else if(kind==='stop'){await bridge.stopDaemon();setNotice('Stop requested.');}
    else if(kind==='forceStop')setNotice(await bridge.forceStopDaemons(true));
    else if(kind==='rotate')setNotice(await bridge.rotateDaemonKey());
    else setNotice(await bridge.selectDaemon(kind==='daemon'));
   }catch(e){if(live.current)setError(errorText(e));}
   finally{
-   try{if(live.current){const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current)setState(s);}}catch{}
+   try{if(live.current){const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(kind==='stop'&&!s.connected)setNotice('Domain collapsed.');}}}catch{}
    working.current=false;setBusy(null);
    void q.refreshProviderStatus();
   }

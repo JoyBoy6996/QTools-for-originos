@@ -57,7 +57,7 @@ fn qtools_ofd_lock(file: &File) -> io::Result<()> {
     // Linux F_OFD_SETLK = 37, including Android ARM64. OFD locks belong to
     // the open file description, unlike process-wide POSIX record locks.
     loop {
-        if unsafe { libc::fcntl(file.as_raw_fd(), 37, &lock) } == 0 { return Ok(()); }
+        if unsafe { libc::fcntl(file.as_raw_fd(), 37, &mut lock as *mut libc::flock) } == 0 { return Ok(()); }
         let e = io::Error::last_os_error();
         match e.raw_os_error() {
             Some(libc::EINTR) => continue,
@@ -91,7 +91,7 @@ source = source[:start] + """pub fn open_exclusive(path: &Path) -> io::Result<Fi
     Ok(file)
 }
 """ + source[end:]
-android.write_text(source)
+android.write_text(source.replace('use std::os::fd::AsRawFd;\n', '') if '.as_raw_fd()' not in source else source)
 platform = p.with_name("mod.rs")
 source = platform.read_text()
 assert source.count("mod unix;\n") == 1
