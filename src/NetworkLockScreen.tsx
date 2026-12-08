@@ -1,9 +1,9 @@
 import React,{useState,useRef,useCallback} from 'react';
-import {AppState,NativeModules,View} from 'react-native';
+import {AppState,NativeModules} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
-import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI} from './Design';
+import {Action,Copy,ErrorText,Row,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {errorText,useToolVisible} from './ToolCommon';
 const native=NativeModules.QToolsNetworkLock;
@@ -24,7 +24,7 @@ export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'Netw
    else if(result.cleanup==='CHANGED_EXTERNALLY'){setNotice('Assistant changed externally. Your newer setting was preserved.');if(result.error)setError('Launch failed: '+result.error);}
    else if(target==='recover')setNotice('Original assistant restored.');
    else if(result.error)setError('Launch failed: '+result.error);
-   else if(result.requested)setNotice('Launch requested via '+result.trigger+'. Confirm the correct Vivo screen opened. Assistant restored.');
+   else if(result.requested)setNotice('Check that the network screen opened.');
    if(result.error&&result.cleanup==='FAILED')setError('Launch error: '+result.error+' · Assistant recovery required.');
   }catch(e){setError(errorText(e));}
   finally{locked.current=false;setBusy(false);void refresh();}
@@ -33,19 +33,15 @@ export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'Netw
  const daemon=status?.provider==='daemon';
  const connected=status?.connected??status?.shizuku??false;
  const canOpen=!!status?.owner&&connected&&!status.recovery&&!working&&!status.monitoring;
+ function open(target:'rat'|'band'){showDialog(target==='rat'?'Open NR Lock?':'Open Band Lock?','Network changes may interrupt calls, mobile data, SMS and emergency service. QTools temporarily changes and restores the system assistant.',[{text:'Cancel',style:'cancel'},{text:'Open',onPress:()=>void run(target)}]);}
  return <PageScroll>
-  <Surface><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="network" size={28}/><View style={{flex:1}}><Copy style={{fontWeight:'700',fontSize:19}}>Network Lock</Copy><Copy muted style={{fontSize:12}}>Vivo / iQOO native controls</Copy></View></View>
-  <Divider/><Row title={daemon?'QTools Daemon':'Shizuku'} subtitle={!status?'Checking…':connected?'Connected · UID 2000':daemon?'Activate daemon in Settings':'Wireless debugging authorization required'} tail={<Action title="Providers" disabled={working} onPress={()=>navigation.navigate('PrivilegeProvider')}/>}/>
-  {status?.monitoring?<Copy muted>Stop FPS monitoring before opening Network Lock.</Copy>:null}
-  <Row title="NetworkState" subtitle={status?.version??(status?'Package unavailable':'Checking…')}/>
-  <Row title="Secure settings" subtitle={status?.secure?'Granted · may persist after launch':'Granted when you tap a lock option'}/>
-  {status&&!status.owner?<Copy style={{color:p.warning}}>Only Android 9+ owner user is supported.</Copy>:null}</Surface>
-  <Copy muted style={{fontSize:12}}>Tap to open directly. QTools temporarily changes and restores the system assistant. Network changes may interrupt mobile data, calls, SMS and emergency service.</Copy>
-  <Surface><Row title="NR Lock" icon="network" subtitle={'com.vivo.networkstate.RATLockActivity'+(status&&!status.rat?' · Unavailable on this firmware':'')} disabled={!canOpen||!status?.rat} onPress={()=>void run('rat')}/><Divider/><Row title="Band Lock" icon="sliders" subtitle={'com.vivo.networkstate.BandLockActivity'+(status&&!status.band?' · Unavailable on this firmware':'')} disabled={!canOpen||!status?.band} onPress={()=>void run('band')}/></Surface>
-  <Surface><Row title="Assistant recovery" icon="shield" subtitle={status?.busy?'Assistant transaction in progress':status?.recovery?'Recovery required — launches blocked':status?'No pending recovery':'Checking…'} tail={<Glyph name={status?.recovery?'info':'check'} color={status?.recovery?p.danger:p.good}/>}/>
-  {status?.recovery&&!status.busy?<Action title="Restore previous assistant" disabled={working} onPress={()=>showDialog('Restore assistant?','Restore only the assistant value saved before the launch. A newer external assistant choice is preserved.',[{text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void run('recover')}])}/>:null}
-  <Action title="Refresh status" disabled={working} onPress={()=>void refresh()}/></Surface>
-  {working?<Copy muted>Request in progress…</Copy>:null}<ErrorText text={error}/>{notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}
-  <Copy muted style={{fontSize:12}}>Experimental and firmware-dependent. A request is not proof of actual display. Undo any network locks in the Vivo interface. To remove QTools’ secure-settings permission, use authorized ADB after resolving any pending recovery; see the project documentation.</Copy>
+  <Surface><Row title="NR Lock" icon="network" disabled={!canOpen||!status?.rat} onPress={()=>open('rat')}/></Surface>
+  <Surface><Row title="Band Lock" icon="sliders" disabled={!canOpen||!status?.band} onPress={()=>open('band')}/></Surface>
+  {status?.recovery?<Surface><Action title="Recovery" disabled={working||!connected} onPress={()=>showDialog('Restore assistant?','Restore the assistant saved before launch. A newer external choice is preserved.',[{text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void run('recover')}])}/></Surface>:null}
+  {status&&!connected?<Action title="Connect access" disabled={working} onPress={()=>navigation.navigate('PrivilegeProvider')}/>:null}
+  {status?.monitoring?<Copy muted>Stop FPS monitoring first.</Copy>:null}
+  {status&&!status.owner?<Copy style={{color:p.warning}}>Only the device owner is supported.</Copy>:null}
+  {status&&connected&&(!status.rat||!status.band)?<Copy muted>Some options are unavailable on this device.</Copy>:null}
+  {working?<Copy muted>Opening…</Copy>:null}<ErrorText text={error}/>{notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}
  </PageScroll>;
 }

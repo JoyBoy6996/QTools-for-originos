@@ -1,3 +1,4 @@
+import {accessMessage} from './UIModel';
 import React,{createContext,useContext,useEffect,useState,useRef,useCallback} from 'react';
 import {AccessibilityInfo,NativeModules,Pressable,Text,View,StyleSheet,useColorScheme,ActivityIndicator,StyleProp,ViewStyle,TextStyle,Modal,ScrollView,useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -84,7 +85,7 @@ export function Action({title,onPress,disabled=false,primary=false,icon}:{title:
 export function Row({title,subtitle,icon,onPress,tail,disabled=false}:{title:string;subtitle?:string;icon?:string;onPress?:()=>void;tail?:React.ReactNode;disabled?:boolean}){const {p,tap}=useUI();const content=<>{icon?<Glyph name={icon}/>:null}<View style={{flex:1,gap:3}}><Copy style={{fontWeight:'600'}}>{title}</Copy>{subtitle?<Copy muted style={{fontSize:12}}>{subtitle}</Copy>:null}</View>{tail}{onPress?<Glyph name="next" size={18} color={p.muted}/>:null}</>;return onPress?<Pressable accessibilityRole="button" disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>[styles.row,{opacity:disabled ? .45 : pressed ? .65 : 1}]}>{content}</Pressable>:<View style={styles.row}>{content}</View>;}
 export function Divider(){const {p}=useUI();return <View style={{height:StyleSheet.hairlineWidth,backgroundColor:p.line}}/>;}
 export function Loading({text='Loading…'}:{text?:string}){const {p}=useUI();return <View style={{padding:24,gap:10,alignItems:'center'}}><ActivityIndicator color={p.accent}/><Copy muted>{text}</Copy></View>;}
-export function ErrorText({text}:{text?:string|null}){const {p}=useUI();return text?<Copy style={{color:p.danger}}>{text}</Copy>:null;}
+export function ErrorText({text}:{text?:string|null}){const {p}=useUI();return text?<Copy style={{color:p.danger}}>{accessMessage(text)}</Copy>:null;}
 const styles=StyleSheet.create({row:{minHeight:52,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:8}});
 
 /** A shared app-owned dialog. Android permission and file-picker screens remain system-owned. */

@@ -81,7 +81,7 @@ assert.ok(toolModule.includes('packages=ToolsAccess')&&toolModule.includes('shel
 assert.ok(toolModule.includes('releaseShellInternal()'));
 assert.ok(read('native/QToolsPackage.kt').includes('QToolsUtilities(context)'));
 assert.ok(read('scripts/bootstrap.sh').includes('assets/uad/'));
-assert.ok(read('src/UIModel.ts').includes("'√−1'")&&read('native/VisualReport.kt').includes('"√−1"'));
+assert.ok(read('src/UIModel.ts').includes("'-'")&&read('native/VisualReport.kt').includes('"-"'));
 console.log('PASS: advanced tool routes, native policy, verified APK backups, installer sessions, fixed shell limits and display-only missing values (static checks)');
 
 const overlayView=read('native/FpsOverlayService.kt'),overlaySettings=read('native/OverlaySettings.kt');
@@ -178,7 +178,7 @@ assert.ok(recoveryAidl.includes('String stopAllDaemons() = 1;')&&activationServi
 assert.ok(recoveryPolicy.includes('processName==name')&&recoveryPolicy.includes('it=="2000"')&&recoveryPolicy.includes('app_process64'));
 assert.ok(recoveryEngine.includes('actual==expected')&&recoveryEngine.includes('OsConstants.SIGTERM')&&recoveryEngine.includes('OsConstants.SIGKILL')&&recoveryEngine.includes('survivors.isEmpty()'));
 assert.ok(module.includes('forceStopDaemons(consent:Boolean')&&module.includes('check(consent)')&&module.includes('service.stopAllDaemons()')&&module.includes('daemon_activation_v2'));
-assert.ok(providerUI.includes('Force stop all QTools daemons')&&providerUI.includes('bridge.forceStopDaemons(true)')&&!daemonWire.includes('stopAllDaemons'));
+assert.ok(providerUI.includes('Recover Domain?')&&providerUI.includes('bridge.forceStopDaemons(true)')&&!daemonWire.includes('stopAllDaemons'));
 console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
 
 assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
@@ -187,7 +187,7 @@ assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('com
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
-assert.ok(homeDashboard.includes('title="Privilege Access"')&&homeDashboard.indexOf('title="Privilege Access"')<homeDashboard.indexOf('title="Processor & graphics"'));
+assert.ok(homeDashboard.includes('title="Access"')&&homeDashboard.indexOf('title="Access"')<homeDashboard.indexOf('title="Hardware"'));
 assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
 assert.ok(rootDashboard.includes("providerReady?'Active':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
 assert.ok(screens.includes('function useHomePrivilege()')&&screens.includes('providerStatus?.connected===true&&providerStatus?.authorized===true'));
@@ -259,3 +259,7 @@ assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFil
 assert.ok(!fileManagerUI.includes('prefs.dual')&&!fileManagerUI.includes('categories.map(')&&!fileManagerUI.includes('title="Remove bookmark"'));
 assert.ok(fileManagerUI.includes('HatchZipPanel')&&fileManagerUI.includes('Open in HatchZip'));
 assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absolutePath,state.absolutePath)')&&read('rust/qtools-hatch-worker.rs').includes('session::begin(&job,&paths,out.clone(),keep,None)'));
+
+assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
+assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
+assert.ok(screens.includes("cards.slice().sort(")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));

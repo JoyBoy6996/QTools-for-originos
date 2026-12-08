@@ -57,7 +57,7 @@ function Navigator(){
  <Stack.Screen name="Overlay" component={OverlayPage} options={{title:'Overlay customization'}}/>
  <Stack.Screen name="Appearance" component={AppearancePage} options={{title:'Appearance'}}/>
  <Stack.Screen name="Permissions" component={PermissionsPage}/>
- <Stack.Screen name="PrivilegeProvider" component={PrivilegeProviderPage} options={{title:'Privilege provider'}}/>
+ <Stack.Screen name="PrivilegeProvider" component={PrivilegeProviderPage} options={{title:'Access'}}/>
  <Stack.Screen name="Diagnostics" component={DiagnosticsPage} options={{title:'Advanced diagnostics'}}/>
  </Stack.Navigator>
  </NavigationContainer></>;
