@@ -100,7 +100,7 @@ const networkTargets=read('native/NetworkLockTargets.kt');
 assert.ok(networkModule.includes('RAT(NetworkLockTargets.NR)')&&networkModule.includes('BAND(NetworkLockTargets.BAND)')&&networkTargets.includes('NR="RATLockActivity"')&&networkTargets.includes('BAND="BandLockActivity"')&&!networkTargets.includes('BandLockExtActivity'));
 assert.ok(networkModule.includes('noBackupFilesDir')&&networkModule.includes('active.compareAndSet(false,true)'));
 assert.ok(networkTransaction.includes('finally {cleanup=recover(store)}'));
-assert.ok(networkScreen.includes('Restore previous assistant')&&app.includes('checkNetworkRecovery'));
+assert.ok(networkScreen.includes('Restore assistant?')&&networkScreen.includes("run('recover')")&&app.includes('checkNetworkRecovery'));
 console.log('PASS: network lock route, fixed targets, serialized transaction and private recovery wiring');
 
 const refresh=read('native/RmsController.kt'),refreshPolicy=read('native/RefreshRatePolicy.kt'),refreshUI=read('src/RefreshRateScreen.tsx'),refreshReceiver=read('native/RefreshRateReceiver.kt');
@@ -164,7 +164,7 @@ assert.ok(packageContext.includes('ctx.applicationInfo.uid==owner&&ctx.applicati
 assert.ok(packageProxy.includes('package.chunk')&&packageProxy.includes('package.dbCommit')&&dbUpload.includes('out.size()==size'));
 assert.ok(toolModule.includes('DaemonProvider.selected(context))daemonPackages()')&&toolModule.includes('DaemonProvider.endGame()'));
 assert.ok(networkModule.includes('NetworkLockTransaction.launch(store')&&networkModule.includes('NetworkLockTransaction.recover(store)')&&networkModule.includes('call("network.grant")'));
-assert.ok(manager.includes('daemon={daemon}')&&networkScreen.includes("status?.provider==='daemon'"));
+assert.ok(manager.includes('daemon={daemon}')&&networkScreen.includes('status?.connected'));
 assert.ok(!daemonWire.includes('"shell"')&&!daemonWire.includes('"exec"'));
 console.log('PASS: typed package/network daemon integration and existing protection/recovery paths');
 
@@ -183,7 +183,7 @@ console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
 
 assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
 assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes('shizukuOnly')&&shellScreen.includes('Shizuku disconnected'));
-assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('com.vivo.networkstate.RATLockActivity')&&networkScreen.includes("onPress={()=>void run('rat')}")&&networkScreen.includes("onPress={()=>void run('band')}")&&!networkScreen.includes('Open RAT Lock?'));
+assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('title="Band Lock"')&&networkScreen.includes("onPress={()=>open('rat')}")&&networkScreen.includes("onPress={()=>open('band')}")&&networkScreen.includes("native.launch(target,true)"));
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
@@ -198,7 +198,7 @@ console.log('PASS: Alpha 6 provider status, direct OEM activities, recovery comp
 assert.ok(controller.includes('providerPending.current=true')&&controller.includes('providerGeneration.current')&&controller.includes("['Home','GameMode','PrivilegeProvider'].includes(tab)"));
 assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
 assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
-assert.ok(networkScreen.indexOf('Tap to open directly.')<networkScreen.indexOf('title="NR Lock"'));
+assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("onPress:()=>void run(target)"));
 assert.ok(providerUI.includes('shizukuStatus')&&providerUI.includes('void q.refreshProviderStatus()'));
 
 
@@ -263,3 +263,7 @@ assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absol
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
 assert.ok(screens.includes("cards.slice().sort(")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+
+const hatchPanelRefined=read('src/HatchZipPanel.tsx');
+assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes('chooseDestination')&&hatchPanelRefined.includes('autoPlan.current!==planKey'));
+assert.ok(read('rust/qtools-hatch-worker.rs').includes('Storage does not enforce exclusive archive locks')&&read('scripts/patch-hatchzip-android.py').includes('qtools_ofd_lock'));
