@@ -40,7 +40,7 @@ internal object ApkManifestMergePolicy{
    if(scope=="application"&&n.getName()=="meta-data"&&name(n) in ignoredMeta)return
    if(name(n)==null){require(!strict){"Unsupported unnamed "+scope+"/"+n.getName()};return}
    val key=named(n,scope,base.pkg);val sig=canonical(n)
-   val old=expected.putIfAbsent(key,sig);require(old==null||old==sig){"Conflicting manifest declaration: $key"}
+   val old=expected.putIfAbsent(key,sig);require(old==null||old==sig){"Conflicting manifest declaration: $key (different values or attributes across APK modules)"}
   }
   for(n in children(br))if(n.getName() in rootTags)include(n,"manifest",false)
   for(n in children(ba))if(n.getName() in appTags)include(n,"application",false)
@@ -67,7 +67,20 @@ internal object ApkManifestMergePolicy{
     }
    }
    for(n in children(app)){
-    require(part.feature&&n.getName() in appTags){"Unsupported module application element: "+part.name+" / "+n.getName()}
+    // Configuration splits may carry named application metadata. Preserve it with
+    // the same conflict and readback checks as feature metadata. Do not admit
+    // executable components or other application declarations from config splits.
+    val tag=n.getName()
+    require(tag=="meta-data"||part.feature&&tag in appTags){"Unsupported module application element: "+part.name+" / "+tag}
+    if(tag=="meta-data"){
+     val key=name(n)?:error("Unnamed application metadata: "+part.name)
+     if(key in ignoredMeta)continue
+     require(key.isNotBlank()&&children(n).none()){"Malformed application metadata: "+part.name+" / "+key}
+     val value=n.searchAttribute(NS,"value")
+     val resource=n.searchAttribute(NS,"resource")
+     require((value!=null) xor (resource!=null)){"Metadata must declare exactly one value or resource: "+part.name+" / "+key}
+     if(resource!=null)require(resource.getValueType()==ValueType.REFERENCE){"Invalid metadata resource reference: "+part.name+" / "+key}
+    }
     include(n,"application",true)
    }
   }

@@ -8,14 +8,45 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 class ApkSetPipelineTest{
- private fun fixture(file:File,split:String?,version:Int=7){
+ private fun fixture(file:File,split:String?,version:Int=7,metadata:String?=null,metadataValue:String="enabled",component:Boolean=false){
   val a=ApkModule();a.setLoadDefaultFramework(false)
   try{
    val m=AndroidManifestBlock();a.setManifest(m);m.setPackageName("com.example.setfixture");m.setVersionCode(version);m.setMinSdkVersion(24);m.setTargetSdkVersion(28)
    if(split==null){m.setApplicationLabel("Set fixture");m.getOrCreateMainActivity("com.example.setfixture.MainActivity")}
    else{m.setSplit(split,true);m.getOrCreateApplicationElement();if(split=="feature.camera"){m.getOrCreateActivity("com.example.setfixture.CameraActivity",false);m.addUsesPermission("android.permission.CAMERA")}}
+   if(metadata!=null){
+    val entry=m.getOrCreateNamedElement(com.reandroid.app.AndroidManifest.PATH_APPLICATION_META_DATA,metadata)
+    entry.getOrCreateAndroidAttribute("value",com.reandroid.app.AndroidManifest.ID_value).setValueAsString(metadataValue)
+   }
+   if(component)m.getOrCreateActivity("com.example.setfixture.UnexpectedActivity",false)
    ApkEditorEngine.write(a,file)
   }finally{a.close()}
+ }
+ @Test fun configurationMetadataIsPreservedAndConflictsRejected(){
+  val dir=kotlin.io.path.createTempDirectory("apk-config-meta").toFile()
+  val key="com.example.setfixture.config_metadata"
+  val ns="http://schemas.android.com/apk/res/android"
+  try{
+   val base=File(dir,"base.apk");fixture(base,null,metadata=key)
+   val identical=File(dir,"identical.apk");fixture(identical,"config.en",metadata=key)
+   val additional=File(dir,"additional.apk");fixture(additional,"config.arm64_v8a",metadata="com.example.setfixture.extra")
+   val delivery=File(dir,"delivery.apk");fixture(delivery,"config.xxhdpi",metadata="com.android.vending.splits")
+   val output=File(dir,"merged.apk")
+   ApkMergeEngine.merge(listOf(base,identical,additional,delivery),output)
+   ApkEditorEngine.open(output){a->
+    val m=a.getAndroidManifest()
+    val path=com.reandroid.app.AndroidManifest.PATH_APPLICATION_META_DATA
+    assertEquals("enabled",m.getNamedElement(path,key).searchAttribute(ns,"value").getValueAsString())
+    assertEquals("enabled",m.getNamedElement(path,"com.example.setfixture.extra").searchAttribute(ns,"value").getValueAsString())
+    assertNull(m.getNamedElement(path,"com.android.vending.splits"))
+   }
+   val conflict=File(dir,"conflict.apk");fixture(conflict,"config.fr",metadata=key,metadataValue="different")
+   val error=runCatching{ApkMergeEngine.merge(listOf(base,conflict),File(dir,"conflict-out.apk"))}.exceptionOrNull()
+   assertTrue(error?.message.orEmpty().contains("Conflicting manifest declaration"))
+   val invalid=File(dir,"invalid.apk");fixture(invalid,"config.de",component=true)
+   val invalidError=runCatching{ApkMergeEngine.merge(listOf(base,invalid),File(dir,"invalid-out.apk"))}.exceptionOrNull()
+   assertTrue(invalidError?.message.orEmpty().contains("Unsupported module application element"))
+  }finally{dir.deleteRecursively()}
  }
  @Test fun splitMetadataAndSigning(){
   val dir=kotlin.io.path.createTempDirectory("apk-set-sign").toFile();val pass="test-only-password".toCharArray()
