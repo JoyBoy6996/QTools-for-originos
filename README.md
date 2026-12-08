@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/qtools_icon.png" alt="QTools logo" width="144"></p>
+<p align="center"><img src="assets/qtools_icon.webp" alt="QTools logo" width="144"></p>
 
 # QTools for OriginOS
 

@@ -65,6 +65,13 @@ jobs:
           for index, block in enumerate(blocks):
               compile(block.split('\nPY\n', 1)[0], f'bootstrap-block-{index}', 'exec')
           PY
+      - name: Ensure launcher image decoder
+        run: |
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+          test "$(identify -format '%wx%h' assets/qtools_icon.webp)" = '192x192'
       - name: Generate Android project
         run: bash scripts/bootstrap.sh
       - name: Record dependency security audit
@@ -149,11 +156,16 @@ jobs:
           icons.update(re.findall(r"^application:.*? icon='([^']+)'", badging, re.M))
           if not icons:
               raise SystemExit('No launcher icon found in APK metadata')
-          source = Path('assets/qtools_icon.png').read_bytes()
+          source_path = Path('generated/assets/qtools_icon.png')
+          source = source_path.read_bytes()
+          import subprocess
+          def pixels(path):
+              return subprocess.check_output(['convert', str(path), '-alpha', 'on', '-depth', '8', 'rgba:-'])
+          assert pixels(Path('assets/qtools_icon.webp')) == pixels(source_path), 'Generated icon differs from approved artwork'
           with ZipFile(sys.argv[1]) as apk:
-              assert source[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', source[16:24]) == (512, 512)
+              assert source[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', source[16:24]) == (192, 192)
               # AAPT can re-encode PNGs. Prefer exact bytes; otherwise compare decoded pixels.
-              import subprocess, tempfile
+              import tempfile
               for icon in sorted(icons):
                   if icon not in apk.namelist():
                       continue
@@ -168,9 +180,7 @@ jobs:
                       b = Path(tmp) / 'candidate.png'
                       a.write_bytes(source)
                       b.write_bytes(candidate)
-                      def pixels(path):
-                          return subprocess.check_output(['convert', str(path), '-alpha', 'on', '-depth', '8', 'rgba:-'])
-                      if struct.unpack('>II', candidate[16:24]) == (512, 512) and pixels(a) == pixels(b):
+                      if struct.unpack('>II', candidate[16:24]) == (192, 192) and pixels(a) == pixels(b):
                           print(f'QTools launcher icon pixels verified: {icon}')
                           break
               else:
