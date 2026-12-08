@@ -43,7 +43,8 @@ export function fpsSeries(s:ReportSession,interval=false):Series{
   return {start,end:Math.min(end,finite(p.endMs)?p.endMs:start+w),avg:v,min:interval&&finite(p.minMs)&&p.minMs>0?p.minMs:v,max:interval&&finite(p.peakMs)&&p.peakMs>0?p.peakMs:v,count:p.count??1,observedMs:p.observedMs};
  }).filter(p=>p.start>=0&&p.end>p.start);
  points.sort((a,b)=>a.start-b.start);
- return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:interval?undefined:finite(s.sampleStatistics?.minimum)?s.sampleStatistics.minimum:finite(s.minimum)?s.minimum:undefined,max:interval?undefined:finite(s.sampleStatistics?.maximum)?s.sampleStatistics.maximum:finite(s.maximum)?s.maximum:undefined,coveredMs:s.observedMs};
+ const minimum=s.sampleStatistics?.minimum,maximum=s.sampleStatistics?.maximum;
+ return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:interval?undefined:finite(minimum)?minimum:finite(s.minimum)?s.minimum:undefined,max:interval?undefined:finite(maximum)?maximum:finite(s.maximum)?s.maximum:undefined,coveredMs:s.observedMs};
 }
 const nonNull=<T>(x:T|null):x is T=>x!==null;
 function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{

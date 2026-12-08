@@ -20,6 +20,12 @@ assert.deepEqual(renderRuns(fps,{start:0,end:5000},1).map(r=>r.map(p=>p.avg)),[[
 assert.equal(reportSummary(item)[1].value,'30.0');
 assert.equal(reportSummary(item)[3].value,'18.0');
 assert.equal(reportSummary(item)[4].value,'22.0');
+assert.equal(fps.min,30);assert.equal(fps.max,120);
+assert.equal(fpsSeries({...item,sampleStatistics:undefined}).min,3);
+assert.equal(fpsSeries({...item,sampleStatistics:undefined}).max,130);
+assert.equal(fpsSeries({...item,sampleStatistics:{count:0,minimum:null,maximum:null}}).min,3);
+assert.equal(fpsSeries({...item,sampleStatistics:{count:0,minimum:null,maximum:null}}).max,130);
+assert.equal(interval.min,undefined);assert.equal(interval.max,undefined);
 const partial={...item,detailStoredThrough:2};
 assert.equal(hasDetailedFps(partial),false);
 assert.equal(fpsSeries(partial).points[0].avg,60);
