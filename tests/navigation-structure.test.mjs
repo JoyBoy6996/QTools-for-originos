@@ -208,7 +208,10 @@ assert.ok(read('native/QToolsPackage.kt').includes('RamMonitorModule(context)'))
 assert.ok(daemonWire.includes('"ram.processes","ram.boost"')&&daemonMain.includes('"ram.boost"->'));
 assert.ok(ramEngine.includes('listOf("/system/bin/am","kill-all")')&&!ramEngine.includes('force-stop')&&!ramEngine.includes('trim-caches'));
 assert.ok(ramModule.includes('check(consent)')&&ramModule.includes('foreground();idleMonitor()')&&ramModule.includes('DaemonProvider.beginGame()'));
-assert.ok(ramUI.includes('clearInterval(memTimer)')&&ramUI.includes('clearInterval(procTimer)')&&ramUI.includes('native.quickBoost(true)'));
+assert.ok(ramUI.includes('memLoop.dispose()')&&ramUI.includes('procLoop.dispose()')&&ramUI.includes('native.quickBoost(true)'));
+assert.ok(ramUI.includes('memLoop.setActive(state===\'active\')')&&ramUI.includes('procLoop.setActive(state===\'active\')'));
+const visiblePollingSource=read('src/VisiblePolling.ts');
+assert.ok(visiblePollingSource.includes('if(!next)clear()')&&visiblePollingSource.includes('function dispose(){closed=true;active=false;clear();}'));
 console.log('PASS: eighth tool route, bounded native RAM operations and explicit Quick Boost');
 
 assert.ok(ramUI.includes('confirming.current=true')&&ramUI.includes('||confirming.current)return')&&ramUI.includes('onPress={confirmBoost}'));
