@@ -51,6 +51,20 @@ class RecordingTimelineTest {
         assertEquals(end.frames,all.sumOf{it.frames});assertEquals(30.0,all[800].fps,0.0001)
         assertEquals(end,r.snapshot())
     }
+    @Test fun committedPagesCanBeEvictedWithoutChangingStats(){
+        val t=RecordingTimeline()
+        for(i in 0..299)t.add("game",i*1_000_000_000L,(i+1)*1_000_000_000L)
+        t.finish(300000)
+        val before=t.stats()
+        val suffix=t.page(256,300)
+        t.acknowledge(256);t.acknowledge(256);t.acknowledge(10)
+        assertEquals(before,t.stats());assertEquals(300,t.through())
+        assertEquals(suffix,t.page(256,300))
+        try{t.page(0,1);fail("Evicted page looked like a missing sample")}catch(_:IllegalArgumentException){}
+        try{t.acknowledge(301);fail("Future data acknowledged")}catch(_:IllegalArgumentException){}
+        t.clear();t.add("new",0,1_000_000_000L);t.finish(1000)
+        assertEquals(1,t.page(0,1).size)
+    }
     @Test fun capDoesNotStopSummaryAndPagesRemainBounded(){
         val t=RecordingTimeline()
         for(i in 0..7200)t.add("game",i*1_000_000_000L,(i+1)*1_000_000_000L)

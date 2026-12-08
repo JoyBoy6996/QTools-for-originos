@@ -75,6 +75,17 @@ class PerformanceRecordingTest {
         assertTrue(s.getLong("bucketMs")>500)
         assertFalse(s.getJSONObject("series").has("gpuUsage"))
     }
+    @Test fun releaseOnlyAfterTerminalSave(){
+        val t=SessionTelemetry()
+        t.begin("a",1000,JSONObject())
+        t.sample("a",1000,raw("gpuFrequency" to 500.0))
+        t.releaseSaved("a");assertNotNull(t.snapshot("a"))
+        t.advance("a",1000,true)
+        t.releaseSaved("other");assertNotNull(t.snapshot("a"))
+        t.releaseSaved("a");assertNull(t.snapshot("a"))
+        t.begin("b",2000,JSONObject())
+        assertNotNull(t.snapshot("b"))
+    }
     @Test fun gapsAndSignChangesAreNotIntegrated(){
         val t=SessionTelemetry()
         t.begin("a",1000,JSONObject())

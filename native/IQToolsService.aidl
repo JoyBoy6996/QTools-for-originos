@@ -12,5 +12,6 @@ interface IQToolsService {
  String recordingStart(int minutes) = 9;
  String recordingStop() = 10;
  String recordingDetail(String id, int from, int until) = 11;
+ void acknowledgeRecordingDetail(String id, int until) = 12;
  void destroy() = 16777114;
 }

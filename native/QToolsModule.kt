@@ -131,7 +131,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qtools")
-        .version(13)
+        .version(14)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed && pending==null && OverlayRuntime.reading==null) return
@@ -642,9 +642,14 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 copy.put("detailStoredThrough",cursor)
             }
             historyStore.saveRecording(copy, status,pages)
+            // Never discard daemon data before the transaction has committed.
+            if(copy.optInt("detailVersion")==1&&copy.optInt("detailStoredThrough")>0){
+                try{monitorRemote?.acknowledgeRecordingDetail(id,copy.getInt("detailStoredThrough"))}catch(_:Exception){}
+            }
             lastRecordingId = id; lastRecordingWrite = now
             if (terminal) {
                 savedFinalId = id
+                telemetry.releaseSaved(id)
                 if(status=="completed")try{iconWorker.execute{CompletionNotice.post(context,copy)}}catch(_:Exception){}
             }
             historyError = null

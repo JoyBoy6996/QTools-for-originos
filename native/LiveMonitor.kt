@@ -54,6 +54,7 @@ internal class LiveMonitor(
     fun recordingStop(): RecordingSnapshot? = recorder.stop()
     fun recordingSnapshot(): RecordingSnapshot? = recorder.snapshot()
     fun recordingDetail(id:String,from:Int,until:Int)=recorder.detail(id,from,until)
+    fun acknowledgeRecordingDetail(id:String,until:Int)=recorder.acknowledgeDetail(id,until)
     private val executor = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     private val foregroundExecutor = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     private var foregroundTask: ScheduledFuture<*>? = null

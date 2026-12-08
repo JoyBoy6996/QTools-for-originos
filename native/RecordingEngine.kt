@@ -127,6 +127,10 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         return timeline.page(from,until)
     }
 
+    @Synchronized fun acknowledgeDetail(recordId:String,until:Int){
+        check(id.isNotEmpty()&&id==recordId){"Recording changed"}
+        timeline.acknowledge(until)
+    }
     @Synchronized fun snapshot(): RecordingSnapshot? {
         if (id.isEmpty()) return null
         val now = timerClock()

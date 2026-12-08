@@ -60,7 +60,12 @@ internal class FrameTracker {
     }
 
     fun accept(raw: List<Long>, onInterval: ((Long, Long) -> Unit)? = null) {
-        val times = raw.filter { it > 0 && it != Long.MAX_VALUE }.distinct().sorted()
+        // The service already supplies sorted distinct timestamps. Preserve the
+        // defensive fallback for injected tests and noncanonical providers.
+        var canonical=true
+        var lastRaw=0L
+        for(time in raw){if(time<=lastRaw||time==Long.MAX_VALUE){canonical=false;break};lastRaw=time}
+        val times=if(canonical)raw else raw.filter { it > 0 && it != Long.MAX_VALUE }.distinct().sorted()
         if (times.isEmpty()) { fps = null; return }
         val old = previous
         if (old == null) {

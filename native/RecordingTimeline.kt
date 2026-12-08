@@ -37,13 +37,14 @@ internal class RecordingTimeline {
     private val sealed=TreeMap<Int,Point>()
     private var open:Bin?=null
     private var through=0
+    private var acknowledged=0
     private var previousEnd:Long?=null
     private var previousPkg:String?=null
     private var segment=0L
     private var n=0L;private var mean=0.0;private var m2=0.0
     private var minimum:Double?=null;private var maximum:Double?=null
     fun clear(){
-        sealed.clear();open=null;through=0;previousEnd=null;previousPkg=null;segment=0
+        sealed.clear();open=null;through=0;acknowledged=0;previousEnd=null;previousPkg=null;segment=0
         n=0;mean=0.0;m2=0.0;minimum=null;maximum=null
     }
     fun discontinuity(){if(previousEnd!=null){segment++;previousEnd=null;previousPkg=null}}
@@ -79,8 +80,15 @@ internal class RecordingTimeline {
     }
     fun through()=through
     fun stats()=Stats(n,minimum,maximum,if(n>1&&mean>0)100*sqrt((m2/n).coerceAtLeast(0.0))/mean else null)
+    /** Only call after the app commits contiguous pages to durable history. */
+    fun acknowledge(until:Int){
+        require(until in 0..through)
+        if(until<=acknowledged)return
+        sealed.headMap(until,false).clear()
+        acknowledged=until
+    }
     fun page(from:Int,until:Int):List<Point>{
-        require(from>=0&&until>=from&&until<=through&&until-from<=PAGE)
+        require(from>=acknowledged&&until>=from&&until<=through&&until-from<=PAGE)
         return sealed.subMap(from,true,until,false).values.toList()
     }
 }

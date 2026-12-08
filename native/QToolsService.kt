@@ -41,6 +41,7 @@ class QToolsService : IQToolsService.Stub() {
         return JSONObject().put("id",id).put("from",from).put("until",until)
             .put("points",JSONArray(points.map { p->JSONArray(listOf(p.index,p.frames,p.observedMs,p.minMs,p.peakMs,p.firstMs,p.lastMs,p.coverageMs,p.segment,p.valid,p.packageName?:JSONObject.NULL)) })).toString()
     }
+    override fun acknowledgeRecordingDetail(id:String,until:Int){monitor.acknowledgeRecordingDetail(id,until)}
     override fun monitorSnapshot(): String = monitor.current().asJson()
     override fun stopMonitoring(): String {
         val stopped = monitor.stop()

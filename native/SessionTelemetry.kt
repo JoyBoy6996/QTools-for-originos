@@ -131,6 +131,12 @@ internal class SessionTelemetry(private val capacity:Int=240){
         }
         if(tracks.values.sumOf { it.bins.size }>18000)coarsen(width*capacity)
     }
+    /** Release only after the terminal session transaction succeeds. */
+    @Synchronized fun releaseSaved(recordId:String){
+        if(id!=recordId||active)return
+        tracks.clear();pending.clear();clusters.clear();lastQueued.clear()
+        metadata=JSONObject();events=JSONArray();previousPower=null;id=""
+    }
     @Synchronized fun snapshot(recordId:String):JSONObject?{
         if(id!=recordId)return null
         fun round(v:Double)=kotlin.math.round(v*1000)/1000
