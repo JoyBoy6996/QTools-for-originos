@@ -150,7 +150,7 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
   require(path.substringAfterLast('.').lowercase() in setOf("apks","xapk","apkm")){"Select an APK set archive"}
   importSet{d->
    val container=File(d,"container.tmp")
-   try{container.outputStream().use{out->DaemonFileTransfer.copy(DaemonClient(react),path,out,ApkArchivePolicy.storageLimit(d,ApkSetValidator.MAX_SET),::checkCancel)};ApkSetImporter.unpack(container,d,::checkCancel)}
+   try{container.outputStream().use{out->DaemonFileTransfer.copy(react,path,out,ApkArchivePolicy.storageLimit(d,ApkSetValidator.MAX_SET),::checkCancel)};ApkSetImporter.unpack(container,d,::checkCancel)}
    finally{container.delete()}
   }
  }

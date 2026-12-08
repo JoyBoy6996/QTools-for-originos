@@ -217,12 +217,18 @@ assert.ok(ramUI.includes('confirming.current=true')&&ramUI.includes('||confirmin
 const apkEditor=read('native/ApkEditorModule.kt'),apkPolicy=read('native/ApkArchivePolicy.kt'),apkEngine=read('native/ApkEditorEngine.kt'),apkSigning=read('native/ApkSigningEngine.kt');
 assert.ok(app.includes('name="ApkEditor"')&&screens.includes("nav.navigate('ApkEditor')")&&read('native/QToolsPackage.kt').includes('ApkEditorModule(context)'));
 assert.ok(!apkEditor.includes('DaemonClient')&&!apkEditor.includes('Shizuku')&&!apkEngine.includes('ProcessBuilder'));
+assert.ok(apkEditor.includes('DaemonFileTransfer.copy(react,')&&apkEditor.includes('importDaemonFile'));
+const readOnlyFileTransfer=read('native/FileManagerModule.kt').split('internal object DaemonFileTransfer{')[1].split('class FileManagerModule')[0];
+assert.ok(readOnlyFileTransfer.includes('client.call("file.stat"')&&readOnlyFileTransfer.includes('client.call("file.chunk"'));
+assert.ok([...readOnlyFileTransfer.matchAll(/client\.call\("([^"]+)"/g)].every(m=>['file.stat','file.chunk'].includes(m[1])));
+assert.ok(!readOnlyFileTransfer.includes('ProcessBuilder')&&!readOnlyFileTransfer.includes('Shizuku'));
 assert.ok(apkPolicy.includes('Overlapping ZIP entries')&&apkPolicy.includes('Final APK alignment failed')&&apkSigning.includes('ApkVerifier.Builder'));
 assert.ok(apkEditor.includes('signed.state')&&apkEditor.includes('workspace.original(d)')&&apkEditor.includes('cancelCheck()'));
 console.log('PASS: APK Editor navigation, privilege isolation, archive policy and signing verification wiring');
 
 const apkSet=read('native/ApkSetModule.kt'),apkSetEngine=read('native/ApkMergeEngine.kt');
 assert.ok(app.includes('name="ApkSetEditor"')&&read('native/QToolsPackage.kt').includes('ApkSetModule(context)'));
+assert.ok(!apkSet.includes('DaemonClient')&&apkSet.includes('DaemonFileTransfer.copy(react,')&&apkSet.includes('importDaemonArchive'));
 assert.ok(apkSet.includes('ApkSetValidator.inspect')&&apkSet.includes('ApkSigningEngine.sign')&&apkSet.includes('ToolInstaller.install')&&apkSet.includes('ApkEditorGate.enter()'));
 assert.ok(apkSetEngine.includes('result.merge(a,true)')&&apkSetEngine.includes('Merged executable contents do not match inputs'));
 console.log('PASS: split editor route, shared gate, validation and installer wiring');

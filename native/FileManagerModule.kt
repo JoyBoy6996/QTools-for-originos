@@ -19,6 +19,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal object DaemonFileTransfer{
+ // Editors receive a bounded, read-only import, never a general daemon client.
+ fun copy(context:android.content.Context,path:String,out:OutputStream,limit:Long,cancel:()->Unit={}):Long=
+  copy(DaemonClient(context),path,out,limit,cancel)
  fun copy(client:DaemonClient,path:String,out:OutputStream,limit:Long,cancel:()->Unit={}):Long{
   val stat=JSONObject(client.call("file.stat",JSONObject().put("path",path)))
   require(stat.getString("kind")=="file"&&stat.getBoolean("readable")){"File unavailable"}
