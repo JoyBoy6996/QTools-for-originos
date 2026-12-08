@@ -116,7 +116,7 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   val hatchRequest=if(kind=="hatch"){
    require(hatch!=null&&sources.size==1){"Archive engine unavailable"}
    val op=a.getString("operation");require(op in setOf("inspect","plan","test","extract","resume"))
-   require(!a.optBoolean("smart")){"Smart Extract is locked pending device validation"}
+   require(!a.optBoolean("smart")||op!="extract"||a.optBoolean("consent")){"Confirm Smart Extract consumes the archive"}
    val source=sources.single();require(FileManagerPolicy.within(source,FileManagerPolicy.INTERNAL)){"Choose an archive in internal storage"}
    val r=JSONObject(a.toString()).put("archive",source).put("id",id)
    if(op in setOf("extract","plan","resume")){
@@ -361,7 +361,7 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
    "file.jobs"->synchronized(this){JSONArray(jobs.values.map{it.json()}).toString()}
    "file.result"->synchronized(this){val j=jobs[a.getString("id")]?:error("Job unavailable");require(j.state=="completed"||j.state=="cancelled"&&j.kind=="hatch");if(j.kind=="hatch")checkNotNull(j.hatchResult){"Archive result unavailable"}.toString()else{require(j.kind=="search");JSONObject().put("rows",JSONArray(j.results)).put("message",j.message).toString()}}
    "file.hatch.recoveries"->(hatch?.recoveries()?:JSONArray()).toString()
-   "file.hatch.status"->JSONObject().put("available",hatch?.available()==true).put("smartEnabled",false).toString()
+   "file.hatch.status"->JSONObject().put("available",hatch?.available()==true).put("smartEnabled",hatch?.available()==true).toString()
    "file.clear"->{jobs.entries.removeAll{it.value.state !in setOf("queued","running")};JSONArray(jobs.values.map{it.json()}).toString()}
    "file.control"->control(a)
    else->error("Unsupported file operation")

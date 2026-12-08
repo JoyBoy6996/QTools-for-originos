@@ -32,7 +32,7 @@ internal class HatchZipWorker(private val apk:String,private val state:File=File
   val rows=entries.filter{it.name.endsWith(".json")}.map{f->
    require(f.name.matches(Regex("[0-9a-f-]{36}\\.json"))&&Files.isRegularFile(f.toPath(),nofollow)&&f.length()<=1024*1024){"Invalid archive recovery record"}
    val v=JSONObject(f.readText(Charsets.UTF_8))
-   require(v.getString("id")+".json"==f.name&&v.getBoolean("keep")){"Invalid archive recovery identity"}
+   require(v.getString("id")+".json"==f.name&&v.has("keep")&&v.get("keep") is Boolean){"Invalid archive recovery identity"}
    for(key in listOf("archive","primary","output")){
     val path=FileManagerPolicy.normalize(v.getString(key)).toString()
     require(FileManagerPolicy.within(path,FileManagerPolicy.INTERNAL)&&path!=FileManagerPolicy.INTERNAL){"Invalid recovery path"}
@@ -65,10 +65,10 @@ internal class HatchZipWorker(private val apk:String,private val state:File=File
   require(!stop()){"Cancelled"}
   val source=request.getString("archive");val op=request.getString("operation")
   val target=request.optString("output")
-  if(op in setOf("extract","resume","plan"))guard(listOf(source,target),request.optString("recoveryId"))
-  require(request.optBoolean("smart")==false){"Smart Extract is locked pending device validation"}
+  if(op in setOf("extract","resume","plan"))guard(listOf(source,target),if(op=="resume")request.optString("recoveryId") else "")
+  require(!request.optBoolean("smart")||op!="extract"||request.optBoolean("consent")){"Confirm Smart Extract consumes the archive"}
   val tasks=registry(true)!!
-  require((tasks.listFiles()?.size?:0)<256){"Archive recovery registry full"}
+  require(op=="resume"||(tasks.listFiles()?.size?:0)<256){"Archive recovery registry full"}
   for(name in listOf("outputs","engine.lock")){
    val f=File(state,name)
    require(!Files.isSymbolicLink(f.toPath())){"Unsafe archive state"}
@@ -111,7 +111,12 @@ internal class HatchZipWorker(private val apk:String,private val state:File=File
     return checkNotNull(result)
    }finally{
     finished.set(true);watcher.interrupt();runCatching{process.outputStream.close()}
-    if(process.isAlive)process.destroy()
+    if(process.isAlive){
+     // Close stdin first, allowing an extraction to stop at a safe journal boundary.
+     // Do not unlink the lock or force-kill an unknown process.
+     if(op in setOf("inspect","plan","test"))process.destroy()
+     else runCatching{process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)}
+    }
    }
   }finally{binary.delete()}
  }

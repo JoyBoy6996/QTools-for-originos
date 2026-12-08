@@ -13,6 +13,7 @@ test "$(git -C "$BUILD" rev-parse HEAD)" = "$UPSTREAM"
 mkdir -p "$BUILD/crates/android/src/bin"
 cp "$ROOT/rust/qtools-hatch-worker.rs" "$BUILD/crates/android/src/bin/qtools-hatch-worker.rs"
 cd "$BUILD"
+python3 "$ROOT/scripts/patch-hatchzip-android.py" "$BUILD"
 rustup toolchain install 1.95.0 --profile minimal
 rustup target add --toolchain 1.95.0 aarch64-linux-android
 cargo +1.95.0 test --locked -p hatchzip-core -p hatchzip-driver --lib

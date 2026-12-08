@@ -258,4 +258,4 @@ assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFil
 
 assert.ok(!fileManagerUI.includes('prefs.dual')&&!fileManagerUI.includes('categories.map(')&&!fileManagerUI.includes('title="Remove bookmark"'));
 assert.ok(fileManagerUI.includes('HatchZipPanel')&&fileManagerUI.includes('Open in HatchZip'));
-assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absolutePath,state.absolutePath)')&&read('rust/qtools-hatch-worker.rs').includes('session::begin(&job,&paths,out.clone(),true,None)'));
+assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absolutePath,state.absolutePath)')&&read('rust/qtools-hatch-worker.rs').includes('session::begin(&job,&paths,out.clone(),keep,None)'));
