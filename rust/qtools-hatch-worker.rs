@@ -33,18 +33,18 @@ fn probe_truncate(dir:&Path)->Result<()>{
   f.write_all(&buf)?;f.sync_all()?;let before=f.metadata()?.blocks();
   f.set_len(0)?;f.sync_all()?;
   ensure!(f.metadata()?.len()==0&&f.metadata()?.blocks()<before,"Truncation did not release allocated blocks");
-  hatchzip_core::fsutil::sync_dir(dir)?;
+  hatchzip_core::sync_dir(dir)?;
   Ok(())
  })();
  drop(f);let cleanup=fs::remove_file(&path);result?;cleanup?;
- hatchzip_core::fsutil::sync_dir(dir)?;
+ hatchzip_core::sync_dir(dir)?;
  Ok(())
 }
 fn smart_check(job:&hatchzip_core::engine::Job,out:&Path,selected:bool)->Result<bool>{
  ensure!(job.format_name=="zip"&&job.storage.parts().len()==1&&!job.encrypted(),"Smart Extract supports unencrypted, single-volume ZIP only for now");
  ensure!(!selected,"Smart Extract requires the complete archive");
  if let Some(reason)=job.in_place_refusal(){bail!("{reason}")}
- ensure!(hatchzip_core::fsutil::same_filesystem(job.storage.primary(),out),"Source and output must share a filesystem");
+ ensure!(hatchzip_core::same_filesystem(job.storage.primary(),out),"Source and output must share a filesystem");
  let source=job.storage.primary().parent().context("Missing archive directory")?;
  let dest=out.parent().context("Missing destination directory")?;
  let _=fs::OpenOptions::new().read(true).write(true).open(job.storage.primary()).context("Archive is not writable")?;
@@ -186,6 +186,8 @@ fn execute(req:&Value,state:&Path,stop:&AtomicBool)->Result<Value>{
   let j:Value=serde_json::from_slice(&fs::read(&paths.journal)?)?;
   let done=j["done"]==true;
   check_record(&v,&primary,&out,keep,done)?;
+  // Writable open may replay truncation from the previous journal commit.
+  if !keep{ensure!(hatchzip_core::same_filesystem(&primary,&out),"Recovery storage changed");}
   ensure!((j["keep"]==true)==keep&&j["output"]==json!(out)&&j["replace"].is_null()&&j["shared"]!=true&&j["restoring"].is_null()&&j["skip_damaged"]!=true,"Unsafe recovery journal");
   let a=j["parts"].as_array().context("Missing journal volumes")?;let b=v["parts"].as_array().context("Missing saved volumes")?;
   ensure!(j["links"].as_array().is_some_and(|links|links.is_empty()),"Unexpected archive links in journal");
@@ -228,7 +230,7 @@ fn execute(req:&Value,state:&Path,stop:&AtomicBool)->Result<Value>{
   return Ok(json!({"free":plan.free,"needed":plan.normal_needs,"reserve":plan.keep_free,"fits":plan.normal_fits(),"smartNeeds":plan.in_place_needs,"smartFits":enabled&&plan.in_place_fits(),"smartEnabled":enabled,"holePunch":punch,"smartReason":reason}))
  }
  if !keep&&!resume{smart_check(&job,&out,false)?;}
- if !keep&&resume{ensure!(hatchzip_core::fsutil::same_filesystem(job.storage.primary(),&out),"Recovery storage changed");}
+
  ensure!(plan.fits,"Insufficient storage including 2 GiB reserve");
  emit(json!({"type":"progress","done":0,"total":total,"stage":"Verifying archive"}));
  if !resume||keep{session::check_sfv(&job.storage,&||stop.load(Ordering::Relaxed))?;}

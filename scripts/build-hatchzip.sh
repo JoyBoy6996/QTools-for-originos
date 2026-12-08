@@ -16,8 +16,9 @@ cd "$BUILD"
 python3 "$ROOT/scripts/patch-hatchzip-android.py" "$BUILD"
 rustup toolchain install 1.95.0 --profile minimal
 rustup target add --toolchain 1.95.0 aarch64-linux-android
-cargo +1.95.0 test --locked -p hatchzip-core -p hatchzip-driver --lib
+# Compile the external worker first to catch API visibility/type errors before running tests.
 cargo +1.95.0 build --locked -p hatchzip-android --bin qtools-hatch-worker
+cargo +1.95.0 test --locked -p hatchzip-core -p hatchzip-driver --lib
 python3 "$ROOT/tests/hatchzip-worker-test.py" "$BUILD/target/debug/qtools-hatch-worker"
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 test -n "$SDK"
