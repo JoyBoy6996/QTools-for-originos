@@ -53,6 +53,7 @@ jobs:
         run: |
           bash -n scripts/bootstrap.sh
           bash -n scripts/build-hatchzip.sh
+          python3 tests/hatchzip-elf-test.py
           bash -n scripts/start-qtools-daemon.sh
           python3 - <<'PY'
           from pathlib import Path
@@ -112,7 +113,8 @@ jobs:
               assert archive.read('assets/uad/uad_lists.json') == Path('assets/uad/uad_lists.json').read_bytes(), 'UAD database missing or changed'
               assert archive.read('assets/uad/LICENSE') == Path('assets/uad/LICENSE').read_bytes(), 'UAD license missing or changed'
               assert archive.read('assets/licenses/forcehz-MIT.txt') == Path('assets/licenses/forcehz-MIT.txt').read_bytes(), 'RMS attribution missing or changed'
-              assert archive.getinfo('assets/hatchzip/worker-arm64').file_size > 0, 'HatchZip worker missing'
+              worker = Path('generated/android/app/src/main/assets/hatchzip/worker-arm64')
+              assert archive.read('assets/hatchzip/worker-arm64') == worker.read_bytes(), 'Packaged HatchZip worker differs from validated executable'
               assert archive.read('assets/hatchzip/upstream.txt').strip() == b'b15ed3ca1132d520c8d67e94a7e6da0540887308', 'HatchZip source mismatch'
               assert archive.getinfo('assets/hatchzip/LICENSE-MIT').file_size > 0 and archive.getinfo('assets/hatchzip/LICENSE-APACHE').file_size > 0
               bundle = archive.getinfo('assets/index.android.bundle')

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "HatchZip build failed at line $LINENO (exit $?)" >&2' ERR
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UPSTREAM=b15ed3ca1132d520c8d67e94a7e6da0540887308
 BUILD="$(mktemp -d)"
@@ -33,11 +34,6 @@ mkdir -p "$OUT"
 cp "$BUILD/target/aarch64-linux-android/release/qtools-hatch-worker" "$OUT/worker-arm64"
 cp LICENSE-APACHE LICENSE-MIT "$OUT/"
 printf "%s\n" "$UPSTREAM" > "$OUT/upstream.txt"
-"$BIN/llvm-readelf" -h "$OUT/worker-arm64" | grep -q AArch64
-"$BIN/llvm-readelf" -lW "$OUT/worker-arm64" > "$BUILD/segments.txt"
-python3 - "$BUILD/segments.txt" <<'PY'
-from pathlib import Path
-import sys
-loads = [line.split() for line in Path(sys.argv[1]).read_text().splitlines() if line.lstrip().startswith('LOAD ')]
-assert loads and all(int(row[-1], 16) >= 16384 for row in loads), 'Worker ELF alignment below 16 KiB'
-PY
+echo "Validating packaged HatchZip ARM64 executable"
+python3 "$ROOT/scripts/verify-hatchzip-elf.py" "$OUT/worker-arm64"
+echo "HatchZip native build and validation passed"
