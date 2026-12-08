@@ -150,7 +150,7 @@ internal class LiveMonitor(
                     foregroundSince = reading.changedAt
                     val eligible = foreground?.takeIf { systemWide || it in autoGames.orEmpty() }
                     if (reading.epoch != lastEpoch || (eligible != null && eligible != selectedPackage)) {
-                        tracker.resetLayer(); recorder.breakTimeline()
+                        tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
                         layer = null
                         latest = 0L
                         stale = 0
@@ -190,7 +190,7 @@ internal class LiveMonitor(
                             if (values.isNotEmpty()) { prefetched = values; true } else false
                         }
                         if (replacement != layer) {
-                            tracker.resetLayer(); recorder.breakTimeline()
+                            tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
                             latest = 0L
                         }
                         layer = replacement
@@ -205,7 +205,7 @@ internal class LiveMonitor(
                                 }
                         }
                         if (replacement != null) {
-                            tracker.resetLayer(); recorder.breakTimeline()
+                            tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
                             layer = replacement
                             latest = 0L
                         }
@@ -220,7 +220,7 @@ internal class LiveMonitor(
                     if (automatic) {
                         val latestReading = gate.current(System.nanoTime())
                         if (latestReading.epoch != lastEpoch || latestReading.packageName != pkg) {
-                            tracker.resetLayer(); recorder.breakTimeline()
+                            tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
                             layer = null
                             foreground = latestReading.packageName
                             publishCurrent("paused")
@@ -249,7 +249,7 @@ internal class LiveMonitor(
             } catch (error: Exception) {
                 if (!Thread.currentThread().isInterrupted) {
                     failures++
-                    tracker.resetLayer(); recorder.breakTimeline()
+                    tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
                     layer = null
                     latest = 0L
                     publishCurrent("unavailable", error.message ?: "Sampling failed")

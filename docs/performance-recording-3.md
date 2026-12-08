@@ -1,0 +1,10 @@
+# Performance Recording 3.0
+
+- Keep the adaptive SurfaceFlinger collector and bounded live snapshot unchanged in intent.
+- Separate per-frame interval statistics from sampled FPS (one-second windows, at least 80% observed coverage and one continuous source). Report the sampled min/max and coefficient of variation; retain weighted session average, slow-tail FPS and frame-time distribution. These are explicit definitions, not claims of identical Scene formulas.
+- Stable monotonic-to-elapsed mapping avoids treating ordinary clock-read latency as a gap; a substantial elapsed clock advance marks a discontinuity.
+- Native timeline holds up to 7,200 one-second windows (two hours); immutable pages contain at most 256 window indices. The compact full-session summary remains independent and bounded. Longer sessions or incomplete detail transfer display an explicitly labelled compact timeline; the full-session statistics continue. No detail can be recovered from old recordings.
+- The app stores detail pages and session summary atomically in SQLite, preserving v1 sessions through a non-destructive v2 migration. The worker requests pages only at existing history checkpoints. No full detailed timeline is added to the Binder/daemon live snapshot or overlay.
+- Missing or mixed-source FPS windows are not drawn as zeros. Frame-time plots retain measured intervals even when sampled FPS is unavailable. The UI decimates each continuous run by screen column, preserving chronological first/last and extrema. Zoom and crosshair use the retained original window data.
+- Report exports use the same detailed/compact selection and sampled statistics. JSON contains source data; CSV includes frame-time and coverage fields; PDF/PNG use recorded points and adaptive scales.
+- Device verification remains required: compare same foreground app and start/stop windows; test real stalls, foreground/layer switches, suspend, process recovery, timed and manual stop, storage migration, battery overhead, large sessions, and exports. Do not claim Scene parity or Android build success until verified.

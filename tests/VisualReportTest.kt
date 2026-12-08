@@ -43,6 +43,21 @@ class VisualReportTest {
         assertEquals("3.74",d.metrics()[7].value)
         assertTrue(d.additional().any{it.title=="GPU utilization"})
     }
+    @Test fun detailedExportsUseSampledStatisticsAndPreserveMissingWindows(){
+        val item=legacy().put("detailVersion",1).put("detailThrough",10).put("detailStoredThrough",10)
+            .put("detailLimitMs",7200000).put("sampleStatistics",JSONObject().put("minimum",30).put("maximum",120).put("jitter",18))
+            .put("fpsDetail",JSONArray().put(JSONArray(listOf(0,120,1000,8,16,0,1000,1000,0,true)))
+                .put(JSONArray(listOf(1,4,100,8,50,1000,1100,100,0,false)))
+                .put(JSONArray(listOf(2,30,1000,8,300,2000,3000,1000,1,true))))
+        val d=VisualReport.Data(item)
+        assertEquals(listOf(120.0,30.0),d.fps(false)!!.points.map{it.avg})
+        assertEquals(3,d.fps(true)!!.points.size)
+        assertEquals(300.0,d.fps(true)!!.points.last().max,0.001)
+        assertEquals("30.0",d.metrics()[1].value)
+        assertEquals("18.0",d.metrics()[3].value)
+        item.put("detailStoredThrough",1)
+        assertEquals(1,VisualReport.Data(item).fps(false)!!.points.size)
+    }
     @Test fun paginationKeepsEveryBlockAndBounds(){
         val h=listOf(84f,51f,106f,208f,208f,208f,208f,208f,208f,390f,67f)
         val pages=VisualReport.paginate(h)

@@ -25,6 +25,9 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private var start = 0L
     private var startWall = 0L
     private var startTimer = 0L
+    // The two clock reads are not simultaneous. Keep a stable mapping within a run;
+    // only a substantial elapsed-realtime advance (e.g. suspend) changes the offset.
+    private var elapsedOffset = 0L
     private var end = 0L
     private var minutes = 0
     @Volatile var active = false
@@ -48,7 +51,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         id = UUID.randomUUID().toString()
         pkg = packageName.orEmpty()
         apps.clear()
-        start = clock(); startTimer = timerClock(); startWall = wall(); end = startTimer; minutes = duration
+        start = clock(); startTimer = timerClock(); elapsedOffset = 0L; startWall = wall(); end = startTimer; minutes = duration
         last = start; frames = 0; total = 0.0; minimum = null; maximum = null
         recent.clear(); bins.clear(); distribution.clear(); timeline.clear(); appTotals.clear(); widthNs = 1_000_000_000L
         status = "recording"; active = true
@@ -73,7 +76,14 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             val delta = to - from
             frames++; total += delta
             distribution.add(delta)
-            timeline.add(packageName,frameAt-startTimer-delta,frameAt-startTimer)
+            val measuredOffset=(timerNow-startTimer)-(now-start)
+            if(measuredOffset-elapsedOffset>20_000_000L){
+                elapsedOffset=measuredOffset
+                timeline.discontinuity()
+            }
+            val relativeEnd=to-start+elapsedOffset
+            // Keep elapsed-time placement stable across normal read latency.
+            timeline.add(packageName,relativeEnd-delta,relativeEnd)
             val key=if(packageName in appTotals||appTotals.size<127)packageName else "Other applications"
             val app=appTotals[key]?:Bucket(0,0.0)
             appTotals[key]=Bucket(app.frames+1,app.ns+delta)

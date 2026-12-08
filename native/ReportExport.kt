@@ -25,16 +25,17 @@ internal object ReportExport {
                 "csv"->file.bufferedWriter().use { w->
                     fun row(vararg v:Any?){w.appendLine(v.joinToString(","){csv(it)})}
                     row("record_type","metric","start_ms","end_ms","average","minimum","maximum","count","value")
-                    for(key in listOf("id","packageName","startedAt","updatedAt","recordingElapsedMs","observedMs","historyStatus","customName","note","average","minimum","maximum","low","frames"))row("summary",key,null,null,null,null,null,null,item.opt(key))
+                    for(key in listOf("id","packageName","startedAt","updatedAt","recordingElapsedMs","observedMs","historyStatus","customName","note","average","minimum","maximum","minimumKind","low","frames","detailVersion","detailThrough","detailStoredThrough","detailLimitMs"))row("summary",key,null,null,null,null,null,null,item.opt(key))
                     val stats=item.optJSONObject("frameStatistics")
                     if(stats!=null)for(k in stats.keys())row("frame_statistics",k,null,null,null,null,null,null,stats.opt(k))
-                    val points=item.optJSONArray("points")?:JSONArray()
-                    val fpsWidth=item.optLong("bucketMs",1000).coerceAtLeast(1)
+                    val sampled=item.optJSONObject("sampleStatistics")
+                    if(sampled!=null)for(k in sampled.keys())row("sample_statistics",k,null,null,null,null,null,null,sampled.opt(k))
+                    row("metadata","fps_resolution",null,null,null,null,null,null,ReportFpsTimeline.resolution(item))
                     val elapsed=item.optLong("recordingElapsedMs",Long.MAX_VALUE)
-                    for(i in 0 until points.length()){
-                        val p=points.getJSONObject(i);val index=(p.optDouble("ms",0.0)/fpsWidth).toLong()
-                        row("timeline","fps",index*fpsWidth,minOf(elapsed,(index+1)*fpsWidth),p.opt("fps"),null,null,p.opt("count"),p.opt("observedMs"))
-                        row("timeline","frame_interval_ms",index*fpsWidth,minOf(elapsed,(index+1)*fpsWidth),if(p.optDouble("fps",0.0)>0)1000/p.getDouble("fps") else null,p.opt("minMs"),p.opt("peakMs"),p.opt("count"),null)
+                    for(p in ReportFpsTimeline.points(item)){
+                        if(p.valid)row("timeline","fps",p.start,p.end,p.fps,null,null,p.count,p.observedMs)
+                        row("timeline","frame_interval_ms",p.start,p.end,1000/p.fps,p.minMs,p.peakMs,p.count,null)
+                        if(p.coverageMs!=null)row("timeline_quality","coverage_ms",p.start,p.end,p.coverageMs,null,null,p.count,p.valid)
                     }
                     val telemetry=item.optJSONObject("telemetry")
                     if(telemetry!=null){

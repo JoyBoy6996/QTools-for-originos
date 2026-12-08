@@ -27,7 +27,7 @@ internal object VisualReport {
     private val ORANGE=0xffe9a252.toInt()
     private val BLUE=0xff83d0ef.toInt()
     private val palette=intArrayOf(0xffb28be0.toInt(),0xff22d3ee.toInt(),0xff18a4a9.toInt(),0xfffb923c.toInt(),0xff8b9ff7.toInt(),0xffd55e00.toInt(),0xffc6a65b.toInt())
-    internal data class Point(val start:Long,val end:Long,val avg:Double,val min:Double,val max:Double,val firstAt:Long?=null,val lastAt:Long?=null)
+    internal data class Point(val start:Long,val end:Long,val avg:Double,val min:Double,val max:Double,val firstAt:Long?=null,val lastAt:Long?=null,val segment:Long?=null)
     internal data class Series(val label:String,val unit:String,val color:Int,val points:List<Point>,val expected:Long=0)
     internal data class Chart(val title:String,val series:List<Series>,val spikes:Boolean=false,val footer:String?=null)
     internal data class Metric(val label:String,val value:String,val unit:String)
@@ -57,14 +57,10 @@ internal object VisualReport {
             return if(pts.isEmpty())null else Series(label,unit,color,pts,tr.optLong("expectedMs",0))
         }
         fun fps(interval:Boolean):Series?{
-            val a=item.optJSONArray("points")?:return null
-            val w=item.optLong("bucketMs",1000).coerceAtLeast(1)
-            val p=(0 until a.length()).mapNotNull { i->
-                val o=a.optJSONObject(i)?:return@mapNotNull null;val ms=o.optDouble("ms");val fps=o.optDouble("fps")
-                if(!ms.isFinite()||ms<0||ms>end||!fps.isFinite()||fps<=0)return@mapNotNull null
-                val start=(ms/w).toLong()*w;val v=if(interval)1000/fps else fps
-                Point(start,minOf(end,start+w),v,if(interval)o.optDouble("minMs",v).takeIf{it.isFinite()&&it>0}?:v else v,if(interval)o.optDouble("peakMs",v).takeIf{it.isFinite()&&it>0}?:v else v)
-            }.sortedBy{it.start}
+            val p=ReportFpsTimeline.points(item).filter{interval||it.valid}.map{
+                val v=if(interval)1000/it.fps else it.fps
+                Point(it.start,it.end,v,if(interval)it.minMs else v,if(interval)it.peakMs else v,it.firstAt,it.lastAt,it.segment)
+            }
             return if(p.isEmpty())null else Series(if(interval)"Frame interval" else "FPS",if(interval)"ms" else "FPS",if(interval)BLUE else INK,p)
         }
         fun core(suffix:String):List<Series>{
@@ -95,7 +91,7 @@ internal object VisualReport {
             val power=track("batteryPowerW","Battery draw","W",0xff419aef.toInt(),true)
             val charge=track("batteryPercent","Charge","%",BLUE)
             return listOf(
-                Chart(if(battery!=null)"FPS & temperature"else if(cpu!=null||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+listOfNotNull(cpu,gpu)else it}),
+                Chart(if(battery!=null)"FPS & temperature"else if(cpu!=null||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+listOfNotNull(cpu,gpu)else it},footer=ReportFpsTimeline.resolution(item)),
                 Chart("Frame time (bucket intervals)",listOfNotNull(frame),true,frame?.let{val a=item.optJSONArray("points");val peaks=a!=null&&(0 until a.length()).any{i->value(a.optJSONObject(i),"peakMs")>0};(if(peaks)"MAX "else "MAX AVG ")+fmt(it.points.maxOf{p->p.max})+" ms"}),
                 Chart("CPU usage",listOfNotNull(cpu)+core("Usage")),
                 Chart("CPU frequency",core("MHz")),
@@ -115,9 +111,10 @@ internal object VisualReport {
                 listOf(Chart("CPU policy limits",core("Limit"))).filter{it.series.isNotEmpty()}
         }
         fun metrics():List<Metric>{
-            val unit=if(item.optString("minimumKind")=="interval")"Interval FPS"else "FPS"
-            return listOf(Metric("MAX",fmt(value(item,"maximum")),unit),Metric("MIN",fmt(value(item,"minimum")),unit),
-                Metric("AVG",fmt(value(item,"average")),"FPS"),Metric("JITTER",fmt(value(stats,"jitter")),"Interval %"),
+            val sampled=item.optJSONObject("sampleStatistics")
+            val unit=if(sampled!=null)"1s FPS"else if(item.optString("minimumKind")=="interval")"Interval FPS"else "FPS"
+            return listOf(Metric("MAX",fmt(value(sampled?:item,"maximum")),unit),Metric("MIN",fmt(value(sampled?:item,"minimum")),unit),
+                Metric("AVG",fmt(value(item,"average")),"FPS"),Metric("JITTER",fmt(value(sampled?:stats,"jitter")),if(sampled!=null)"1s FPS %"else "Interval %"),
                 Metric("5% LOW",fmt(value(stats,"low5")),"FPS"),Metric("AVG",fmt(value(series.optJSONObject("cpuTemperature"),"avg")),"CPU °C"),
                 Metric("MAX",fmt(value(series.optJSONObject("batteryC"),"max")),"Battery °C"),Metric("AVG",fmt(value(telemetry,"averageDischargeW"),2),"Discharge W"))
         }
@@ -179,8 +176,11 @@ internal object VisualReport {
             val units=c.series.map{it.unit}.distinct();val first=units.first();val second=units.getOrNull(1)
             val ticks=units.associateWith{u->
                 val points=c.series.filter{it.unit==u}.flatMap{it.points}
-                val lo=minOf(0.0,points.minOf{it.min});val hi=maxOf(if(u=="%")100.0 else if(u=="FPS")60.0 else 1.0,points.maxOf{it.max})
-                ticks(lo,hi)
+                val rawLo=points.minOf{it.min};val rawHi=points.maxOf{it.max}
+                val pad=maxOf(if(u=="°C")2.0 else 1.0,(rawHi-rawLo)*.12,abs(rawHi)*.025)
+                val lo=if(u=="°C")rawLo-pad else if(u=="MHz")maxOf(0.0,rawLo-pad) else minOf(0.0,rawLo)
+                val hi=if(u=="°C"||u=="MHz")rawHi+pad else maxOf(if(u=="%")100.0 else if(u=="FPS")60.0 else 1.0,rawHi)
+                if(u=="FPS"&&lo==0.0&&hi<=150.0){val step=if(hi<=60)15.0 else if(hi<=100)20.0 else 25.0;(0..ceil(hi/step).toInt()).map{it*step}}else ticks(lo,hi)
             }
             val left=54f;val right=if(second==null)570f else 548f
             val legendRows=ceil(c.series.size/4.0).toInt().coerceAtLeast(1)
@@ -196,12 +196,12 @@ internal object VisualReport {
             for(s in c.series){
                 var prev:Point?=null
                 for(p in s.points){
-                    val xx=px(p.start+(p.end-p.start)/2)
+                    val xx=px((p.firstAt?:p.start)+((p.lastAt?:p.end)-(p.firstAt?:p.start))/2)
                     if(c.spikes){rect(px(p.start),py(p.avg,s.unit),maxOf(.5f,px(p.end)-px(p.start)),maxOf(0f,py(0.0,s.unit)-py(p.avg,s.unit)),s.color);line(xx,py(p.avg,s.unit),xx,py(p.max,s.unit),s.color,1.3f)}
                     else{
                         val old=prev
-                        val linked=old!=null&&(p.start<=old.end+1||(s.expected>0&&p.firstAt!=null&&old.lastAt!=null&&p.firstAt-old.lastAt<=s.expected*1.7))
-                        if(linked&&old!=null)line(px(old.start+(old.end-old.start)/2),py(old.avg,s.unit),xx,py(p.avg,s.unit),s.color,1.2f)else dot(xx,py(p.avg,s.unit),s.color)
+                        val linked=old!=null&&when{old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*1.7;else->p.start<=old.end+1}
+                        if(linked&&old!=null)line(px((old.firstAt?:old.start)+((old.lastAt?:old.end)-(old.firstAt?:old.start))/2),py(old.avg,s.unit),xx,py(p.avg,s.unit),s.color,1.2f)else dot(xx,py(p.avg,s.unit),s.color)
                         if(p.max>p.min)line(xx,py(p.min,s.unit),xx,py(p.max,s.unit),s.color,.6f)
                     }
                     prev=p
@@ -268,7 +268,7 @@ internal object VisualReport {
             val fields2=listOf((if(stat==null)"Recent 1% low"else "1% low FPS") to value(item,"low"),"0.1% low FPS" to value(stat,"low01"),"P50 ms" to value(stat,"p50"),"P95 ms" to value(stat,"p95"),"P99 ms" to value(stat,"p99"),"P99.9 ms" to value(stat,"p999"),"Discharged Wh" to value(data.telemetry,"energyWh"),"Charging Wh" to value(data.telemetry,"chargingWh"))
             out.add(Block(106f){s,y->s.rect(16f,y,568f,102f,CARD,9f);s.text("Advanced statistics",29f,y+18,12f,MINT,true);fields2.forEachIndexed{i,(k,v)->val x=29f+i%4*140;s.text(k,x,y+38+i/4*33,9f,MUTED);s.text(fmt(v,2),x,y+53+i/4*33,13f,INK,true)}})
         }
-        val info=listOf("FPS and hardware are recorded samples, not guaranteed full device coverage.","Frame-time spikes are bucket peaks. Power draw is positive during discharge, negative during charge.","Interval jitter = standard deviation / mean × 100. Full-session lows are histogram estimates.","A dash indicates unavailable readings. Hardware activity and power are device-wide.")
+        val info=listOf("FPS and hardware are recorded samples, not guaranteed full device coverage.","Frame-time spikes are bucket peaks. Power draw is positive during discharge, negative during charge.","Jitter is coefficient of variation; 1s FPS uses ≥80% coverage. Slow-tail FPS is a histogram estimate.","A dash indicates unavailable readings. Hardware activity and power are device-wide.")
         out.add(Block(67f){s,y->s.line(20f,y,580f,y,GRID,.7f);info.forEachIndexed{i,v->s.label(v,22f,y+13+i*12,556f,8.5f,MUTED)};s.text("QTools · Gaming Performance Analysis",22f,y+63,9f,MINT,true)})
         return out
     }
