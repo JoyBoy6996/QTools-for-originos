@@ -122,7 +122,7 @@ console.log('PASS: game mode and isolated monster prank routes');
 
 assert.ok(screens.includes("const tabs=['Home','Tools','FPS','Settings','About']")&&!screens.includes("nav.navigate('About')"));
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
-assert.ok(screens.includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes("require('./assets/qtools_icon.png')"));
+assert.ok(screens.includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
 console.log('PASS: About tab, tool tags, prank cleanup, dashboard CPU cache and Game Mode help/readback wiring');

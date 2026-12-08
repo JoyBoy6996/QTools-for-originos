@@ -10,10 +10,10 @@ mkdir -p android/app/src/test/java/com/qtools
 for f in "$ROOT"/tests/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/test/java/com/qtools/$(basename "$f")"; done
 cp "$ROOT"/src/*.tsx "$ROOT"/src/*.ts .
 mkdir -p android/app/src/main/res/drawable-nodpi
-# Decode the compact approved launcher artwork once for both Android and React Native.
+# Android and Metro support static WebP assets directly; no image conversion needed.
 mkdir -p assets
-convert "$ROOT/assets/qtools_icon.webp" -strip PNG24:assets/qtools_icon.png
-cp assets/qtools_icon.png android/app/src/main/res/drawable-nodpi/qtools_icon.png
+cp "$ROOT/assets/qtools_icon.webp" assets/qtools_icon.webp
+cp "$ROOT/assets/qtools_icon.webp" android/app/src/main/res/drawable-nodpi/qtools_icon.webp
 mkdir -p android/app/src/main/assets/uad
 cp "$ROOT"/assets/uad/* android/app/src/main/assets/uad/
 mkdir -p android/app/src/main/assets/licenses

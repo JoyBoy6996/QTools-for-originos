@@ -174,7 +174,7 @@ export function AboutPage(){
  useEffect(()=>{let alive=true;bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
  function open(url:string){setError('');void Linking.openURL(url).catch(e=>setError(String(e)));}
  return <PageScroll><View style={{alignItems:'center',gap:8,paddingVertical:14}}>
- <Image source={require('./assets/qtools_icon.png')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:124,height:124,borderRadius:25}}/>
+ <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:124,height:124,borderRadius:25}}/>
  <Copy style={{fontSize:32,fontWeight:'800'}}>QTools</Copy><Copy muted style={{textAlign:'center'}}>Advanced rootless toolkit for <Copy style={{color:p.accent,fontWeight:'700'}}>OriginOS.</Copy></Copy>
  <View style={{backgroundColor:p.surface,borderRadius:18,paddingHorizontal:14,paddingVertical:7}}><Copy muted style={{fontSize:12}}>Version {version}</Copy></View></View>
  <Surface><Copy muted style={{fontSize:11,fontWeight:'700'}}>DEVELOPED BY</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="code" size={25}/><Copy style={{fontSize:20,fontWeight:'700'}}>JoyBoy</Copy></View><Divider/><Copy muted style={{fontSize:11,fontWeight:'700'}}>CONTRIBUTORS</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="users" size={25}/><Copy style={{fontSize:18,fontWeight:'700'}}>Mahesh &amp; Aditya</Copy></View></Surface>
