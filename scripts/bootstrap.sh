@@ -16,7 +16,7 @@ cp "$ROOT/assets/qtools_icon.png" assets/qtools_icon.png
 mkdir -p android/app/src/main/assets/uad
 cp "$ROOT"/assets/uad/* android/app/src/main/assets/uad/
 mkdir -p android/app/src/main/assets/licenses
-cp "$ROOT"/assets/licenses/forcehz-MIT.txt android/app/src/main/assets/licenses/
+cp "$ROOT"/assets/licenses/*.txt android/app/src/main/assets/licenses/
 PKG=android/app/src/main/java/com/qtools
 mkdir -p "$PKG" android/app/src/main/aidl/com/qtools
 for f in "$ROOT"/native/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "$PKG/$(basename "$f")"; done
@@ -34,9 +34,12 @@ needle='class MainActivity : ReactActivity() {'
 assert needle in s, 'MainActivity template changed'
 s=s.replace(needle,needle+'\n  override fun onCreate(savedInstanceState: android.os.Bundle?) {\n    super.onCreate(null)\n  }\n  override fun onNewIntent(intent: android.content.Intent) {\n    setIntent(intent)\n    super.onNewIntent(intent)\n  }',1)
 p.write_text(s)
+p=Path('android/build.gradle')
+with p.open('a') as out:
+    out.write('\nallprojects { repositories { maven { url "https://jitpack.io"; content { includeGroup "com.github.MuntashirAkon" } } } }\n')
 p=Path('android/app/build.gradle')
 s=p.read_text()
-s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"',1)
+s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"\n    implementation "io.github.reandroid:ARSCLib:1.4.0"\n    implementation "com.github.MuntashirAkon:apksig-android:4.4.0"',1)
 s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
 s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
@@ -105,7 +108,7 @@ export_provider = '''        <provider
 '''
 paths=Path('android/app/src/main/res/xml/qtools_export_paths.xml')
 paths.parent.mkdir(parents=True,exist_ok=True)
-paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="reports" path="session_exports/" /></paths>')
+paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="reports" path="session_exports/" /><cache-path name="edited_apks" path="apk_editor_exports/" /></paths>')
 tool_receiver = '''        <receiver android:name="com.qtools.ToolInstallReceiver" android:exported="false" />
 '''
 refresh_receiver = '''        <receiver android:name="com.qtools.RefreshRateReceiver" android:exported="false">

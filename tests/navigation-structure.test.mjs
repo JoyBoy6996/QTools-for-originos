@@ -212,3 +212,11 @@ assert.ok(ramUI.includes('clearInterval(memTimer)')&&ramUI.includes('clearInterv
 console.log('PASS: eighth tool route, bounded native RAM operations and explicit Quick Boost');
 
 assert.ok(ramUI.includes('confirming.current=true')&&ramUI.includes('||confirming.current)return')&&ramUI.includes('onPress={confirmBoost}'));
+
+
+const apkEditor=read('native/ApkEditorModule.kt'),apkPolicy=read('native/ApkArchivePolicy.kt'),apkEngine=read('native/ApkEditorEngine.kt'),apkSigning=read('native/ApkSigningEngine.kt');
+assert.ok(app.includes('name="ApkEditor"')&&screens.includes("nav.navigate('ApkEditor')")&&read('native/QToolsPackage.kt').includes('ApkEditorModule(context)'));
+assert.ok(!apkEditor.includes('DaemonClient')&&!apkEditor.includes('Shizuku')&&!apkEngine.includes('ProcessBuilder'));
+assert.ok(apkPolicy.includes('Overlapping ZIP entries')&&apkPolicy.includes('Final APK alignment failed')&&apkSigning.includes('ApkVerifier.Builder'));
+assert.ok(apkEditor.includes('signed.state')&&apkEditor.includes('workspace.original(d)')&&apkEditor.includes('cancelCheck()'));
+console.log('PASS: APK Editor navigation, privilege isolation, archive policy and signing verification wiring');
