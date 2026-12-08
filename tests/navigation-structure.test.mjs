@@ -269,3 +269,7 @@ assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes
 assert.ok(read('rust/qtools-hatch-worker.rs').includes('Storage does not enforce exclusive archive locks')&&read('scripts/patch-hatchzip-android.py').includes('qtools_ofd_lock'));
 
 assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('Level Up! QTools updated.'));
+// Keep the worker result typed and preserve the native Boolean across the RN bridge.
+assert.ok(module.includes('fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint<Boolean>(promise)'));
+assert.ok(module.includes('private fun <T : Any> submitCheckpoint(promise: Promise, action: () -> T)'));
+assert.ok(module.includes('promise.resolve(action())')&&app.includes('(updated:boolean)'));

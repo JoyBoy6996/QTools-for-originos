@@ -291,7 +291,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private val uiPrefs by lazy { context.getSharedPreferences("qtools_ui", android.content.Context.MODE_PRIVATE) }
 
     // UI-only Easter egg, once per installed version change. Fresh installs are silent.
-    fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint(promise){
+    fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint<Boolean>(promise){
         val info=context.packageManager.getPackageInfo(context.packageName,0)
         val version=info.versionName.orEmpty()
         val previous=uiPrefs.getString("noticed_app_version",null)
@@ -781,7 +781,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         return checkpoint.current()
     }
 
-    private fun submitCheckpoint(promise: Promise, action: () -> String) {
+    private fun <T : Any> submitCheckpoint(promise: Promise, action: () -> T) {
         try {
             worker.execute {
                 try { promise.resolve(action()) }
