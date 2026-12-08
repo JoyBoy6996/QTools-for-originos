@@ -227,7 +227,7 @@ assert.ok(apkSet.includes('ApkSetValidator.inspect')&&apkSet.includes('ApkSignin
 assert.ok(apkSetEngine.includes('result.merge(a,true)')&&apkSetEngine.includes('Merged executable contents do not match inputs'));
 console.log('PASS: split editor route, shared gate, validation and installer wiring');
 
-const recovery=read('native/MonitorRecovery.kt'),daemonMain=read('native/QToolsDaemonMain.kt');
+const recovery=read('native/MonitorRecovery.kt');
 assert.ok(read('scripts/bootstrap.sh').includes('android:stopWithTask="false"'));
 assert.ok(module.includes('QToolsRuntime.get(react)')&&module.includes('runtime.detach(react)')&&module.includes('recoverExisting')&&overlayView.includes('START_STICKY'));
 assert.ok(!module.includes('try { stopSession(); historyStore.close() }')&&daemonMain.includes('monitorId=java.util.UUID.randomUUID()')&&recovery.includes('now-saved<=15000L'));
