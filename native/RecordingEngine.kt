@@ -4,7 +4,7 @@ import java.util.ArrayDeque
 import java.util.TreeMap
 import java.util.UUID
 
-internal data class RecordingPoint(val ms: Double, val fps: Double, val count: Long, val observedMs: Double, val peakMs: Double = 0.0, val minMs: Double = 0.0)
+internal data class RecordingPoint(val ms: Double, val fps: Double, val count: Long, val observedMs: Double, val peakMs: Double = 0.0, val minMs: Double = 0.0, val startMs:Long = 0, val endMs:Long = 0)
 internal data class RecordingSnapshot(val id: String, val pkg: String, val apps: List<String>,
     val startedAt: Long, val updatedAt: Long, val elapsedMs: Long, val durationMinutes: Int,
     val active: Boolean, val status: String, val frames: Long, val observedMs: Double,
@@ -83,7 +83,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             if(recent.size==120)recent.removeFirst()
             recent.addLast(delta)
             coarsen((frameAt - startTimer).coerceAtLeast(0))
-            val index = (frameAt - startTimer).coerceAtLeast(0) / widthNs
+            val index = (frameAt - startTimer - 1).coerceAtLeast(0) / widthNs
             val old = bins[index] ?: Bucket(0,0.0)
             bins[index] = Bucket(old.frames + 1, old.ns + delta,maxOf(old.peak,delta),minOf(old.min,delta))
         }
@@ -131,7 +131,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             elapsed, minutes, active, status, frames, total / 1e6,
             if (frames > 0) frames * 1e9 / total else null, minimum, maximum, stats.low1,
             bins.map { (key,value) -> RecordingPoint(minOf(elapsed.toDouble(), (key + .5) * widthNs / 1e6),
-                value.frames * 1e9 / value.ns, value.frames, value.ns / 1e6,value.peak/1e6,value.min/1e6) },
+                value.frames * 1e9 / value.ns, value.frames, value.ns / 1e6,value.peak/1e6,value.min/1e6,key*widthNs/1_000_000,minOf(elapsed,(key+1)*widthNs/1_000_000)) },
             graph, widthNs / 1_000_000,startTimer/1_000_000,stats,appTotals.map { (name,v)->AppFrameSummary(name,v.frames,v.ns/1e6,v.frames*1e9/v.ns) },timeline.through(),timeline.stats())
     }
 }

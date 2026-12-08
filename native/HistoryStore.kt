@@ -7,14 +7,22 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtools_history.db", null, 1) {
+internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtools_history.db", null, 2) {
     private var recovered = false
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE sessions (id TEXT PRIMARY KEY, package_name TEXT NOT NULL, started_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL)")
         db.execSQL("CREATE INDEX sessions_recent ON sessions(updated_at DESC)")
+        createDetailTable(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("No history migration from $oldVersion to $newVersion")
+        check(oldVersion==1&&newVersion==2){"Unsupported history migration"}
+        createDetailTable(db)
+    }
+    private fun createDetailTable(db:SQLiteDatabase){
+        db.execSQL("CREATE TABLE recording_detail (session_id TEXT NOT NULL, from_index INTEGER NOT NULL, until_index INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(session_id,from_index))")
+    }
+    fun detailThrough(id:String):Int {
+        ready().rawQuery("SELECT COALESCE(MAX(until_index),0) FROM recording_detail WHERE session_id=?",arrayOf(id)).use { c->c.moveToFirst();return c.getInt(0) }
     }
     private fun ready(): SQLiteDatabase {
         val db = writableDatabase
@@ -39,7 +47,7 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
             "Unable to save history"
         }
     }
-    fun saveRecording(payload: JSONObject, status: String) {
+    fun saveRecording(payload: JSONObject, status: String, pages:List<JSONObject> = emptyList()) {
         val values = ContentValues().apply {
             put("id", payload.getString("id"))
             put("package_name", payload.getString("packageName"))
@@ -48,9 +56,19 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
             put("status", status)
             put("payload", payload.toString())
         }
-        check(ready().insertWithOnConflict("sessions", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
-            "Unable to save recording"
-        }
+        val db=ready()
+        db.beginTransaction()
+        try{
+            for(page in pages){
+                val data=ContentValues().apply{
+                    put("session_id",payload.getString("id"));put("from_index",page.getInt("from"))
+                    put("until_index",page.getInt("until"));put("payload",page.getJSONArray("points").toString())
+                }
+                check(db.insertWithOnConflict("recording_detail",null,data,SQLiteDatabase.CONFLICT_REPLACE)!=-1L){"Unable to save recording detail"}
+            }
+            check(db.insertWithOnConflict("sessions", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {"Unable to save recording"}
+            db.setTransactionSuccessful()
+        }finally{db.endTransaction()}
     }
 
     fun list(offset: Int): String {
@@ -67,7 +85,7 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
         }
         return out.toString()
     }
-    fun detail(id: String): String {
+    private fun baseDetail(id: String): String {
         ready().query("sessions", arrayOf("id","package_name","started_at","updated_at","status","payload"),
             "id = ? AND status != ?", arrayOf(id,"recording"), null,null,null,"1").use { c ->
             check(c.moveToFirst()) { "Session not found" }
@@ -75,9 +93,27 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
                 .put("startedAt",c.getLong(2)).put("updatedAt",c.getLong(3)).put("historyStatus",c.getString(4)).put("active",false).toString()
         }
     }
+    fun detail(id:String):String{
+        val item=JSONObject(baseDetail(id))
+        if(item.optInt("detailVersion")==1){
+            val end=item.optInt("detailThrough").coerceIn(0,RecordingTimeline.LIMIT)
+            val points=JSONArray();var cursor=0
+            ready().query("recording_detail",arrayOf("from_index","until_index","payload"),"session_id = ?",arrayOf(id),null,null,"from_index ASC").use { c->
+                while(c.moveToNext()){
+                    val from=c.getInt(0);val until=c.getInt(1)
+                    if(from!=cursor||until<=from||until>end)break
+                    val chunk=JSONArray(c.getString(2))
+                    for(i in 0 until chunk.length())points.put(chunk.getJSONArray(i))
+                    cursor=until
+                }
+            }
+            item.put("detailStoredThrough",cursor).put("fpsDetail",points)
+        }
+        return item.toString()
+    }
     fun saveNote(id:String,note:String) {
         val db=ready()
-        val item=JSONObject(detail(id)).put("note",note)
+        val item=JSONObject(baseDetail(id)).put("note",note)
         val values=ContentValues().apply { put("payload",item.toString()) }
         check(db.update("sessions",values,"id = ? AND status != ?",arrayOf(id,"recording"))==1) { "Session not found" }
     }
@@ -86,12 +122,17 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
     }
     fun rename(id:String,name:String){
         val db=ready()
-        val item=JSONObject(detail(id))
+        val item=JSONObject(baseDetail(id))
         if(name.isBlank())item.remove("customName") else item.put("customName",name)
         val values=ContentValues().apply{put("payload",item.toString())}
         check(db.update("sessions",values,"id = ? AND status != ?",arrayOf(id,"recording"))==1){"Session not found"}
     }
     fun delete(id: String) {
-        check(ready().delete("sessions","id = ? AND status != ?",arrayOf(id,"recording")) == 1) { "Session not found" }
+        val db=ready();db.beginTransaction()
+        try{
+            check(db.delete("sessions","id = ? AND status != ?",arrayOf(id,"recording")) == 1) { "Session not found" }
+            db.delete("recording_detail","session_id = ?",arrayOf(id))
+            db.setTransactionSuccessful()
+        }finally{db.endTransaction()}
     }
 }

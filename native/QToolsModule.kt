@@ -599,7 +599,32 @@ internal class QToolsRuntime private constructor(private val context: android.co
             // Empty explicitly requested recordings remain visible, with unavailable FPS.
             val copy = JSONObject(record.toString()).put("active", !terminal).put("historyStatus", status)
             telemetry.snapshot(id)?.let { copy.put("telemetry",it) }
-            historyStore.saveRecording(copy, status)
+            val pages=mutableListOf<JSONObject>()
+            if(copy.optInt("detailVersion")==1){
+                val through=copy.optInt("detailThrough").coerceIn(0,RecordingTimeline.LIMIT)
+                var cursor=historyStore.detailThrough(id).coerceIn(0,through)
+                val source=monitorRemote
+                if(source!=null&&!interrupted&&status!="interrupted"){
+                    try{
+                        while(cursor<through){
+                            val until=minOf(through,cursor+RecordingTimeline.PAGE)
+                            val page=JSONObject(source.recordingDetail(id,cursor,until))
+                            check(page.getString("id")==id&&page.getInt("from")==cursor&&page.getInt("until")==until){"Invalid recording detail page"}
+                            val rows=page.getJSONArray("points")
+                            check(rows.length()<=until-cursor){"Oversized recording detail"}
+                            var previous=cursor-1
+                            for(i in 0 until rows.length()){
+                                val p=rows.getJSONArray(i);val index=p.getInt(0)
+                                check(p.length()==10&&index in cursor until until&&index>previous&&p.getLong(1)>0&&p.getDouble(2)>0){"Invalid recording detail row"}
+                                previous=index
+                            }
+                            pages.add(page);cursor=until
+                        }
+                    }catch(_:Exception){ /* Preserve compact history and retry detail on the next checkpoint. */ }
+                }
+                copy.put("detailStoredThrough",cursor)
+            }
+            historyStore.saveRecording(copy, status,pages)
             lastRecordingId = id; lastRecordingWrite = now
             if (terminal) {
                 savedFinalId = id

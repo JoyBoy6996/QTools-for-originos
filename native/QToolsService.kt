@@ -167,7 +167,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("appStats",JSONArray(appStats.map { JSONObject().put("packageName",it.pkg).put("frames",it.frames).put("observedMs",it.observedMs).put("average",it.average) }))
         .put("frameTimes",JSONArray(frameTimes)).put("bucketMs",bucketMs)
         .put("points",JSONArray(points.map { JSONObject().put("ms",it.ms).put("fps",it.fps)
-            .put("count",it.count).put("observedMs",it.observedMs).put("peakMs",it.peakMs).put("minMs",it.minMs) }))
+            .put("count",it.count).put("observedMs",it.observedMs).put("peakMs",it.peakMs).put("minMs",it.minMs).put("startMs",it.startMs).put("endMs",it.endMs) }))
 
     private companion object {
         val PACKAGE_NAME = Regex("[a-zA-Z_][a-zA-Z0-9_]*(\\.[a-zA-Z_][a-zA-Z0-9_]*)+")
