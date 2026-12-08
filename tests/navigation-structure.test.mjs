@@ -233,3 +233,10 @@ assert.ok(module.includes('QToolsRuntime.get(react)')&&module.includes('runtime.
 assert.ok(!module.includes('try { stopSession(); historyStore.close() }')&&daemonMain.includes('monitorId=java.util.UUID.randomUUID()')&&recovery.includes('now-saved<=15000L'));
 assert.ok(read('native/ApkRenameEngine.kt').includes('declaredAuthorities')&&read('native/ApkDexInspector.kt').includes('Duplicate executable class')&&apkSet.includes('analyzeMerge'));
 console.log('PASS: persistent native monitoring and upgraded APK compatibility wiring');
+
+const fileManagerUI=read('src/FileManagerScreen.tsx'),fileManagerBridge=read('native/FileManagerModule.kt'),fileManagerEngine=read('native/DaemonFiles.kt'),fileManagerPolicy=read('native/FileManagerPolicy.kt');
+assert.ok(app.includes('name="FileManager"')&&screens.includes("nav.navigate('FileManager')")&&read('native/QToolsPackage.kt').includes('FileManagerModule(context)'));
+assert.ok(fileManagerUI.includes("['Storage','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('Quick access')&&fileManagerUI.includes('Open in APK Editor'));
+assert.ok(fileManagerBridge.includes('DaemonClient(react)')&&!fileManagerBridge.includes('ToolsAccess')&&!fileManagerBridge.includes('Shizuku.')&&fileManagerEngine.includes('Executors.newSingleThreadExecutor()'));
+assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(fileEngine){validate();fileEngine.dispatch')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
+console.log('PASS: tenth tool route, daemon-only operations, separate job worker and restricted filesystem scope');

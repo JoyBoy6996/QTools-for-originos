@@ -108,7 +108,7 @@ export_provider = '''        <provider
 '''
 paths=Path('android/app/src/main/res/xml/qtools_export_paths.xml')
 paths.parent.mkdir(parents=True,exist_ok=True)
-paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="reports" path="session_exports/" /><cache-path name="edited_apks" path="apk_editor_exports/" /></paths>')
+paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="reports" path="session_exports/" /><cache-path name="edited_apks" path="apk_editor_exports/" /><cache-path name="file_manager" path="file_manager_exports/" /></paths>')
 tool_receiver = '''        <receiver android:name="com.qtools.ToolInstallReceiver" android:exported="false" />
 '''
 refresh_receiver = '''        <receiver android:name="com.qtools.RefreshRateReceiver" android:exported="false">

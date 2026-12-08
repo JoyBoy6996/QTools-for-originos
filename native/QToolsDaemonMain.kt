@@ -67,6 +67,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val packageContext=DaemonPackageContext(owner,apk)
     private var packageEngine:PackageService?=null
     private var databaseUpload:DaemonDatabaseUpload?=null
+    private val fileEngine=DaemonFiles()
     private var monitoring=false
     private var monitorId=""
     @Volatile private var stopping=false
@@ -127,6 +128,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{packageEngine?.closeForDaemon()}catch(_:Exception){}
         try{packageContext.close()}catch(_:Exception){}
         databaseUpload=null
+        try{fileEngine.close()}catch(_:Exception){}
         monitoring=false
     }
     private fun handle(s:Socket,closeListener:()->Unit){
@@ -146,21 +148,27 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         val envelope=JSONObject().put("version",DaemonWire.VERSION)
         val authenticatedAt=SystemClock.elapsedRealtime()
         var stopAfterReply=false
-        synchronized(lock){
-            try{
+        try{
+            val request=JSONObject(String(raw,Charsets.UTF_8))
+            val op=request.getString("op")
+            require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
+            fun validate(){
                 check(!stopping&&!s.isClosed){"Daemon stopping or connection expired"}
-                val request=JSONObject(String(raw,Charsets.UTF_8))
-                val op=request.getString("op")
-                require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
                 check(op=="stop"||request.getString("apk")==apk){"APK changed; stop and reactivate daemon"}
-                // Reject stale requests instead of executing a queued mutation after the client gives up.
                 check(SystemClock.elapsedRealtime()-authenticatedAt<=2000){"Daemon busy; request was not executed"}
-                val value=dispatch(op,request.getJSONObject("args"))
+            }
+            val value=if(op.startsWith("file.")){
+                synchronized(lock){validate();renewExpiry()}
+                synchronized(fileEngine){validate();fileEngine.dispatch(op,request.getJSONObject("args"))}
+            }else synchronized(lock){
+                validate()
+                val result=dispatch(op,request.getJSONObject("args"))
                 stopAfterReply=op=="stop"&&stopping
-                envelope.put("ok",true).put("value",value)
                 if(!stopping)renewExpiry()
-            }catch(e:Exception){envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
-        }
+                result
+            }
+            envelope.put("ok",true).put("value",value)
+        }catch(e:Exception){envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
         try{
             var reply=envelope.toString().toByteArray(Charsets.UTF_8)
             if(reply.size>DaemonWire.MAX_REPLY)reply=JSONObject().put("version",DaemonWire.VERSION).put("ok",false).put("error","Response exceeded limit").toString().toByteArray(Charsets.UTF_8)
@@ -204,7 +212,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
-            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor"))).toString()
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager"))).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
         "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}

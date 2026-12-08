@@ -117,6 +117,10 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
  @ReactMethod fun projects(p:Promise)=submit(p){workspace.cleanup();workspace.list().toString()}
  @ReactMethod fun status(p:Promise){p.resolve(JSONObject().put("busy",busy.get()).put("stage",stage).toString())}
  @ReactMethod fun cancel(){cancelled.set(true);main.post{picker?.promise?.resolve(null);picker=null}}
+ @ReactMethod fun importDaemonFile(path:String,p:Promise)=submit(p){
+  require(path.endsWith(".apk",true)){"Select a standalone APK"}
+  importFile{f->f.outputStream().use{out->DaemonFileTransfer.copy(DaemonClient(react),path,out,ApkArchivePolicy.storageLimit(f.parentFile!!,ApkArchivePolicy.MAX_APK),::cancelCheck)}}
+ }
  @ReactMethod fun importApk(p:Promise)=pick(p){uri->importFile{f->stream(uri).use{input->f.outputStream().use{ApkArchivePolicy.copy(input,it,ApkArchivePolicy.storageLimit(f.parentFile!!,ApkArchivePolicy.MAX_APK),::cancelCheck)}}}}
  @ReactMethod fun installedApps(p:Promise)=submit(p){
   @Suppress("DEPRECATION")

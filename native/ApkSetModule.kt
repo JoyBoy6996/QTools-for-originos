@@ -146,6 +146,14 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  @ReactMethod fun openProject(id:String,p:Promise)=submit(p){val d=ws.dir(id);describe(d,ws.state(d))}
  @ReactMethod fun deleteProject(id:String,p:Promise)=submit(p){check(ws.dir(id).deleteRecursively());true}
  @ReactMethod fun importFiles(p:Promise)=pick(p,multiple=true){uris->importSet{d->ApkSetImporter.copyFiles(d,uris.map{uri->{stream(uri)}},::checkCancel)}}
+ @ReactMethod fun importDaemonArchive(path:String,p:Promise)=submit(p){
+  require(path.substringAfterLast('.').lowercase() in setOf("apks","xapk","apkm")){"Select an APK set archive"}
+  importSet{d->
+   val container=File(d,"container.tmp")
+   try{container.outputStream().use{out->DaemonFileTransfer.copy(DaemonClient(react),path,out,ApkArchivePolicy.storageLimit(d,ApkSetValidator.MAX_SET),::checkCancel)};ApkSetImporter.unpack(container,d,::checkCancel)}
+   finally{container.delete()}
+  }
+ }
  @ReactMethod fun importArchive(p:Promise)=pick(p){uris->importSet{d->
   val container=File(d,"container.tmp")
   try{stream(one(uris)).use{src->container.outputStream().use{ApkArchivePolicy.copy(src,it,ApkArchivePolicy.storageLimit(d,ApkSetValidator.MAX_SET),::checkCancel)}};ApkSetImporter.unpack(container,d,::checkCancel)}
