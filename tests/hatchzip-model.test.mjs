@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {isHatchArchive,withinInternal,defaultDestination,requiredSpace,safeSelection} from '../src/HatchZipModel.ts';
+for(const n of ['a.zip','a.7z','a.tar.gz','a.rar','a.7z.001','a.z01','a.tar.zst'])assert.ok(isHatchArchive(n));
+for(const n of ['a.apk','a.apkm','a.txt','a.zip.exe'])assert.ok(!isHatchArchive(n));
+assert.ok(withinInternal('/storage/emulated/0/a'));assert.ok(!withinInternal('/storage/emulated/01/a'));
+assert.equal(defaultDestination('/storage/emulated/0/a.zip'),'/storage/emulated/0/a.zip-extracted');
+assert.equal(requiredSpace({needed:10,smartNeeds:3,reserve:2},true),5);
+assert.equal(requiredSpace({needed:10,smartNeeds:3,reserve:2}),12);
+assert.deepEqual(safeSelection(['a/b','c'],'a'),['c','a']);
+assert.deepEqual(safeSelection(['a','c'],'a/b'),['c','a/b']);
+assert.deepEqual(safeSelection(['a','c'],'a'),['c']);
+console.log('PASS: HatchZip format recognition, destination and selection');

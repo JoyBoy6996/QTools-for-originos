@@ -67,7 +67,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val packageContext=DaemonPackageContext(owner,apk)
     private var packageEngine:PackageService?=null
     private var databaseUpload:DaemonDatabaseUpload?=null
-    private val fileEngine=DaemonFiles()
+    private val fileEngine=DaemonFiles(hatch=HatchZipWorker(apk))
     private var monitoring=false
     private var monitorId=""
     @Volatile private var stopping=false

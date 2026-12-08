@@ -242,7 +242,7 @@ console.log('PASS: persistent native monitoring and upgraded APK compatibility w
 
 const fileManagerUI=read('src/FileManagerScreen.tsx'),fileManagerBridge=read('native/FileManagerModule.kt'),fileManagerEngine=read('native/DaemonFiles.kt'),fileManagerPolicy=read('native/FileManagerPolicy.kt');
 assert.ok(app.includes('name="FileManager"')&&screens.includes("nav.navigate('FileManager')")&&read('native/QToolsPackage.kt').includes('FileManagerModule(context)'));
-assert.ok(fileManagerUI.includes("['Storage','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('Quick access')&&fileManagerUI.includes('Open in APK Editor'));
+assert.ok(fileManagerUI.includes("['Storage','HatchZip','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('Quick access')&&fileManagerUI.includes('Open in APK Editor'));
 assert.ok(fileManagerBridge.includes('DaemonClient(react)')&&!fileManagerBridge.includes('ToolsAccess')&&!fileManagerBridge.includes('Shizuku.')&&fileManagerEngine.includes('Executors.newSingleThreadExecutor()'));
 assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(fileEngine){validate();fileEngine.dispatch')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
 console.log('PASS: tenth tool route, daemon-only operations, separate job worker and restricted filesystem scope');
@@ -255,3 +255,7 @@ for(const key of ['folder','file','image','archive','bookmark','transfer','searc
 
 // Kotlin tests compile against Android's Java API surface, not the host JDK 17 API surface.
 assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFilesTest.kt')),'File Manager fixtures must use Android-compatible file APIs');
+
+assert.ok(!fileManagerUI.includes('prefs.dual')&&!fileManagerUI.includes('categories.map(')&&!fileManagerUI.includes('title="Remove bookmark"'));
+assert.ok(fileManagerUI.includes('HatchZipPanel')&&fileManagerUI.includes('Open in HatchZip'));
+assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absolutePath,state.absolutePath)')&&read('rust/qtools-hatch-worker.rs').includes('session::begin(&job,&paths,out.clone(),true,None)'));

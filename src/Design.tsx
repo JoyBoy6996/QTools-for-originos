@@ -36,6 +36,7 @@ export function DesignProvider({children}:{children:React.ReactNode}){
  return <ThemeContext.Provider value={{p,prefs,quality,saveQuality,ready,reduce,error,save,tap,showDialog}}>{children}{dialog?<ThemedDialog request={dialog} onClose={action=>closeDialog(dialog,action)}/>:null}</ThemeContext.Provider>;
 }
 const paths:Record<string,string>={
+ more:'M12 5 H12.1 M12 12 H12.1 M12 19 H12.1',
  About:'M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M12 11 V17 M12 7 H12.1',
  code:'M8 6 L2 12 L8 18 M16 6 L22 12 L16 18 M14 3 L10 21',
  users:'M16 21 V18 Q16 14 10 14 Q4 14 4 18 V21 M10 3 A4 4 0 1 0 10 11 A4 4 0 1 0 10 3 M17 4 Q22 5 20 10 M18 14 Q22 15 22 19 V21',

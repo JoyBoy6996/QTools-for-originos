@@ -45,7 +45,7 @@ class FileManagerModule(private val react:ReactApplicationContext):ReactContextB
  private val busy=AtomicBoolean(false)
  private val main=Handler(Looper.getMainLooper())
  @Volatile private var closed=false
- private val allowed=setOf("file.list","file.stat","file.create","file.rename","file.text","file.save","file.enqueue","file.jobs","file.control","file.result")
+ private val allowed=setOf("file.list","file.stat","file.create","file.rename","file.text","file.save","file.enqueue","file.jobs","file.control","file.result","file.clear","file.hatch.status","file.hatch.recoveries")
  private fun foreground(){check(!closed&&react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open File Manager first"}}
  private fun submit(p:Promise,work:()->Any?){
   if(closed||!busy.compareAndSet(false,true)){p.reject("FILE_BUSY","File Manager is busy or closed");return}
