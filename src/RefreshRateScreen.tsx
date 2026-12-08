@@ -33,7 +33,7 @@ export function RefreshRatePage(){
  return <PageScroll>
   <Surface style={{alignItems:'center',padding:20,gap:6}}>
    <Copy muted style={{fontSize:12}}>ACTIVE REFRESH RATE · RMS</Copy>
-   <Copy style={{fontSize:42,fontWeight:'700',color:p.accent,fontVariant:['tabular-nums']}}>{hz(status?.active)}</Copy>
+   <Copy style={{fontSize:42,fontWeight:'600',color:p.accent,fontVariant:['tabular-nums']}}>{hz(status?.active)}</Copy>
    <Copy style={{fontSize:12,color:status?.compatible?p.good:p.warning}}>{status?.compatible?'● Vivo RMS connected':status?.service?'RMS read protocol unavailable':status?'RMS service unavailable':'Checking compatibility…'}</Copy>
    <Divider/><View style={{alignSelf:'stretch',gap:6}}><Row title="Requested rate" tail={<Copy>{status?.selected?status.selected+' Hz':'System default'}</Copy>}/>
    <Row title="Maximum display mode" tail={<Copy>{hz(status?.hardwareModes.at(-1))}</Copy>}/>

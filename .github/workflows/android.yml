@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/native-daemon]
+    branches: [main, feature/native-daemon, ui-redesign]
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true

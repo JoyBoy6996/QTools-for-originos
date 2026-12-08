@@ -64,7 +64,7 @@ export const SessionRow=React.memo(function SessionRow({item,label,onOpen}:{item
       <Copy muted style={{fontSize:12}}>{new Date(item.startedAt).toLocaleDateString()} · {new Date(item.startedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</Copy>
       <Copy muted style={{fontSize:12}}>{duration(item.recordingElapsedMs??item.observedMs)}{item.historyStatus==='interrupted'?' · Interrupted':''}</Copy>
     </View>
-    <View style={{alignItems:'flex-end'}}><Copy style={{color:p.accent,fontSize:21,fontWeight:'700',fontVariant:['tabular-nums']}}>{fmt(item.average)}</Copy><Copy muted style={{fontSize:10}}>AVG FPS</Copy></View>
+    <View style={{alignItems:'flex-end'}}><Copy style={{color:p.accent,fontSize:21,fontWeight:'600',fontVariant:['tabular-nums']}}>{fmt(item.average)}</Copy><Copy muted style={{fontSize:12}}>Avg FPS</Copy></View>
     <Glyph name="next" color={p.muted} size={16}/>
   </Pressable>;
 });
@@ -74,7 +74,7 @@ export function SessionList({header,enabled,onOpen}:{header:React.ReactElement;e
   return <FlatList data={h.rows} keyExtractor={item=>item.id} contentContainerStyle={{padding:20,paddingBottom:24}}
     ListHeaderComponent={header} ItemSeparatorComponent={Divider}
     renderItem={({item})=><SessionRow item={item} label={sessionLabel(item,labels)} onOpen={onOpen}/>}
-    ListEmptyComponent={h.busy?<Loading text="Loading sessions…"/>:h.error?null:<Surface><Glyph name="FPS" size={32}/><Copy style={{fontWeight:'700'}}>No recordings yet</Copy><Copy muted>Start the monitor and tap the overlay to record, or use Record on the FPS page.</Copy></Surface>}
+    ListEmptyComponent={h.busy?<Loading text="Loading sessions…"/>:h.error?null:<Surface><Glyph name="FPS" size={32}/><Copy style={{fontWeight:'600'}}>No recordings yet</Copy><Copy muted>Start the monitor and tap the overlay to record, or use Record on the FPS page.</Copy></Surface>}
     ListFooterComponent={<View style={{gap:10,paddingVertical:10}}><ErrorText text={h.error}/>{h.more?<Action title={h.busy?'Loading…':'Load more sessions'} disabled={h.busy} onPress={()=>void h.load(false)}/>:h.error?<Action title="Retry" onPress={()=>void h.load()}/>:null}</View>}
     refreshing={h.busy&&h.rows.length>0} onRefresh={()=>void h.load()} keyboardShouldPersistTaps="handled"/>;
 }
@@ -88,7 +88,7 @@ function useSession(id:string){
   useEffect(()=>{const sub=DeviceEventEmitter.addListener('qtools.historyRenamed',(entry:Session)=>{if(entry.id===id)setItem(old=>old?{...old,customName:entry.customName}:old);});return()=>sub.remove();},[id]);
   return {item,error,busy,retry:()=>retry(n=>n+1)};
 }
-export function PageScroll({children,scrollEnabled=true,refreshControl}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:14,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
+export function PageScroll({children,scrollEnabled=true,refreshControl}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:16,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
 export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Session'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const {labels}=useQ(),h=useSession(route.params.id),[deleting,setDeleting]=useState(false),[error,setError]=useState('');
@@ -126,7 +126,7 @@ export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  useEffect(()=>{let live=true;setOther(null);setCompareError('');if(compareId)native.historyDetail(compareId).then((raw:string)=>{if(live)setOther(JSON.parse(raw) as Session);}).catch((e:unknown)=>{if(live)setCompareError(String(e));});return()=>{live=false;};},[compareId]);
  if(other&&h.item)return <PageScroll scrollEnabled={!drag}><CompareReport a={h.item} b={other} labels={labels} onDrag={setDrag} onChoose={()=>{setCompareId(null);setOther(null);}}/></PageScroll>;
  return <FlatList data={list.rows.filter(x=>x.id!==route.params.id)} keyExtractor={x=>x.id} contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
-  ListHeaderComponent={<View style={{gap:12}}>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'700'}}>{sessionLabel(h.item,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}<ErrorText text={compareError}/>{compareId&&!compareError?<Loading text="Loading comparison…"/>:null}<Section>Choose another session</Section></View>}
+  ListHeaderComponent={<View style={{gap:12}}>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'600'}}>{sessionLabel(h.item,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}<ErrorText text={compareError}/>{compareId&&!compareError?<Loading text="Loading comparison…"/>:null}<Section>Choose another session</Section></View>}
   renderItem={({item})=><SessionRow item={item} label={sessionLabel(item,labels)} onOpen={choose}/>}
   ItemSeparatorComponent={Divider} ListEmptyComponent={list.busy?<Loading/>:<Copy muted>No other sessions yet.</Copy>}
   ListFooterComponent={<View style={{gap:8}}><ErrorText text={list.error}/>{list.more?<Action title="Load more" disabled={list.busy} onPress={()=>void list.load(false)}/>:null}</View>}/>;

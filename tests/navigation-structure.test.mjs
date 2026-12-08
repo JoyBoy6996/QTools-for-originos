@@ -265,13 +265,13 @@ assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absol
 
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
-assert.ok(screens.includes("cards.slice().sort(")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+assert.ok(screens.includes("cards.map((card,i)")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 
 const hatchPanelRefined=read('src/HatchZipPanel.tsx');
 assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes('chooseDestination')&&hatchPanelRefined.includes('autoPlan.current!==planKey'));
 assert.ok(read('rust/qtools-hatch-worker.rs').includes('Storage does not enforce exclusive archive locks')&&read('scripts/patch-hatchzip-android.py').includes('qtools_ofd_lock'));
 
-assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('Level Up! QTools updated.'));
+assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('QTools updated'));
 // Keep the worker result typed and preserve the native Boolean across the RN bridge.
 assert.ok(module.includes('fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint<Boolean>(promise)'));
 assert.ok(module.includes('private fun <T : Any> submitCheckpoint(promise: Promise, action: () -> T)'));

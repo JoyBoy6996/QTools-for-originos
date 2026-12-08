@@ -86,32 +86,32 @@ export function RamMonitorPage(){
  const renderGroup=({item:g}:{item:RamGroup})=><Surface style={{padding:12,gap:8}}>
   <Pressable accessibilityRole="button" accessibilityState={{expanded:expanded.has(g.key)}} onPress={()=>toggle(g.key)} style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:44}}>
    {g.packageName?<GameIcon pkg={g.packageName} label={g.label} size={40}/>:<Glyph name="cpu" size={30}/>}
-   <View style={{flex:1,gap:3}}><Copy style={{fontWeight:'700'}}>{g.label}</Copy><Copy muted style={{fontSize:11}}>{g.packageName??('PID '+g.rows[0].pid)}{g.rows.length>1?' · '+g.rows.length+' processes':''}</Copy></View>
-   <Copy style={{fontSize:12,fontWeight:'700'}}>{memoryText(g.bytes,g.metric)}</Copy>
+   <View style={{flex:1,gap:3}}><Copy style={{fontWeight:'600'}}>{g.label}</Copy><Copy muted style={{fontSize:12}}>{g.packageName??('PID '+g.rows[0].pid)}{g.rows.length>1?' · '+g.rows.length+' processes':''}</Copy></View>
+   <Copy style={{fontSize:12,fontWeight:'600'}}>{memoryText(g.bytes,g.metric)}</Copy>
    <Glyph name={expanded.has(g.key)?'down':'next'} size={16}/>
   </Pressable>
-  {expanded.has(g.key)?<><Divider/>{g.rows.map(r=>{const mem=ramBytes([r]);return <View key={r.pid} style={{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6}}><View style={{flex:1,gap:3}}><Copy style={{fontSize:12}}>{r.name}</Copy><Copy muted style={{fontSize:11}}>PID {r.pid} · UID {r.uid??'Unavailable'}</Copy></View><Copy style={{fontSize:12}}>{memoryText(mem.bytes,mem.metric)}</Copy></View>;})}</>:null}
+  {expanded.has(g.key)?<><Divider/>{g.rows.map(r=>{const mem=ramBytes([r]);return <View key={r.pid} style={{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6}}><View style={{flex:1,gap:3}}><Copy style={{fontSize:12}}>{r.name}</Copy><Copy muted style={{fontSize:12}}>PID {r.pid} · UID {r.uid??'Unavailable'}</Copy></View><Copy style={{fontSize:12}}>{memoryText(mem.bytes,mem.metric)}</Copy></View>;})}</>:null}
  </Surface>;
  return <FlatList data={groups} keyExtractor={g=>g.key} renderItem={renderGroup} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
   refreshControl={<RefreshControl refreshing={working==='read'&&rows===null} onRefresh={refresh} tintColor={p.accent}/>}
   ListHeaderComponent={<View style={{gap:12}}>
    <View style={{flexDirection:'row',gap:10}}>
-    <View style={{flex:1}}><Surface><Copy muted>Total RAM</Copy><Copy style={{fontSize:21,fontWeight:'700'}}>{summary?sizeText(summary.totalBytes):'Unavailable'}</Copy></Surface></View>
-    <View style={{flex:1}}><Surface><Copy muted>Available RAM</Copy><Copy style={{fontSize:21,fontWeight:'700',color:p.good}}>{summary?sizeText(summary.availableBytes):'Unavailable'}</Copy></Surface></View>
+    <View style={{flex:1}}><Surface><Copy muted>Total RAM</Copy><Copy style={{fontSize:21,fontWeight:'600'}}>{summary?sizeText(summary.totalBytes):'Unavailable'}</Copy></Surface></View>
+    <View style={{flex:1}}><Surface><Copy muted>Available RAM</Copy><Copy style={{fontSize:21,fontWeight:'600',color:p.good}}>{summary?sizeText(summary.availableBytes):'Unavailable'}</Copy></Surface></View>
    </View>
    <ErrorText text={summaryError}/>
    <ToolConnection uid={authorized?2000:undefined} daemon={selected==='daemon'} checking={!q.providerStatus} onRefresh={refresh}/>
    <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!authorized||q.running||working!==null} onPress={confirmBoost}/>
-   {result?<Surface><Copy style={{fontWeight:'700',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
+   {result?<Surface><Copy style={{fontWeight:'600',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
    <ErrorText text={boostError}/>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:18,fontWeight:'700'}}>Running processes</Copy><Pressable accessibilityRole="button" accessibilityLabel="Refresh processes" onPress={refresh}><Glyph name="down" size={22}/></Pressable></View>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:18,fontWeight:'600'}}>Running processes</Copy><Pressable accessibilityRole="button" accessibilityLabel="Refresh processes" onPress={refresh}><Glyph name="down" size={22}/></Pressable></View>
    <View style={{flexDirection:'row',gap:8}}>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</View>
    <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID"/>
-   <Copy muted style={{fontSize:11}}>Apps = user-installed; System = system and unmapped processes. PSS preferred, RSS fallback (includes shared pages); order uses the displayed estimate. Firmware may restrict readings.</Copy>
+   <Copy muted style={{fontSize:12}}>Apps = user-installed; System = system and unmapped processes. PSS preferred, RSS fallback (includes shared pages); order uses the displayed estimate. Firmware may restrict readings.</Copy>
    {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!authorized?<Copy muted>Connect the selected access method for the process list.</Copy>:null}
    <ErrorText text={processError}/>
    {working==='read'&&rows===null?<Loading text="Reading processes…"/>:null}
-   {rows!==null?<Copy muted style={{fontSize:11}}>{groups.length} entries · {rows.length} detectable processes · RAM ↓</Copy>:null}
+   {rows!==null?<Copy muted style={{fontSize:12}}>{groups.length} entries · {rows.length} detectable processes · RAM ↓</Copy>:null}
   </View>}
   ListEmptyComponent={rows!==null?<Copy muted>No matching processes.</Copy>:null}/>;
 }

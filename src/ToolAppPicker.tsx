@@ -10,9 +10,9 @@ export function ToolAppPicker({visible,apps,onClose,onPick,title='Select applica
  const list=useMemo(()=>apps.filter(a=>(a.label+' '+a.packageName).toLowerCase().includes(query.trim().toLowerCase())),[apps,query]);
  function close(){setQuery('');onClose();}
  return <Modal visible={visible} animationType="slide" onRequestClose={close}><SafeAreaView style={{flex:1,backgroundColor:p.bg,padding:18,gap:12}}>
-  <Copy style={{fontSize:22,fontWeight:'700'}}>{title}</Copy><ToolInput value={query} onChangeText={setQuery} placeholder="Search name or package"/>
+  <Copy style={{fontSize:22,fontWeight:'600'}}>{title}</Copy><ToolInput value={query} onChangeText={setQuery} placeholder="Search name or package"/>
   <FlatList data={list} keyExtractor={a=>a.packageName} keyboardShouldPersistTaps="handled" ItemSeparatorComponent={Divider} ListEmptyComponent={<Copy muted>No matching applications.</Copy>}
-   renderItem={({item})=><Pressable accessibilityRole="button" onPress={()=>{tap();setQuery('');onPick(item);}} style={{flexDirection:'row',alignItems:'center',minHeight:64,gap:12,paddingVertical:8}}><GameIcon pkg={item.packageName} label={item.label} size={42}/><View style={{flex:1,gap:3}}><Copy style={{fontWeight:'600'}}>{item.label}</Copy><Copy muted style={{fontSize:11}}>{item.packageName}</Copy></View></Pressable>}/>
+   renderItem={({item})=><Pressable accessibilityRole="button" onPress={()=>{tap();setQuery('');onPick(item);}} style={{flexDirection:'row',alignItems:'center',minHeight:64,gap:12,paddingVertical:8}}><GameIcon pkg={item.packageName} label={item.label} size={42}/><View style={{flex:1,gap:3}}><Copy style={{fontWeight:'600'}}>{item.label}</Copy><Copy muted style={{fontSize:12}}>{item.packageName}</Copy></View></Pressable>}/>
   <Action title="Cancel" onPress={close}/>
  </SafeAreaView></Modal>;
 }

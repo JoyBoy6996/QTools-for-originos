@@ -67,7 +67,7 @@ function useHardware(group:HardwareGroup,period:number){
 const Spark=React.memo(function Spark({points,min,max,end}:{points:HardwarePoint[];min?:number;max?:number;end:number}){
  const {p}=useUI();
  const valid=points.map(v=>v.value).filter(finite);
- if(!valid.length)return <View style={{height:42,justifyContent:'center'}}><Copy muted style={{fontSize:11}}>Waiting for readings</Copy></View>;
+ if(!valid.length)return <View style={{height:42,justifyContent:'center'}}><Copy muted style={{fontSize:12}}>Waiting for readings</Copy></View>;
  const lo=Math.min(min??0,...valid),hi=Math.max(max??0,lo+1,...valid);
  const {d,dots}=sparkPath(points,lo,hi,end);
  return <Svg width="100%" height={42} viewBox="0 0 160 42" accessibilityLabel="30 second measured history">
@@ -80,22 +80,22 @@ const Spark=React.memo(function Spark({points,min,max,end}:{points:HardwarePoint
 function CoreTile({core,points,end}:{core:Core;points:HardwarePoint[];end:number}){
  return <Surface style={{flexBasis:'47%',flexGrow:1,padding:12,gap:6}}>
  <Copy muted style={{fontSize:12}}>CPU {core.id}{core.policy?' · '+core.policy:''}</Copy>
- <Copy style={{fontSize:22,fontWeight:'700',fontVariant:['tabular-nums']}}>{core.online===false?'Offline':finite(core.mhz)?numberText(core.mhz,0)+' MHz':'-'}</Copy>
+ <Copy style={{fontSize:22,fontWeight:'600',fontVariant:['tabular-nums']}}>{core.online===false?'Offline':finite(core.mhz)?numberText(core.mhz,0)+' MHz':'-'}</Copy>
  <Spark points={points} max={core.maxMHz??undefined} end={end}/>
- <Copy muted style={{fontSize:11}}>{finite(core.usage)?numberText(core.usage,0)+'% usage · ':''}{finite(core.maxMHz)?'max '+numberText(core.maxMHz,0)+' MHz':core.status??'No reading'}</Copy>
- {finite(core.minMHz)?<Copy muted style={{fontSize:11}}>min {numberText(core.minMHz,0)} MHz</Copy>:null}
- <Copy muted style={{fontSize:10}}>{core.source??core.status??'Unavailable'}</Copy></Surface>;
+ <Copy muted style={{fontSize:12}}>{finite(core.usage)?numberText(core.usage,0)+'% usage · ':''}{finite(core.maxMHz)?'max '+numberText(core.maxMHz,0)+' MHz':core.status??'No reading'}</Copy>
+ {finite(core.minMHz)?<Copy muted style={{fontSize:12}}>min {numberText(core.minMHz,0)} MHz</Copy>:null}
+ <Copy muted style={{fontSize:12}}>{core.source??core.status??'Unavailable'}</Copy></Surface>;
 }
 function MetricGraph({label,value,unit,points,end,min,max,digits=1}:{label:string;value:unknown;unit:string;points:HardwarePoint[];end:number;min?:number;max?:number;digits?:number}){
  const {p}=useUI();
  return <Surface style={{flexBasis:'47%',flexGrow:1,padding:12,gap:6}}>
- <Copy muted style={{fontSize:12}}>{label}</Copy><Copy style={{fontSize:23,fontWeight:'700',color:p.accent,fontVariant:['tabular-nums']}}>{finite(value)?numberText(value,digits)+unit:'-'}</Copy>
+ <Copy muted style={{fontSize:12}}>{label}</Copy><Copy style={{fontSize:23,fontWeight:'600',color:p.accent,fontVariant:['tabular-nums']}}>{finite(value)?numberText(value,digits)+unit:'-'}</Copy>
  <Spark points={points} min={min} max={max} end={end}/>
  </Surface>;
 }
 function Usage({label,used,total}:{label:string;used:unknown;total:unknown}){
  const {p}=useUI();const pct=percent(used,total);
- return <Surface><Copy muted>{label}</Copy><Copy style={{fontSize:29,fontWeight:'700'}}>{finite(used)?numberText(used,2):'-'} / {finite(total)?numberText(total,2):'-'} GiB</Copy>
+ return <Surface><Copy muted>{label}</Copy><Copy style={{fontSize:29,fontWeight:'600'}}>{finite(used)?numberText(used,2):'-'} / {finite(total)?numberText(total,2):'-'} GiB</Copy>
  {pct!=null?<><Copy muted>{numberText(pct,1)}% used</Copy><View style={{height:7,borderRadius:8,backgroundColor:p.raised}}><View style={{height:7,borderRadius:8,backgroundColor:p.accent,width:(pct+'%') as `${number}%`}}/></View></>:null}</Surface>;
 }
 export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes,'Hardware'>){
@@ -120,7 +120,7 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  <ErrorText text={error}/>{error?<Action title="Retry" onPress={retry}/>:null}
  {sample?<><Copy muted style={{fontSize:12}}>Live · {period} ms target interval{shellGroup?' · '+sample.shell:''}</Copy>
  {group==='processor'?<>
- <Surface><Copy muted>PROCESSOR</Copy><Copy style={{fontSize:23,fontWeight:'700'}}>{typeof values.soc==='string'?values.soc:'CPU'}</Copy><Copy muted>{cores.length?cores.length+' detected cores':'Core topology unavailable'}</Copy>
+ <Surface><Copy muted>Processor</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{typeof values.soc==='string'?values.soc:'CPU'}</Copy><Copy muted>{cores.length?cores.length+' detected cores':'Core topology unavailable'}</Copy>
  <MetricGraph label="CPU utilization" value={values.cpuUsage} unit="%" points={series.cpuUsage??[]} end={end} max={100}/></Surface>
  <Section>Live core frequencies</Section><Copy muted style={{fontSize:12}}>30-second history · MHz · shared policies may match</Copy>
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{cores.map(c=><CoreTile key={c.id} core={c} points={series['core'+c.id]??[]} end={end}/>)}</View>
@@ -128,12 +128,12 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  </>:null}
  {group==='memory'?<><Usage label="Memory" used={values.ramUsed} total={values.ramTotal}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('RAM used','ramUsed',' GiB',{digits:2,max:finite(values.ramTotal)?values.ramTotal:undefined})}{graph('Swap used','swapUsed',' GiB',{digits:2,max:finite(values.swapTotal)?values.swapTotal:undefined})}</View></>:null}
  {group==='storage'?<><Usage label="Data volume" used={values.storageUsed} total={values.storageTotal}/><Section>Live disk I/O</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('Read','diskReadMiBs',' MiB/s',{digits:2})}{graph('Write','diskWriteMiBs',' MiB/s',{digits:2})}</View></>:null}
- {group==='battery'?<><Surface><Copy muted>CHARGE LEVEL</Copy><Copy style={{fontSize:40,fontWeight:'700'}}>{finite(values.batteryPercent)?numberText(values.batteryPercent,0)+'%':'-'}</Copy><Copy muted>{typeof values.batteryStatus==='string'?values.batteryStatus:'Status unavailable'}</Copy>
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><View style={{flex:1,minWidth:100}}><Copy muted>Cycles</Copy><Copy style={{fontSize:23,fontWeight:'700'}}>{finite(values.batteryCycles)?numberText(values.batteryCycles,0):'-'}</Copy></View><View style={{flex:1,minWidth:100}}><Copy muted>Capacity health</Copy><Copy style={{fontSize:23,fontWeight:'700'}}>{finite(values.batteryHealthPercent)?numberText(values.batteryHealthPercent)+'%':'-'}</Copy></View></View></Surface>
+ {group==='battery'?<><Surface><Copy muted>Charge level</Copy><Copy style={{fontSize:40,fontWeight:'600'}}>{finite(values.batteryPercent)?numberText(values.batteryPercent,0)+'%':'-'}</Copy><Copy muted>{typeof values.batteryStatus==='string'?values.batteryStatus:'Status unavailable'}</Copy>
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><View style={{flex:1,minWidth:100}}><Copy muted>Cycles</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryCycles)?numberText(values.batteryCycles,0):'-'}</Copy></View><View style={{flex:1,minWidth:100}}><Copy muted>Capacity health</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryHealthPercent)?numberText(values.batteryHealthPercent)+'%':'-'}</Copy></View></View></Surface>
  <Section>Live battery readings</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('Current','batteryMa',' mA',{digits:0})}{graph('Battery power','batteryPowerW',' W',{digits:2})}{graph('Voltage','batteryVoltage',' V',{digits:2})}{graph('Temperature','batteryC',' °C')}</View></>:null}
  {group==='network'?<View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('Receive','rxKBps',' kB/s')}{graph('Send','txKBps',' kB/s')}</View>:null}
  <Section>Details</Section><Surface><Row title="Show reading sources" subtitle="Android API, direct sensor or Shizuku" onPress={()=>setShowSources(v=>!v)} tail={<Copy muted>{showSources?'On':'Off'}</Copy>}/><Divider/>
- {available.map(([label,key,unit,digits],i)=><React.Fragment key={key}>{i>0?<Divider/>:null}<Row title={label} subtitle={showSources?sample.sources[key]:undefined} tail={<Copy style={{fontWeight:'700',flexShrink:1,maxWidth:'52%',textAlign:'right'}}>{shown(values[key],key,unit,digits)}</Copy>}/></React.Fragment>)}</Surface>
+ {available.map(([label,key,unit,digits],i)=><React.Fragment key={key}>{i>0?<Divider/>:null}<Row title={label} subtitle={showSources?sample.sources[key]:undefined} tail={<Copy style={{fontWeight:'600',flexShrink:1,maxWidth:'52%',textAlign:'right'}}>{shown(values[key],key,unit,digits)}</Copy>}/></React.Fragment>)}</Surface>
  {sensors.length?<Surface><Row title="Thermal sensors" subtitle={sensors.length+' readable sensors'} onPress={()=>setShowThermal(v=>!v)} icon="thermal"/>{showThermal?sensors.map((s,i)=><Row key={s.name+':'+i} title={s.name} subtitle={s.kind+(showSources?' · '+s.source:'')} tail={<Copy>{numberText(s.c)} °C</Copy>}/>):null}</Surface>:null}
  {missing.length?<Surface><Row title="Unavailable readings" subtitle={missing.length+' metrics · tap for reasons'} icon="info" onPress={()=>setShowMissing(v=>!v)}/>{showMissing?missing.map(([label,key])=><Row key={key} title={label} subtitle={sample.status[key]??'Not exposed or unreadable'} tail={<Copy muted>-</Copy>}/>):null}</Surface>:null}
  {shellGroup&&sample.shell!=='Connected'&&sample.shell!=='Direct readings sufficient'?<Row title="Shizuku permissions" subtitle={sample.shell==='Connecting'?'Connecting to the read-only service…':'Additional readings may be available with access'} icon="shield" onPress={()=>navigation.navigate('Permissions')}/>:null}

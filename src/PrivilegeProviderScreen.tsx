@@ -35,7 +35,7 @@ export function PrivilegeProviderPage(){
   try{
    if(kind==='start'){
     const s=JSON.parse(await bridge.startDaemon()) as Status;
-    if(live.current){setState(s);setNotice('Domain Expansion!');}
+    if(live.current){setState(s);setNotice('Domain started.');}
    }else if(kind==='permission'){
     await q.requestConnection('shizuku');
    }else if(kind==='stop'){await bridge.stopDaemon();setNotice('Stop requested.');}
@@ -44,7 +44,7 @@ export function PrivilegeProviderPage(){
    else setNotice(await bridge.selectDaemon(kind==='daemon'));
   }catch(e){if(live.current)setError(errorText(e));}
   finally{
-   try{if(live.current){const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(kind==='stop'&&!s.connected)setNotice('Domain collapsed.');}}}catch{}
+   try{if(live.current){const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(kind==='stop'&&!s.connected)setNotice('Domain stopped.');}}}catch{}
    working.current=false;setBusy(null);
    void q.refreshProviderStatus();
   }
