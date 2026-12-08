@@ -76,7 +76,7 @@ export function ApkEditorPage(){
  const input=(value:string,onChangeText:(s:string)=>void,placeholder:string,limit=4096,secure=false,multiline=false)=><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={p.muted} accessibilityLabel={placeholder} maxLength={limit} editable={!busy} secureTextEntry={secure} multiline={multiline} autoCapitalize="none" autoCorrect={false} style={{backgroundColor:p.raised,color:p.ink,padding:12,borderRadius:12,minHeight:44,maxHeight:180}}/>;
  const status=<>{busy?<Surface><Loading text={stage||'Working…'}/><Action title="Cancel operation" onPress={()=>native.cancel()}/><Copy muted style={{fontSize:11}}>Cancellation takes effect at a safe checkpoint; the original is unchanged.</Copy></Surface>:null}<ErrorText text={error}/>{notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}</>;
  if(!project)return <PageScroll>
-  <Copy muted>Offline editing · No root, Shizuku or daemon required. Work only with APKs you are authorized to modify.</Copy>
+  <Copy muted>Offline editing · No root, Shizuku or Domain required. Work only with APKs you are authorized to modify.</Copy>
   <Action title="Split APK Editor / AntiSplit" icon="package" disabled={busy} onPress={()=>nav.navigate("ApkSetEditor")}/>
   <Action title="Open APK" primary icon="download" disabled={busy} onPress={()=>void execute(()=>native.importApk(),start)}/>
   <Action title="Installed apps" icon="package" disabled={busy} onPress={()=>void execute(()=>native.installedApps(),raw=>{setApps(JSON.parse(raw) as PickApp[]);setPicker(true);})}/>

@@ -169,7 +169,7 @@ export function FileManagerPage(){
  </View>;
  return <View style={{flex:1,paddingHorizontal:12,paddingTop:8,paddingBottom:insets.bottom+6,gap:8}}>
   <ErrorText text={error}/>{notice&&tab==='Storage'?<Copy muted style={{fontSize:11}}>{notice}</Copy>:null}{busy?<Loading text="File Manager working…"/>:null}
-  {!connected&&tab!=='Settings'?<Surface><ToolConnection daemon checking={busy} onRefresh={connect}/><Copy muted>Activate the updated native daemon in Settings. No Shizuku or normal-mode fallback.</Copy><Action title="Privilege provider" onPress={()=>nav.navigate('PrivilegeProvider')}/></Surface>:
+  {!connected&&tab!=='Settings'?<Surface><ToolConnection daemon checking={busy} onRefresh={connect}/><Action title="Access" onPress={()=>nav.navigate('PrivilegeProvider')}/></Surface>:
   tab==='Storage'?
   <FlatList refreshing={busy} onRefresh={refresh} style={{flex:1}} key={prefs.grid?'grid':'list'} numColumns={prefs.grid?2:1} data={display} keyExtractor={r=>r.path} ListHeaderComponent={header} renderItem={({item})=>prefs.grid?<View style={{flex:1,margin:2}}>{row(item,true)}</View>:row(item)} contentContainerStyle={{gap:5,paddingBottom:10}} ListFooterComponent={!results&&current.next>=0?<Action title="Load more files" disabled={busy} onPress={()=>browse(currentPath,true)}/>:<Copy muted style={{fontSize:11}}>{display.length} visible items</Copy>}/>:
   tab==='HatchZip'?<HatchZipPanel currentPath={currentPath} source={hatchSource} connected={connected} request={request} busy={busy} run={run} jobs={jobs} recent={prefs.archives} onRecent={path=>updatePrefs({archives:[path,...prefsRef.current.archives.filter(x=>x!==path)].slice(0,10)})} onJob={j=>setJobs(old=>[...old.filter(x=>x.id!==j.id),j])} onTransfer={()=>setTab('Transfer')}/>:

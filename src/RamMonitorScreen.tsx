@@ -106,7 +106,7 @@ export function RamMonitorPage(){
    <View style={{flexDirection:'row',gap:8}}>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</View>
    <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID"/>
    <Copy muted style={{fontSize:11}}>Apps = user-installed; System = system and unmapped processes. PSS preferred, RSS fallback (includes shared pages); order uses the displayed estimate. Firmware may restrict readings.</Copy>
-   {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!authorized?<Copy muted>Connect the selected privilege provider for the process list.</Copy>:null}
+   {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!authorized?<Copy muted>Connect the selected access method for the process list.</Copy>:null}
    <ErrorText text={processError}/>
    {working==='read'&&rows===null?<Loading text="Reading processes…"/>:null}
    {rows!==null?<Copy muted style={{fontSize:11}}>{groups.length} entries · {rows.length} detectable processes · RAM ↓</Copy>:null}

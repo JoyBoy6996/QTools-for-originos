@@ -72,7 +72,7 @@ export function ApkSetEditorPage(){
  const input=(v:string,change:(s:string)=>void,hint:string,max=4096,secure=false,multi=false)=><TextInput value={v} onChangeText={change} placeholder={hint} placeholderTextColor={p.muted} maxLength={max} secureTextEntry={secure} multiline={multi} editable={!busy} autoCapitalize="none" autoCorrect={false} style={{backgroundColor:p.raised,color:p.ink,padding:12,borderRadius:12,minHeight:44,maxHeight:180}}/>;
  const status=<>{busy?<Surface><Loading text={stage||'Working…'}/><Action title="Cancel at next safe checkpoint" onPress={()=>native.cancel()}/></Surface>:null}<ErrorText text={error}/>{notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}</>;
  if(!project)return <PageScroll>
-  <Copy muted>Import complete APK sets, edit individual modules, or merge compatible feature and configuration splits. No root, Shizuku or daemon required.</Copy>
+  <Copy muted>Import complete APK sets, edit individual modules, or merge compatible feature and configuration splits. No root, Shizuku or Domain required.</Copy>
   <Action title="Open APKS / XAPK / APKM" primary icon="download" disabled={busy} onPress={()=>void execute(()=>native.importArchive(),s=>accept(s,true))}/>
   <Action title="Select multiple APK files" icon="package" disabled={busy} onPress={()=>void execute(()=>native.importFiles(),s=>accept(s,true))}/>
   <Action title="Installed split applications" disabled={busy} onPress={()=>void execute(()=>native.installedApps(),raw=>{setApps(JSON.parse(raw) as PickApp[]);setPicker(true);})}/>
