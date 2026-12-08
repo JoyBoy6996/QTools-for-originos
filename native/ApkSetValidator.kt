@@ -14,7 +14,7 @@ internal object ApkSetValidator{
  const val MAX_PARTS=128
  const val MAX_SET=2L*1024*1024*1024
  const val MAX_EXPANDED=4L*1024*1024*1024
- // Retain the previously tested individual limits until large-resource device profiling.
+ // File-size ceilings are not a guarantee of heap availability for complex resources.
  const val MAX_PART=ApkArchivePolicy.MAX_APK
  private const val NS="http://schemas.android.com/apk/res/android"
  data class Part(val file:File,val name:String,val pkg:String,val low:Int,val high:Int,val min:Int?,val configFor:String?,val feature:Boolean,val dependencies:Set<String>,val required:Set<String>,val types:Set<String>,val splitRequired:Boolean){
@@ -71,7 +71,7 @@ internal object ApkSetValidator{
  fun inspect(files:List<File>,cancel:()->Unit={},aligned:Boolean=false,verify:Boolean=true):SetInfo{
   require(files.size in 1..MAX_PARTS&&files.sumOf{it.length()}<=MAX_SET){"APK set exceeds size limit"}
   var expanded=0L
-  val parts=files.map{f->cancel();expanded+=ApkArchivePolicy.validate(f,aligned,cancel);require(expanded<=MAX_EXPANDED){"Expanded set exceeds limit"};metadata(f)}
+  val parts=files.map{f->cancel();expanded+=ApkArchivePolicy.validate(f,aligned,cancel,maxExpanded=minOf(ApkArchivePolicy.MAX_EXPANDED,MAX_EXPANDED-expanded));require(expanded<=MAX_EXPANDED){"Expanded set exceeds limit"};metadata(f)}
   val base=validateParts(parts);val min=base.min?:1
   require(min in 1..10000){"Unsupported minSdk"}
   val signers=if(verify)parts.map{cancel();certificate(it.file,min)}.distinct()else emptyList()

@@ -63,7 +63,7 @@ export function ApkSetEditorPage(){
   if(draft.kind==='package'&&project){
    void execute(()=>native.analyzeRename(project.id,draft.value),raw=>{
     const r=JSON.parse(raw) as CompatibilityReport;
-    showDialog(r.title,reportText(r),[{text:'Cancel',style:'cancel'},{text:'Apply rename',onPress:()=>edit({...op,consent:true})}]);
+    showDialog(r.title,reportText(r),r.status==='blocked'?[{text:'Close'}]:[{text:'Cancel',style:'cancel'},{text:'Apply rename',onPress:()=>edit({...op,consent:true})}]);
    });
   }
   else if(draft.op.kind==='attribute'&&file==='AndroidManifest.xml')showDialog('Change manifest attribute?','This can change component behavior and security.',[{text:'Cancel',style:'cancel'},{text:'Apply',onPress:()=>edit(op)}]);
@@ -79,7 +79,7 @@ export function ApkSetEditorPage(){
   {status}<Section>Split projects</Section><Action title="Refresh projects" disabled={busy} onPress={reload}/>
   {projects.map(item=><Surface key={item.id}><Row title={item.label} subtitle={item.packageName+' · '+item.modules+' APKs · '+sizeText(item.bytes)} icon="package" disabled={busy} onPress={()=>void execute(()=>native.openProject(item.id),s=>accept(s,true))}/><Action title="Delete project" disabled={busy} onPress={()=>showDialog('Delete split project?','Only QTools private copies and edits will be removed.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>void execute(()=>native.deleteProject(item.id),()=>setProjects(old=>old.filter(x=>x.id!==item.id)))}])}/></Surface>)}
   {!projects.length?<Copy muted>No split projects yet.</Copy>:null}
-  <Copy muted>Plain ZIP containers only; encrypted containers and incomplete or inconsistent sets are rejected. Up to 128 parts, 2 GiB total, 256 MiB per APK.</Copy>
+  <Copy muted>Plain ZIP containers only; encrypted containers and incomplete or inconsistent sets are rejected. Up to 128 parts, 2 GiB total, 1 GiB per APK (subject to storage and parser limits).</Copy>
   <ToolAppPicker visible={picker} apps={apps} title="Choose split application" onClose={()=>setPicker(false)} onPick={a=>{setPicker(false);void execute(()=>native.importInstalled(a.packageName),s=>accept(s,true));}}/>
  </PageScroll>;
  const base=baseModule(project.parts),active=project.parts.find(x=>x.index===index);
@@ -100,7 +100,7 @@ export function ApkSetEditorPage(){
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{tabs.map(t=><Chip key={t} title={t} active={tab===t} onPress={()=>{if(!running.current){setTab(t);clearBrowser();}}}/>)}</View>
   {status}
   {draft?<Surface><Copy style={{fontWeight:'700'}}>{draft.name}</Copy>{input(draft.value,value=>setDraft(old=>old?{...old,value}:null),'New value',4096,false,true)}<ErrorText text={valueError(draft.kind,draft.value)}/><Action title={draft.kind==='package'?'Analyze rename':'Apply edit'} primary disabled={busy||!!valueError(draft.kind,draft.value)} onPress={saveDraft}/><Action title="Cancel edit" disabled={busy} onPress={()=>setDraft(null)}/></Surface>:null}
-  {tab==='Common'?<Surface><Copy muted>Common edits affect the base APK; package name and version code changes are coordinated across all modules.</Copy>{fields.map(([name,kind,value])=><Row key={kind} title={name} subtitle={value||'Not set'} disabled={busy||kind==='versionCode'&&project.versionCodeMajor!==0} onPress={()=>setDraft({name,kind,value,op:{kind,module:base}})}/>)}<Action title="Replace base launcher icon (PNG)" disabled={busy} onPress={()=>editFile('icon','',base)}/></Surface>:null}
+  {tab==='Common'?<Surface><Copy muted>Common edits affect the base APK; package name and version code changes are coordinated across all modules.</Copy>{fields.map(([name,kind,value])=><Row key={kind} title={name} subtitle={value||'Not set'} disabled={busy} onPress={()=>setDraft({name,kind,value,op:{kind,module:base}})}/>)}<Action title="Replace base launcher icon (PNG)" disabled={busy} onPress={()=>editFile('icon','',base)}/></Surface>:null}
   {tab==='Permissions'?<Surface><Action title="Read selected module permissions" disabled={busy} onPress={()=>void execute(()=>native.moduleInfo(project.id,index),s=>setInfo(JSON.parse(s) as ModuleInfo))}/>{input(permission,setPermission,'android.permission.…',255)}<Action title="Add declared permission" disabled={busy||!permission.trim()} onPress={()=>edit({kind:'permissionAdd',value:permission.trim()})}/>{info?.permissions.map(name=><Row key={name} title={name} disabled={busy} onPress={()=>showDialog('Remove permission?',name,[{text:'Cancel',style:'cancel'},{text:'Remove',onPress:()=>edit({kind:'permissionRemove',value:name})}])}/>)}</Surface>:null}
   {browser?<Surface>
    {tab==='Manifest'?<Copy muted>Existing supported scalar attributes; split identity and dependency metadata remain protected.</Copy>:null}

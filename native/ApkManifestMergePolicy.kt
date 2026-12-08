@@ -60,7 +60,12 @@ internal object ApkManifestMergePolicy{
    for(n in children(root)){
     when(n.getName()){
      "application","uses-split"->Unit
-     "uses-sdk"->require(baseSdk!=null&&attrs(n)==attrs(baseSdk)){"Feature SDK differs: "+part.name}
+     "uses-sdk"->{
+      // Omitted attributes do not add requirements to the base manifest.
+      // Any explicit differing requirement must still block the merge.
+      val declared=attrs(n);val baseDeclared=attrs(baseSdk)
+      require(children(n).none()&&declared.all{(key,v)->baseDeclared[key]==v}){"Feature SDK differs: "+part.name}
+     }
      "module"->require(m.isFusingInclude()){"Feature lacks supported fusing metadata: "+part.name}
      in rootTags->{require(part.feature){"Unexpected configuration manifest declaration: "+part.name};include(n,"manifest",true)}
      else->error("Unsupported feature manifest element: "+part.name+" / "+n.getName())

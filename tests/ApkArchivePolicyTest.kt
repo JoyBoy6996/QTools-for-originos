@@ -31,6 +31,31 @@ class ApkArchivePolicyTest{
   try{ApkArchivePolicy.validate(good);assertTrue(runCatching{ApkArchivePolicy.validate(bad)}.isFailure);assertTrue(runCatching{ApkArchivePolicy.validate(absent)}.isFailure)}
   finally{good.delete();bad.delete();absent.delete()}
  }
+ @Test fun rejectsFileDirectoryCollisionAndFakeManifest(){
+  val conflict=zip("AndroidManifest.xml","assets/file","assets/file/child")
+  val manifest=File.createTempFile("apk-directory",".apk")
+  try{
+   ZipOutputStream(manifest.outputStream()).use{out->out.putNextEntry(ZipEntry("AndroidManifest.xml/"));out.closeEntry()}
+   assertTrue(runCatching{ApkArchivePolicy.validate(conflict)}.isFailure)
+   assertTrue(runCatching{ApkArchivePolicy.validate(manifest)}.isFailure)
+  }finally{conflict.delete();manifest.delete()}
+ }
+ @Test fun zeroReadStreamMakesProgressAndChecksQuota(){
+  val src=object:java.io.InputStream(){
+   private val input=ByteArrayInputStream(byteArrayOf(1,2,3))
+   override fun read()=input.read()
+   override fun read(b:ByteArray,off:Int,len:Int)=0
+  }
+  val out=ByteArrayOutputStream()
+  assertEquals(3L,ApkArchivePolicy.copy(src,out,3))
+  assertArrayEquals(byteArrayOf(1,2,3),out.toByteArray())
+  assertTrue(runCatching{ApkArchivePolicy.copy(ByteArrayInputStream(byteArrayOf()),out,-1)}.isFailure)
+ }
+ @Test fun cancellationDuringCentralDirectoryValidation(){
+  val f=zip("AndroidManifest.xml","assets/test.json")
+  try{assertTrue(runCatching{ApkArchivePolicy.structure(f,cancel={error("cancel")})}.isFailure)}
+  finally{f.delete()}
+ }
  @Test fun corruptLocalHeaderAndTruncation(){
   val original=zip("AndroidManifest.xml","classes.dex")
   val bad=File.createTempFile("apk-header",".apk")

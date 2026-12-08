@@ -137,7 +137,7 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
    val s=JSONObject().put("label",baseInfo.getString("label")).put("packageName",info.base.pkg)
     .put("bytes",input.files.sumOf{it.length()}).put("parts",partRows).put("extras",input.extras).put("ignored",input.ignored)
     .put("warnings",JSONArray(info.warnings)).put("signer",info.signer).put("edits",JSONArray()).put("cursor",0)
-   checkCancel();ws.save(d,s);complete=true;return describe(d,s)
+   val result=describe(d,s);checkCancel();ws.save(d,s);complete=true;return result
   }finally{if(!complete)d.deleteRecursively()}
  }
  @ReactMethod fun projects(p:Promise)=submit(p){ws.cleanup();ws.list().toString()}
@@ -148,7 +148,7 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  @ReactMethod fun importFiles(p:Promise)=pick(p,multiple=true){uris->importSet{d->ApkSetImporter.copyFiles(d,uris.map{uri->{stream(uri)}},::checkCancel)}}
  @ReactMethod fun importArchive(p:Promise)=pick(p){uris->importSet{d->
   val container=File(d,"container.tmp")
-  try{stream(one(uris)).use{src->container.outputStream().use{ApkArchivePolicy.copy(src,it,ApkSetValidator.MAX_SET,::checkCancel)}};ApkSetImporter.unpack(container,d,::checkCancel)}
+  try{stream(one(uris)).use{src->container.outputStream().use{ApkArchivePolicy.copy(src,it,ApkArchivePolicy.storageLimit(d,ApkSetValidator.MAX_SET),::checkCancel)}};ApkSetImporter.unpack(container,d,::checkCancel)}
   finally{container.delete()}
  }}
  @ReactMethod fun installedApps(p:Promise)=submit(p){
@@ -174,28 +174,50 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  }
  private fun commit(d:File,s:JSONObject,e:JSONObject):String{
   val next=ws.append(s,e);validateEdits(d,next)
-  checkCancel();ws.save(d,next);ws.cleanBlobs(d,next);return describe(d,next)
+  val result=describe(d,next);checkCancel();ws.save(d,next);runCatching{ws.cleanBlobs(d,next)};return result
  }
  @ReactMethod fun analyzeRename(id:String,name:String,p:Promise)=submit(p){
   val d=ws.dir(id);val s=ws.state(d);stage="Analyzing package rename"
   val old=edited(d,s,baseIndex(s)){a->a.getPackageName()}
-  val results=arr(s,"parts").map{row->checkCancel();val index=row.getInt("index");edited(d,s,index){a->
-   try{ApkRenameEngine.rename(a,name)}catch(e:Exception){throw IllegalArgumentException((row.getString("name").ifBlank{"base.apk"})+": "+(e.message?:"Rename unsupported"),e)}
-  }}
-  val preview=ws.append(s,JSONObject().put("kind","package").put("value",name).put("module",baseIndex(s)).put("consent",true))
-  validateEdits(d,preview)
-  ApkCompatibility.rename(old,s.getString("packageName"),name,results,parts(d,s),::checkCancel)
+  val report=ApkDiagnostics(::checkCancel)
+  val results=arr(s,"parts").mapNotNull{row->
+   val index=row.getInt("index");report.run("Rename: "+row.getString("name").ifBlank{"base.apk"}){
+    edited(d,s,index){a->ApkRenameEngine.rename(a,name)}
+   }
+  }
+  if(!report.blocked)report.run("Coordinated identity and authority checks"){
+   val preview=ws.append(s,JSONObject().put("kind","package").put("value",name).put("module",baseIndex(s)).put("consent",true))
+   validateEdits(d,preview)
+  }
+  if(report.blocked)ApkCompatibility.diagnostics("Rename blocked",report,listOf("No edits were applied."))
+  else ApkCompatibility.rename(old,s.getString("packageName"),name,results,parts(d,s),::checkCancel)
  }
  @ReactMethod fun analyzeMerge(id:String,p:Promise)=submit(p){
-  val d=ws.dir(id);val s=ws.state(d);require(d.usableSpace>s.getLong("bytes")*3+64*ApkArchivePolicy.MIB){"Insufficient storage for dry run"}
+  val d=ws.dir(id);val s=ws.state(d)
+  val report=ApkDiagnostics(::checkCancel)
+  val storage=report.run("Free storage"){require(d.usableSpace>s.getLong("bytes")*3+256*ApkArchivePolicy.MIB){"Insufficient storage for dry run"}}
+  if(storage==null)return@submit ApkCompatibility.diagnostics("Merge compatibility",report,listOf("Free storage and retry."))
   val tmp=File(d,"build-"+UUID.randomUUID());check(tmp.mkdir())
   try{
-   val rows=arr(s,"parts");val unsigned=rows.mapIndexed{i,row->
+   val rows=arr(s,"parts");val unsigned=rows.mapIndexedNotNull{i,row->
     checkCancel();stage="Analyzing module "+(i+1)+"/"+rows.size
-    val f=File(tmp,"unsigned-$i.apk");edited(d,s,row.getInt("index")){a->ApkEditorEngine.write(a,f)};f
+    report.run("Rebuild: "+row.getString("name").ifBlank{"base.apk"}){
+     val f=File(tmp,"unsigned-$i.apk")
+     edited(d,s,row.getInt("index")){a->ApkEditorEngine.write(a,f)}
+     ApkArchivePolicy.validate(f,true,::checkCancel)
+     require(ApkArchivePolicy.codeHashes(ApkSetImporter.part(d,row.getInt("index")),::checkCancel)==ApkArchivePolicy.codeHashes(f,::checkCancel)){"Executable contents changed"}
+     f
+    }
    }
-   stage="Checking merge conflicts";val out=File(tmp,"merged.apk");ApkMergeEngine.merge(unsigned,out,::checkCancel)
-   ApkCompatibility.mergeSuccess(out.length(),unsigned.size)
+   stage="Checking merge conflicts"
+   if(!report.blocked)ApkMergeEngine.diagnose(unsigned,tmp,::checkCancel,report)
+   else report.skip("Cross-module checks","One or more modules could not be rebuilt")
+   val out=File(tmp,"merged.apk")
+   if(!report.blocked){
+    stage="Verifying unsigned dry run"
+    report.run("Rebuild and output verification"){ApkMergeEngine.merge(unsigned,out,::checkCancel)}
+   }else report.skip("Rebuild and output verification","Resolve blocking issues first")
+   ApkCompatibility.diagnostics("Merge compatibility",report,listOf("Only supplied APK modules are included. Missing on-demand features may not be detectable.","Signing, installation and runtime behavior still require verification."))
   }finally{tmp.deleteRecursively()}
  }
  @ReactMethod fun edit(id:String,raw:String,p:Promise)=submit(p){
@@ -223,7 +245,7 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  @ReactMethod fun undo(id:String,redo:Boolean,p:Promise)=submit(p){
   val d=ws.dir(id);val s=ws.state(d);val n=s.getInt("cursor")+(if(redo)1 else -1)
   require(n in 0..s.getJSONArray("edits").length());s.put("cursor",n)
-  validateEdits(d,s);checkCancel();ws.save(d,s);describe(d,s)
+  validateEdits(d,s);val result=describe(d,s);checkCancel();ws.save(d,s);result
  }
  @ReactMethod fun moduleInfo(id:String,index:Int,p:Promise)=submit(p){val d=ws.dir(id);edited(d,ws.state(d),index){ApkEditorEngine.info(it).toString()}}
  @ReactMethod fun browse(id:String,index:Int,kind:String,path:String,q:String,offset:Double,p:Promise)=submit(p){
@@ -250,7 +272,7 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  @ReactMethod fun clearKey(){keyUri=null}
  @ReactMethod fun build(id:String,merge:Boolean,custom:Boolean,password:String,alias:String,p:Promise)=submit(p){
   require(password.length<=1024&&alias.length<=256)
-  val d=ws.dir(id);val s=ws.state(d);require(d.usableSpace>s.getLong("bytes")*3+64*ApkArchivePolicy.MIB){"Insufficient storage for build"}
+  val d=ws.dir(id);val s=ws.state(d);require(d.usableSpace>s.getLong("bytes")*3+256*ApkArchivePolicy.MIB){"Insufficient storage for build"}
   val uid=UUID.randomUUID().toString();val tmp=File(d,"build-"+uid);check(tmp.mkdir())
   val pass=password.toCharArray()
   var keyBytes:ByteArray?=null
@@ -267,6 +289,7 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
    val expected=ApkSetValidator.inspect(unsigned,::checkCancel,aligned=true,verify=false)
    ApkSetValidator.resourceIdentities(unsigned,::checkCancel)
    val toSign=if(merge){stage="Merging APKs";val f=File(tmp,"merged.apk");ApkMergeEngine.merge(unsigned,f,::checkCancel);listOf(f)}else unsigned
+   require(d.usableSpace>toSign.sumOf{it.length()}+64*ApkArchivePolicy.MIB){"Insufficient storage for signing"}
    val min=expected.base.min?:1;val certificates=mutableListOf<String>()
    val outputs=toSign.mapIndexed{i,f->
     checkCancel();stage="Signing "+(i+1)+"/"+toSign.size
@@ -302,7 +325,8 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  private fun zip(out:OutputStream,items:List<Pair<String,File>>){
   ZipOutputStream(out).use{z->
    z.setLevel(0)
-   for((name,f) in items){checkCancel();require(ApkArchivePolicy.path(name));z.putNextEntry(ZipEntry(name));f.inputStream().use{ApkArchivePolicy.copy(it,z,ApkSetValidator.MAX_SET,::checkCancel)};z.closeEntry()}
+   require(items.sumOf{it.second.length()}<=ApkSetValidator.MAX_SET){"Output container exceeds size limit"}
+   for((name,f) in items){checkCancel();require(ApkArchivePolicy.path(name));z.putNextEntry(ZipEntry(name));f.inputStream().use{src->require(ApkArchivePolicy.copy(src,z,f.length(),::checkCancel)==f.length()){"Output changed during export"}};z.closeEntry()}
   }
  }
  @ReactMethod fun exportOutput(id:String,merge:Boolean,p:Promise)=pick(p,name=if(merge)"QTools-merged.apk" else "QTools-edited.apks",mime=if(merge)"application/vnd.android.package-archive" else "application/zip"){uris->

@@ -111,13 +111,13 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
    require(archive.packageName==info.getString("packageName"))
    val label=try{val app=archive.applicationInfo;if(app!=null){app.sourceDir=f.absolutePath;app.publicSourceDir=f.absolutePath;app.loadLabel(react.packageManager).toString()}else archive.packageName}catch(_:Exception){archive.packageName}
    val s=JSONObject().put("label",label.take(200)).put("packageName",archive.packageName).put("edits",JSONArray()).put("cursor",0)
-   cancelCheck();workspace.save(d,s);complete=true;return describe(d,s,info)
+   val result=describe(d,s,info);cancelCheck();workspace.save(d,s);complete=true;return result
   }finally{if(!complete)d.deleteRecursively()}
  }
  @ReactMethod fun projects(p:Promise)=submit(p){workspace.cleanup();workspace.list().toString()}
  @ReactMethod fun status(p:Promise){p.resolve(JSONObject().put("busy",busy.get()).put("stage",stage).toString())}
  @ReactMethod fun cancel(){cancelled.set(true);main.post{picker?.promise?.resolve(null);picker=null}}
- @ReactMethod fun importApk(p:Promise)=pick(p){uri->importFile{f->stream(uri).use{input->f.outputStream().use{ApkArchivePolicy.copy(input,it,ApkArchivePolicy.MAX_APK,::cancelCheck)}}}}
+ @ReactMethod fun importApk(p:Promise)=pick(p){uri->importFile{f->stream(uri).use{input->f.outputStream().use{ApkArchivePolicy.copy(input,it,ApkArchivePolicy.storageLimit(f.parentFile!!,ApkArchivePolicy.MAX_APK),::cancelCheck)}}}}
  @ReactMethod fun installedApps(p:Promise)=submit(p){
   @Suppress("DEPRECATION")
   val apps=react.packageManager.getInstalledApplications(0)
@@ -129,19 +129,21 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
   val app=react.packageManager.getApplicationInfo(pkg,0)
   require(app.splitSourceDirs.isNullOrEmpty()){"Installed app uses split APKs"}
   val src=File(app.sourceDir);require(src.isFile&&src.length() in 1L..ApkArchivePolicy.MAX_APK)
-  importFile{f->src.inputStream().use{input->f.outputStream().use{ApkArchivePolicy.copy(input,it,ApkArchivePolicy.MAX_APK,::cancelCheck)}}}
+  importFile{f->src.inputStream().use{input->f.outputStream().use{ApkArchivePolicy.copy(input,it,ApkArchivePolicy.storageLimit(f.parentFile!!,ApkArchivePolicy.MAX_APK),::cancelCheck)}}}
  }
  @ReactMethod fun openProject(id:String,p:Promise)=submit(p){current(workspace.dir(id))}
  @ReactMethod fun deleteProject(id:String,p:Promise)=submit(p){check(workspace.dir(id).deleteRecursively()){"Could not delete project"};true}
  private fun commit(d:File,s:JSONObject,e:JSONObject):String{
   val next=workspace.append(s,e);val info=edited(d,next){ApkEditorEngine.info(it)}
-  cancelCheck();workspace.save(d,next);workspace.cleanBlobs(d,next);return describe(d,next,info)
+  val result=describe(d,next,info);cancelCheck();workspace.save(d,next);runCatching{workspace.cleanBlobs(d,next)};return result
  }
  @ReactMethod fun analyzeRename(id:String,name:String,p:Promise)=submit(p){
   val d=workspace.dir(id);val s=workspace.state(d);stage="Analyzing package rename"
   val old=edited(d,s){a->a.getPackageName()}
-  val result=edited(d,s){a->ApkRenameEngine.rename(a,name)}
-  ApkCompatibility.rename(old,s.getString("packageName"),name,listOf(result),listOf(workspace.original(d)),::cancelCheck)
+  val report=ApkDiagnostics(::cancelCheck)
+  val result=report.run("Manifest and resource rename"){edited(d,s){a->ApkRenameEngine.rename(a,name)}}
+  if(result==null)ApkCompatibility.diagnostics("Rename blocked",report,listOf("No edits were applied."))
+  else ApkCompatibility.rename(old,s.getString("packageName"),name,listOf(result),listOf(workspace.original(d)),::cancelCheck)
  }
  @ReactMethod fun edit(id:String,raw:String,p:Promise)=submit(p){
   require(raw.length<=16384);val d=workspace.dir(id);val e=JSONObject(raw)
@@ -169,7 +171,7 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
  @ReactMethod fun undo(id:String,redo:Boolean,p:Promise)=submit(p){
   val d=workspace.dir(id);val s=workspace.state(d);val n=s.getInt("cursor")+(if(redo)1 else -1)
   require(n in 0..s.getJSONArray("edits").length()){"Nothing to undo or redo"}
-  s.put("cursor",n);val info=edited(d,s){ApkEditorEngine.info(it)};cancelCheck();workspace.save(d,s);describe(d,s,info)
+  s.put("cursor",n);val info=edited(d,s){ApkEditorEngine.info(it)};val result=describe(d,s,info);cancelCheck();workspace.save(d,s);result
  }
  @ReactMethod fun browse(id:String,kind:String,path:String,query:String,offset:Double,p:Promise)=submit(p){
   require(offset.isFinite()&&offset in 0.0..200000.0&&offset==offset.toInt().toDouble())
@@ -202,11 +204,12 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
  @ReactMethod fun build(id:String,custom:Boolean,password:String,alias:String,p:Promise)=submit(p){
   require(password.length<=1024&&alias.length<=256)
   val d=workspace.dir(id);val s=workspace.state(d)
-  require(d.usableSpace>workspace.original(d).length()*3+64*ApkArchivePolicy.MIB){"Not enough storage"}
+  require(d.usableSpace>workspace.original(d).length()*3+256*ApkArchivePolicy.MIB){"Not enough storage for build"}
   val unsigned=File(d,"build-"+UUID.randomUUID()+".apk");val signed=File(d,"sign-"+UUID.randomUUID()+".apk");val pass=password.toCharArray()
   try{
    stage="Rebuilding";val expected=edited(d,s){a->val info=ApkEditorEngine.info(a);ApkEditorEngine.write(a,unsigned);info}
    cancelCheck();stage="Checking alignment";ApkArchivePolicy.validate(unsigned,true,::cancelCheck)
+   require(d.usableSpace>unsigned.length()+64*ApkArchivePolicy.MIB){"Insufficient storage for signing"}
    stage="Signing";val key=if(custom)keyUri?:error("Select keystore again")else null
    val bytes=key?.let{uri->val out=java.io.ByteArrayOutputStream();stream(uri).use{ApkArchivePolicy.copy(it,out,2*ApkArchivePolicy.MIB,::cancelCheck)};out.toByteArray()}
    val cert=try{ApkSigningEngine.sign(unsigned,signed,bytes?.inputStream(),pass,alias,expected.optInt("minSdk",1))}finally{bytes?.fill(0)}
@@ -244,6 +247,7 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
   val dir=File(react.cacheDir,"apk_editor_exports").apply{mkdirs()}
   dir.listFiles()?.filter{System.currentTimeMillis()-it.lastModified()>24*60*60*1000L}?.forEach{it.delete()}
   require((dir.listFiles()?.size?:0)<4){"Too many recent shares; save to storage instead"}
+  require(dir.usableSpace>f.length()+64*ApkArchivePolicy.MIB){"Not enough storage for sharing or installation"}
   val out=File(dir,"QTools-"+UUID.randomUUID()+".apk")
   try{
    f.inputStream().use{input->out.outputStream().use{ApkArchivePolicy.copy(input,it,ApkArchivePolicy.MAX_APK,::cancelCheck)}}

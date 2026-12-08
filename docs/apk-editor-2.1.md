@@ -27,3 +27,5 @@ Kotlin/JVM compiled the exact GitHub blobs for ApkArchivePolicy, ApkDexInspector
 
 ## Configuration split metadata compatibility fix
 Real-device report: `Unsupported module application element: config.arm64_v8a / meta-data`. The preflight now allows named application metadata in configuration splits, preserves distinct declarations, deduplicates identical declarations, removes only existing allowlisted delivery metadata, and rejects malformed or conflicting declarations. Other configuration application elements remain restricted. Regression fixture covers distinct and identical metadata, delivery metadata, conflict rejection and component rejection. The specific reported APK set is not available for end-to-end testing.
+
+Superseded size and diagnostics details: see [APK Editor 2.2 compatibility hardening](apk-editor-2.2.md).

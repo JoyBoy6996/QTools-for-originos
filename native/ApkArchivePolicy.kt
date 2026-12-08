@@ -6,9 +6,9 @@ import java.util.zip.ZipFile
 
 internal object ApkArchivePolicy {
  const val MIB=1024L*1024
- const val MAX_APK=256*MIB
- const val MAX_EXPANDED=512*MIB
- const val MAX_ENTRY=128*MIB
+ const val MAX_APK=1024*MIB
+ const val MAX_EXPANDED=2048*MIB
+ const val MAX_ENTRY=512*MIB
  const val MAX_BINARY=16*MIB
  const val MAX_BLOB=16*MIB
  const val MAX_ENTRIES=20000
@@ -21,14 +21,19 @@ internal object ApkArchivePolicy {
   val s=n.uppercase(java.util.Locale.ROOT)
   return s=="STAMP-CERT-SHA256"||(s.startsWith("META-INF/")&&!s.removePrefix("META-INF/").contains('/')&&(s.endsWith(".SF")||s.endsWith(".RSA")||s.endsWith(".DSA")||s.endsWith(".EC")||s=="META-INF/MANIFEST.MF"||s.startsWith("META-INF/SIG-")))
  }
+ fun storageLimit(dir:File,requested:Long):Long{
+  val limit=minOf(requested,dir.usableSpace-64*MIB)
+  require(limit>0){"Insufficient free storage"};return limit
+ }
  fun copy(input:InputStream,out:OutputStream,limit:Long,cancel:()->Unit={}):Long{
+  require(limit>=0){"Invalid copy limit"}
   val b=ByteArray(65536);var count=0L
-  while(true){cancel();val n=input.read(b);if(n<0)break;if(n==0)continue;count+=n;require(count<=limit){"File exceeds limit"};out.write(b,0,n)}
+  while(true){cancel();val n=input.read(b);if(n<0)break;if(n==0){val one=input.read();if(one<0)break;require(++count<=limit){"File exceeds limit"};out.write(one);continue};count+=n;require(count<=limit){"File exceeds limit"};out.write(b,0,n)}
   return count
  }
  private fun RandomAccessFile.u16()=readUnsignedByte() or (readUnsignedByte() shl 8)
  private fun RandomAccessFile.u32()=u16().toLong() or (u16().toLong() shl 16)
- fun structure(file:File,aligned:Boolean=false,maxArchive:Long=MAX_APK,maxEntry:Long=MAX_ENTRY,apk:Boolean=true){
+ fun structure(file:File,aligned:Boolean=false,maxArchive:Long=MAX_APK,maxEntry:Long=MAX_ENTRY,apk:Boolean=true,cancel:()->Unit={}){
   require(file.length() in 22L..maxArchive){"Unsupported APK size"}
   RandomAccessFile(file,"r").use{r->
    val end=r.length();val min=(end-65557).coerceAtLeast(0);var at=end-22;var eocd=-1L
@@ -37,14 +42,16 @@ internal object ApkArchivePolicy {
    val diskCount=r.u16();val count=r.u16();val cdSize=r.u32();val cd=r.u32()
    require(count==diskCount&&count in 1..MAX_ENTRIES&&cd+cdSize==eocd){"ZIP64 or malformed central directory"}
    var next=cd;val ranges=ArrayList<Pair<Long,Long>>();val names=HashSet<String>()
+   val regularFiles=HashSet<String>()
    repeat(count){
-    require(next+46<=eocd);r.seek(next);require(r.u32()==0x02014b50L);r.seek(next+8);val flags=r.u16();val method=r.u16()
+    cancel();require(next+46<=eocd);r.seek(next);require(r.u32()==0x02014b50L);r.seek(next+8);val flags=r.u16();val method=r.u16()
     require(flags and 1==0&&method in setOf(0,8)){"Unsupported ZIP encryption or compression"}
     r.seek(next+16);val expectedCrc=r.u32();val compressed=r.u32();val expanded=r.u32();val nameLen=r.u16();val extra=r.u16();val comment=r.u16()
     require(r.u16()==0);r.seek(next+42);val local=r.u32()
     require(nameLen in 1..2048&&next+46+nameLen+extra+comment<=eocd)
     val raw=ByteArray(nameLen);r.readFully(raw);val name=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)).toString()
     require(path(name)&&names.add(name.removeSuffix("/"))){"Unsafe or duplicate ZIP entry"}
+    if(!name.endsWith("/"))regularFiles.add(name)
     require(expanded<=maxEntry&&compressed<=maxArchive&&(method!=0||compressed==expanded))
     require(local+30<=cd);r.seek(local);require(r.u32()==0x04034b50L);r.seek(local+6);require(r.u16()==flags&&r.u16()==method){"ZIP header mismatch"}
     r.seek(local+14);val localCrc=r.u32();val localCompressed=r.u32();val localExpanded=r.u32()
@@ -72,12 +79,13 @@ internal object ApkArchivePolicy {
     }
     ranges.add(local to entryEnd);next+=46+nameLen+extra+comment
    }
-   require(next==eocd&&(!apk||"AndroidManifest.xml" in names)){"Not a standalone APK"}
+   for(name in names){cancel();var slash=name.indexOf('/');while(slash>=0){require(name.substring(0,slash) !in regularFiles){"ZIP file/directory collision: "+name.take(120)};slash=name.indexOf('/',slash+1)}}
+   require(next==eocd&&(!apk||"AndroidManifest.xml" in regularFiles)){"Not a standalone APK"}
    require(ranges.sortedBy{it.first}.zipWithNext().all{(a,b)->a.second<=b.first}){"Overlapping ZIP entries"}
   }
  }
  fun validate(file:File,aligned:Boolean=false,cancel:()->Unit={},maxArchive:Long=MAX_APK,maxEntry:Long=MAX_ENTRY,maxExpanded:Long=MAX_EXPANDED,apk:Boolean=true):Long{
-  structure(file,aligned,maxArchive,maxEntry,apk)
+  structure(file,aligned,maxArchive,maxEntry,apk,cancel)
   return ZipFile(file).use{zip->
    var total=0L;val entries=zip.entries();val b=ByteArray(65536);val seen=HashSet<String>()
    while(entries.hasMoreElements()){

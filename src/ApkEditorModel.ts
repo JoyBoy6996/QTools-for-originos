@@ -5,7 +5,7 @@ export type FileRow={path:string;bytes:number;asset:boolean;image:boolean;xml:bo
 export type XmlRow={node:string;tag:string;index:number;name:string;value:string;kind:string;editable:boolean};
 export type Browser='resources'|'files'|'xml';
 export function validPackage(s:string){return s.length<=200&&/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(s);}
-export function validVersion(s:string){return /^[0-9]+$/.test(s)&&Number.isSafeInteger(Number(s))&&Number(s)>=1&&Number(s)<=2147483647;}
+export function validVersion(s:string){if(!/^[0-9]{1,19}$/.test(s))return false;const n=s.replace(/^0+/,'');return n.length>0&&(n.length<19||n<='9223372036854775807');}
 export function validAsset(s:string){return s.length<=512&&s.startsWith('assets/')&&!s.endsWith('/')&&!/[\x00-\x1f\x7f\\:]/.test(s)&&s.split('/').every(p=>p&&p!=='.'&&p!=='..')&&/\.(txt|json|xml|csv|png|jpe?g|webp|properties)$/i.test(s);}
 export function versionDisplay(low:number|null,high:number):string{
  if(low===null)return 'Not set';
@@ -23,7 +23,7 @@ export function versionDisplay(low:number|null,high:number):string{
 export function validColor(s:string){return /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s);}
 export function valueError(kind:string,v:string):string{
  if(kind==='package'&&!validPackage(v))return 'Invalid application ID';
- if(kind==='versionCode'&&!validVersion(v))return 'Enter a positive 32-bit integer';
+ if(kind==='versionCode'&&!validVersion(v))return 'Enter a positive 64-bit integer (up to 9223372036854775807)';
  if(kind==='color'&&!validColor(v))return 'Use #RRGGBB or #AARRGGBB';
  if(kind==='BOOLEAN'&&v!=='true'&&v!=='false')return 'Enter true or false';
  if((kind==='DEC'||kind==='HEX')&&(!/^-?[0-9]+$/.test(v)||Number(v)<-2147483648||Number(v)>2147483647))return 'Enter a signed 32-bit integer';

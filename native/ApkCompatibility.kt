@@ -17,6 +17,8 @@ internal object ApkCompatibility{
    .put("from",old).put("to",new).put("authorities",JSONArray(authorities.take(100))).put("permissions",JSONArray(permissions.take(100)))
    .put("warnings",JSONArray(warnings.take(100))).put("hits",JSONArray(scan.hits)).toString()
  }
- fun mergeSuccess(bytes:Long,modules:Int)=JSONObject().put("status","warnings").put("title","Merge compatibility")
-  .put("warnings",JSONArray(listOf("Unsigned dry-run passed for "+modules+" APKs ("+bytes+" output bytes).","Signing, Android installation and runtime behavior still require verification."))).toString()
+ fun diagnostics(title:String,report:ApkDiagnostics,warnings:List<String>):String=JSONObject()
+  .put("status",if(report.blocked)"blocked" else "warnings").put("title",title)
+  .put("checks",JSONArray(report.checks.map{JSONObject().put("name",it.name).put("status",it.status).put("detail",it.detail)}))
+  .put("warnings",JSONArray(warnings)).toString()
 }

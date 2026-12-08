@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {validPackage,validVersion,validAsset,validColor,valueError,versionDisplay} from '../src/ApkEditorModel.ts';
 assert.ok(validPackage('com.example.test'));assert.ok(!validPackage('bad package'));assert.ok(!validPackage('com.1app'));
-assert.ok(validVersion('2147483647'));for(const v of ['0','-1','2147483648','1e3','1.5',''])assert.ok(!validVersion(v));
+for(const v of ['2147483647','2147483648','4294967297','9223372036854775807'])assert.ok(validVersion(v));for(const v of ['0','-1','9223372036854775808','18446744073709551615','1e3','1.5',''])assert.ok(!validVersion(v));
 assert.ok(validAsset('assets/theme.json'));for(const v of ['classes.dex','assets/../classes.dex','assets/program.dex','assets//x.txt','assets/a\\b.txt'])assert.ok(!validAsset(v));
 assert.ok(validColor('#FAAB12'));assert.ok(validColor('#AABBCCDD'));assert.ok(!validColor('#FFF'));
 assert.equal(valueError('BOOLEAN','true'),'');assert.ok(valueError('BOOLEAN','yes'));assert.ok(valueError('DEC','2147483648'));assert.ok(valueError('label',''));

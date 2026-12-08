@@ -23,7 +23,8 @@ internal class ApkWorkspace(context:Context,private val split:Boolean=false){
  fun original(d:File)=File(d,"original.apk")
  private fun journal(d:File)=AtomicFile(File(d,"journal.json"))
  fun state(d:File):JSONObject{
-  val raw=journal(d).readFully();require(raw.size<=MAX_JOURNAL)
+  val f=File(d,"journal.json");require(f.length()<=MAX_JOURNAL&&File(d,"journal.json.bak").length()<=MAX_JOURNAL){"Project journal exceeds limit"}
+  val raw=journal(d).readFully();require(raw.size<=MAX_JOURNAL){"Project journal exceeds limit"}
   return JSONObject(String(raw,Charsets.UTF_8)).also{val n=it.getJSONArray("edits").length();require(n<=maxEdits&&it.getInt("cursor") in 0..n)}
  }
  fun save(d:File,s:JSONObject){
@@ -34,7 +35,11 @@ internal class ApkWorkspace(context:Context,private val split:Boolean=false){
  fun list():JSONArray{
   val out=JSONArray()
   root.listFiles()?.filter{it.isDirectory&&ID.matches(it.name)}?.sortedByDescending{it.lastModified()}?.forEach{d->
-   try{val s=state(d);out.put(JSONObject().put("id",d.name).put("label",s.getString("label")).put("packageName",s.getString("packageName")).put("bytes",if(split)s.getLong("bytes")else original(d).length()).put("modules",if(split)s.getJSONArray("parts").length()else 1).put("cursor",s.getInt("cursor")))}catch(_:Exception){}
+   try{val s=state(d);out.put(JSONObject().put("id",d.name).put("label",s.getString("label")).put("packageName",s.getString("packageName")).put("bytes",if(split)s.getLong("bytes")else original(d).length()).put("modules",if(split)s.getJSONArray("parts").length()else 1).put("cursor",s.getInt("cursor")))}catch(_:Exception){
+    // Keep damaged journals visible, so their occupied project slot can be released.
+    val originals=d.listFiles()?.filter{it.isFile&&(if(split)it.name.matches(Regex("part-[0-9]+\\.apk"))else it.name=="original.apk")}.orEmpty()
+    out.put(JSONObject().put("id",d.name).put("label","Damaged project").put("packageName","Journal unreadable · delete or reimport").put("bytes",originals.sumOf{it.length()}).put("modules",originals.size).put("cursor",0))
+   }
   }
   return out
  }

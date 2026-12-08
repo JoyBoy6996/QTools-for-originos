@@ -56,6 +56,31 @@ internal object ApkMergeEngine{
   fun visit(p:ApkSetValidator.Part){if(p.name in seen)return;for(d in (p.dependencies+listOfNotNull(p.configFor?.takeIf{it.isNotEmpty()})).sorted())visit(checkNotNull(byName[d]));seen.add(p.name);out.add(p)}
   visit(parts.single{it.name.isEmpty()});parts.sortedBy{it.name}.forEach(::visit);return out
  }
+ /** Read-only independent checks; the real build repeats all checks and output verification. */
+ fun diagnose(files:List<File>,scratch:File,cancel:()->Unit,report:ApkDiagnostics){
+  val info=report.run("Archive and split dependencies"){ApkSetValidator.inspect(files,cancel,verify=false)}
+  if(info==null){report.skip("Merge checks","A valid split topology is required");return}
+  report.run("Module count"){require(info.parts.size>1){"Select at least two compatible APK modules"}}
+  report.run("Archive payload conflicts"){fileHashes(files,cancel)}
+  report.run("Executable payload conflicts"){code(files,cancel)}
+  report.run("DEX class definitions"){ApkDexInspector.unique(files,scratch,cancel)}
+  val loaded=mutableListOf<Pair<ApkSetValidator.Part,ApkModule>>()
+  try{
+   val ready=report.run("Load resource and manifest tables"){
+    for((i,part) in order(info.parts).withIndex()){
+     cancel();val a=ApkModule.loadApkFile(part.file,"diagnostic_$i")
+     loaded.add(part to a);a.setLoadDefaultFramework(false)
+    }
+   }
+   if(ready==null){report.skip("Manifest and resources","A module could not be parsed");return}
+   val base=loaded.first()
+   for(pair in loaded.drop(1)){
+    report.run("Manifest: "+pair.first.name){ApkManifestMergePolicy.preflight(listOf(base,pair))}
+   }
+   report.run("Combined manifest declarations"){ApkManifestMergePolicy.preflight(loaded)}
+   report.run("Resource identities and values"){resources(loaded.map{it.second},cancel)}
+  }finally{loaded.asReversed().forEach{runCatching{it.second.close()}}}
+ }
  fun merge(files:List<File>,out:File,cancel:()->Unit={}){
   val info=ApkSetValidator.inspect(files,cancel,verify=false)
   require(info.parts.size>1){"Select at least two compatible APK modules"}

@@ -107,7 +107,19 @@ internal object ApkEditorEngine {
   when(val kind=e.getString("kind")){
    "label"->{require(s.isNotBlank());m.setApplicationLabel(text(s,200))}
    "versionName"->{require(s.isNotBlank());m.setVersionName(text(s,200))}
-   "versionCode"->{require(major(a)==0){"64-bit version code editing is unsupported"};val n=s.toIntOrNull();require(n!=null&&n>0){"Invalid version code"};m.setVersionCode(n)}
+   "versionCode"->{
+    require(Regex("[0-9]{1,19}").matches(s)){"Invalid version code"}
+    val n=s.toLongOrNull();require(n!=null&&n>0){"Version code must be a positive signed 64-bit integer"}
+    val low=n.toInt();val high=(n ushr 32).toInt()
+    // Android versions before API 28 read only the low signed word. Keep that word positive for legacy APKs.
+    require((m.getMinSdkVersion()?:1)>=28||low>0){"Legacy Android compatibility requires a positive 32-bit low version code"}
+    m.setVersionCode(low)
+    val root=checkNotNull(m.getManifestElement())
+    if(high!=0||root.searchAttribute(NS,"versionCodeMajor")!=null){
+     val att=root.getOrCreateAndroidAttribute("versionCodeMajor",0x01010576)
+     att.setValueType(ValueType.DEC);att.setData(high)
+    }
+   }
    "package"->{require(e.optBoolean("consent")){"Explicit package rename consent required"};ApkRenameEngine.rename(a,s)}
    "permissionAdd"->{require(Regex("[A-Za-z_][A-Za-z0-9_.]{0,254}").matches(s)&&s.contains('.')&&permissions(a).none{it.second==s});m.addUsesPermission(s)}
    "permissionRemove"->{val matches=permissions(a).filter{it.second==s};require(matches.isNotEmpty());matches.forEach{it.first.removeSelf()}}
