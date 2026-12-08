@@ -29,7 +29,14 @@ fn probe_truncate(dir:&Path)->Result<()>{
  let result=(||->Result<()>{
   let mut buf=vec![0u8;1024*1024];let mut x=0x9e3779b9u32;
   for v in &mut buf{x^=x<<13;x^=x>>17;x^=x<<5;*v=x as u8;}
-  if unsafe{flock(f.as_raw_fd(),2|4)}!=0{return Err(io::Error::last_os_error()).context("Filesystem archive locking unavailable");}
+  hatchzip_core::qtools_lock_file(&f).context("Storage does not support safe archive locking")?;
+  let second=fs::OpenOptions::new().read(true).write(true).open(&path)?;
+  match hatchzip_core::qtools_lock_file(&second){
+   Err(e) if e.kind()==io::ErrorKind::WouldBlock=>{},
+   Err(e)=>return Err(e).context("Could not verify archive lock"),
+   Ok(())=>bail!("Storage does not enforce exclusive archive locks")
+  }
+  drop(second);
   f.write_all(&buf)?;f.sync_all()?;let before=f.metadata()?.blocks();
   f.set_len(0)?;f.sync_all()?;
   ensure!(f.metadata()?.len()==0&&f.metadata()?.blocks()<before,"Truncation did not release allocated blocks");
