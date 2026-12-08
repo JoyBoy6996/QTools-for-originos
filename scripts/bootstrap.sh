@@ -93,7 +93,7 @@ overlay = '''        <service
             android:name="com.qtools.FpsOverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            android:stopWithTask="true">
+            android:stopWithTask="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started real-time foreground app FPS monitoring with optional floating display" />
         </service>

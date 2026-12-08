@@ -108,18 +108,7 @@ internal object ApkEditorEngine {
    "label"->{require(s.isNotBlank());m.setApplicationLabel(text(s,200))}
    "versionName"->{require(s.isNotBlank());m.setVersionName(text(s,200))}
    "versionCode"->{require(major(a)==0){"64-bit version code editing is unsupported"};val n=s.toIntOrNull();require(n!=null&&n>0){"Invalid version code"};m.setVersionCode(n)}
-   "package"->{
-    require(e.optBoolean("consent")&&s.length<=200&&pkg.matches(s)){"Invalid package ID"}
-    require(checkNotNull(m.getManifestElement()).searchAttribute(NS,"sharedUserId")==null&&(m.getApplicationElement()?.let{children(it).none{child->child.getName()=="provider"}}?:true)&&children(checkNotNull(m.getManifestElement())).none{it.getName()=="instrumentation"}){"Package has providers or shared UID; rename unsupported"}
-    val old=m.getPackageName()
-    for((_,node) in nodes(m))if(node===m.getApplicationElement()||node.getName() in setOf("activity","activity-alias","service","receiver","provider","instrumentation")){
-     for(name in listOf("name","targetActivity","backupAgent","appComponentFactory","manageSpaceActivity")){
-      val att=node.searchAttribute(NS,name)?:continue;val v=att.getValueAsString().orEmpty()
-      if(att.getValueType()==ValueType.STRING&&v.isNotBlank()&&(v.startsWith(".")||!v.contains('.')))att.setValueAsString(old+(if(v.startsWith("."))"" else ".")+v)
-     }
-    }
-    a.setPackageName(s)
-   }
+   "package"->{require(e.optBoolean("consent")){"Explicit package rename consent required"};ApkRenameEngine.rename(a,s)}
    "permissionAdd"->{require(Regex("[A-Za-z_][A-Za-z0-9_.]{0,254}").matches(s)&&s.contains('.')&&permissions(a).none{it.second==s});m.addUsesPermission(s)}
    "permissionRemove"->{val matches=permissions(a).filter{it.second==s};require(matches.isNotEmpty());matches.forEach{it.first.removeSelf()}}
    "resource"->{val t=checkNotNull(a.getTableBlock(false));val entry=t.getEntries(e.getInt("id")).asSequence().filter{it.getResConfig().toString()==e.getString("config")&&editable(it)}.singleOrNull()?:error("Ambiguous or unsupported resource")
@@ -141,6 +130,7 @@ internal object ApkEditorEngine {
   a.listInputSources().map{it.getAlias()}.filter{ApkArchivePolicy.signature(it)}.forEach{a.removeInputSource(it)}
   a.refreshManifest();a.refreshTable()
   a.getInputSource("resources.arsc")?.let{it.setMethod(java.util.zip.ZipEntry.STORED);a.getUncompressedFiles().addPath(it)}
+  if(a.getAndroidManifest()?.isExtractNativeLibs()==false)for(src in a.listInputSources())if(src.getAlias().startsWith("lib/")&&src.getAlias().endsWith(".so")){src.setMethod(java.util.zip.ZipEntry.STORED);a.getUncompressedFiles().addPath(src)}
   val writer=a.createApkFileWriter(out)
   try{val align=ZipAligner.apkAligner();align.setFileAlignment(ZipAligner.PREDICATE_NATIVE_LIBS,16384);writer.setZipAligner(align);writer.write()}
   catch(e:Throwable){runCatching{writer.close()};throw e}

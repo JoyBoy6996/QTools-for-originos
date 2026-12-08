@@ -1,66 +1,96 @@
 package com.qtools.originos
-
-import com.reandroid.apk.ApkBundle
 import com.reandroid.apk.ApkModule
+import com.reandroid.apk.AndroidManifestBlockMerger
 import java.io.File
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 
-/** Strict configuration-only merging. Refuse ambiguous files/resources instead of silently picking one. */
+/** Feature-aware, conflict-checked merge. No forced overwrite or executable rewriting. */
 internal object ApkMergeEngine{
- private val dex=Regex("classes([2-9]|[1-9][0-9]+)?\\.dex")
+ fun isDex(name:String)=ApkDexInspector.isDex(name)
  private fun code(files:List<File>,cancel:()->Unit):Pair<List<String>,Map<String,String>>{
   val dexes=mutableListOf<String>();val libs=HashMap<String,String>()
   for(f in files)for((name,hash) in ApkArchivePolicy.codeHashes(f,cancel)){
-   if(dex.matches(name))dexes.add(hash)
+   if(isDex(name))dexes.add(hash)
    else{val old=libs.putIfAbsent(name,hash);require(old==null||old==hash){"Conflicting executable entry: $name"}}
   }
   return dexes.sorted() to libs
  }
- private fun conflicts(files:List<File>,cancel:()->Unit){
-  val seen=HashSet<String>()
-  var resourceBytes=0L
+ private fun fileHashes(files:List<File>,cancel:()->Unit):Map<String,String>{
+  val seen=HashMap<String,String>();var resourceBytes=0L
   for(f in files)ZipFile(f).use{zip->
-   val entries=zip.entries()
+   val entries=zip.entries();val buf=ByteArray(65536)
    while(entries.hasMoreElements()){
     cancel();val e=entries.nextElement();val n=e.name
-    if(e.isDirectory||ApkArchivePolicy.signature(n)||n=="AndroidManifest.xml"||dex.matches(n))continue
+    if(e.isDirectory||ApkArchivePolicy.signature(n)||n=="AndroidManifest.xml"||isDex(n))continue
     if(n=="resources.arsc"){resourceBytes+=e.size;require(resourceBytes<=64*ApkArchivePolicy.MIB){"Resource table merge budget exceeded"};continue}
-    require(seen.add(n)){"Conflicting archive entry: $n"}
+    val hash=MessageDigest.getInstance("SHA-256")
+    zip.getInputStream(e).use{src->var size=0L;while(true){cancel();val count=src.read(buf);if(count<0)break;if(count==0)continue;size+=count;require(size<=ApkArchivePolicy.MAX_ENTRY);hash.update(buf,0,count)};require(size==e.size)}
+    val digest=java.util.Base64.getEncoder().encodeToString(hash.digest())
+    val old=seen.putIfAbsent(n,digest);require(old==null||old==digest){"Conflicting archive entry: $n ("+f.name+")"}
    }
   }
+  return seen
+ }
+ private fun resources(modules:List<ApkModule>,cancel:()->Unit):Map<String,String>{
+  val ids=HashMap<String,String>();val names=HashMap<Int,String>();var bytes=0L
+  for(a in modules)if(a.hasTableBlock())for(resource in a.getTableBlock(false).getResources().asSequence()){
+   cancel()
+   val identity=resource.getPackageName()+":"+resource.getType()+"/"+resource.getName()
+   for(entry in resource.iterator(true).asSequence()){
+    cancel();if(entry.isNull())continue
+    val old=names.putIfAbsent(resource.getResourceId(),identity)
+    require(old==null||old==identity){"Conflicting resource identity: $identity"}
+    val key=entry.getResourceId().toString()+":"+entry.getResConfig().toString()
+    val digest=java.util.Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(entry.toJson().toString().toByteArray(Charsets.UTF_8)))
+    val prev=ids.putIfAbsent(key,identity+":"+digest)
+    require(prev==null||prev==identity+":"+digest){"Conflicting resource configuration: $identity / "+entry.getResConfig()}
+    if(prev==null)bytes+=key.length+identity.length+digest.length
+    require(ids.size<=300000&&bytes<=48*ApkArchivePolicy.MIB){"Resource index exceeds memory budget"}
+   }
+  }
+  return ids
+ }
+ private fun order(parts:List<ApkSetValidator.Part>):List<ApkSetValidator.Part>{
+  val out=mutableListOf<ApkSetValidator.Part>();val seen=HashSet<String>();val byName=parts.associateBy{it.name}
+  fun visit(p:ApkSetValidator.Part){if(p.name in seen)return;for(d in (p.dependencies+listOfNotNull(p.configFor?.takeIf{it.isNotEmpty()})).sorted())visit(checkNotNull(byName[d]));seen.add(p.name);out.add(p)}
+  visit(parts.single{it.name.isEmpty()});parts.sortedBy{it.name}.forEach(::visit);return out
  }
  fun merge(files:List<File>,out:File,cancel:()->Unit={}){
   val info=ApkSetValidator.inspect(files,cancel,verify=false)
-  require(info.parts.size>1&&info.parts.none{it.feature}){"AntiSplit supports configuration-only sets; preserve splits for feature modules"}
-  conflicts(files,cancel);val before=code(files,cancel)
-  ApkBundle().use{bundle->
-   val ids=HashSet<String>();val names=HashMap<Int,String>()
-   for((i,part) in info.parts.withIndex()){
-    cancel();val a=ApkModule.loadApkFile(part.file,"part_$i")
-    bundle.addModule(a)
-    if(i==0)require(a.isBaseModule()){"Base must contain a launcher activity for this merge engine"}
-    else{
-     val manifest=a.getAndroidManifest()
-     val root=checkNotNull(manifest.getManifestElement())
-     require(root.iterator().asSequence().filterIsInstance<com.reandroid.arsc.chunk.xml.ResXmlElement>().all{it.getName() in setOf("application","uses-sdk","uses-split")}){"Configuration split has nontrivial manifest entries"}
-     val app=manifest.getApplicationElement()
-     require(app==null||app.iterator().asSequence().filterIsInstance<com.reandroid.arsc.chunk.xml.ResXmlElement>().none()){"Configuration split has application components"}
-    }
-    if(a.hasTableBlock())for(resource in a.getTableBlock(false).getResources().asSequence()){
-     val identity=resource.getType()+"/"+resource.getName()
-     val old=names.putIfAbsent(resource.getResourceId(),identity)
-     require(old==null||old==identity){"Conflicting resource identity: $identity"}
-     for(entry in resource.iterator(true).asSequence()){
-      cancel();if(entry.isNull())continue
-      require(ids.add(entry.getResourceId().toString()+":"+entry.getResConfig().toString())){"Overlapping resource configuration: $identity"}
-     }
-    }
+  require(info.parts.size>1){"Select at least two compatible APK modules"}
+  val expectedFiles=fileHashes(files,cancel);val before=code(files,cancel)
+  ApkDexInspector.unique(files,checkNotNull(out.parentFile),cancel)
+  val loaded=mutableListOf<Pair<ApkSetValidator.Part,ApkModule>>()
+  val result=ApkModule()
+  try{
+   result.setLoadDefaultFramework(false)
+   for((i,part) in order(info.parts).withIndex()){
+    cancel();val a=ApkModule.loadApkFile(part.file,"part_$i");a.setLoadDefaultFramework(false);loaded.add(part to a)
    }
-   cancel();val merged=bundle.mergeModules(true)
-   try{ApkEditorEngine.write(merged,out)}finally{merged.close()}
+   val manifestExpected=ApkManifestMergePolicy.preflight(loaded)
+   val resourcesExpected=resources(loaded.map{it.second},cancel)
+   result.merge(loaded.first().second,true)
+   val merger=AndroidManifestBlockMerger().initializeBase(result.getAndroidManifest())
+   for((_,a) in loaded.drop(1)){cancel();result.merge(a,true);merger.merge(a.getAndroidManifest())}
+   merger.getSplitSanitizer().sanitize(result.getAndroidManifest())
+   ApkManifestMergePolicy.removeDeliveryMetadata(result)
+   result.refreshManifest();result.refreshTable()
+   ApkManifestMergePolicy.verify(result,info.base.pkg,manifestExpected)
+   ApkEditorEngine.write(result,out)
+   cancel();ApkArchivePolicy.validate(out,true,cancel)
+   ApkEditorEngine.open(out){a->
+    val p=ApkSetValidator.read(out,a);require(p.name.isEmpty()&&p.pkg==info.base.pkg&&p.low==info.base.low&&p.high==info.base.high){"Merged identity mismatch"}
+    ApkManifestMergePolicy.verify(a,info.base.pkg,manifestExpected)
+    ApkRenameEngine.declaredAuthorities(a)
+    if(a.getAndroidManifest().isExtractNativeLibs()==false)ZipFile(out).use{z->require(z.entries().asSequence().filter{it.name.startsWith("lib/")&&it.name.endsWith(".so")}.all{it.method==java.util.zip.ZipEntry.STORED}){"Native libraries must remain uncompressed"}}
+    require(resources(listOf(a),cancel)==resourcesExpected){"Merged resource contents do not match inputs"}
+   }
+   require(fileHashes(listOf(out),cancel)==expectedFiles){"Merged file contents do not match inputs"}
+   require(code(listOf(out),cancel)==before){"Merged executable contents do not match inputs"}
+  }finally{
+   runCatching{result.close()}
+   loaded.asReversed().forEach{runCatching{it.second.close()}}
   }
-  cancel();ApkArchivePolicy.validate(out,true,cancel)
-  ApkEditorEngine.open(out){a->val p=ApkSetValidator.read(out,a);require(p.name.isEmpty()&&p.pkg==info.base.pkg&&p.low==info.base.low&&p.high==info.base.high){"Merged identity mismatch"}}
-  require(code(listOf(out),cancel)==before){"Merged executable contents do not match inputs"}
  }
 }

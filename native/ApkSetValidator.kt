@@ -78,7 +78,7 @@ internal object ApkSetValidator{
   require(!verify||signers.size==1){"Split signing certificates differ"}
   val warnings=mutableListOf("Known manifest dependencies checked; missing on-demand modules cannot always be detected.")
   if(parts.none{it.name.isNotEmpty()})warnings.add("Only a base APK was supplied; this workspace cannot merge it.")
-  if(parts.any{it.feature})warnings.add("Feature modules are preserved in split output. AntiSplit currently accepts configuration-only sets.")
+  if(parts.any{it.feature})warnings.add("Feature modules may be merged when manifest, resources and executable content checks pass.")
   return SetInfo(base,parts.sortedWith(compareBy<Part>{it.name.isNotEmpty()}.thenBy{it.name}),signers.firstOrNull().orEmpty(),warnings)
  }
 }

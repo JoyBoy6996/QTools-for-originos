@@ -68,6 +68,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var packageEngine:PackageService?=null
     private var databaseUpload:DaemonDatabaseUpload?=null
     private var monitoring=false
+    private var monitorId=""
     @Volatile private var stopping=false
     private var leaseGeneration=0L
     private var expiryGeneration=0L
@@ -176,8 +177,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         check(!monitoring){"Stop the active monitor first"}
         val userCheck=DumpRunner(2000,4096)
         try{check(userCheck.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}finally{userCheck.close()}
-        monitoring=true;renewMonitor()
-        return try{action()}catch(e:Exception){try{fps?.stopMonitoring()}catch(_:Exception){};monitoring=false;renewMonitor();throw e}
+        monitoring=true;monitorId=java.util.UUID.randomUUID().toString();renewMonitor()
+        return try{JSONObject(action()).put("monitorId",monitorId).toString()}catch(e:Exception){try{fps?.stopMonitoring()}catch(_:Exception){};monitoring=false;monitorId="";renewMonitor();throw e}
     }
     private fun packageService():PackageService{
         check(!monitoring){"Stop FPS monitoring before using App Manager"}
@@ -202,7 +203,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     }
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
-            .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("transport","Encrypted loopback")
+            .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
             .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor"))).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
         "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
@@ -213,8 +214,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             start{fps().startAutoMonitoring(packages)}
         }
         "fps.system"->start{fps().startSystemMonitoring()}
-        "fps.snapshot"->{check(fps!=null){"No monitor session"};renewMonitor();fps().monitorSnapshot()}
-        "fps.stop"->{val result=fps().stopMonitoring();monitoring=false;renewMonitor();result}
+        "fps.snapshot"->{check(fps!=null){"No monitor session"};renewMonitor();JSONObject(fps().monitorSnapshot()).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).toString()}
+        "fps.stop"->{val result=fps().stopMonitoring();monitoring=false;monitorId="";renewMonitor();result}
         "fps.record"->{check(monitoring);val n=a.getInt("minutes");require(n in setOf(0,5,10,15,20));renewMonitor();fps().recordingStart(n)}
         "fps.recordStop"->{check(monitoring);renewMonitor();fps().recordingStop()}
         "fps.segments"->{val after=a.getInt("after");val before=a.getInt("before");require(after>=-1&&before>=after&&before.toLong()-after<=64);fps().completedSegments(after,before)}

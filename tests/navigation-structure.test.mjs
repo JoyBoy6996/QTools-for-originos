@@ -224,5 +224,12 @@ console.log('PASS: APK Editor navigation, privilege isolation, archive policy an
 const apkSet=read('native/ApkSetModule.kt'),apkSetEngine=read('native/ApkMergeEngine.kt');
 assert.ok(app.includes('name="ApkSetEditor"')&&read('native/QToolsPackage.kt').includes('ApkSetModule(context)'));
 assert.ok(apkSet.includes('ApkSetValidator.inspect')&&apkSet.includes('ApkSigningEngine.sign')&&apkSet.includes('ToolInstaller.install')&&apkSet.includes('ApkEditorGate.enter()'));
-assert.ok(apkSetEngine.includes('mergeModules(true)')&&apkSetEngine.includes('Merged executable contents do not match inputs'));
+assert.ok(apkSetEngine.includes('result.merge(a,true)')&&apkSetEngine.includes('Merged executable contents do not match inputs'));
 console.log('PASS: split editor route, shared gate, validation and installer wiring');
+
+const recovery=read('native/MonitorRecovery.kt'),daemonMain=read('native/QToolsDaemonMain.kt');
+assert.ok(read('scripts/bootstrap.sh').includes('android:stopWithTask="false"'));
+assert.ok(module.includes('QToolsRuntime.get(react)')&&module.includes('runtime.detach(react)')&&module.includes('recoverExisting')&&overlayView.includes('START_STICKY'));
+assert.ok(!module.includes('try { stopSession(); historyStore.close() }')&&daemonMain.includes('monitorId=java.util.UUID.randomUUID()')&&recovery.includes('now-saved<=15000L'));
+assert.ok(read('native/ApkRenameEngine.kt').includes('declaredAuthorities')&&read('native/ApkDexInspector.kt').includes('Duplicate executable class')&&apkSet.includes('analyzeMerge'));
+console.log('PASS: persistent native monitoring and upgraded APK compatibility wiring');

@@ -93,7 +93,7 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  private fun <T> edited(d:File,s:JSONObject,i:Int,work:(com.reandroid.apk.ApkModule)->T):T{
   require(arr(s,"parts").any{it.getInt("index")==i})
   return ApkEditorEngine.openPart(ApkSetImporter.part(d,i),true){a->
-   for(e in ws.active(s)){checkCancel();if(i in editTargets(s,e))ApkEditorEngine.apply(a,e){ws.blob(d,it)}}
+   for(e in ws.active(s)){checkCancel();if(i in editTargets(s,e))try{ApkEditorEngine.apply(a,e){ws.blob(d,it)}}catch(ex:Exception){val part=arr(s,"parts").single{it.getInt("index")==i};throw IllegalArgumentException(part.getString("name").ifBlank{"base.apk"}+": "+(ex.message?:"Edit failed"),ex)}}
    checkCancel();work(a)
   }
  }
@@ -120,7 +120,9 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  private fun describe(d:File,s:JSONObject):String{
   val base=edited(d,s,baseIndex(s)){ApkEditorEngine.info(it)}
   val result=output(d,s,false)?.first
-  return base.put("id",d.name).put("bytes",s.getLong("bytes")).put("parts",s.getJSONArray("parts")).put("warnings",s.getJSONArray("warnings"))
+  val oldWarnings=s.getJSONArray("warnings");val warnings=JSONArray()
+  for(i in 0 until oldWarnings.length()){val w=oldWarnings.getString(i);warnings.put(if(w=="Feature modules are preserved in split output. AntiSplit currently accepts configuration-only sets.")"Feature modules may be merged when manifest, resources and executable content checks pass." else w)}
+  return base.put("id",d.name).put("bytes",s.getLong("bytes")).put("parts",s.getJSONArray("parts")).put("warnings",warnings)
    .put("extras",s.getJSONArray("extras")).put("ignored",s.optInt("ignored")).put("cursor",s.getInt("cursor")).put("history",s.getJSONArray("edits").length())
    .put("changes",JSONArray(ws.active(s).map{it.getString("kind")+(if(it.has("module"))" · module "+it.getInt("module")else "")}))
    .put("output",result?:JSONObject.NULL).toString()
@@ -165,10 +167,36 @@ class ApkSetModule(private val react:ReactApplicationContext):ReactContextBaseJa
  private fun validateEdits(d:File,s:JSONObject){
   val meta=arr(s,"parts").map{row->val i=row.getInt("index");edited(d,s,i){a->ApkSetValidator.read(ApkSetImporter.part(d,i),a)}}
   ApkSetValidator.validateParts(meta)
+  if(ws.active(s).any{it.getString("kind")=="package"}){
+   val all=HashSet<String>()
+   for(row in arr(s,"parts"))edited(d,s,row.getInt("index")){a->for(authority in ApkRenameEngine.declaredAuthorities(a))require(all.add(authority)){"Provider authority appears in multiple modules: $authority"}}
+  }
  }
  private fun commit(d:File,s:JSONObject,e:JSONObject):String{
   val next=ws.append(s,e);validateEdits(d,next)
   checkCancel();ws.save(d,next);ws.cleanBlobs(d,next);return describe(d,next)
+ }
+ @ReactMethod fun analyzeRename(id:String,name:String,p:Promise)=submit(p){
+  val d=ws.dir(id);val s=ws.state(d);stage="Analyzing package rename"
+  val old=edited(d,s,baseIndex(s)){a->a.getPackageName()}
+  val results=arr(s,"parts").map{row->checkCancel();val index=row.getInt("index");edited(d,s,index){a->
+   try{ApkRenameEngine.rename(a,name)}catch(e:Exception){throw IllegalArgumentException((row.getString("name").ifBlank{"base.apk"})+": "+(e.message?:"Rename unsupported"),e)}
+  }}
+  val preview=ws.append(s,JSONObject().put("kind","package").put("value",name).put("module",baseIndex(s)).put("consent",true))
+  validateEdits(d,preview)
+  ApkCompatibility.rename(old,s.getString("packageName"),name,results,parts(d,s),::checkCancel)
+ }
+ @ReactMethod fun analyzeMerge(id:String,p:Promise)=submit(p){
+  val d=ws.dir(id);val s=ws.state(d);require(d.usableSpace>s.getLong("bytes")*3+64*ApkArchivePolicy.MIB){"Insufficient storage for dry run"}
+  val tmp=File(d,"build-"+UUID.randomUUID());check(tmp.mkdir())
+  try{
+   val rows=arr(s,"parts");val unsigned=rows.mapIndexed{i,row->
+    checkCancel();stage="Analyzing module "+(i+1)+"/"+rows.size
+    val f=File(tmp,"unsigned-$i.apk");edited(d,s,row.getInt("index")){a->ApkEditorEngine.write(a,f)};f
+   }
+   stage="Checking merge conflicts";val out=File(tmp,"merged.apk");ApkMergeEngine.merge(unsigned,out,::checkCancel)
+   ApkCompatibility.mergeSuccess(out.length(),unsigned.size)
+  }finally{tmp.deleteRecursively()}
  }
  @ReactMethod fun edit(id:String,raw:String,p:Promise)=submit(p){
   require(raw.length<=16384);val d=ws.dir(id);val e=JSONObject(raw)

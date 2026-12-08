@@ -13,7 +13,7 @@ class ApkSetPipelineTest{
   try{
    val m=AndroidManifestBlock();a.setManifest(m);m.setPackageName("com.example.setfixture");m.setVersionCode(version);m.setMinSdkVersion(24);m.setTargetSdkVersion(28)
    if(split==null){m.setApplicationLabel("Set fixture");m.getOrCreateMainActivity("com.example.setfixture.MainActivity")}
-   else{m.setSplit(split,true);m.getOrCreateApplicationElement()}
+   else{m.setSplit(split,true);m.getOrCreateApplicationElement();if(split=="feature.camera"){m.getOrCreateActivity("com.example.setfixture.CameraActivity",false);m.addUsesPermission("android.permission.CAMERA")}}
    ApkEditorEngine.write(a,file)
   }finally{a.close()}
  }
@@ -35,6 +35,9 @@ class ApkSetPipelineTest{
    ApkMergeEngine.merge(listOf(b,c),merged)
    ApkEditorEngine.open(merged){a->assertEquals("com.example.setfixture",ApkEditorEngine.info(a).getString("packageName"))}
    assertEquals("",ApkSetValidator.metadata(merged).name)
+   val feature=File(dir,"feature.apk");fixture(feature,"feature.camera")
+   val featureMerged=File(dir,"feature-merged.apk");ApkMergeEngine.merge(listOf(c,feature,b),featureMerged)
+   ApkEditorEngine.open(featureMerged){a->assertNotNull(a.getAndroidManifest().getActivity("com.example.setfixture.CameraActivity",false));assertTrue(a.getAndroidManifest().getUsesPermissions().contains("android.permission.CAMERA"))}
   }finally{pass.fill('\u0000');dir.deleteRecursively()}
  }
 }

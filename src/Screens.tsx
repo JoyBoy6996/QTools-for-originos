@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useRef,useCallback} from 'react';
-import {FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,TextInput,View,Modal} from 'react-native';
+import {AppState,FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,TextInput,View,Modal} from 'react-native';
 import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle} from 'react-native-svg';
@@ -159,11 +159,14 @@ export function AppearancePage(){
 }
 export function PermissionsPage({navigation:nav}:NativeStackScreenProps<Routes,'Permissions'>){
  useVisible('Permissions');const q=useQ(),{p}=useUI(),[error,setError]=useState('');
+ const [background,setBackground]=useState<{unrestricted:boolean;active:boolean}|null>(null);
+ useFocusEffect(useCallback(()=>{let alive=true;const update=()=>{void bridge.backgroundStatus().then((raw:string)=>{if(alive)setBackground(JSON.parse(raw));}).catch((e:unknown)=>{if(alive)setError(String(e));});};update();const sub=AppState.addEventListener('change',s=>{if(s==='active')update();});return()=>{alive=false;sub.remove();};},[]));
  return <PageScroll><Copy muted>QTools uses the selected privilege provider for supported tools and Android overlay access for the floating monitor. ADB Shell and legacy capture still require Shizuku.</Copy>
  <Surface><Row title="Privilege provider" subtitle="Select and activate a provider" icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/><Row title="Shizuku" icon="shield" subtitle={q.connection==null?'Checking…':!q.connection.connected?'Not running':q.connection.authorized?'Connected':'Permission required'} tail={q.connection?.connected&&!q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}/>
  {q.connection?.connected===false?<Copy muted>Start Shizuku in its own app, then return here.</Copy>:null}<Divider/>
  <Row title="Display over other apps" icon="display" subtitle={q.overlay.permitted?'Allowed':'Required for FPS widget'} tail={!q.overlay.permitted?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>:null}/><Divider/>
  <Row title="Notifications" icon="info" subtitle={q.notificationAllowed==null?'Checking…':q.notificationAllowed?'Allowed':'Optional monitoring controls'} tail={q.notificationAllowed===false?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('notifications')}/>:null}/></Surface>
+ <Section>Background usage</Section><Surface><Row title="Persistent FPS monitoring" subtitle={background?.active?"Native monitoring session active":"Continues after removing QTools from Recents"} icon="display"/><Divider/><Row title="Battery optimization" subtitle={background==null?"Checking…":background.unrestricted?"Exempt from Android battery optimization":"Optimized · allow unrestricted background activity"} icon="info"/><Action title="Open battery optimization settings" onPress={()=>void bridge.openBatterySettings().catch((e:unknown)=>setError(String(e)))}/><Copy muted>On OriginOS, allow background activity in app battery settings. System process termination, force-stop and Android Task Manager stop are not bypassed. Recovery requires a matching live daemon session.</Copy></Surface>
  <Action title="Open Android app settings" onPress={()=>void Linking.openSettings().catch(e=>setError(String(e)))}/><ErrorText text={error||q.connectionError}/></PageScroll>;
 }
 export function AboutPage(){

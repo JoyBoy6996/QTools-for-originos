@@ -8,13 +8,15 @@ import {ToolAppPicker} from './ToolAppPicker';
 import type {PickApp} from './ToolAppPicker';
 import {sizeText} from './ToolsModel';
 import {validAsset,valueError,versionDisplay} from './ApkEditorModel';
+import {reportText} from './ApkCompatibilityModel';
+import type {CompatibilityReport} from './ApkCompatibilityModel';
 import type {Browser,FileRow,ResourceRow,XmlRow} from './ApkEditorModel';
 import {baseModule,canMerge,moduleTitle} from './ApkSetModel';
 import type {ApkSet,ModuleInfo,SetProject} from './ApkSetModel';
 const native=NativeModules.QToolsApkSet as {
  projects():Promise<string>;status():Promise<string>;cancel():void;openProject(id:string):Promise<string>;deleteProject(id:string):Promise<boolean>;
  importFiles():Promise<string|null>;importArchive():Promise<string|null>;installedApps():Promise<string>;importInstalled(pkg:string):Promise<string>;
- edit(id:string,raw:string):Promise<string>;editFile(id:string,index:number,kind:string,path:string):Promise<string|null>;undo(id:string,redo:boolean):Promise<string>;
+ analyzeRename(id:string,name:string):Promise<string>;analyzeMerge(id:string):Promise<string>;edit(id:string,raw:string):Promise<string>;editFile(id:string,index:number,kind:string,path:string):Promise<string|null>;undo(id:string,redo:boolean):Promise<string>;
  moduleInfo(id:string,index:number):Promise<string>;browse(id:string,index:number,kind:Browser,path:string,q:string,offset:number):Promise<string>;
  previewImage(id:string,index:number,path:string):Promise<string>;extract(id:string,index:number,path:string):Promise<boolean|null>;selectKey():Promise<boolean|null>;clearKey():void;
  build(id:string,merge:boolean,custom:boolean,password:string,alias:string):Promise<string>;exportOutput(id:string,merge:boolean):Promise<boolean|null>;
@@ -58,14 +60,19 @@ export function ApkSetEditorPage(){
  function editFile(kind:string,path='',module=index){if(project)void execute(()=>native.editFile(project.id,module,kind,path),s=>accept(s));}
  function saveDraft(){if(!draft||valueError(draft.kind,draft.value))return;
   const op={...draft.op,value:draft.value};
-  if(draft.kind==='package')showDialog('Experimental package rename?','All APK identities change together. DEX references are not rewritten; shared UID, provider and other unsafe cases may be rejected. The app may not run.',[{text:'Cancel',style:'cancel'},{text:'Rename',onPress:()=>edit({...op,consent:true})}]);
+  if(draft.kind==='package'&&project){
+   void execute(()=>native.analyzeRename(project.id,draft.value),raw=>{
+    const r=JSON.parse(raw) as CompatibilityReport;
+    showDialog(r.title,reportText(r),[{text:'Cancel',style:'cancel'},{text:'Apply rename',onPress:()=>edit({...op,consent:true})}]);
+   });
+  }
   else if(draft.op.kind==='attribute'&&file==='AndroidManifest.xml')showDialog('Change manifest attribute?','This can change component behavior and security.',[{text:'Cancel',style:'cancel'},{text:'Apply',onPress:()=>edit(op)}]);
   else edit(op);
  }
  const input=(v:string,change:(s:string)=>void,hint:string,max=4096,secure=false,multi=false)=><TextInput value={v} onChangeText={change} placeholder={hint} placeholderTextColor={p.muted} maxLength={max} secureTextEntry={secure} multiline={multi} editable={!busy} autoCapitalize="none" autoCorrect={false} style={{backgroundColor:p.raised,color:p.ink,padding:12,borderRadius:12,minHeight:44,maxHeight:180}}/>;
  const status=<>{busy?<Surface><Loading text={stage||'Working…'}/><Action title="Cancel at next safe checkpoint" onPress={()=>native.cancel()}/></Surface>:null}<ErrorText text={error}/>{notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}</>;
  if(!project)return <PageScroll>
-  <Copy muted>Import complete APK sets, edit individual modules, or merge compatible configuration splits. No root, Shizuku or daemon required.</Copy>
+  <Copy muted>Import complete APK sets, edit individual modules, or merge compatible feature and configuration splits. No root, Shizuku or daemon required.</Copy>
   <Action title="Open APKS / XAPK / APKM" primary icon="download" disabled={busy} onPress={()=>void execute(()=>native.importArchive(),s=>accept(s,true))}/>
   <Action title="Select multiple APK files" icon="package" disabled={busy} onPress={()=>void execute(()=>native.importFiles(),s=>accept(s,true))}/>
   <Action title="Installed split applications" disabled={busy} onPress={()=>void execute(()=>native.installedApps(),raw=>{setApps(JSON.parse(raw) as PickApp[]);setPicker(true);})}/>
@@ -78,7 +85,7 @@ export function ApkSetEditorPage(){
  const base=baseModule(project.parts),active=project.parts.find(x=>x.index===index);
  const browser:Browser|null=tab==='Resources'?'resources':tab==='Manifest'?'xml':tab==='Files'?(file==='AndroidManifest.xml'?'files':'xml'):null;
  function browse(next:number){if(!project||!browser)return;void execute(()=>native.browse(project.id,index,browser,file,query,next),raw=>{const x=JSON.parse(raw);setRows(x.rows);setMore(x.more);setOffset(next);});}
- function build(){if(!project||draft)return;showDialog(merge?'Merge and sign APK?':'Build and sign entire APK set?',merge?'Only compatible configuration splits can be merged. The result is device-specific and may not run.':'Every module will be signed with the same key. An existing app signed with a different key generally cannot be updated.',[{text:'Cancel',style:'cancel'},{text:'Build',onPress:()=>{const secret=password;setPassword('');void execute(()=>native.build(project.id,merge,custom,secret,alias),raw=>{accept(raw);setNotice('Build and verification completed.');});}}]);}
+ function build(){if(!project||draft)return;showDialog(merge?'Merge and sign APK?':'Build and sign entire APK set?',merge?'Compatible feature and configuration splits may be merged after strict checks. The result is device-specific and may not run.':'Every module will be signed with the same key. An existing app signed with a different key generally cannot be updated.',[{text:'Cancel',style:'cancel'},{text:'Build',onPress:()=>{const secret=password;setPassword('');void execute(()=>native.build(project.id,merge,custom,secret,alias),raw=>{accept(raw);setNotice('Build and verification completed.');});}}]);}
  const fields:[string,string,string][]=[['Application name','label',project.label],['Application ID (experimental)','package',project.packageName],['Version name','versionName',project.versionName??''],['Version code (all modules)','versionCode',versionDisplay(project.versionCode,project.versionCodeMajor)]];
  return <PageScroll>
   <Surface><Row title={project.label} subtitle={project.packageName+' · '+project.parts.length+' APKs · '+sizeText(project.bytes)} icon="package"/><Copy muted>{project.cursor} / {project.history} edits</Copy>
@@ -92,7 +99,7 @@ export function ApkSetEditorPage(){
   <Copy muted>Active module: {active?moduleTitle(active):'None'}</Copy>
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{tabs.map(t=><Chip key={t} title={t} active={tab===t} onPress={()=>{if(!running.current){setTab(t);clearBrowser();}}}/>)}</View>
   {status}
-  {draft?<Surface><Copy style={{fontWeight:'700'}}>{draft.name}</Copy>{input(draft.value,value=>setDraft(old=>old?{...old,value}:null),'New value',4096,false,true)}<ErrorText text={valueError(draft.kind,draft.value)}/><Action title="Apply edit" primary disabled={busy||!!valueError(draft.kind,draft.value)} onPress={saveDraft}/><Action title="Cancel edit" disabled={busy} onPress={()=>setDraft(null)}/></Surface>:null}
+  {draft?<Surface><Copy style={{fontWeight:'700'}}>{draft.name}</Copy>{input(draft.value,value=>setDraft(old=>old?{...old,value}:null),'New value',4096,false,true)}<ErrorText text={valueError(draft.kind,draft.value)}/><Action title={draft.kind==='package'?'Analyze rename':'Apply edit'} primary disabled={busy||!!valueError(draft.kind,draft.value)} onPress={saveDraft}/><Action title="Cancel edit" disabled={busy} onPress={()=>setDraft(null)}/></Surface>:null}
   {tab==='Common'?<Surface><Copy muted>Common edits affect the base APK; package name and version code changes are coordinated across all modules.</Copy>{fields.map(([name,kind,value])=><Row key={kind} title={name} subtitle={value||'Not set'} disabled={busy||kind==='versionCode'&&project.versionCodeMajor!==0} onPress={()=>setDraft({name,kind,value,op:{kind,module:base}})}/>)}<Action title="Replace base launcher icon (PNG)" disabled={busy} onPress={()=>editFile('icon','',base)}/></Surface>:null}
   {tab==='Permissions'?<Surface><Action title="Read selected module permissions" disabled={busy} onPress={()=>void execute(()=>native.moduleInfo(project.id,index),s=>setInfo(JSON.parse(s) as ModuleInfo))}/>{input(permission,setPermission,'android.permission.…',255)}<Action title="Add declared permission" disabled={busy||!permission.trim()} onPress={()=>edit({kind:'permissionAdd',value:permission.trim()})}/>{info?.permissions.map(name=><Row key={name} title={name} disabled={busy} onPress={()=>showDialog('Remove permission?',name,[{text:'Cancel',style:'cancel'},{text:'Remove',onPress:()=>edit({kind:'permissionRemove',value:name})}])}/>)}</Surface>:null}
   {browser?<Surface>
@@ -118,7 +125,8 @@ export function ApkSetEditorPage(){
   </Surface>:null}
   {tab==='Signing'?<Surface><Chip title="QTools local key" active={!custom} onPress={()=>{if(!busy){setCustom(false);setPassword('');}}}/><Chip title="Custom PKCS#12" active={custom} onPress={()=>{if(!busy)setCustom(true);}}/>{custom?<><Action title={selectedKey?'Change keystore':'Select keystore'} disabled={busy} onPress={()=>void execute(()=>native.selectKey(),v=>{if(v)setSelectedKey(true);})}/>{input(password,setPassword,'Keystore password',1024,true)}{input(alias,setAlias,'Alias (optional)',256)}</>:<Copy muted>Every APK uses the same local Android Keystore key.</Copy>}</Surface>:null}
   <Surface><Copy style={{fontWeight:'700'}}>Output format</Copy><Chip title="Preserve split structure" active={!merge} onPress={()=>{if(!busy)setMerge(false);}}/><Chip title="AntiSplit · merge to APK" active={merge} onPress={()=>{if(!busy&&canMerge(project.parts))setMerge(true);}}/>
-   <Copy muted>{canMerge(project.parts)?'Merge is experimental and may reject resource or file conflicts.':'Merge unavailable: feature modules or fewer than two APKs. Preserve split structure.'}</Copy>
+   <Copy muted>{canMerge(project.parts)?'Merge is experimental. Use compatibility analysis to test the current edited set.':'Merge requires at least two APKs. Preserve split structure.'}</Copy>
+   <Action title="Analyze AntiSplit compatibility" disabled={busy||!!draft||!canMerge(project.parts)} onPress={()=>void execute(()=>native.analyzeMerge(project.id),raw=>{const r=JSON.parse(raw) as CompatibilityReport;showDialog(r.title,reportText(r),[{text:'Close'}]);})}/>
    {project.changes.map((c,i)=><Copy muted key={i}>{i+1}. {c}</Copy>)}
    <Action primary title={merge?'Merge & sign APK':'Build & sign all APKs'} disabled={busy||!!draft||custom&&!selectedKey} onPress={build}/>
    {project.output?<><Copy style={{color:p.good}}>Verified {project.output.merge?'merged APK':project.output.files.length+' APKs'} for this revision</Copy><Copy muted style={{fontSize:11}}>SHA-256 certificate: {project.output.certificate}</Copy>

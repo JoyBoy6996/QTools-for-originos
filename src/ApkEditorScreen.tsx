@@ -10,11 +10,13 @@ import {ToolAppPicker} from './ToolAppPicker';
 import type {PickApp} from './ToolAppPicker';
 import {sizeText} from './ToolsModel';
 import {validAsset,valueError,versionDisplay} from './ApkEditorModel';
+import {reportText} from './ApkCompatibilityModel';
+import type {CompatibilityReport} from './ApkCompatibilityModel';
 import type {Browser,FileRow,Project,ResourceRow,Workspace,XmlRow} from './ApkEditorModel';
 
 const native=NativeModules.QToolsApkEditor as {
  projects():Promise<string>;status():Promise<string>;cancel():void;importApk():Promise<string|null>;installedApps():Promise<string>;importInstalled(pkg:string):Promise<string>;
- openProject(id:string):Promise<string>;deleteProject(id:string):Promise<boolean>;edit(id:string,raw:string):Promise<string>;editFile(id:string,kind:string,path:string):Promise<string|null>;
+ openProject(id:string):Promise<string>;deleteProject(id:string):Promise<boolean>;analyzeRename(id:string,name:string):Promise<string>;edit(id:string,raw:string):Promise<string>;editFile(id:string,kind:string,path:string):Promise<string|null>;
  undo(id:string,redo:boolean):Promise<string>;browse(id:string,kind:Browser,path:string,query:string,offset:number):Promise<string>;extract(id:string,path:string):Promise<boolean|null>;
  previewImage(id:string,path:string):Promise<string>;selectKey():Promise<boolean|null>;clearKey():void;build(id:string,custom:boolean,password:string,alias:string):Promise<string>;exportApk(id:string):Promise<boolean|null>;openOutput(id:string,install:boolean):Promise<boolean>;
 };
@@ -47,7 +49,12 @@ export function ApkEditorPage(){
  function begin(title:string,kind:string,value:string,op:Record<string,unknown>){setDraft({title,kind,value,op});}
  function saveDraft(){if(!draft||valueError(draft.kind,draft.value))return;
   const op={...draft.op,value:draft.value};
-  if(draft.kind==='package')showDialog('Experimental package rename?','Only manifest and resource identity change. DEX references and other hardcoded identifiers remain unchanged. Apps with providers or shared UIDs are rejected. The result may not run.',[{text:'Cancel',style:'cancel'},{text:'Rename',onPress:()=>edit({...op,consent:true})}]);
+  if(draft.kind==='package'&&project){
+   void execute(()=>native.analyzeRename(project.id,draft.value),raw=>{
+    const r=JSON.parse(raw) as CompatibilityReport;
+    showDialog(r.title,reportText(r),[{text:'Cancel',style:'cancel'},{text:'Apply rename',onPress:()=>edit({...op,consent:true})}]);
+   });
+  }
   else if(draft.op.kind==='attribute'&&xmlFile==='AndroidManifest.xml')showDialog('Change manifest attribute?','Component changes can affect app behavior and security. Only edit apps you are authorized to modify.',[{text:'Cancel',style:'cancel'},{text:'Apply',onPress:()=>edit(op)}]);
   else edit(op);
  }
@@ -84,7 +91,7 @@ export function ApkEditorPage(){
   <Surface><Row title={project.label} subtitle={project.packageName+' · '+sizeText(project.bytes)} icon="package"/><Copy muted>SDK {project.minSdk??'—'} minimum · {project.targetSdk??'—'} target</Copy><Copy muted>{project.cursor} / {project.history} edits</Copy><View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Undo" disabled={busy||project.cursor===0} onPress={()=>void execute(()=>native.undo(project.id,false),accept)}/></View><View style={{flex:1}}><Action title="Redo" disabled={busy||project.cursor===project.history} onPress={()=>void execute(()=>native.undo(project.id,true),accept)}/></View></View><Action title="Refresh workspace" disabled={busy} onPress={()=>void execute(()=>native.openProject(project.id),accept)}/><Action title="All projects" disabled={busy} onPress={home}/></Surface>
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{tabs.map(t=><Chip key={t} title={t} active={tab===t} onPress={()=>switchTab(t)}/>)}</View>
   {status}
-  {draft?<Surface><Copy style={{fontWeight:'700'}}>{draft.title}</Copy>{input(draft.value,value=>setDraft(old=>old?{...old,value}:null),'New value',4096,false,true)}<ErrorText text={valueError(draft.kind,draft.value)}/><Action title="Apply edit" primary disabled={busy||!!valueError(draft.kind,draft.value)} onPress={saveDraft}/><Action title="Cancel edit" disabled={busy} onPress={()=>setDraft(null)}/></Surface>:null}
+  {draft?<Surface><Copy style={{fontWeight:'700'}}>{draft.title}</Copy>{input(draft.value,value=>setDraft(old=>old?{...old,value}:null),'New value',4096,false,true)}<ErrorText text={valueError(draft.kind,draft.value)}/><Action title={draft.kind==='package'?'Analyze rename':'Apply edit'} primary disabled={busy||!!valueError(draft.kind,draft.value)} onPress={saveDraft}/><Action title="Cancel edit" disabled={busy} onPress={()=>setDraft(null)}/></Surface>:null}
   {tab==='Common'?<Surface>{fields.map(([title,kind,value])=><Row key={kind} title={title} subtitle={(value||'Not set')+(kind==='versionCode'&&project.versionCodeMajor!==0?' · 64-bit code, read only':'')} disabled={busy||kind==='versionCode'&&project.versionCodeMajor!==0} onPress={()=>begin(title,kind,value,{kind})}/>)}<Action title="Replace launcher icon (PNG)" disabled={busy} onPress={()=>editFile('icon')}/><Copy muted style={{fontSize:12}}>Changes application and round icon references. Activity-specific icons and labels can override these values.</Copy></Surface>:null}
   {tab==='Permissions'?<Surface>{input(permission,setPermission,'android.permission.…',255)}<Action title="Add permission" disabled={busy||!permission.trim()} onPress={()=>edit({kind:'permissionAdd',value:permission.trim()})}/>{project.permissions.map(name=><Row key={name} title={name} disabled={busy} onPress={()=>showDialog('Remove permission?',name,[{text:'Cancel',style:'cancel'},{text:'Remove',onPress:()=>edit({kind:'permissionRemove',value:name})}])}/>)}</Surface>:null}
   {browser?<Surface>

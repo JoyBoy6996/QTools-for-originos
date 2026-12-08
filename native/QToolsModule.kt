@@ -32,7 +32,76 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import rikka.shizuku.Shizuku
 
-class QToolsModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+class QToolsModule(private val react: ReactApplicationContext) : ReactContextBaseJavaModule(react) {
+    private val runtime = QToolsRuntime.get(react)
+    override fun getName() = "QTools"
+    override fun initialize(){super.initialize();runtime.attach(react)}
+    override fun invalidate(){runtime.detach(react);super.invalidate()}
+    @ReactMethod fun setScreenAwake(enabled:Boolean) { runtime.setScreenAwake(enabled) }
+    @ReactMethod fun consumeCompletedSession(promise:Promise) { runtime.consumeCompletedSession(promise) }
+    @ReactMethod fun getReportFolder(promise:Promise) { runtime.getReportFolder(promise) }
+    @ReactMethod fun chooseReportFolder(promise:Promise) { runtime.chooseReportFolder(promise) }
+    @ReactMethod fun saveReportToDevice(id:String,format:String,promise:Promise) { runtime.saveReportToDevice(id, format, promise) }
+    @ReactMethod fun openSavedReport(uri:String,format:String,promise:Promise) { runtime.openSavedReport(uri, format, promise) }
+    @ReactMethod fun getQualityPreferences(promise:Promise) { runtime.getQualityPreferences(promise) }
+    @ReactMethod fun saveQualityPreferences(raw:String,promise:Promise) { runtime.saveQualityPreferences(raw, promise) }
+    @ReactMethod fun renameSession(id:String,name:String,promise:Promise) { runtime.renameSession(id, name, promise) }
+    @ReactMethod fun getUiPreferences(promise: Promise) { runtime.getUiPreferences(promise) }
+    @ReactMethod fun saveUiPreferences(raw: String, promise: Promise) { runtime.saveUiPreferences(raw, promise) }
+    @ReactMethod fun uiHaptic() { runtime.uiHaptic() }
+    @ReactMethod fun launchApp(packageName: String, promise: Promise) { runtime.launchApp(packageName, promise) }
+    @ReactMethod fun appVersion(promise: Promise) { runtime.appVersion(promise) }
+    @ReactMethod fun hardwareDetails(group: String, promise: Promise) { runtime.hardwareDetails(group, promise) }
+    @ReactMethod fun deviceDiagnostics(promise: Promise) { runtime.deviceDiagnostics(promise) }
+    @ReactMethod fun overlaySettings(promise: Promise) { runtime.overlaySettings(promise) }
+    @ReactMethod fun saveOverlaySettings(raw: String, promise: Promise) { runtime.saveOverlaySettings(raw, promise) }
+    @ReactMethod fun requestOverlayPermission(promise: Promise) { runtime.requestOverlayPermission(promise) }
+    @ReactMethod fun connectionStatus(promise: Promise) { runtime.connectionStatus(promise) }
+    @ReactMethod fun status(promise: Promise) { runtime.status(promise) }
+    @ReactMethod fun authorize(promise: Promise) { runtime.authorize(promise) }
+    @ReactMethod fun timeStats(packageName: String, promise: Promise) { runtime.timeStats(packageName, promise) }
+    @ReactMethod fun layers(promise: Promise) { runtime.layers(promise) }
+    @ReactMethod fun captureFrameTimes(packageName: String, promise: Promise) { runtime.captureFrameTimes(packageName, promise) }
+    @ReactMethod fun listLaunchableApps(promise: Promise) { runtime.listLaunchableApps(promise) }
+    @ReactMethod fun getIncludedGames(promise: Promise) { runtime.getIncludedGames(promise) }
+    @ReactMethod fun saveIncludedGames(raw: String, promise: Promise) { runtime.saveIncludedGames(raw, promise) }
+    @ReactMethod fun listHistory(offset: Int, promise: Promise) { runtime.listHistory(offset, promise) }
+    @ReactMethod fun historyDetail(id: String, promise: Promise) { runtime.historyDetail(id, promise) }
+    @ReactMethod fun exportSession(id:String,format:String,promise:Promise) { runtime.exportSession(id, format, promise) }
+    @ReactMethod fun saveSessionNote(id:String,note:String,promise:Promise) { runtime.saveSessionNote(id, note, promise) }
+    @ReactMethod fun deleteHistory(id: String, promise: Promise) { runtime.deleteHistory(id, promise) }
+    @ReactMethod fun appIcon(packageName: String, promise: Promise) { runtime.appIcon(packageName, promise) }
+    @ReactMethod fun controlRecording(minutes: Int, promise: Promise) { runtime.controlRecording(minutes, promise) }
+    @ReactMethod fun startSystemMonitoring(promise: Promise) { runtime.startSystemMonitoring(promise) }
+    @ReactMethod fun startAutoMonitoring(extraPackages: ReadableArray, promise: Promise) { runtime.startAutoMonitoring(extraPackages, promise) }
+    @ReactMethod fun startOverlayMonitoring(extraPackages: ReadableArray, promise: Promise) { runtime.startOverlayMonitoring(extraPackages, promise) }
+    @ReactMethod fun startMonitoring(packageName: String, promise: Promise) { runtime.startMonitoring(packageName, promise) }
+    @ReactMethod fun monitorSnapshot(promise: Promise) { runtime.monitorSnapshot(promise) }
+    @ReactMethod fun stopMonitoring(promise: Promise) { runtime.stopMonitoring(promise) }
+    @ReactMethod fun selectedProviderStatus(promise:Promise) { runtime.selectedProviderStatus(promise) }
+    @ReactMethod fun monitorConnectionStatus(promise:Promise) { runtime.monitorConnectionStatus(promise) }
+    @ReactMethod fun daemonStatus(promise:Promise) { runtime.daemonStatus(promise) }
+    @ReactMethod fun selectDaemon(enabled:Boolean,promise:Promise) { runtime.selectDaemon(enabled, promise) }
+    @ReactMethod fun stopDaemon(promise:Promise) { runtime.stopDaemon(promise) }
+    @ReactMethod fun rotateDaemonKey(promise:Promise) { runtime.rotateDaemonKey(promise) }
+    @ReactMethod fun forceStopDaemons(consent:Boolean,promise:Promise) { runtime.forceStopDaemons(consent, promise) }
+    @ReactMethod fun startDaemon(promise:Promise) { runtime.startDaemon(promise) }
+    @ReactMethod fun backgroundStatus(promise:Promise){runtime.backgroundStatus(promise)}
+    @ReactMethod fun openBatterySettings(promise:Promise){runtime.openBatterySettings(promise)}
+}
+
+/** Application-process owner. Activity/bridge recreation only attaches or detaches the UI. */
+internal class QToolsRuntime private constructor(private val context: android.content.Context) {
+    companion object {
+        @Volatile private var instance: QToolsRuntime? = null
+        @Synchronized fun get(c:android.content.Context):QToolsRuntime =
+            instance ?: QToolsRuntime(c.applicationContext).also{instance=it}
+    }
+    @Volatile private var bridge:ReactApplicationContext?=null
+    private val currentActivity:Activity? get()=bridge?.currentActivity
+    private val closed:Boolean get()=bridge==null
+    private val recoveryPrefs=context.getSharedPreferences("qtools_monitor_recovery",android.content.Context.MODE_PRIVATE)
+    private var lastRecoveryWrite=0L
     private class ServiceRequest(val promise: Promise, val call: (IQToolsService) -> String)
 
     private val main = Handler(Looper.getMainLooper())
@@ -55,7 +124,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private var checkpointTask: ScheduledFuture<*>? = null
     private var service: IQToolsService? = null
     private var pending: ServiceRequest? = null
-    @Volatile private var closed = false
     private val activationAccess=ToolsAccess(context,DaemonActivationService::class.java,"daemon_activation_v2"){IDaemonActivationService.Stub.asInterface(it)}
     private var lastDaemonLaunch=Long.MIN_VALUE
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
@@ -64,7 +132,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         .version(13)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            if (closed) return
+            if (closed && pending==null && OverlayRuntime.reading==null) return
             val remote = IQToolsService.Stub.asInterface(binder)
             service = remote
             val request = pending
@@ -78,8 +146,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             pending = null
         }
     }
-
-    override fun getName() = "QTools"
 
     private var folderRequest:Promise?=null
     private var awakeRequested=false
@@ -100,7 +166,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         override fun onNewIntent(intent:Intent){
             if(intent.hasExtra(CompletionNotice.EXTRA)){
                 // MainActivity also updates its intent so a cold or not-yet-ready navigator can consume it.
-                main.post { try{context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("qtools.openSession",null)}catch(_:Exception){} }
+                main.post { try{bridge?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)?.emit("qtools.openSession",null)}catch(_:Exception){} }
             }
         }
     }
@@ -115,14 +181,42 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         override fun onHostPause(){applyAwake(false)}
         override fun onHostDestroy(){applyAwake(false);awakeRequested=false}
     }
-    override fun initialize(){
-        super.initialize()
-        context.addActivityEventListener(activityEvents)
-        context.addLifecycleEventListener(lifecycle)
+    fun attach(react:ReactApplicationContext){
+        main.post{
+            if(bridge===react)return@post
+            bridge?.let{detachNow(it)}
+            bridge=react
+            react.addActivityEventListener(activityEvents)
+            react.addLifecycleEventListener(lifecycle)
+        }
     }
-    @ReactMethod
-    fun setScreenAwake(enabled:Boolean){main.post{awakeRequested=enabled;applyAwake(enabled&&context.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED)}}
-    @ReactMethod
+    private fun detachNow(react:ReactApplicationContext){
+        if(bridge!==react)return
+        applyAwake(false);awakeRequested=false
+        folderRequest?.reject("CLOSED","QTools UI closed");folderRequest=null
+        react.removeActivityEventListener(activityEvents)
+        react.removeLifecycleEventListener(lifecycle)
+        pending?.promise?.reject("CLOSED","QTools UI closed");pending=null
+        bridge=null
+        // Do not tear down an active session when React Native is destroyed.
+        try{worker.execute{releaseIdleBinding()}}catch(_:Exception){}
+    }
+    fun detach(react:ReactApplicationContext){main.post{detachNow(react)}}
+    fun backgroundStatus(promise:Promise){
+        val pm=context.getSystemService(android.os.PowerManager::class.java)
+        promise.resolve(JSONObject().put("unrestricted",pm?.isIgnoringBatteryOptimizations(context.packageName)==true)
+            .put("active",OverlayRuntime.reading!=null).put("recovery","Matching live daemon session only").toString())
+    }
+    fun openBatterySettings(promise:Promise){main.post{
+        try{
+            val activity=currentActivity?:error("Open QTools first")
+            try{activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}catch(_:android.content.ActivityNotFoundException){
+                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+context.packageName)))
+            }
+            promise.resolve(true)
+        }catch(e:Exception){promise.reject("BATTERY_SETTINGS",e)}
+    }}
+    fun setScreenAwake(enabled:Boolean){main.post{awakeRequested=enabled;applyAwake(enabled&&bridge?.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED)}}
     fun consumeCompletedSession(promise:Promise){
         main.post {
             val intent=currentActivity?.intent
@@ -131,9 +225,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             promise.resolve(id?.takeIf{it.isNotBlank()})
         }
     }
-    @ReactMethod
     fun getReportFolder(promise:Promise){try{promise.resolve(LocalReports.tree(context)?.toString())}catch(e:Exception){promise.reject("FOLDER",e)}}
-    @ReactMethod
     fun chooseReportFolder(promise:Promise){
         main.post {
             if(folderRequest!=null){promise.reject("FOLDER","Folder picker already open");return@post}
@@ -146,7 +238,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             }catch(e:Exception){folderRequest=null;promise.reject("FOLDER",e)}
         }
     }
-    @ReactMethod
     fun saveReportToDevice(id:String,format:String,promise:Promise){
         try{worker.execute{
             try{
@@ -164,7 +255,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             }catch(e:Exception){promise.reject("SAVE_REPORT",e)}
         }}catch(e:Exception){promise.reject("CLOSED",e)}
     }
-    @ReactMethod
     fun openSavedReport(uri:String,format:String,promise:Promise){
         main.post{
             try{
@@ -174,9 +264,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             }catch(e:Exception){promise.reject("OPEN_REPORT",e)}
         }
     }
-    @ReactMethod
     fun getQualityPreferences(promise:Promise){promise.resolve(uiPrefs.getString("quality","{}")?:"{}")}
-    @ReactMethod
     fun saveQualityPreferences(raw:String,promise:Promise)=submitCheckpoint(promise){
         require(raw.length<=65536){"Preferences too large"}
         val input=JSONObject(raw)
@@ -192,7 +280,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         check(uiPrefs.edit().putString("quality",clean.toString()).commit()){"Could not save preferences"}
         clean.toString()
     }
-    @ReactMethod
     fun renameSession(id:String,name:String,promise:Promise)=submitCheckpoint(promise){
         historyStore.rename(id,name.trim().take(80))
         historyStore.detail(id)
@@ -202,12 +289,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     // UI-only preferences: deliberately isolated from recording and overlay state.
     private val uiPrefs by lazy { context.getSharedPreferences("qtools_ui", android.content.Context.MODE_PRIVATE) }
 
-    @ReactMethod
     fun getUiPreferences(promise: Promise) {
         promise.resolve(uiPrefs.getString("appearance", "{}") ?: "{}")
     }
 
-    @ReactMethod
     fun saveUiPreferences(raw: String, promise: Promise) = submitCheckpoint(promise) {
         val input = JSONObject(raw)
         val mode = input.optString("mode", "AMOLED")
@@ -218,12 +303,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         clean
     }
 
-    @ReactMethod
     fun uiHaptic() {
         main.post { currentActivity?.window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
     }
 
-    @ReactMethod
     fun launchApp(packageName: String, promise: Promise) {
         main.post {
             try {
@@ -235,7 +318,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun appVersion(promise: Promise) {
         try { @Suppress("DEPRECATION")
             val info = context.packageManager.getPackageInfo(context.packageName,0)
@@ -294,7 +376,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         if(terminal){telemetryTask?.cancel(false);telemetryTask=null}
     }
 
-    @ReactMethod
     fun hardwareDetails(group: String, promise: Promise) {
         try { metricsWorker.execute {
             try { promise.resolve(readHardware(group).toString()) }
@@ -302,7 +383,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         } } catch(error:Exception) { promise.reject("CLOSED",error) }
     }
 
-    @ReactMethod
     fun deviceDiagnostics(promise: Promise) {
         try { metricsWorker.execute {
             try {
@@ -319,19 +399,16 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         } } catch (error: Exception) { promise.reject("CLOSED", error) }
     }
 
-    @ReactMethod
     fun overlaySettings(promise: Promise) = submitCheckpoint(promise) {
         JSONObject(OverlaySettings.load(context).json()).put("permitted", Settings.canDrawOverlays(context)).toString()
     }
 
-    @ReactMethod
     fun saveOverlaySettings(raw: String, promise: Promise) = submitCheckpoint(promise) {
         val config = OverlaySettings.parse(raw)
         OverlaySettings.save(context, config)
         JSONObject(config.json()).put("permitted", Settings.canDrawOverlays(context)).toString()
     }
 
-    @ReactMethod
     fun requestOverlayPermission(promise: Promise) {
         main.post {
             try {
@@ -344,7 +421,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun connectionStatus(promise: Promise) {
         try {
             val connected = try{Shizuku.pingBinder()}catch(_:Exception){false}
@@ -354,7 +430,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         } catch (error: Exception) { promise.reject("SHIZUKU",error) }
     }
 
-    @ReactMethod
     fun status(promise: Promise) {
         try {
             promise.resolve(when {
@@ -367,7 +442,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun authorize(promise: Promise) {
         try {
             when {
@@ -383,20 +457,17 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun timeStats(packageName: String, promise: Promise) = withService(promise) {
         check(!checkpoint.isActive()) { "Stop monitoring before TimeStats diagnostics." }
         it.timeStats(packageName)
     }
 
-    @ReactMethod
     fun layers(promise: Promise) = withService(promise) {
         check(!checkpoint.isActive()) { "Stop monitoring before listing layers." }
         val dump = it.layers()
         if (dump.length > 24000) dump.take(24000) + "\n[Output truncated]" else dump
     }
 
-    @ReactMethod
     fun captureFrameTimes(packageName: String, promise: Promise) =
         withService(promise) {
             check(!checkpoint.isActive()) { "Stop monitoring before manual capture." }
@@ -418,7 +489,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             }.distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
     }
 
-    @ReactMethod
     fun listLaunchableApps(promise: Promise) = submitCheckpoint(promise) {
         JSONArray(launchables().map {
             JSONObject().put("packageName", it.pkg).put("label", it.label).put("game", it.game)
@@ -429,12 +499,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         context.getSharedPreferences("qtools_games", android.content.Context.MODE_PRIVATE)
             .getStringSet("extra_games", emptySet())?.toSet().orEmpty()
 
-    @ReactMethod
     fun getIncludedGames(promise: Promise) = submitCheckpoint(promise) {
         JSONArray(includedGames().sorted()).toString()
     }
 
-    @ReactMethod
     fun saveIncludedGames(raw: String, promise: Promise) = submitCheckpoint(promise) {
         check(!checkpoint.isActive()) { "Stop monitoring before changing included games." }
         val values = JSONArray(raw)
@@ -446,13 +514,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         JSONArray(next.sorted()).toString()
     }
 
-    @ReactMethod
     fun listHistory(offset: Int, promise: Promise) = submitCheckpoint(promise) { historyStore.list(offset) }
 
-    @ReactMethod
     fun historyDetail(id: String, promise: Promise) = submitCheckpoint(promise) { historyStore.detail(id) }
 
-    @ReactMethod
     fun exportSession(id:String,format:String,promise:Promise){
         try { worker.execute {
             try {
@@ -478,19 +543,16 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         } }catch(e:Exception){promise.reject("CLOSED",e)}
     }
 
-    @ReactMethod
     fun saveSessionNote(id:String,note:String,promise:Promise)=submitCheckpoint(promise){
         historyStore.saveNote(id,note.take(2000))
         "Saved"
     }
 
-    @ReactMethod
     fun deleteHistory(id: String, promise: Promise) = submitCheckpoint(promise) {
         historyStore.delete(id)
         "Deleted"
     }
 
-    @ReactMethod
     fun appIcon(packageName: String, promise: Promise) {
         try { iconWorker.execute {
             try { promise.resolve(renderAppIcon(packageName)) }
@@ -550,6 +612,8 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     private fun recordingCommand(minutes: Int): String {
         val remote = monitorRemote ?: error("Start FPS monitoring first")
         check(remoteReady(remote))
+        val id=JSONObject(checkpoint.current()).optString("monitorId")
+        if(remote is DaemonFpsProxy&&MonitorRecovery.validId(id))check(DaemonClient(context).status(2500).optString("monitorId")==id){"Daemon monitor session changed"}
         if (minutes >= 0) {
             // Flush the last completed record before replacing it.
             val current = JSONObject(remote.monitorSnapshot()).optJSONObject("recording")
@@ -569,10 +633,8 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             .put("appCpuMs",appCpuMs() ?: JSONObject.NULL).toString()
     }
 
-    @ReactMethod
     fun controlRecording(minutes: Int, promise: Promise) = submitCheckpoint(promise) { recordingCommand(minutes) }
 
-    @ReactMethod
     fun startSystemMonitoring(promise: Promise) = withMonitorStart(promise) { remote ->
         check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
         check(!checkpoint.isActive()) { "Stop the current monitor first." }
@@ -591,7 +653,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun startAutoMonitoring(extraPackages: ReadableArray, promise: Promise) {
         val extras = (0 until extraPackages.size()).mapNotNull { extraPackages.getString(it) }.toSet()
         withMonitorStart(promise) { remote ->
@@ -601,7 +662,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun startOverlayMonitoring(extraPackages: ReadableArray, promise: Promise) {
         val extras = (0 until extraPackages.size()).mapNotNull { extraPackages.getString(it) }.toSet()
         withMonitorStart(promise) { remote ->
@@ -628,7 +688,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun startMonitoring(packageName: String, promise: Promise) =
         withMonitorStart(promise) { remote ->
             beginCheckpoint(remote, remote.startMonitoring(packageName.trim()))
@@ -639,7 +698,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         try{call(remote)}finally{DaemonProvider.endGame()}
     }
 
-    private fun beginCheckpoint(remote: IQToolsService, response: String): String {
+    private fun beginCheckpoint(remote: IQToolsService, response: String, launchService:Boolean=true): String {
         context.getSharedPreferences("qtools_overlay", android.content.Context.MODE_PRIVATE).edit().remove("last_error").apply()
         val started = checkpoint.record(response)
         appCpuStartMs = android.os.Process.getElapsedCpuTime()
@@ -648,7 +707,10 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         lastRecordingId = ""
         checkpointTask?.cancel(false)
         monitorRemote = remote
+        rememberRecovery(remote,started,true)
         val token = OverlayRuntime.begin(started, { requestedToken ->
+            // Explicit notification stop must invalidate the recovery marker before queued IPC.
+            if(OverlayRuntime.reading?.token==requestedToken)recoveryPrefs.edit().clear().commit()
             try { worker.execute { if (overlayToken == requestedToken) stopSession() } }
             catch (_: Exception) {}
         }, { requestedToken, minutes ->
@@ -659,7 +721,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         })
         overlayToken = token
         try {
-            context.startForegroundService(Intent(context, FpsOverlayService::class.java)
+            if(launchService)context.startForegroundService(Intent(context, FpsOverlayService::class.java)
                 .setAction(FpsOverlayService.ACTION_START).putExtra("token", token))
             checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, 500, TimeUnit.MILLISECONDS)
         } catch (error: Exception) {
@@ -671,7 +733,6 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         return started
     }
 
-    @ReactMethod
     fun monitorSnapshot(promise: Promise) {
         submitCheckpoint(promise) {
             if (!checkpoint.isActive()) persistCheckpoint()
@@ -681,16 +742,21 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
 
-    @ReactMethod
     fun stopMonitoring(promise: Promise) {
         submitCheckpoint(promise) { stopSession(); JSONObject(compactSnapshot()).put("historyError", historyError ?: JSONObject.NULL).put("appCpuMs", appCpuMs() ?: JSONObject.NULL).toString() }
     }
 
     private fun stopSession(): String {
+        clearRecovery()
         val remote = monitorRemote
         if (remote != null) {
             try {
                 check(remoteReady(remote))
+                val id=JSONObject(checkpoint.current()).optString("monitorId")
+                if(remote is DaemonFpsProxy&&MonitorRecovery.validId(id)){
+                    val status=DaemonClient(context).status(2500)
+                    check(status.optString("monitorId")==id){"Daemon monitor session changed"}
+                }
                 checkpoint.record(remote.stopMonitoring())
                 persistCheckpoint()
             } catch (_: Exception) {
@@ -718,7 +784,13 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         val remote = monitorRemote ?: return checkpoint.current()
         try {
             check(remoteReady(remote))
-            checkpoint.record(remote.monitorSnapshot())
+            val raw=remote.monitorSnapshot()
+            val previousId=JSONObject(checkpoint.current()).optString("monitorId")
+            if(remote is DaemonFpsProxy&&MonitorRecovery.validId(previousId)){
+                check(JSONObject(raw).optString("monitorId")==previousId){"Daemon monitor session changed"}
+            }
+            checkpoint.record(raw)
+            rememberRecovery(remote,checkpoint.current(),false)
             OverlayRuntime.publish(overlayToken, compactSnapshot())
             persistCheckpoint()
             if (!checkpoint.isActive()) endCheckpointPolling()
@@ -731,6 +803,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
     }
 
     private fun endCheckpointPolling() {
+        clearRecovery()
         if (appCpuStartMs > 0 && appCpuEndMs == null) appCpuEndMs = android.os.Process.getElapsedCpuTime()
         telemetryTask?.cancel(false);telemetryTask=null
         checkpointTask?.cancel(false)
@@ -738,12 +811,62 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         monitorRemote = null
         OverlayRuntime.clear(overlayToken)
         overlayToken = 0L
+        releaseIdleBinding()
+    }
+
+    private fun releaseIdleBinding(){
+        if(bridge==null&&!checkpoint.isActive())main.post{
+            if(bridge==null&&OverlayRuntime.reading==null&&pending==null){
+                try{Shizuku.unbindUserService(args,connection,true)}catch(_:Exception){}
+                service=null
+            }
+        }
+    }
+    private fun clearRecovery(){
+        recoveryPrefs.edit().clear().commit()
+        lastRecoveryWrite=0L
+    }
+    private fun rememberRecovery(remote:IQToolsService,raw:String,force:Boolean){
+        val now=SystemClock.elapsedRealtime()
+        if(!force&&now-lastRecoveryWrite<4000)return
+        val id=JSONObject(raw).optString("monitorId")
+        if(remote is DaemonFpsProxy&&checkpoint.isActive()&&MonitorRecovery.validId(id)){
+            if(recoveryPrefs.edit().putString("id",id).putLong("elapsed",now).commit())lastRecoveryWrite=now
+        }else if(force)clearRecovery()
+    }
+    // Only a system-restarted sticky service calls this. Never start a new privileged session here.
+    fun recoverExisting(done:(Long)->Unit){
+        try{worker.execute{
+            var token=0L
+            try{
+                val live=OverlayRuntime.reading
+                if(live!=null&&checkpoint.isActive())token=live.token
+                else{
+                    val id=recoveryPrefs.getString("id",null).orEmpty()
+                    val saved=recoveryPrefs.getLong("elapsed",-1)
+                    check(DaemonProvider.selected(context)&&MonitorRecovery.fresh(id,saved,SystemClock.elapsedRealtime())){"No recoverable live daemon session"}
+                    val client=DaemonClient(context)
+                    val status=client.status(2500)
+                    check(status.optBoolean("monitoring")&&status.optString("monitorId")==id){"Prior monitor ended or changed"}
+                    val remote=DaemonFpsProxy(client)
+                    val raw=remote.monitorSnapshot()
+                    check(JSONObject(raw).optString("monitorId")==id&&OverlayRuntime.active(raw)){"Prior monitor ended"}
+                    beginCheckpoint(remote,raw,false)
+                    token=overlayToken
+                }
+            }catch(e:Exception){
+                clearRecovery()
+                context.getSharedPreferences("qtools_overlay",android.content.Context.MODE_PRIVATE).edit()
+                    .putString("last_error","Session recovery: "+(e.message?:"unavailable")).apply()
+            }
+            val result=token;main.post{done(result)}
+        }}catch(_:Exception){main.post{done(0L)}}
     }
 
     private fun isAuthorized() = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     private fun remoteReady(remote:IQToolsService)=remote is DaemonFpsProxy||(Shizuku.pingBinder()&&isAuthorized()&&remote.asBinder().isBinderAlive)
     // Status probes must not block FPS checkpoints or acquire a mutation gate.
-    @ReactMethod fun selectedProviderStatus(promise:Promise){
+    fun selectedProviderStatus(promise:Promise){
         if(closed){promise.reject("CLOSED","QTools module closed");return}
         if(!providerStatusBusy.compareAndSet(false,true)){
             promise.reject("BUSY","Provider status check already in progress");return
@@ -764,7 +887,7 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             if(failure!=null)promise.reject("PROVIDER_STATUS",failure)else promise.resolve(result)
         }}catch(e:Exception){providerStatusBusy.set(false);promise.reject("PROVIDER_STATUS",e)}
     }
-    @ReactMethod fun monitorConnectionStatus(promise:Promise)=submitCheckpoint(promise){
+    fun monitorConnectionStatus(promise:Promise)=submitCheckpoint(promise){
         val daemon=DaemonProvider.selected(context)
         val connected=if(daemon)try{DaemonClient(context).status();true}catch(_:Exception){false}else Shizuku.pingBinder()
         JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected).put("authorized",connected&&(daemon||isAuthorized())).toString()
@@ -777,11 +900,11 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             else->"ready"
         }
     }catch(_:Exception){"offline"}
-    @ReactMethod fun daemonStatus(promise:Promise)=submitCheckpoint(promise){
+    fun daemonStatus(promise:Promise)=submitCheckpoint(promise){
         val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
         out.put("selected",DaemonProvider.selected(context)).put("activationBridge",activationBridgeState()).toString()
     }
-    @ReactMethod fun selectDaemon(enabled:Boolean,promise:Promise)=submitCheckpoint(promise){
+    fun selectDaemon(enabled:Boolean,promise:Promise)=submitCheckpoint(promise){
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before switching"}
         val previous=DaemonProvider.selected(context)
         if(previous==enabled)return@submitCheckpoint "Provider unchanged"
@@ -800,9 +923,9 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
             return if(rotate)"Stop acknowledged; activation key cleared. Generate a new key when needed." else "Stop acknowledged. Refresh status to confirm."
         }finally{DaemonProvider.endGame()}
     }
-    @ReactMethod fun stopDaemon(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(false)}
-    @ReactMethod fun rotateDaemonKey(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(true)}
-    @ReactMethod fun forceStopDaemons(consent:Boolean,promise:Promise)=submitCheckpoint(promise){
+    fun stopDaemon(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(false)}
+    fun rotateDaemonKey(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(true)}
+    fun forceStopDaemons(consent:Boolean,promise:Promise)=submitCheckpoint(promise){
         check(consent){"Explicit force-stop consent required"}
         activationForeground()
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
@@ -828,9 +951,9 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         }
     }
     private fun activationForeground(){
-        check(!closed&&context.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground to activate"}
+        check(!closed&&bridge?.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground to activate"}
     }
-    @ReactMethod fun startDaemon(promise:Promise)=submitCheckpoint(promise){
+    fun startDaemon(promise:Promise)=submitCheckpoint(promise){
         activationForeground()
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
         check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
@@ -933,29 +1056,4 @@ class QToolsModule(private val context: ReactApplicationContext) : ReactContextB
         } } catch (error: Exception) { request.promise.reject("CLOSED",error) }
     }
 
-    override fun invalidate() {
-        main.post {
-            closed = true
-            applyAwake(false);awakeRequested=false
-            folderRequest?.reject("CLOSED","QTools closed");folderRequest=null
-            context.removeActivityEventListener(activityEvents)
-            context.removeLifecycleEventListener(lifecycle)
-            pending?.promise?.reject("CLOSED", "QTools module closed")
-            pending = null
-            service = null
-            try { worker.execute {
-                try { stopSession(); historyStore.close() } finally {
-                    main.post { try { Shizuku.unbindUserService(args, connection, true) } catch (_: Exception) {} }
-                }
-            } } catch (_: Exception) {}
-            activationAccess.close()
-            hardware.close()
-            providerStatusWorker.shutdownNow()
-            metricsWorker.shutdownNow()
-            iconWorker.shutdownNow()
-            exportWorker.shutdownNow()
-            worker.shutdown()
-        }
-        super.invalidate()
-    }
 }

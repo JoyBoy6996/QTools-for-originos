@@ -47,6 +47,7 @@ class FpsOverlayService : Service() {
     private var params: WindowManager.LayoutParams? = null
     private var token = 0L
     private var stopping = false
+    private var recovering = false
     private var config = OverlaySettings()
     private var notificationKey = ""
     private var dragX = 0f
@@ -88,19 +89,38 @@ class FpsOverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        val incoming = intent?.getLongExtra("token", 0L) ?: 0L
-        if (intent?.action != ACTION_START) {
-            if (incoming != token || token == 0L || OverlayRuntime.reading?.token != token) {
-                if (token == 0L) stopSelf()
-                return START_NOT_STICKY
+        if(intent==null){
+            if(recovering)return START_STICKY
+            val reading=OverlayRuntime.reading
+            if(reading!=null&&OverlayRuntime.active(reading.json)){
+                return onStartCommand(Intent(this,FpsOverlayService::class.java).setAction(ACTION_START).putExtra("token",reading.token),flags,startId)
             }
-            when (intent?.action) {
+            recovering=true;stopping=false
+            try{startForegroundCompat(notification("Recovering monitoring session"))}catch(e:Exception){
+                recovering=false;recordError("Foreground recovery",e);terminate(false);return START_NOT_STICKY
+            }
+            QToolsRuntime.get(this).recoverExisting{recovered->
+                recovering=false
+                if(stopping){if(recovered!=0L&&token==0L)OverlayRuntime.requestStop(recovered)}
+                else if(recovered==0L)terminate(false)
+                else onStartCommand(Intent(this,FpsOverlayService::class.java).setAction(ACTION_START).putExtra("token",recovered),0,lastStartId)
+            }
+            return START_STICKY
+        }
+        val incoming = intent.getLongExtra("token", 0L)
+        if (intent.action != ACTION_START) {
+            if(recovering&&intent.action==ACTION_STOP&&incoming==0L){terminate(false);return START_NOT_STICKY}
+            if (incoming != token || token == 0L || OverlayRuntime.reading?.token != token) {
+                if (token == 0L&&!recovering) stopSelf()
+                return if(recovering||OverlayRuntime.reading?.token==token&&token!=0L)START_STICKY else START_NOT_STICKY
+            }
+            when (intent.action) {
                 ACTION_STOP -> { terminate(true); return START_NOT_STICKY }
                 ACTION_HIDE -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(enabled = !it.enabled) })
                 ACTION_RECORD -> { cancelMenu(); sendRecording(if (isRecording()) -1 else 0); resizeWidget() }
             }
             safeRender()
-            return START_NOT_STICKY
+            return if(stopping)START_NOT_STICKY else START_STICKY
         }
         if (OverlayRuntime.reading?.token != incoming || incoming == 0L) {
             if (token == 0L) {
@@ -108,7 +128,7 @@ class FpsOverlayService : Service() {
                 try { startForegroundCompat(notification("Session ended")) } catch (_: Exception) {}
                 terminate(false)
             }
-            return START_NOT_STICKY
+            return if(token!=0L&&OverlayRuntime.reading?.token==token)START_STICKY else START_NOT_STICKY
         }
         cancelMenu()
         token = incoming
@@ -125,7 +145,7 @@ class FpsOverlayService : Service() {
         }
         handler.removeCallbacks(tick)
         handler.post(tick)
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startForegroundCompat(n: Notification) {
@@ -380,6 +400,11 @@ class FpsOverlayService : Service() {
         if (stopMonitor) OverlayRuntime.requestStop(token)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelfResult(lastStartId)
+    }
+
+    override fun onTaskRemoved(rootIntent:Intent?) {
+        // A Recents swipe is not a user request to stop a running FPS session.
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

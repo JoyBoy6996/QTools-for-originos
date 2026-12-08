@@ -137,6 +137,12 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
   val next=workspace.append(s,e);val info=edited(d,next){ApkEditorEngine.info(it)}
   cancelCheck();workspace.save(d,next);workspace.cleanBlobs(d,next);return describe(d,next,info)
  }
+ @ReactMethod fun analyzeRename(id:String,name:String,p:Promise)=submit(p){
+  val d=workspace.dir(id);val s=workspace.state(d);stage="Analyzing package rename"
+  val old=edited(d,s){a->a.getPackageName()}
+  val result=edited(d,s){a->ApkRenameEngine.rename(a,name)}
+  ApkCompatibility.rename(old,s.getString("packageName"),name,listOf(result),listOf(workspace.original(d)),::cancelCheck)
+ }
  @ReactMethod fun edit(id:String,raw:String,p:Promise)=submit(p){
   require(raw.length<=16384);val d=workspace.dir(id);val e=JSONObject(raw)
   require(e.getString("kind") in setOf("label","versionName","versionCode","package","permissionAdd","permissionRemove","resource","attribute","delete"))
