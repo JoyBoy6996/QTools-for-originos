@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Image,NativeModules,TextInput,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {visiblePolling} from './VisiblePolling';
-import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,useUI} from './Design';
+import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,useUI,ScreenContext} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {Chip,errorText,useToolVisible} from './ToolCommon';
 import {ToolAppPicker} from './ToolAppPicker';
@@ -74,7 +74,7 @@ export function ApkSetEditorPage(){
  const input=(v:string,change:(s:string)=>void,hint:string,max=4096,secure=false,multi=false)=><TextInput value={v} onChangeText={change} placeholder={hint} placeholderTextColor={p.muted} maxLength={max} secureTextEntry={secure} multiline={multi} editable={!busy} autoCapitalize="none" autoCorrect={false} style={{backgroundColor:p.raised,color:p.ink,padding:12,borderRadius:12,minHeight:44,maxHeight:180}}/>;
  const status=<>{busy?<Surface><Loading text={stage||'Working…'}/><Action title="Cancel at next safe checkpoint" onPress={()=>native.cancel()}/></Surface>:null}<ErrorText text={error}/>{notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}</>;
  if(!project)return <PageScroll>
-  <Copy muted>Import complete APK sets, edit individual modules, or merge compatible feature and configuration splits. No root, Shizuku or Domain required.</Copy>
+  <ScreenContext icon="package">Import complete APK sets, edit modules or merge compatible splits. No root, Shizuku or Domain required.</ScreenContext>
   <Action title="Open APKS / XAPK / APKM" primary icon="download" disabled={busy} onPress={()=>void execute(()=>native.importArchive(),s=>accept(s,true))}/>
   <Action title="Select multiple APK files" icon="package" disabled={busy} onPress={()=>void execute(()=>native.importFiles(),s=>accept(s,true))}/>
   <Action title="Installed split applications" disabled={busy} onPress={()=>void execute(()=>native.installedApps(),raw=>{setApps(JSON.parse(raw) as PickApp[]);setPicker(true);})}/>
@@ -90,7 +90,7 @@ export function ApkSetEditorPage(){
  function build(){if(!project||draft)return;showDialog(merge?'Merge and sign APK?':'Build and sign entire APK set?',merge?'Compatible feature and configuration splits may be merged after strict checks. The result is device-specific and may not run.':'Every module will be signed with the same key. An existing app signed with a different key generally cannot be updated.',[{text:'Cancel',style:'cancel'},{text:'Build',onPress:()=>{const secret=password;setPassword('');void execute(()=>native.build(project.id,merge,custom,secret,alias),raw=>{accept(raw);setNotice('Build and verification completed.');});}}]);}
  const fields:[string,string,string][]=[['Application name','label',project.label],['Application ID (experimental)','package',project.packageName],['Version name','versionName',project.versionName??''],['Version code (all modules)','versionCode',versionDisplay(project.versionCode,project.versionCodeMajor)]];
  return <PageScroll>
-  <Surface><Row title={project.label} subtitle={project.packageName+' · '+project.parts.length+' APKs · '+sizeText(project.bytes)} icon="package"/><Copy muted>{project.cursor} / {project.history} edits</Copy>
+  <ScreenContext icon="package">Review the selected module and its dependencies before building the set.</ScreenContext><Surface><Row title={project.label} subtitle={project.packageName+' · '+project.parts.length+' APKs · '+sizeText(project.bytes)} icon="package"/><Copy muted>{project.cursor} / {project.history} edits</Copy>
    {project.warnings.map(w=><Copy muted key={w} style={{fontSize:12}}>{w}</Copy>)}
    {project.ignored>0?<Copy muted>{project.ignored} non-APK / non-OBB container entries ignored (e.g. metadata).</Copy>:null}
    {project.extras.length>0?<Action title={'Export '+project.extras.length+' OBB expansion files separately'} disabled={busy} onPress={()=>void execute(()=>native.exportExtras(project.id),v=>{if(v)setNotice('Expansion files saved.');})}/>:null}

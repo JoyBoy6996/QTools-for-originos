@@ -1,7 +1,7 @@
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI} from './Design';
+import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI,ScreenContext} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {errorText,useToolVisible,Chip} from './ToolCommon';
 import {visiblePolling} from './VisiblePolling';
@@ -31,8 +31,9 @@ export function RefreshRatePage(){
  const canApply=!!status?.compatible&&!status.pending&&!busy&&choice!==null&&status.supported.includes(choice);
  const matching=status?.active!=null&&!!status.selected&&Math.abs(status.active-status.selected)<0.6;
  return <PageScroll>
+  <ScreenContext icon="display">Request a supported display rate and review the current reading.</ScreenContext>
   <Surface style={{alignItems:'center',padding:20,gap:6}}>
-   <Copy muted style={{fontSize:12}}>ACTIVE REFRESH RATE · RMS</Copy>
+   <Copy muted style={{fontSize:13}}>Active refresh rate · Vivo RMS</Copy>
    <Copy style={{fontSize:42,fontWeight:'600',color:p.accent,fontVariant:['tabular-nums']}}>{hz(status?.active)}</Copy>
    <Copy style={{fontSize:12,color:status?.compatible?p.good:p.warning}}>{status?.compatible?'● Vivo RMS connected':status?.service?'RMS read protocol unavailable':status?'RMS service unavailable':'Checking compatibility…'}</Copy>
    <Divider/><View style={{alignSelf:'stretch',gap:6}}><Row title="Requested rate" tail={<Copy>{status?.selected?status.selected+' Hz':'System default'}</Copy>}/>

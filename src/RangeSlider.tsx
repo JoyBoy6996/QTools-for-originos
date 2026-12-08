@@ -50,7 +50,7 @@ export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=fals
   </View>;
 }
 const s=StyleSheet.create({
-  wrap:{gap:3},row:{flexDirection:'row',justifyContent:'space-between'},label:{fontWeight:'600'},
-  touch:{height:56,justifyContent:'center',marginHorizontal:10},track:{height:5,borderRadius:5},
-  fill:{height:5,borderRadius:5},knob:{position:'absolute',top:-7,width:19,height:19,marginLeft:-9.5,borderRadius:12}
+  wrap:{gap:4},row:{flexDirection:'row',justifyContent:'space-between',gap:12},label:{fontWeight:'500',fontSize:15},
+  touch:{height:56,justifyContent:'center',marginHorizontal:10},track:{height:4,borderRadius:4},
+  fill:{height:4,borderRadius:4},knob:{position:'absolute',top:-8,width:20,height:20,marginLeft:-10,borderRadius:10}
 });

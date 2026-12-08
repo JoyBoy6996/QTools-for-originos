@@ -15,7 +15,7 @@ export function ToolInput({value,onChangeText,placeholder,multiline=false}:{valu
  const {p}=useUI();return <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={p.muted} accessibilityLabel={placeholder} multiline={multiline} autoCapitalize="none" autoCorrect={false} style={{color:p.ink,backgroundColor:p.raised,borderRadius:10,padding:12,minHeight:48,maxHeight:150,textAlignVertical:multiline?'top':'center'}}/>;
 }
 export function Chip({title,active,onPress}:{title:string;active?:boolean;onPress:()=>void}){
- const {p,tap}=useUI();return <Pressable accessibilityRole="button" accessibilityState={{selected:!!active}} onPress={()=>{tap();onPress();}} style={{paddingHorizontal:12,paddingVertical:8,minHeight:48,justifyContent:'center',borderRadius:10,backgroundColor:active?p.accent:p.raised}}><Copy style={{fontSize:13,fontWeight:'600',color:active?p.onAccent:p.ink}}>{title}</Copy></Pressable>;
+ const {p,tap}=useUI();return <Pressable accessibilityRole="button" accessibilityState={{selected:!!active}} onPress={()=>{tap();onPress();}} style={{paddingHorizontal:12,paddingVertical:8,minHeight:48,justifyContent:'center',borderRadius:10,borderWidth:1,borderColor:active?p.accent:p.line,backgroundColor:p.raised}}><Copy style={{fontSize:13,fontWeight:'600',color:active?p.accent:p.ink}}>{title}</Copy></Pressable>;
 }
 
 export function ToolIcon({icon,label,onPress,disabled=false,danger=false}:{icon:string;label:string;onPress:()=>void;disabled?:boolean;danger?:boolean}){

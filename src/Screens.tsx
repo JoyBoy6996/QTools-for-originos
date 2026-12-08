@@ -4,7 +4,7 @@ import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle} from 'react-native-svg';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ThemedSwitch} from './Design';
+import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ThemedSwitch,ScreenContext} from './Design';
 import {useQ,OverlayConfig} from './Controller';
 import {duration,numberText,percent,LivePoint,modes,accents,palette} from './UIModel';
 import type {Routes} from './Routes';
@@ -42,13 +42,13 @@ function Home({nav}:{nav:Nav}){
  <Copy muted>{device?.soc??'Hardware information'} · {device?.os??'Android'}</Copy>
 </View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+ <Section>Device readings</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
    <Meter label="CPU usage" value={cpu==null?(cpuLoading?'Sampling…':'-'):numberText(cpu,0)+'%'} icon="cpu" amount={cpu} trend={cpuTrend} onPress={()=>nav.navigate('Hardware',{group:'processor'})}/>
    <Meter label="Memory" value={ram==null?'-':numberText(ram,0)+'%'} icon="memory" amount={ram} trend={ramTrend} onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
    <Meter label="Storage" value={storage==null?'-':numberText(storage,0)+'%'} icon="storage" amount={storage} onPress={()=>nav.navigate('Hardware',{group:'storage'})}/>
    <Meter label="Battery temp" value={device?.batteryC==null?'-':numberText(device.batteryC)+'°C'} icon="thermal" amount={null} onPress={()=>nav.navigate('Hardware',{group:'battery'})}/>
  </View>
- <Surface><Row title="Access" icon="shield" subtitle={privilege.subtitle} onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/>
+ <Section>Device details</Section><Surface><Row title="Access" icon="shield" subtitle={privilege.subtitle} onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/>
  <Row title="Hardware" icon="cpu" onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/>
  <Row title="Display" icon="display" onPress={()=>nav.navigate('Hardware',{group:'display'})}/><Divider/>
  <Row title="Network" icon="network" onPress={()=>nav.navigate('Hardware',{group:'network'})}/></Surface>
@@ -97,7 +97,7 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
    </Surface>
    <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, background opacity and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
    <ErrorText text={notice||s.error||s.overlayError||s.historyError||q.actionError||q.overlayError}/>
-   <Section>Sessions</Section>
+   <Section>Sessions</Section><Copy muted style={{fontSize:13}}>Recordings are saved locally on this device</Copy>
  </View>;
  return <SessionList header={header} enabled={enabled} onOpen={openSession}/>;
 }
@@ -105,16 +105,16 @@ function Tools({nav}:{nav:Nav}){
  const {p,tap}=useUI(),{included,connection}=useQ();
  const cards=[{name:'Games',icon:'games',subtitle:included.length+' in library',open:()=>nav.navigate('Games')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Hidden Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'A harmless joke',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Running processes · Quick Boost',open:()=>nav.navigate('RamMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')}];
  return <PageScroll><View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:connection?.authorized&&connection.connected?p.good:p.muted}}/><Copy muted style={{fontSize:12}}>{connection?.provider==='daemon'?'Domain selected':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy></View>
- <Surface style={{paddingVertical:4,gap:0}}>{cards.map((card,i)=><React.Fragment key={card.name}>{i>0?<Divider/>:null}<Pressable accessibilityRole="button" onPress={()=>{tap();card.open();}} style={({pressed})=>({minHeight:68,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,opacity:pressed ? .7 : 1})}><View style={{width:40,height:40,borderRadius:10,backgroundColor:p.raised,alignItems:'center',justifyContent:'center'}}><Glyph name={card.icon} size={20}/></View><View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8}}><Copy style={{fontWeight:'600',fontSize:16}}>{card.name}</Copy>{card.tag?<Copy muted style={{fontSize:12}}>{card.tag==='BETA'?'Beta':'For fun'}</Copy>:null}</View><Copy muted style={{fontSize:13,lineHeight:18}}>{card.subtitle}</Copy></View><Glyph name="next" size={18}/></Pressable></React.Fragment>)}</Surface></PageScroll>;
+ <Section>Available tools</Section><Surface style={{paddingVertical:4,gap:0}}>{cards.map((card,i)=><React.Fragment key={card.name}>{i>0?<Divider/>:null}<Pressable accessibilityRole="button" onPress={()=>{tap();card.open();}} style={({pressed})=>({minHeight:68,flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,opacity:pressed ? .7 : 1})}><View style={{width:40,height:40,borderRadius:10,backgroundColor:p.raised,alignItems:'center',justifyContent:'center'}}><Glyph name={card.icon} size={20}/></View><View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8}}><Copy style={{fontWeight:'600',fontSize:16}}>{card.name}</Copy>{card.tag?<Copy muted style={{fontSize:12}}>{card.tag==='BETA'?'Beta':'For fun'}</Copy>:null}</View><Copy muted style={{fontSize:13,lineHeight:18}}>{card.subtitle}</Copy></View><Glyph name="next" size={18}/></Pressable></React.Fragment>)}</Surface></PageScroll>;
 }
 export function GamesPage(){
  useVisible('Games');const inset=useSafeAreaInsets();const q=useQ(),{p}=useUI(),[adding,setAdding]=useState(false),[error,setError]=useState('');
  const list=adding?q.unclassified.filter(x=>!q.extraGames.includes(x.packageName)):q.included;
  async function launch(pkg:string){try{setError('');await bridge.launchApp(pkg);}catch(e){setError(String(e));}}
  return <FlatList data={list} keyExtractor={x=>x.packageName} contentContainerStyle={{padding:20,gap:8,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled"
-  ListHeaderComponent={<View style={{gap:12}}><Copy muted>{adding?'Find an installed app to include.':q.included.length+' games · independent of FPS monitoring'}</Copy>
+  ListHeaderComponent={<View style={{gap:12}}><ScreenContext icon="games">{adding?'Find an installed app to include.':q.included.length+' games · independent of FPS monitoring'}</ScreenContext>
   <Action title={adding?'Back to library':'Add games'} icon={adding?'back':'plus'} disabled={q.running&&!adding} onPress={()=>{setAdding(v=>!v);q.setSearch('');}}/>
-  {adding?<TextInput value={q.search} onChangeText={q.setSearch} placeholder="Search installed apps" placeholderTextColor={p.muted} accessibilityLabel="Search installed apps" style={{color:p.ink,backgroundColor:p.surface,borderRadius:16,padding:14,minHeight:48}}/>:null}
+  {adding?<TextInput value={q.search} onChangeText={q.setSearch} placeholder="Search installed apps" placeholderTextColor={p.muted} accessibilityLabel="Search installed apps" style={{color:p.ink,backgroundColor:p.surface,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,borderRadius:10,padding:12,minHeight:48}}/>:null}
   {q.running?<Copy muted>Stop monitoring to edit the library.</Copy>:null}<ErrorText text={error||q.appsError}/></View>}
   renderItem={({item})=><View style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:68,paddingVertical:8}}>
    <GameIcon pkg={item.packageName} label={item.label}/><View style={{flex:1}}><Copy style={{fontWeight:'600'}}>{item.label}</Copy><Copy muted style={{fontSize:12}}>{item.game?'Recognized game':adding?item.packageName:'Manually added'}</Copy></View>
@@ -133,8 +133,9 @@ export function OverlayPage(){
  const disabled=q.busy||q.overlayBusy;
  async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
  return <PageScroll scrollEnabled={!dragging}>
+ <ScreenContext icon="display">Preview the floating FPS widget and adjust its size, background and colour.</ScreenContext>
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
- <View style={{backgroundColor:'rgba(15,20,27,'+(preview.opacity/100)+')',borderRadius:8,padding:8,minWidth:76*scale,alignItems:'center'}}><Copy style={{color,fontSize:23*scale,fontWeight:'600'}}>120</Copy><Copy style={{color:'#ff6969',fontSize:11*scale,fontWeight:'600'}}>● 02:35</Copy></View><Copy muted style={{fontSize:12}}>Timer appears only during recording.</Copy></Surface>
+ <View style={{backgroundColor:'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:8,padding:8,minWidth:76*scale,alignItems:'center'}}><Copy style={{color,fontSize:23*scale,fontWeight:'600'}}>120</Copy><Copy style={{color:'#ff6969',fontSize:11*scale,fontWeight:'600'}}>● 02:35</Copy></View><Copy muted style={{fontSize:12}}>Timer appears only during recording.</Copy></Surface>
  <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Tap to record or stop · drag to move.</Copy></Surface>
  <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={setDragging} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
  <RangeSlider label="Background opacity" value={o.opacity} disabled={disabled} onDrag={setDragging} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
@@ -143,7 +144,7 @@ export function OverlayPage(){
  <ErrorText text={q.overlayError}/></PageScroll>;
 }
 function Settings({nav}:{nav:Nav}){
- const {prefs,quality,saveQuality,error,showDialog}=useUI(),q=useQ();return <PageScroll><Section>Appearance</Section><Surface><Row title="Theme & accent" subtitle={prefs.mode+' · '+prefs.accent} icon="palette" onPress={()=>nav.navigate('Appearance')}/></Surface>
+ const {prefs,quality,saveQuality,error,showDialog}=useUI(),q=useQ();return <PageScroll><ScreenContext icon="Settings">Adjust the appearance, monitoring and access settings for QTools.</ScreenContext><Section>Appearance</Section><Surface><Row title="Theme & accent" subtitle={prefs.mode+' · '+prefs.accent} icon="palette" onPress={()=>nav.navigate('Appearance')}/></Surface>
  <Section>Efficiency</Section><Surface>{efficiencyModes.map((mode,i)=><React.Fragment key={mode}>{i>0?<Divider/>:null}<Row title={mode==='eco'?'Eco':mode==='balanced'?'Balanced (default)':'High Precision'} subtitle={mode==='eco'?'Less frequent live hardware refreshes':mode==='balanced'?'Responsive live readings with moderate overhead':'Faster visible hardware refreshes'} onPress={()=>saveQuality({efficiencyMode:mode})} tail={<Copy>{quality.efficiencyMode===mode?'Selected':''}</Copy>}/></React.Fragment>)}<Copy muted>FPS overlay and recording use identical collection settings in every mode.</Copy></Surface>
  <Section>Monitoring</Section><Surface><Row title="Keep screen awake" subtitle="Only while live FPS monitoring is visible" tail={<ThemedSwitch accessibilityLabel="Keep screen awake" value={quality.keepAwake} onValueChange={keepAwake=>saveQuality({keepAwake})}/>}/><Divider/><Row title="Recording notifications" subtitle={q.notificationAllowed===false?'Android notification permission required':'Notify when a completed session is saved'} tail={<ThemedSwitch accessibilityLabel="Recording notifications" value={quality.recordingNotifications} onValueChange={recordingNotifications=>{saveQuality({recordingNotifications});if(recordingNotifications&&q.notificationAllowed===false)void q.requestConnection('notifications');}}/>}/></Surface><ErrorText text={error}/>
  <Section>Reports</Section><Surface><Row title="Reset chart preferences" subtitle="Restore default overlays and CPU clusters" icon="sliders" onPress={()=>showDialog('Reset chart preferences?','Saved recordings and export preferences are unchanged.',[{text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>saveQuality({individualCpu:false,hiddenSeries:{}})}])}/></Surface>
@@ -153,7 +154,7 @@ function Settings({nav}:{nav:Nav}){
 }
 export function AppearancePage(){
  useVisible('Appearance');const {p,prefs,save,error}=useUI();
- return <PageScroll><Section>Theme</Section><Surface>{modes.map((mode,i)=><React.Fragment key={mode}>{i>0?<Divider/>:null}<Row title={mode} onPress={()=>save({mode})} tail={prefs.mode===mode?<Glyph name="check"/>:null}/></React.Fragment>)}</Surface>
+ return <PageScroll><ScreenContext icon="palette">Choose the appearance and feedback that feel comfortable on your device.</ScreenContext><Section>Theme</Section><Surface>{modes.map((mode,i)=><React.Fragment key={mode}>{i>0?<Divider/>:null}<Row title={mode} onPress={()=>save({mode})} tail={prefs.mode===mode?<Glyph name="check"/>:null}/></React.Fragment>)}</Surface>
  <Section>Accent colour</Section><Surface>{accents.map((accent,i)=><React.Fragment key={accent}>{i>0?<Divider/>:null}<Row title={accent} onPress={()=>save({accent})} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,backgroundColor:palette({...prefs,accent},p.light).accent,borderWidth:1,borderColor:p.line}}/>{prefs.accent===accent?<Glyph name="check"/>:null}</View>}/></React.Fragment>)}</Surface>
  <Surface><Row title="Haptic feedback" subtitle="Subtle feedback for app controls" tail={<ThemedSwitch accessibilityLabel="Haptic feedback" value={prefs.haptics} onValueChange={haptics=>save({haptics})}/>}/></Surface><ErrorText text={error}/></PageScroll>;
 }
@@ -161,7 +162,7 @@ export function PermissionsPage({navigation:nav}:NativeStackScreenProps<Routes,'
  useVisible('Permissions');const q=useQ(),{p}=useUI(),[error,setError]=useState('');
  const [background,setBackground]=useState<{unrestricted:boolean;active:boolean}|null>(null);
  useFocusEffect(useCallback(()=>{let alive=true;const update=()=>{void bridge.backgroundStatus().then((raw:string)=>{if(alive)setBackground(JSON.parse(raw));}).catch((e:unknown)=>{if(alive)setError(String(e));});};update();const sub=AppState.addEventListener('change',s=>{if(s==='active')update();});return()=>{alive=false;sub.remove();};},[]));
- return <PageScroll><Copy muted>QTools uses the selected access method for supported tools and Android overlay access for the floating monitor. ADB Shell and legacy capture still require Shizuku.</Copy>
+ return <PageScroll><ScreenContext icon="shield">QTools uses your selected access method and Android overlay access for the floating monitor. ADB Shell and legacy capture still require Shizuku.</ScreenContext>
  <Surface><Row title="Access" subtitle="Choose connection method" icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/><Row title="Shizuku" icon="shield" subtitle={q.connection==null?'Checking…':!q.connection.connected?'Not running':q.connection.authorized?'Connected':'Permission required'} tail={q.connection?.connected&&!q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}/>
  {q.connection?.connected===false?<Copy muted>Start Shizuku in its own app, then return here.</Copy>:null}<Divider/>
  <Row title="Display over other apps" icon="display" subtitle={q.overlay.permitted?'Allowed':'Required for FPS widget'} tail={!q.overlay.permitted?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>:null}/><Divider/>
@@ -173,27 +174,26 @@ export function AboutPage(){
  const {p}=useUI(),[version,setVersion]=useState('-'),[error,setError]=useState('');
  useEffect(()=>{let alive=true;bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
  function open(url:string){setError('');void Linking.openURL(url).catch(e=>setError(String(e)));}
- return <PageScroll><View style={{alignItems:'center',gap:8,paddingVertical:14}}>
- <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:124,height:124,borderRadius:25}}/>
- <Copy style={{fontSize:28,lineHeight:36,fontWeight:'600'}}>QTools</Copy><Copy muted style={{textAlign:'center'}}>Advanced rootless toolkit for <Copy style={{color:p.accent,fontWeight:'600'}}>OriginOS.</Copy></Copy>
- <View style={{backgroundColor:p.surface,borderRadius:18,paddingHorizontal:14,paddingVertical:7}}><Copy muted style={{fontSize:12}}>Version {version}</Copy></View></View>
- <Surface><Copy muted style={{fontSize:11,fontWeight:'600'}}>Developed by</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="code" size={25}/><Copy style={{fontSize:20,fontWeight:'600'}}>JoyBoy</Copy></View><Divider/><Copy muted style={{fontSize:11,fontWeight:'600'}}>Contributors</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="users" size={25}/><Copy style={{fontSize:18,fontWeight:'600'}}>Mahesh &amp; Aditya</Copy></View></Surface>
+ return <PageScroll><Surface><View style={{flexDirection:'row',alignItems:'center',gap:16}}>
+ <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:72,height:72,borderRadius:16}}/>
+ <View style={{flex:1,minWidth:0,gap:4}}><Copy style={{fontSize:24,fontWeight:'600'}}>QTools</Copy><Copy muted>Rootless tools for OriginOS</Copy><Copy muted style={{fontSize:12}}>Version {version}</Copy></View></View></Surface>
+ <Surface><Copy muted style={{fontSize:12,fontWeight:'600'}}>Developed by</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="code" size={25}/><Copy style={{fontSize:20,fontWeight:'600'}}>JoyBoy</Copy></View><Divider/><Copy muted style={{fontSize:12,fontWeight:'600'}}>Contributors</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="users" size={25}/><Copy style={{fontSize:18,fontWeight:'600'}}>Mahesh &amp; Aditya</Copy></View></Surface>
  <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open('https://t.me/iqoo_neo10')}/></Surface>
  <Action title="Donate to support us" icon="heart" primary onPress={()=>open('https://t.me/iqoo_neo10_channel/1235')}/><ErrorText text={error}/>
  <Copy muted style={{textAlign:'center',fontSize:13,paddingVertical:12}}>Built with passion for the OriginOS community.</Copy>
- <Copy muted style={{fontSize:11,textAlign:'center'}}>Some readings may be unavailable. Third-party notices are bundled with the app.</Copy>
+ <Copy muted style={{fontSize:12,textAlign:'center'}}>Some readings may be unavailable. Third-party notices are bundled with the app.</Copy>
  </PageScroll>;
 }
 export function DiagnosticsPage(){
  useVisible('Diagnostics');const q=useQ(),{p}=useUI(),s=q.snapshot;
  const [resources,setResources]=useState<Record<string,unknown>|null>(null),[resourceBusy,setResourceBusy]=useState(false),[resourceError,setResourceError]=useState('');
  async function resourceRead(){if(resourceBusy)return;setResourceBusy(true);setResourceError('');try{setResources(JSON.parse(await bridge.resourceDiagnostics()));}catch(e){setResources(null);setResourceError(String(e));}finally{setResourceBusy(false);}}
- return <PageScroll><Surface><Section>QTools resource snapshot</Section><Action title={resourceBusy?'Measuring…':'Measure resource usage'} disabled={resourceBusy} onPress={()=>void resourceRead()}/>{resources?<>{[['App PSS (MiB)',resources.appPssMiB],['App CPU time (s)',resources.appCpuSeconds],['Domain PSS (MiB)',resources.daemonPssMiB],['Domain CPU time (s)',resources.daemonCpuSeconds]].map(([label,value])=><Row key={String(label)} title={String(label)} tail={<Copy>{numberText(typeof value==='number'?value:null)}</Copy>}/>)}<Copy muted>CPU time is cumulative, not utilization. PSS excludes child processes. No battery estimate.</Copy></>:null}<ErrorText text={resourceError}/></Surface><Surface><Section>Sampler</Section>{[
+ return <PageScroll><ScreenContext icon="cpu">Inspect sampler status and resource usage when troubleshooting.</ScreenContext><Surface><Section>QTools resource snapshot</Section><Action title={resourceBusy?'Measuring…':'Measure resource usage'} disabled={resourceBusy} onPress={()=>void resourceRead()}/>{resources?<>{[['App PSS (MiB)',resources.appPssMiB],['App CPU time (s)',resources.appCpuSeconds],['Domain PSS (MiB)',resources.daemonPssMiB],['Domain CPU time (s)',resources.daemonCpuSeconds]].map(([label,value])=><Row key={String(label)} title={String(label)} tail={<Copy>{numberText(typeof value==='number'?value:null)}</Copy>}/>)}<Copy muted>CPU time is cumulative, not utilization. PSS excludes child processes. No battery estimate.</Copy></>:null}<ErrorText text={resourceError}/></Surface><Surface><Section>Sampler</Section>{[
  ['State',s.state],['Target',s.packageName??'-'],['Foreground',s.foregroundPackage??'-'],['App switches',s.gameSwitches??0],['Latency reads',s.readCount??0],['Mean read',numberText(s.meanReadMs)+' ms'],['Slowest read',numberText(s.maxReadMs)+' ms'],['Buffer span',numberText(s.bufferSpanMs)+' ms'],['Next delay',numberText(s.nextDelayMs)+' ms'],['Slow reads',s.slowReads??0],['Idle samples',s.idleSamples??0],['Frame intervals',s.frames??0],['Discontinuities',s.gaps??0],['Overlap losses',s.overlapLosses??0],['Layer/reset gaps',s.layerChanges??0],['Largest buffer',s.bufferFrames??0],['Elapsed monitor time',duration(s.elapsedMs)],['Observed current app',duration(s.observedMs)],['App CPU',numberText(s.appCpuMs==null?null:s.appCpuMs/1000)+' s'],['Service CPU',numberText(s.serviceCpuMs==null?null:s.serviceCpuMs/1000)+' s']
  ].map(([label,value],i)=><React.Fragment key={label}>{i>0?<Divider/>:null}<Row title={String(label)} tail={<Copy muted style={{maxWidth:'50%',textAlign:'right'}}>{value}</Copy>}/></React.Fragment>)}
  <Copy muted>CPU counters exclude dumpsys child processes. Missing frame intervals are excluded from statistics.</Copy>{s.layer||s.lastRenderingLayer?<Copy muted>{s.layer??s.lastRenderingLayer}</Copy>:null}</Surface>
  <Section>Debug tools</Section><Action title="List rendering layers" disabled={q.running||q.busy} onPress={()=>void q.run(n=>n.layers())}/>
- <TextInput value={q.gamePackage} onChangeText={q.setGamePackage} placeholder="com.example.app" accessibilityLabel="Target package" placeholderTextColor={p.muted} style={{color:p.ink,backgroundColor:p.surface,padding:14,borderRadius:14}} autoCapitalize="none" autoCorrect={false}/>
+ <TextInput value={q.gamePackage} onChangeText={q.setGamePackage} placeholder="com.example.app" accessibilityLabel="Target package" placeholderTextColor={p.muted} style={{color:p.ink,backgroundColor:p.surface,padding:14,borderRadius:10,minHeight:48}} autoCapitalize="none" autoCorrect={false}/>
  <Action title="Inspect OS TimeStats" disabled={q.running||q.busy||!(s.packageName||q.gamePackage.trim())} onPress={()=>void q.run(n=>n.timeStats(s.packageName||q.gamePackage.trim()))}/>
  <Action title="Capture timestamps" disabled={q.running||q.busy||!q.gamePackage.trim()} onPress={()=>void q.run(n=>n.captureFrameTimes(q.gamePackage.trim()),'Switch to target app within 8 seconds.')}/>
  <Copy muted>Stop monitoring before debug commands. TimeStats contains OS history, not an independent reference. Manual capture starts after 8 seconds; keep the target rendering.</Copy>
@@ -214,6 +214,6 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  {t==='Home'?<Home nav={navigation}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:t==='Settings'?<Settings nav={navigation}/>:<AboutPage/>}
  </View>)}</View>
  <View style={{marginHorizontal:12,marginTop:4,marginBottom:8,backgroundColor:p.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:16,padding:4,flexDirection:'row',gap:4}}>
- {tabs.map(t=><Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:tab===t}} onPress={()=>choose(t)} style={({pressed})=>({flex:1,minHeight:56,alignItems:'center',justifyContent:'center',gap:2,borderRadius:10,backgroundColor:tab===t?p.raised:'transparent',opacity:pressed ? .7 : 1})}><Glyph name={t} color={tab===t?p.accent:p.muted}/><Copy style={{fontSize:11,lineHeight:16,color:tab===t?p.ink:p.muted,fontWeight:tab===t?'600':'500'}}>{t}</Copy></Pressable>)}
+ {tabs.map(t=><Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:tab===t}} onPress={()=>choose(t)} style={({pressed})=>({flex:1,minHeight:56,alignItems:'center',justifyContent:'center',gap:2,borderRadius:10,backgroundColor:tab===t?p.raised:'transparent',opacity:pressed ? .7 : 1})}><Glyph name={t} color={tab===t?p.accent:p.muted}/><Copy style={{fontSize:12,lineHeight:16,color:tab===t?p.ink:p.muted,fontWeight:tab===t?'600':'500'}}>{t}</Copy></Pressable>)}
  </View></SafeAreaView>;
 }

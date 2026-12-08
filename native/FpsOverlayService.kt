@@ -463,7 +463,7 @@ class FpsOverlayService : Service() {
             val scale = min(w / baseW, h / baseH)
             canvas.save()
             canvas.scale(scale, scale)
-            paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),15,20,27); paint.style = Paint.Style.FILL
+            paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),20,20,21); paint.style = Paint.Style.FILL
             canvas.drawRoundRect(0f, 0f, baseW, baseH, 8f, 8f, paint)
             val accent = when (style.color) {
                 "white" -> Color.WHITE
@@ -480,7 +480,7 @@ class FpsOverlayService : Service() {
                 text("Record FPS • choose minutes", 8f, 17f, 11f, accent, true)
                 for ((i, duration) in listOf(5,10,15,20).withIndex()) {
                     val x = 4f + i * 50f
-                    paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),38,54,68)
+                    paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),48,48,50)
                     canvas.drawRoundRect(x,26f,x+46f,62f,5f,5f,paint)
                     text(duration.toString(),x+12f,48f,14f,Color.WHITE,true)
                 }

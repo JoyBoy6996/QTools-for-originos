@@ -4,7 +4,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
-import {useUI,Copy,Section,Surface,Row,Divider,Action,Loading,ErrorText,Glyph} from './Design';
+import {useUI,Copy,Section,Surface,Row,Divider,Action,Loading,ErrorText,Glyph,ScreenContext} from './Design';
 import {duration} from './UIModel';
 import {useQ} from './Controller';
 import {GameIcon} from './GameIcon';
@@ -74,7 +74,7 @@ export function SessionList({header,enabled,onOpen}:{header:React.ReactElement;e
   return <FlatList data={h.rows} keyExtractor={item=>item.id} contentContainerStyle={{padding:20,paddingBottom:24}}
     ListHeaderComponent={header} ItemSeparatorComponent={Divider}
     renderItem={({item})=><SessionRow item={item} label={sessionLabel(item,labels)} onOpen={onOpen}/>}
-    ListEmptyComponent={h.busy?<Loading text="Loading sessions…"/>:h.error?null:<Surface><Glyph name="FPS" size={32}/><Copy style={{fontWeight:'600'}}>No recordings yet</Copy><Copy muted>Start the monitor and tap the overlay to record, or use Record on the FPS page.</Copy></Surface>}
+    ListEmptyComponent={h.busy?<Loading text="Loading sessions…"/>:h.error?null:<Surface><Glyph name="FPS" size={32}/><Copy style={{fontWeight:'600'}}>No recordings yet</Copy><Copy muted>Start the monitor, then tap the floating FPS widget to record.</Copy></Surface>}
     ListFooterComponent={<View style={{gap:10,paddingVertical:10}}><ErrorText text={h.error}/>{h.more?<Action title={h.busy?'Loading…':'Load more sessions'} disabled={h.busy} onPress={()=>void h.load(false)}/>:h.error?<Action title="Retry" onPress={()=>void h.load()}/>:null}</View>}
     refreshing={h.busy&&h.rows.length>0} onRefresh={()=>void h.load()} keyboardShouldPersistTaps="handled"/>;
 }
@@ -110,12 +110,12 @@ export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Se
 export function ReportDetailsPage({route,navigation}:NativeStackScreenProps<Routes,'ReportDetails'>){
  const {setTab,labels}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const h=useSession(route.params.id),[drag,setDrag]=useState(false);
- return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}>{h.item?<AdvancedReport item={h.item} labels={labels} onDrag={setDrag} onFull={kind=>navigation.navigate('Graph',{id:route.params.id,kind})}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
+ return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}><ScreenContext icon="FPS">Detailed metrics and recorded device information for this session.</ScreenContext>{h.item?<AdvancedReport item={h.item} labels={labels} onDrag={setDrag} onFull={kind=>navigation.navigate('Graph',{id:route.params.id,kind})}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
 }
 export function GraphPage({route}:NativeStackScreenProps<Routes,'Graph'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Graph');},[setTab]));
  const h=useSession(route.params.id),[drag,setDrag]=useState(false);
- return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}>{h.item?<FullReportGraph key={h.item.id+':'+route.params.kind} item={h.item} kind={route.params.kind} onDrag={setDrag} initialCursor={route.params.cursor} initialWindow={route.params.window}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
+ return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}><ScreenContext icon="FPS">Inspect the timeline and choose the series you want to see.</ScreenContext>{h.item?<FullReportGraph key={h.item.id+':'+route.params.kind} item={h.item} kind={route.params.kind} onDrag={setDrag} initialCursor={route.params.cursor} initialWindow={route.params.window}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
 }
 export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Compare');},[setTab]));
@@ -124,9 +124,9 @@ export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  const [compareId,setCompareId]=useState<string|null>(null),[compareError,setCompareError]=useState(''),[drag,setDrag]=useState(false);
  const choose=useCallback((id:string)=>setCompareId(id),[]);
  useEffect(()=>{let live=true;setOther(null);setCompareError('');if(compareId)native.historyDetail(compareId).then((raw:string)=>{if(live)setOther(JSON.parse(raw) as Session);}).catch((e:unknown)=>{if(live)setCompareError(String(e));});return()=>{live=false;};},[compareId]);
- if(other&&h.item)return <PageScroll scrollEnabled={!drag}><CompareReport a={h.item} b={other} labels={labels} onDrag={setDrag} onChoose={()=>{setCompareId(null);setOther(null);}}/></PageScroll>;
+ if(other&&h.item)return <PageScroll scrollEnabled={!drag}><ScreenContext icon="compare">Compare measurements aligned by elapsed recording time.</ScreenContext><CompareReport a={h.item} b={other} labels={labels} onDrag={setDrag} onChoose={()=>{setCompareId(null);setOther(null);}}/></PageScroll>;
  return <FlatList data={list.rows.filter(x=>x.id!==route.params.id)} keyExtractor={x=>x.id} contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
-  ListHeaderComponent={<View style={{gap:12}}>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'600'}}>{sessionLabel(h.item,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}<ErrorText text={compareError}/>{compareId&&!compareError?<Loading text="Loading comparison…"/>:null}<Section>Choose another session</Section></View>}
+  ListHeaderComponent={<View style={{gap:12}}><ScreenContext icon="compare">Choose a second recording to compare with this session.</ScreenContext>{h.item?<Surface><Copy muted>Original session</Copy><Copy style={{fontWeight:'600'}}>{sessionLabel(h.item,labels)}</Copy><Copy>Avg {fmt(h.item.average)} FPS</Copy><Copy muted>{duration(h.item.recordingElapsedMs??h.item.observedMs)}</Copy></Surface>:h.busy?<Loading/>:<ErrorText text={h.error}/>}<ErrorText text={compareError}/>{compareId&&!compareError?<Loading text="Loading comparison…"/>:null}<Section>Choose another session</Section></View>}
   renderItem={({item})=><SessionRow item={item} label={sessionLabel(item,labels)} onOpen={choose}/>}
   ItemSeparatorComponent={Divider} ListEmptyComponent={list.busy?<Loading/>:<Copy muted>No other sessions yet.</Copy>}
   ListFooterComponent={<View style={{gap:8}}><ErrorText text={list.error}/>{list.more?<Action title="Load more" disabled={list.busy} onPress={()=>void list.load(false)}/>:null}</View>}/>;

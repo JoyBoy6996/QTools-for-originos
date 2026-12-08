@@ -1,7 +1,7 @@
 import React,{useMemo,useState,useRef,useEffect} from 'react';
 import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions,Modal,ScrollView} from 'react-native';
 import Svg,{Path,Line,Circle,Text as SvgText,Defs,ClipPath,Rect,G} from 'react-native-svg';
-import {Copy,Surface,useUI,Glyph,Action,Row} from './Design';
+import {Copy,Surface,useUI,Glyph,Action,Row,ModalFrame} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
 import {Series,Window,domains,pointAt,normalizeWindow,zoomWindow,fmt,chartTicks,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
 type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
@@ -40,7 +40,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  const resetVisibility=()=>{if(!preferenceKey){setLocalHidden(defaultHidden(series,exclusiveOverlay));return;}saveQuality(current=>{const hiddenSeries={...current.hiddenSeries};delete hiddenSeries[preferenceKey];return {hiddenSeries};});};
  const selected=cursor!==null&&cursor>=window.start&&cursor<=window.end;
  // Graph coordinates are clipped to the plotting rectangle; missing buckets stay gaps.
- return <Surface style={{padding:12,gap:6}}>
+ return <Surface style={{padding:16,gap:8}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
    <Copy style={{fontSize:14,fontWeight:'600',flex:1}}>{title??'Timeline'}</Copy>
    <Pressable accessibilityLabel="Chart options" accessibilityRole="button" onPress={()=>{tap();setOptions(true);}} hitSlop={8} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}><Glyph name="sliders" size={18} color={p.muted}/></Pressable>
@@ -55,11 +55,11 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
     {width>left+right?<View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
     <Svg width={width} height={height}>
      <Defs><ClipPath id="plot"><Rect x={left} y={top} width={pw} height={ph}/></ClipPath></Defs>
-     {(scales[first]??[]).map((v,i)=><React.Fragment key={'y'+i}><Line x1={left} x2={width-right} y1={y(v,first)} y2={y(v,first)} stroke={p.line} strokeDasharray="2 3"/><SvgText x={left-4} y={y(v,first)+3} textAnchor="end" fill={p.muted} fontSize={9}>{Number(v.toPrecision(4))}</SvgText></React.Fragment>)}
-     {second?(scales[second]??[]).map((v,i)=><SvgText key={'r'+i} x={width-right+4} y={y(v,second)+3} fill={p.muted} fontSize={9}>{Number(v.toPrecision(4))}</SvgText>):null}
-     {Array.from({length:6},(_,i)=>{const xx=left+pw*i/5;return <React.Fragment key={'x'+i}><Line x1={xx} x2={xx} y1={top} y2={height-bottom} stroke={p.line} opacity={.55}/><SvgText x={xx} y={height-10} fill={p.muted} fontSize={9} textAnchor={i===0?'start':i===5?'end':'middle'}>{tickLabel(window.start+span*i/5)}</SvgText></React.Fragment>;})}
-     <SvgText x={left} y={11} fill={p.muted} fontSize={9}>{first}</SvgText>
-     {second?<SvgText x={width-right} y={11} textAnchor="end" fill={p.muted} fontSize={9}>{second}</SvgText>:null}
+     {(scales[first]??[]).map((v,i)=><React.Fragment key={'y'+i}><Line x1={left} x2={width-right} y1={y(v,first)} y2={y(v,first)} stroke={p.line} strokeDasharray="2 3"/><SvgText x={left-4} y={y(v,first)+3} textAnchor="end" fill={p.muted} fontSize={10}>{Number(v.toPrecision(4))}</SvgText></React.Fragment>)}
+     {second?(scales[second]??[]).map((v,i)=><SvgText key={'r'+i} x={width-right+4} y={y(v,second)+3} fill={p.muted} fontSize={10}>{Number(v.toPrecision(4))}</SvgText>):null}
+     {Array.from({length:6},(_,i)=>{const xx=left+pw*i/5;return <React.Fragment key={'x'+i}><Line x1={xx} x2={xx} y1={top} y2={height-bottom} stroke={p.line} opacity={.55}/><SvgText x={xx} y={height-10} fill={p.muted} fontSize={10} textAnchor={i===0?'start':i===5?'end':'middle'}>{tickLabel(window.start+span*i/5)}</SvgText></React.Fragment>;})}
+     <SvgText x={left} y={11} fill={p.muted} fontSize={10}>{first}</SvgText>
+     {second?<SvgText x={width-right} y={11} textAnchor="end" fill={p.muted} fontSize={10}>{second}</SvgText>:null}
      <G clipPath="url(#plot)">{rendered.map(({s,runs})=>{
        let d='',extrema='',fill='';
        const dots:{x:number;y:number}[]=[];
@@ -82,17 +82,17 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
      })}{selected&&cursor!==null?<Line x1={x(cursor)} x2={x(cursor)} y1={top} y2={height-bottom} stroke={p.ink} strokeDasharray="4 3"/>:null}</G>
     </Svg></View>:null}
   </View>:<Copy muted style={{fontSize:12}}> {series.some(s=>s.points.length)?'All series hidden':'No recorded samples'}</Copy>}
-  <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:9}}>{series.filter(s=>s.points.length).map(s=>{
+  <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'flex-start',gap:8}}>{series.filter(s=>s.points.length).map(s=>{
    const v=!hidden.includes(s.id),color=reportColor(s.color,p.light,p.ink);
    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:4,opacity:v?1:.5}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:12,color}}>{s.label}</Copy></Pressable>;
   })}</View>
   {footer?<Copy muted style={{fontSize:12,textAlign:'center'}}>{footer}</Copy>:null}
   {selected&&cursor!==null?<View style={{backgroundColor:p.raised,borderRadius:10,padding:8,gap:4}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}{spikes?(bucketPeak?' · bucket peak':' · bucket average'):''}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes?v.max:v.avg):'-'} {s.unit}{v&&s.unit==='FPS'&&v.coverageMs!==undefined?' · '+v.count+' frames · '+Math.round(v.coverageMs/10)+'% covered'+(v.sourcePackage?' · '+v.sourcePackage:''):''}</Copy>;})}</View></View>:null}
   {units.length>2?<Copy muted style={{fontSize:12}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
-  <Modal transparent visible={options} onRequestClose={()=>setOptions(false)} animationType="none"><Pressable onPress={()=>setOptions(false)} style={{flex:1,backgroundColor:'#0009',justifyContent:'center',padding:20}}><Pressable onPress={()=>{}}><Surface style={{maxHeight:screen.height*.8}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}><Copy style={{fontWeight:'600'}}>Chart options</Copy>{series.filter(s=>s.points.length).map(s=><Row key={s.id} title={s.label} onPress={()=>toggle(s.id)} tail={<Copy muted>{hidden.includes(s.id)?'Off':'On'}</Copy>}/>)}
+  <Modal transparent visible={options} onRequestClose={()=>setOptions(false)} animationType="none"><ModalFrame onDismiss={()=>setOptions(false)}><Surface style={{maxHeight:screen.height*.8}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}><Copy style={{fontWeight:'600',fontSize:20}}>Chart options</Copy><Copy muted style={{fontSize:13}}>Choose visible series and adjust the timeline</Copy>{series.filter(s=>s.points.length).map(s=><Row key={s.id} title={s.label} onPress={()=>toggle(s.id)} tail={<Copy muted>{hidden.includes(s.id)?'Off':'On'}</Copy>}/>)}
   {series.some(s=>s.id==='batteryPowerW'||s.id.endsWith(':batteryPowerW'))?<Copy muted style={{fontSize:12}}>Battery draw is positive when discharging and negative while charging.</Copy>:null}
   {onToggleCores?<Action title={individual?'Show CPU clusters':'Show individual cores'} onPress={()=>{onToggleCores();setOptions(false);}}/>:null}
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[ ['Zoom in',()=>setWindow(zoomWindow(window,total,2,cursor??(window.start+window.end)/2,indices?1:1000))],['Zoom out',()=>setWindow(zoomWindow(window,total,.5,cursor??(window.start+window.end)/2,indices?1:1000))],[pan?'Inspect mode':'Pan mode',()=>setPan(v=>!v)],['Reset',()=>{setWindow({start:0,end:total});setCursor(null);setPan(false);}]].map(([label,fn])=><Action key={String(label)} title={String(label)} onPress={()=>{(fn as ()=>void)();setOptions(false);}}/>)}</View>
-  <Action title="Reset visible series" onPress={resetVisibility}/><Action title="Done" onPress={()=>setOptions(false)}/></ScrollView></Surface></Pressable></Pressable></Modal>
+  <Action title="Reset visible series" onPress={resetVisibility}/><Action title="Done" onPress={()=>setOptions(false)}/></ScrollView></Surface></ModalFrame></Modal>
  </Surface>;
 });

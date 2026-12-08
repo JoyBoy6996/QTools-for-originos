@@ -3,7 +3,7 @@ import {AppState,NativeModules,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Circle,Line} from 'react-native-svg';
-import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph} from './Design';
+import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ScreenContext} from './Design';
 import {PageScroll} from './HistoryScreen';
 import type {Routes,HardwareGroup} from './Routes';
 import {useQ} from './Controller';
@@ -116,6 +116,7 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  }
  const shellGroup=['processor','memory','storage','battery'].includes(group);
  return <PageScroll>
+ <ScreenContext icon={group==='processor'?'cpu':group==='memory'?'memory':group==='storage'?'storage':group==='battery'?'battery':group==='display'?'display':'network'}>Live device readings and their sources. Unavailable values are shown separately.</ScreenContext>
  {loading&&!sample?<Loading text="Reading hardware…"/>:null}
  <ErrorText text={error}/>{error?<Action title="Retry" onPress={retry}/>:null}
  {sample?<><Copy muted style={{fontSize:12}}>Live · {period} ms target interval{shellGroup?' · '+sample.shell:''}</Copy>
@@ -123,15 +124,15 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  <Surface><Copy muted>Processor</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{typeof values.soc==='string'?values.soc:'CPU'}</Copy><Copy muted>{cores.length?cores.length+' detected cores':'Core topology unavailable'}</Copy>
  <MetricGraph label="CPU utilization" value={values.cpuUsage} unit="%" points={series.cpuUsage??[]} end={end} max={100}/></Surface>
  <Section>Live core frequencies</Section><Copy muted style={{fontSize:12}}>30-second history · MHz · shared policies may match</Copy>
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{cores.map(c=><CoreTile key={c.id} core={c} points={series['core'+c.id]??[]} end={end}/>)}</View>
- <Section>GPU</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('Frequency','gpuFrequency',' MHz',{digits:0,max:finite(values.gpuMaxFrequency)?values.gpuMaxFrequency:undefined})}{graph('Utilization','gpuUsage','%',{max:100})}</View>
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{cores.map(c=><CoreTile key={c.id} core={c} points={series['core'+c.id]??[]} end={end}/>)}</View>
+ <Section>GPU</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('Frequency','gpuFrequency',' MHz',{digits:0,max:finite(values.gpuMaxFrequency)?values.gpuMaxFrequency:undefined})}{graph('Utilization','gpuUsage','%',{max:100})}</View>
  </>:null}
- {group==='memory'?<><Usage label="Memory" used={values.ramUsed} total={values.ramTotal}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('RAM used','ramUsed',' GiB',{digits:2,max:finite(values.ramTotal)?values.ramTotal:undefined})}{graph('Swap used','swapUsed',' GiB',{digits:2,max:finite(values.swapTotal)?values.swapTotal:undefined})}</View></>:null}
- {group==='storage'?<><Usage label="Data volume" used={values.storageUsed} total={values.storageTotal}/><Section>Live disk I/O</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('Read','diskReadMiBs',' MiB/s',{digits:2})}{graph('Write','diskWriteMiBs',' MiB/s',{digits:2})}</View></>:null}
+ {group==='memory'?<><Usage label="Memory" used={values.ramUsed} total={values.ramTotal}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('RAM used','ramUsed',' GiB',{digits:2,max:finite(values.ramTotal)?values.ramTotal:undefined})}{graph('Swap used','swapUsed',' GiB',{digits:2,max:finite(values.swapTotal)?values.swapTotal:undefined})}</View></>:null}
+ {group==='storage'?<><Usage label="Data volume" used={values.storageUsed} total={values.storageTotal}/><Section>Live disk I/O</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('Read','diskReadMiBs',' MiB/s',{digits:2})}{graph('Write','diskWriteMiBs',' MiB/s',{digits:2})}</View></>:null}
  {group==='battery'?<><Surface><Copy muted>Charge level</Copy><Copy style={{fontSize:40,fontWeight:'600'}}>{finite(values.batteryPercent)?numberText(values.batteryPercent,0)+'%':'-'}</Copy><Copy muted>{typeof values.batteryStatus==='string'?values.batteryStatus:'Status unavailable'}</Copy>
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><View style={{flex:1,minWidth:100}}><Copy muted>Cycles</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryCycles)?numberText(values.batteryCycles,0):'-'}</Copy></View><View style={{flex:1,minWidth:100}}><Copy muted>Capacity health</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryHealthPercent)?numberText(values.batteryHealthPercent)+'%':'-'}</Copy></View></View></Surface>
- <Section>Live battery readings</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('Current','batteryMa',' mA',{digits:0})}{graph('Battery power','batteryPowerW',' W',{digits:2})}{graph('Voltage','batteryVoltage',' V',{digits:2})}{graph('Temperature','batteryC',' °C')}</View></>:null}
- {group==='network'?<View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>{graph('Receive','rxKBps',' kB/s')}{graph('Send','txKBps',' kB/s')}</View>:null}
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><View style={{flex:1,minWidth:100}}><Copy muted>Cycles</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryCycles)?numberText(values.batteryCycles,0):'-'}</Copy></View><View style={{flex:1,minWidth:100}}><Copy muted>Capacity health</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryHealthPercent)?numberText(values.batteryHealthPercent)+'%':'-'}</Copy></View></View></Surface>
+ <Section>Live battery readings</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('Current','batteryMa',' mA',{digits:0})}{graph('Battery power','batteryPowerW',' W',{digits:2})}{graph('Voltage','batteryVoltage',' V',{digits:2})}{graph('Temperature','batteryC',' °C')}</View></>:null}
+ {group==='network'?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('Receive','rxKBps',' kB/s')}{graph('Send','txKBps',' kB/s')}</View>:null}
  <Section>Details</Section><Surface><Row title="Show reading sources" subtitle="Android API, direct sensor or Shizuku" onPress={()=>setShowSources(v=>!v)} tail={<Copy muted>{showSources?'On':'Off'}</Copy>}/><Divider/>
  {available.map(([label,key,unit,digits],i)=><React.Fragment key={key}>{i>0?<Divider/>:null}<Row title={label} subtitle={showSources?sample.sources[key]:undefined} tail={<Copy style={{fontWeight:'600',flexShrink:1,maxWidth:'52%',textAlign:'right'}}>{shown(values[key],key,unit,digits)}</Copy>}/></React.Fragment>)}</Surface>
  {sensors.length?<Surface><Row title="Thermal sensors" subtitle={sensors.length+' readable sensors'} onPress={()=>setShowThermal(v=>!v)} icon="thermal"/>{showThermal?sensors.map((s,i)=><Row key={s.name+':'+i} title={s.name} subtitle={s.kind+(showSources?' · '+s.source:'')} tail={<Copy>{numberText(s.c)} °C</Copy>}/>):null}</Surface>:null}

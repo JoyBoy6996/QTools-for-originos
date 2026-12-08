@@ -2,7 +2,7 @@ import {accessMessage} from './UIModel';
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import {Action,Copy,ErrorText,Row,Surface,useUI} from './Design';
+import {Action,Copy,ErrorText,Row,Surface,useUI,ScreenContext} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {useToolVisible,errorText} from './ToolCommon';
@@ -57,6 +57,7 @@ export function PrivilegeProviderPage(){
  const recover=()=>showDialog('Recover Domain?','Stops verified old and current QTools Domain processes, including those that cannot connect. Active monitoring and transfers may stop. Existing game, app and network changes are not undone.',[{text:'Cancel',style:'cancel'},{text:'Recover',style:'destructive',onPress:()=>void action('forceStop')}]);
  const reset=()=>showDialog('Reset Domain?','Stops Domain and resets its connection credentials. Start Domain again to reconnect.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void action('rotate')}]);
  return <PageScroll>
+  <ScreenContext icon="shield">Choose how QTools connects to supported device tools. Shizuku is required to start Domain.</ScreenContext>
   <Surface style={{gap:12}}>
    <Row title="QTools Domain" icon="cpu" subtitle={!state?'Checking…':active?(selected?'Active · Selected':'Active'):'Not running'}/>
    {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'?'Starting…':'Start Domain'} disabled={blocked||!state||activation!=='ready'} icon="play" onPress={()=>void action('start')}/>}

@@ -2,7 +2,7 @@ import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,Pressable,View,useWindowDimensions} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import Svg,{Rect,Text as SvgText} from 'react-native-svg';
-import {Action,Copy,Divider,ErrorText,Glyph,Loading,Row,Section,Surface,useUI} from './Design';
+import {Action,Copy,Divider,ErrorText,Glyph,Loading,Row,Section,Surface,useUI,ScreenContext} from './Design';
 import {useQ} from './Controller';
 import {PageScroll} from './HistoryScreen';
 import {GameIcon} from './GameIcon';
@@ -69,6 +69,7 @@ export function GameModePage(){
  const resetAllowed=authorized&&!busy&&!!state?.canReset;
  const w=Math.round(Math.max(window.width,window.height)*window.scale),h=Math.round(Math.min(window.width,window.height)*window.scale);
  return <PageScroll scrollEnabled={!drag}>
+  <ScreenContext icon="games">Select a game to review the modes and interventions supported by your device.</ScreenContext>
   <ToolConnection uid={authorized?2000:undefined} daemon={daemon} checking={!provider} onRefresh={()=>{void q.refreshProviderStatus();if(target.current&&authorized)void read(target.current,true);}}/>
   <Surface><Pressable accessibilityRole="button" disabled={busy} onPress={()=>{tap();void q.loadApps();setPicker(true);}} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:50}}>
    {selected?<GameIcon pkg={selected.packageName} label={selected.label} size={48}/>:<Glyph name="games" size={38}/>}
@@ -77,7 +78,7 @@ export function GameModePage(){
   {selected?<Action title="Refresh configuration" disabled={busy||!authorized} onPress={()=>void read(selected.packageName,true)}/>:null}</Surface>
   {q.appsError?<ErrorText text={q.appsError}/>:null}
   <Section>Game mode</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
-   {modes.map(m=>{const enabled=authorized&&!!state?.available.includes(m)&&!!state.canMode&&(m!=='custom'||state.canCustom);return <Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m,disabled:!enabled||busy}} disabled={!enabled||busy} onPress={()=>{tap();setMode(m);}} style={{flexBasis:'47%',flexGrow:1,padding:14,gap:8,borderRadius:18,backgroundColor:mode===m&&enabled?p.accent:p.surface,opacity:enabled?1:.45}}><Glyph name={icons[m]} color={mode===m&&enabled?p.onAccent:p.accent} size={26}/><Copy style={{fontWeight:'600',color:mode===m&&enabled?p.onAccent:p.ink}}>{labels[m]}</Copy></Pressable>;})}
+   {modes.map(m=>{const enabled=authorized&&!!state?.available.includes(m)&&!!state.canMode&&(m!=='custom'||state.canCustom);return <Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m,disabled:!enabled||busy}} disabled={!enabled||busy} onPress={()=>{tap();setMode(m);}} style={{flexBasis:'45%',flexGrow:1,padding:16,gap:8,borderRadius:12,borderWidth:1,borderColor:mode===m&&enabled?p.accent:p.line,backgroundColor:mode===m&&enabled?p.raised:p.surface,opacity:enabled?1:.45}}><Glyph name={icons[m]} color={mode===m&&enabled?p.accent:p.muted} size={20}/><Copy style={{fontWeight:'600',color:mode===m&&enabled?p.accent:p.ink}}>{labels[m]}</Copy></Pressable>;})}
   </View>
   {mode==='custom'&&state?.canCustom?<Surface><Row title="FPS limit" tail={<Copy style={{color:p.accent}}>{fps?fps+' FPS':'Default'}</Copy>}/>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{caps.map(n=><View key={n} style={{flexBasis:'30%',flexGrow:1}}><Chip title={n?String(n):'Default'} active={fps===n} onPress={()=>{if(!busy)setFps(n);}}/></View>)}</View>

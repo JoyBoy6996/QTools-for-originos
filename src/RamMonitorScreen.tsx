@@ -2,7 +2,7 @@ import React,{useCallback,useMemo,useRef,useState} from 'react';
 import {AppState,FlatList,NativeModules,Pressable,RefreshControl,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Action,Copy,Divider,ErrorText,Glyph,Loading,Surface,useUI} from './Design';
+import {Action,Copy,Divider,ErrorText,Glyph,Loading,Surface,useUI,ScreenContext} from './Design';
 import {useQ} from './Controller';
 import {Chip,errorText,ToolConnection,ToolInput,useToolVisible} from './ToolCommon';
 import {GameIcon} from './GameIcon';
@@ -94,7 +94,8 @@ export function RamMonitorPage(){
  </Surface>;
  return <FlatList data={groups} keyExtractor={g=>g.key} renderItem={renderGroup} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
   refreshControl={<RefreshControl refreshing={working==='read'&&rows===null} onRefresh={refresh} tintColor={p.accent}/>}
-  ListHeaderComponent={<View style={{gap:12}}>
+  ListHeaderComponent={<View style={{gap:16}}>
+   <ScreenContext icon="memory">Inspect memory and running processes. Quick Boost affects eligible background processes.</ScreenContext>
    <View style={{flexDirection:'row',gap:10}}>
     <View style={{flex:1}}><Surface><Copy muted>Total RAM</Copy><Copy style={{fontSize:21,fontWeight:'600'}}>{summary?sizeText(summary.totalBytes):'Unavailable'}</Copy></Surface></View>
     <View style={{flex:1}}><Surface><Copy muted>Available RAM</Copy><Copy style={{fontSize:21,fontWeight:'600',color:p.good}}>{summary?sizeText(summary.availableBytes):'Unavailable'}</Copy></Surface></View>
@@ -104,7 +105,7 @@ export function RamMonitorPage(){
    <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!authorized||q.running||working!==null} onPress={confirmBoost}/>
    {result?<Surface><Copy style={{fontWeight:'600',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
    <ErrorText text={boostError}/>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:18,fontWeight:'600'}}>Running processes</Copy><Pressable accessibilityRole="button" accessibilityLabel="Refresh processes" onPress={refresh}><Glyph name="down" size={22}/></Pressable></View>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:18,fontWeight:'600'}}>Running processes</Copy><Pressable accessibilityRole="button" accessibilityLabel="Refresh processes" onPress={refresh} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}><Glyph name="down" size={20}/></Pressable></View>
    <View style={{flexDirection:'row',gap:8}}>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</View>
    <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID"/>
    <Copy muted style={{fontSize:12}}>Apps = user-installed; System = system and unmapped processes. PSS preferred, RSS fallback (includes shared pages); order uses the displayed estimate. Firmware may restrict readings.</Copy>

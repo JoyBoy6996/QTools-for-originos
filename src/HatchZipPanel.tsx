@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Pressable,ScrollView,TextInput,View} from 'react-native';
-import {Action,Copy,Divider,Glyph,Row,Surface,useUI} from './Design';
+import {Action,Copy,Divider,Glyph,Row,Surface,useUI,ScreenContext} from './Design';
 import {Chip} from './ToolCommon';
 import {sizeText} from './ToolsModel';
 import {INTERNAL,activeJob,parentPath} from './FileManagerModel';
@@ -59,7 +59,7 @@ export function HatchZipPanel({currentPath,source,connected,busy,jobs,recent,onR
  function confirmExtract(){if(!plan||(smart?!plan.smartEnabled||!plan.smartFits||selected.length>0:!plan.fits))return;showDialog(smart?'Consume original archive?':'Extract archive?',smart?'Smart Extract permanently consumes verified portions of the archive. Do not edit the source or output during extraction or recovery. Full undo is not available.':'The original archive will be kept.',[{text:'Cancel',style:'cancel'},{text:smart?'Smart Extract':'Extract',style:smart?'destructive':'default',onPress:()=>start('extract',{smart,consent:smart})}]);}
  function resume(r:ArchiveRecovery){showDialog('Resume extraction?','QTools will validate the recovery journal and original archive before continuing.',[{text:'Cancel',style:'cancel'},{text:'Resume',onPress:()=>start('resume',{recoveryId:r.id,output:r.output,password:recoveryPassword},r.archive)}]);}
  return <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:10,paddingBottom:12}}>
-  <Surface><Row title="HatchZip" subtitle="Extract more with less space." icon="archive"/><Action title="Open archive" primary disabled={disabled} icon="folder" onPress={()=>openPicker('archive')}/>
+  <ScreenContext icon="archive">Inspect an archive, check available storage and choose an extraction method.</ScreenContext><Surface><Row title="HatchZip" subtitle="Archive workspace" icon="archive"/><Action title="Open archive" primary disabled={disabled} icon="folder" onPress={()=>openPicker('archive')}/>
    <View style={{flexDirection:'row',gap:8}}><Chip title="Recovery" onPress={()=>{setShowRecovery(!showRecovery);if(!showRecovery)load();}}/></View>
    {status?.available===false?<Copy muted>Engine unavailable. Update QTools and restart Domain.</Copy>:!status&&!busy?<Action title="Retry" onPress={load}/>:null}
   </Surface>
