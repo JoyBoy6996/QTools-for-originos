@@ -246,3 +246,9 @@ assert.ok(fileManagerUI.includes("['Storage','Bookmarks','Transfer','Settings']"
 assert.ok(fileManagerBridge.includes('DaemonClient(react)')&&!fileManagerBridge.includes('ToolsAccess')&&!fileManagerBridge.includes('Shizuku.')&&fileManagerEngine.includes('Executors.newSingleThreadExecutor()'));
 assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(fileEngine){validate();fileEngine.dispatch')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
 console.log('PASS: tenth tool route, daemon-only operations, separate job worker and restricted filesystem scope');
+
+// Detect duplicate glyph keys before the generated Android TypeScript check.
+const glyphRegistry=read('src/Design.tsx').split('const paths:Record<string,string>={')[1].split('\n};')[0];
+const glyphKeys=[...glyphRegistry.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\s*:\s*'[^']*'/g)].map(m=>m[1]);
+assert.ok(glyphKeys.length>30&&new Set(glyphKeys).size===glyphKeys.length,'Duplicate or missing glyph registry keys');
+for(const key of ['folder','file','image','archive','bookmark','transfer','search'])assert.ok(glyphKeys.includes(key),'Missing file manager glyph: '+key);
