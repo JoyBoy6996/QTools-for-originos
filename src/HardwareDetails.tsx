@@ -7,11 +7,11 @@ import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph} f
 import {PageScroll} from './HistoryScreen';
 import type {Routes,HardwareGroup} from './Routes';
 import {useQ} from './Controller';
+import {hardwarePeriod} from './QualityModel';
 import {duration,numberText,percent} from './UIModel';
 import {appendHardware,finite,validCores,seriesValues,sparkPath,Core,HardwarePoint,HardwareSample,Series,Sensor} from './HardwareModel';
 type Field=[label:string,key:string,unit:string,digits?:number];
 const groupNames:Record<HardwareGroup,string>={processor:'Processor & graphics',memory:'Memory',storage:'Storage',battery:'Battery & thermal',display:'Display & system',network:'Network'};
-const periods:Record<HardwareGroup,number>={processor:500,memory:1000,storage:1000,battery:1000,display:2000,network:1000};
 const fields:Record<HardwareGroup,Field[]>={
  processor:[['CPU utilization','cpuUsage','%',1],['CPU cores','cpuCores','',0],['Highest readable core','cpuFrequency',' MHz',0],['CPU temperature (hottest named sensor)','cpuTemperature',' °C'],['GPU frequency','gpuFrequency',' MHz',0],['GPU maximum frequency','gpuMaxFrequency',' MHz',0],['GPU minimum frequency','gpuMinFrequency',' MHz',0],['GPU utilization','gpuUsage','%'],['GPU temperature (hottest named sensor)','gpuTemperature',' °C']],
  memory:[['RAM used','ramUsed',' GiB',2],['Usable RAM','ramTotal',' GiB',2],['Kernel-visible RAM','ramPhysical',' GiB',2],['Available RAM','ramAvailable',' GiB',2],['Cached RAM','ramCached',' GiB',2],['Buffers','ramBuffers',' GiB',2],['Reclaimable slab','ramReclaimable',' GiB',2],['Active memory','ramActive',' GiB',2],['Inactive memory','ramInactive',' GiB',2],['Swap total','swapTotal',' GiB',2],['Swap used','swapUsed',' GiB',2],['Swap free','swapFree',' GiB',2],['ZRAM original data','zramOriginal',' GiB',2],['ZRAM compressed data','zramCompressed',' GiB',2],['ZRAM actual memory','zramMemory',' GiB',2],['Memory pressure (some, avg10)','memoryPressure','%'],['Low memory warning','ramLow',''],['Low memory threshold','ramThreshold',' GiB',2],['RAM technology','ramType',''],['DDR controller frequency','memoryFrequency',' MHz',0]],
@@ -35,12 +35,11 @@ function shown(v:unknown,key:string,unit:string,digits=1){
  if(key==='uptimeSeconds')return finite(v)?duration(v*1000):'-';
  return finite(v)?numberText(v,digits)+unit:typeof v==='boolean'?(v?'Yes':'No'):typeof v==='string'?v:'-';
 }
-function useHardware(group:HardwareGroup){
+function useHardware(group:HardwareGroup,period:number){
  const [sample,setSample]=useState<HardwareSample|null>(null),[series,setSeries]=useState<Series>({}),[error,setError]=useState(''),[loading,setLoading]=useState(true),[attempt,retry]=useState(0);
  const generation=useRef(0),inFlight=useRef(false);
  useFocusEffect(useCallback(()=>{
    const token=++generation.current;let timer:ReturnType<typeof setTimeout>|undefined,active=AppState.currentState==='active',epoch=0;
-   const period=periods[group];
    setSample(null);setSeries({});setError('');setLoading(true);
    const schedule=(ms:number)=>{if(generation.current===token&&active){if(timer)clearTimeout(timer);timer=setTimeout(()=>void read(),ms);}};
    async function read(){
@@ -62,7 +61,7 @@ function useHardware(group:HardwareGroup){
    });
    if(active)void read();
    return()=>{generation.current++;active=false;if(timer)clearTimeout(timer);sub.remove();};
- },[group,attempt]));
+ },[group,attempt,period]));
  return {sample,series,error,loading,retry:()=>retry(v=>v+1)};
 }
 const Spark=React.memo(function Spark({points,min,max,end}:{points:HardwarePoint[];min?:number;max?:number;end:number}){
@@ -103,7 +102,8 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  const group=route.params.group,{setTab}=useQ();
  useFocusEffect(useCallback(()=>{setTab('Hardware');},[setTab]));
  useEffect(()=>{navigation.setOptions({title:groupNames[group]});},[navigation,group]);
- const {sample,series,error,loading,retry}=useHardware(group);
+ const {quality}=useUI(),period=hardwarePeriod(quality.efficiencyMode,group);
+ const {sample,series,error,loading,retry}=useHardware(group,period);
  const [showMissing,setShowMissing]=useState(false),[showSources,setShowSources]=useState(false),[showThermal,setShowThermal]=useState(false);
  useEffect(()=>{setShowMissing(false);setShowSources(false);setShowThermal(false);},[group]);
  const values:Record<string,unknown>=sample?.values??{};
@@ -118,7 +118,7 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  return <PageScroll>
  {loading&&!sample?<Loading text="Reading hardware…"/>:null}
  <ErrorText text={error}/>{error?<Action title="Retry" onPress={retry}/>:null}
- {sample?<><Copy muted style={{fontSize:12}}>Live · {periods[group]} ms target interval{shellGroup?' · '+sample.shell:''}</Copy>
+ {sample?<><Copy muted style={{fontSize:12}}>Live · {period} ms target interval{shellGroup?' · '+sample.shell:''}</Copy>
  {group==='processor'?<>
  <Surface><Copy muted>PROCESSOR</Copy><Copy style={{fontSize:23,fontWeight:'700'}}>{typeof values.soc==='string'?values.soc:'CPU'}</Copy><Copy muted>{cores.length?cores.length+' detected cores':'Core topology unavailable'}</Copy>
  <MetricGraph label="CPU utilization" value={values.cpuUsage} unit="%" points={series.cpuUsage??[]} end={end} max={100}/></Surface>

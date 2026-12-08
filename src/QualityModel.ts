@@ -3,8 +3,17 @@ export type ExportFormat=typeof exportFormats[number];
 export type ExportDestination='save'|'share';
 export type OverlayUnit='°C'|'%'|'none';
 export type Visibility={hidden:string[];known:string[];overlayUnit?:OverlayUnit};
-export type QualityPreferences={exportFormat:ExportFormat;exportDestination:ExportDestination;rememberExport:boolean;individualCpu:boolean;keepAwake:boolean;recordingNotifications:boolean;hiddenSeries:Record<string,Visibility>};
-export const qualityDefaults:QualityPreferences={exportFormat:'pdf',exportDestination:'save',rememberExport:true,individualCpu:false,keepAwake:false,recordingNotifications:true,hiddenSeries:{}};
+export const efficiencyModes=['eco','balanced','precision'] as const;
+export type EfficiencyMode=typeof efficiencyModes[number];
+export function efficiencyMode(raw:unknown):EfficiencyMode{return raw==='eco'||raw==='precision'?raw:'balanced';}
+export function dashboardPeriod(mode:EfficiencyMode):number{return mode==='eco'?3000:mode==='precision'?500:1000;}
+export function hardwarePeriod(mode:EfficiencyMode,group:string):number{
+ const base=group==='processor'?500:group==='display'?2000:1000;
+ return mode==='eco'?Math.max(2000,base*2):mode==='precision'?base:Math.max(1000,base);
+}
+export function qualityStatusPeriod(mode:EfficiencyMode):number{return mode==='eco'?10000:mode==='precision'?3000:5000;}
+export type QualityPreferences={efficiencyMode:EfficiencyMode;exportFormat:ExportFormat;exportDestination:ExportDestination;rememberExport:boolean;individualCpu:boolean;keepAwake:boolean;recordingNotifications:boolean;hiddenSeries:Record<string,Visibility>};
+export const qualityDefaults:QualityPreferences={efficiencyMode:'balanced',exportFormat:'pdf',exportDestination:'save',rememberExport:true,individualCpu:false,keepAwake:false,recordingNotifications:true,hiddenSeries:{}};
 const strings=(v:unknown)=>Array.isArray(v)?[...new Set(v.filter((x):x is string=>typeof x==='string'&&x.length<=96))].slice(0,128):[];
 export function qualityPreferences(raw:unknown):QualityPreferences{
  const v=(raw&&typeof raw==='object'?raw:{}) as Partial<QualityPreferences>;
@@ -17,7 +26,7 @@ export function qualityPreferences(raw:unknown):QualityPreferences{
    hiddenSeries[key]={known,hidden,overlayUnit};
   }
  }
- return {exportFormat:exportFormats.includes(v.exportFormat as ExportFormat)?v.exportFormat!:qualityDefaults.exportFormat,
+ return {efficiencyMode:efficiencyMode(v.efficiencyMode),exportFormat:exportFormats.includes(v.exportFormat as ExportFormat)?v.exportFormat!:qualityDefaults.exportFormat,
  exportDestination:v.exportDestination==='share'?'share':'save',rememberExport:typeof v.rememberExport==='boolean'?v.rememberExport:true,
  individualCpu:v.individualCpu===true,keepAwake:v.keepAwake===true,recordingNotifications:v.recordingNotifications!==false,hiddenSeries};
 }

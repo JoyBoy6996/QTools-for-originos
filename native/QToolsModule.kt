@@ -54,6 +54,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun consumeUpgradeNotice(promise:Promise) { runtime.consumeUpgradeNotice(promise) }
     @ReactMethod fun hardwareDetails(group: String, promise: Promise) { runtime.hardwareDetails(group, promise) }
     @ReactMethod fun deviceDiagnostics(promise: Promise) { runtime.deviceDiagnostics(promise) }
+    @ReactMethod fun resourceDiagnostics(promise:Promise){runtime.resourceDiagnostics(promise)}
     @ReactMethod fun overlaySettings(promise: Promise) { runtime.overlaySettings(promise) }
     @ReactMethod fun saveOverlaySettings(raw: String, promise: Promise) { runtime.saveOverlaySettings(raw, promise) }
     @ReactMethod fun requestOverlayPermission(promise: Promise) { runtime.requestOverlayPermission(promise) }
@@ -106,7 +107,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private class ServiceRequest(val promise: Promise, val call: (IQToolsService) -> String)
 
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val worker = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     private val iconWorker = Executors.newSingleThreadExecutor()
     private val exportWorker=Executors.newSingleThreadExecutor()
     // These fields belong to the worker thread, not the React Native UI.
@@ -272,7 +273,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
         val format=input.optString("exportFormat","pdf")
         val destination=input.optString("exportDestination","save")
         require(format in setOf("pdf","png","csv","json")&&destination in setOf("save","share"))
-        val clean=JSONObject().put("exportFormat",format).put("exportDestination",destination)
+        val mode=input.optString("efficiencyMode","balanced").takeIf{it in setOf("eco","balanced","precision")}?: "balanced"
+        val clean=JSONObject().put("exportFormat",format).put("exportDestination",destination).put("efficiencyMode",mode)
             .put("rememberExport",input.optBoolean("rememberExport",true))
             .put("individualCpu",input.optBoolean("individualCpu",false))
             .put("keepAwake",input.optBoolean("keepAwake",false))
@@ -340,7 +342,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
 
     private val metrics = DeviceMetrics(context)
     private val hardware = HardwareAccess(context,DeviceMetrics(context))
-    private val metricsWorker = Executors.newSingleThreadScheduledExecutor()
+    private val metricsWorker = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     private val providerStatusWorker=Executors.newSingleThreadExecutor()
     private val providerStatusBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     // Only the metrics worker touches this cache; Home reuses recent processor samples.
@@ -395,6 +397,21 @@ internal class QToolsRuntime private constructor(private val context: android.co
         } } catch(error:Exception) { promise.reject("CLOSED",error) }
     }
 
+    fun resourceDiagnostics(promise:Promise){
+        try{metricsWorker.execute{
+            try{
+                val out=JSONObject().put("appPssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
+                    .put("appCpuSeconds",android.os.Process.getElapsedCpuTime()/1000.0)
+                if(DaemonProvider.selected(context)){
+                    try{
+                        val remote=JSONObject(DaemonClient(context).call("resource",timeoutOverrideMs=2500))
+                        out.put("daemonPssMiB",remote.opt("pssMiB")?:JSONObject.NULL).put("daemonCpuSeconds",remote.opt("cpuSeconds")?:JSONObject.NULL)
+                    }catch(_:Exception){}
+                }
+                promise.resolve(out.toString())
+            }catch(e:Exception){promise.reject("RESOURCE_DIAGNOSTICS",e)}
+        }}catch(e:Exception){promise.reject("CLOSED",e)}
+    }
     fun deviceDiagnostics(promise: Promise) {
         try { metricsWorker.execute {
             try {

@@ -1,7 +1,9 @@
 import React,{createContext,useContext,useEffect,useRef,useState,useMemo,useCallback} from 'react';
 import {AppState,PermissionsAndroid,Platform,NativeModules} from 'react-native';
 import {appendLive,LivePoint,percent} from './UIModel';
-import {appendTrend,TrendPoint} from './QualityModel';
+import {appendTrend,TrendPoint,dashboardPeriod,qualityStatusPeriod} from './QualityModel';
+import {useUI} from './Design';
+import {visiblePolling} from './VisiblePolling';
 export type Diagnostics = {
   status(): Promise<string>;
   connectionStatus(): Promise<string>;
@@ -74,6 +76,8 @@ const active = (s: string) => !['stopped', 'error', 'disconnected'].includes(s);
 export const native = NativeModules.QTools as Diagnostics | undefined;
 
 function useController() {
+  const {quality,ready}=useUI();
+  const dashboardMs=dashboardPeriod(quality.efficiencyMode),statusMs=qualityStatusPeriod(quality.efficiencyMode);
   const [output, setOutput] = useState('Ready');
   const [actionError,setActionError]=useState('');
   const [diagnosticOutput,setDiagnosticOutput]=useState('');
@@ -85,7 +89,7 @@ function useController() {
   const deviceRequest=useRef<Promise<void>|null>(null);
   const cpuWarmup=useRef(Date.now());const [cpuLoading,setCpuLoading]=useState(true);
   const refreshDevice=useCallback((manual=false):Promise<void>=>{
-    const bridge=native;if(!bridge)return Promise.resolve();
+    const bridge=native;if(!bridge||visible.current!=='Home'||AppState.currentState!=='active')return Promise.resolve();
     if(manual)setDeviceRefreshing(true);
     if(deviceRequest.current)return deviceRequest.current;
     const task=Promise.resolve().then(async()=>{
@@ -105,18 +109,12 @@ function useController() {
     return task;
   },[]);
   useEffect(() => {
-    if (tab !== 'Home') return;
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    if(tab!=='Home'||!ready)return;
     cpuWarmup.current=Date.now();
-    async function update() {
-      if (AppState.currentState === 'active' && !disposed) await refreshDevice();
-      if (!disposed) timer = setTimeout(update, 2000);
-    }
-    const sub=AppState.addEventListener('change',state=>{if(state==='active'&&!disposed){cpuWarmup.current=Date.now();void refreshDevice();}});
-    void update();
-    return () => {disposed = true; if(timer)clearTimeout(timer);sub.remove();};
-  }, [tab,refreshDevice]);
+    const loop=visiblePolling(()=>refreshDevice(),dashboardMs,AppState.currentState==='active');
+    const sub=AppState.addEventListener('change',state=>{if(state==='active')cpuWarmup.current=Date.now();loop.setActive(state==='active');});
+    return()=>{loop.dispose();sub.remove();};
+  },[tab,ready,dashboardMs,refreshDevice]);
   const [gamePackage, setGamePackage] = useState('');
   const [busy, setBusy] = useState(false);
   const [overlay, setOverlay] = useState<OverlayConfig>(defaultOverlay);
@@ -178,11 +176,15 @@ function useController() {
     providerGeneration.current++;providerPending.current=false;setProviderStatus(null);
     providerVisible.current=['Home','GameMode','PrivilegeProvider'].includes(tab)||tab==='RamMonitor';
     if(!providerVisible.current)return;
-    void refreshProviderStatus();
-    const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshProviderStatus();else {providerGeneration.current++;providerPending.current=false;setProviderStatus(null);}});
-    const timer=tab==='RamMonitor'?null:setInterval(()=>void refreshProviderStatus(),5000);
-    return()=>{providerVisible.current=false;providerGeneration.current++;providerPending.current=false;sub.remove();if(timer!==null)clearInterval(timer);};
-  },[tab,connection?.provider,refreshProviderStatus]);
+    const loop=tab==='RamMonitor'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
+    if(!loop)void refreshProviderStatus();
+    const sub=AppState.addEventListener('change',s=>{
+      loop?.setActive(s==='active');
+      if(s==='active'&&!loop)void refreshProviderStatus();
+      if(s!=='active'){providerGeneration.current++;providerPending.current=false;setProviderStatus(null);}
+    });
+    return()=>{providerVisible.current=false;providerGeneration.current++;providerPending.current=false;sub.remove();loop?.dispose();};
+  },[tab,connection?.provider,refreshProviderStatus,statusMs]);
   useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
   const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);
@@ -262,11 +264,10 @@ function useController() {
       }catch(error){if(!disposed){setConnection(null);setConnectionError(String(error));}}
       finally{refreshing=false;}
     }
-    void update();
-    const timer=setInterval(()=>void update(),2000);
-    const sub=AppState.addEventListener('change',state=>{if(state==='active')void update();});
-    return()=>{disposed=true;clearInterval(timer);sub.remove();};
-  },[tab]);
+    const loop=visiblePolling(update,statusMs,AppState.currentState==='active');
+    const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));
+    return()=>{disposed=true;loop.dispose();sub.remove();};
+  },[tab,statusMs]);
   async function requestConnection(action:'shizuku'|'overlay'|'notifications'){
     if(connectionAction.current||!native)return;
     connectionAction.current=true;setConnectionBusy(true);setConnectionError('');
@@ -308,12 +309,15 @@ function useController() {
           }
         }
       }
-      if (!disposed) timer = setTimeout(poll,visible.current==='FPS'?500:1500);
+      if(!disposed&&AppState.currentState==='active'&&(initial||monitoringRequested.current))timer=setTimeout(poll,visible.current==='FPS'?500:1500);
     }
-    const sub=AppState.addEventListener('change',state=>{if(state==='active')initial=true;});
+    const sub=AppState.addEventListener('change',state=>{
+      if(timer){clearTimeout(timer);timer=undefined;}
+      if(state==='active'){initial=true;void poll();}
+    });
     void poll();
-    return () => { disposed = true; if (timer) clearTimeout(timer); sub.remove(); };
-  }, []);
+    return()=>{disposed=true;if(timer)clearTimeout(timer);sub.remove();};
+  },[running,tab]);
 
   async function control(start: boolean, enableOverlay = false) {
     if (inAction.current || overlayChanging.current || changingGames.current || !native) return;

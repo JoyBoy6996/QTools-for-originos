@@ -43,7 +43,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private var widthNs = 1_000_000_000L
     init { require(capacity >= 2) }
 
-    @Synchronized fun clear() { active = false; id = "" }
+    @Synchronized fun clear() { active = false; id = ""; recent.clear(); bins.clear(); distribution.clear(); timeline.clear(); appTotals.clear(); apps.clear() }
 
     @Synchronized fun start(packageName: String?, duration: Int): RecordingSnapshot {
         require(duration in setOf(0,5,10,15,20))

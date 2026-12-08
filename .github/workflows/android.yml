@@ -42,6 +42,7 @@ jobs:
           node --experimental-strip-types tests/detailed-report.test.mjs
           node --experimental-strip-types tests/compact-report.test.mjs
           node --experimental-strip-types tests/quality-model.test.mjs
+          node --experimental-strip-types tests/efficiency-model.test.mjs
           node --experimental-strip-types tests/tools-model.test.mjs
           node --experimental-strip-types tests/apk-editor-model.test.mjs
           node --experimental-strip-types tests/apk-set-model.test.mjs
@@ -133,7 +134,7 @@ jobs:
           "$aapt" dump badging "$APK_PATH" > apk-badging.txt
           grep -F "package: name='com.qtools.originos'" apk-badging.txt
           grep -F "application-label:'QTools'" apk-badging.txt
-          grep -E "^package: name='com.qtools.originos' versionCode='9' versionName='1.1.0-alpha.7'" apk-badging.txt
+          grep -E "^package: name='com.qtools.originos' versionCode='10' versionName='0.1.69-beta'" apk-badging.txt
           # Android may shorten resource paths in optimized APKs. Resolve the
           # actual launcher icon from badging and verify its bytes, not its name.
           python3 - "$APK_PATH" <<'PY'
@@ -212,9 +213,9 @@ jobs:
           mkdir -p production
           "$apksigner" sign --ks "$keystore" --ks-key-alias "$QTOOLS_RELEASE_KEY_ALIAS" \
             --ks-pass env:QTOOLS_RELEASE_STORE_PASSWORD --key-pass env:QTOOLS_RELEASE_KEY_PASSWORD \
-            --out production/QTools-v1.1.0-alpha.7-arm64.apk generated/android/app/build/outputs/apk/release/app-release.apk
-          "$apksigner" verify --print-certs production/QTools-v1.1.0-alpha.7-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
-          (cd production && sha256sum QTools-v1.1.0-alpha.7-arm64.apk > SHA256SUMS.txt)
+            --out production/QTools-v0.1.69-beta-arm64.apk generated/android/app/build/outputs/apk/release/app-release.apk
+          "$apksigner" verify --print-certs production/QTools-v0.1.69-beta-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
+          (cd production && sha256sum QTools-v0.1.69-beta-arm64.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         with:

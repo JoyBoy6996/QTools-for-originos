@@ -1,6 +1,5 @@
 package com.qtools.originos
 
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
@@ -55,8 +54,8 @@ internal class LiveMonitor(
     fun recordingStop(): RecordingSnapshot? = recorder.stop()
     fun recordingSnapshot(): RecordingSnapshot? = recorder.snapshot()
     fun recordingDetail(id:String,from:Int,until:Int)=recorder.detail(id,from,until)
-    private val executor = Executors.newSingleThreadScheduledExecutor()
-    private val foregroundExecutor = Executors.newSingleThreadScheduledExecutor()
+    private val executor = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
+    private val foregroundExecutor = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     private var foregroundTask: ScheduledFuture<*>? = null
     private var task: ScheduledFuture<*>? = null
     @Volatile private var generation = 0L
