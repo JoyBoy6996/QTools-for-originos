@@ -145,6 +145,7 @@ internal class DaemonFpsProxy(private val client:DaemonClient):IQToolsService.St
     override fun stopMonitoring()=client.call("fps.stop")
     override fun recordingStart(minutes:Int)=client.call("fps.record",JSONObject().put("minutes",minutes))
     override fun recordingStop()=client.call("fps.recordStop")
+    override fun recordingDetail(id:String,from:Int,until:Int)=client.call("fps.detail",JSONObject().put("id",id).put("from",from).put("until",until))
     override fun completedSegments(after:Int,before:Int)=client.call("fps.segments",JSONObject().put("after",after).put("before",before))
     override fun timeStats(packageName:String)=client.call("fps.timeStats",JSONObject().put("pkg",packageName))
     override fun destroy(){client.call("fps.stop")}

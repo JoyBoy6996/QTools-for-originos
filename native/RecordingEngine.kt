@@ -9,13 +9,15 @@ internal data class RecordingSnapshot(val id: String, val pkg: String, val apps:
     val startedAt: Long, val updatedAt: Long, val elapsedMs: Long, val durationMinutes: Int,
     val active: Boolean, val status: String, val frames: Long, val observedMs: Double,
     val average: Double?, val minimum: Double?, val maximum: Double?, val low: Double?,
-    val points: List<RecordingPoint>, val frameTimes: List<Double>, val bucketMs: Long, val startElapsedMs: Long, val statistics: FrameStatistics, val appStats: List<AppFrameSummary>)
+    val points: List<RecordingPoint>, val frameTimes: List<Double>, val bucketMs: Long, val startElapsedMs: Long, val statistics: FrameStatistics, val appStats: List<AppFrameSummary>,
+    val detailThrough:Int, val sampled:RecordingTimeline.Stats)
 
 /** Independent user-initiated recorder. Uses the existing sampler's accepted intervals only. */
 internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private val wall: () -> Long = System::currentTimeMillis, private val capacity: Int = 240, private val timerClock: () -> Long = clock) {
     private data class Bucket(val frames: Long, val ns: Double, val peak:Long=0, val min:Long=Long.MAX_VALUE)
     private val distribution=FrameDistribution()
+    private val timeline=RecordingTimeline()
     private val appTotals=linkedMapOf<String,Bucket>()
     private var id = ""
     private var pkg = ""
@@ -48,14 +50,14 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         apps.clear()
         start = clock(); startTimer = timerClock(); startWall = wall(); end = startTimer; minutes = duration
         last = start; frames = 0; total = 0.0; minimum = null; maximum = null
-        recent.clear(); bins.clear(); distribution.clear(); appTotals.clear(); widthNs = 1_000_000_000L
+        recent.clear(); bins.clear(); distribution.clear(); timeline.clear(); appTotals.clear(); widthNs = 1_000_000_000L
         status = "recording"; active = true
         return snapshot()!!
     }
 
     private fun deadline(): Long = if (minutes == 0) Long.MAX_VALUE else startTimer + minutes * 60_000_000_000L
     private fun expire(now: Long) {
-        if (active && now >= deadline()) { end = deadline(); active = false; status = "completed" }
+        if (active && now >= deadline()) { end = deadline(); active = false; status = "completed"; timeline.finish((end-startTimer)/1_000_000) }
     }
 
     @Synchronized fun accept(packageName: String, from: Long, to: Long) {
@@ -71,6 +73,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             val delta = to - from
             frames++; total += delta
             distribution.add(delta)
+            timeline.add(packageName,frameAt-startTimer-delta,frameAt-startTimer)
             val key=if(packageName in appTotals||appTotals.size<127)packageName else "Other applications"
             val app=appTotals[key]?:Bucket(0,0.0)
             appTotals[key]=Bucket(app.frames+1,app.ns+delta)
@@ -102,9 +105,15 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     @Synchronized fun stop(reason: String = "completed"): RecordingSnapshot? {
         expire(timerClock())
         if (active) {
-            end = minOf(timerClock(), deadline()); active = false; status = reason
+            end = minOf(timerClock(), deadline()); active = false; status = reason; timeline.finish((end-startTimer)/1_000_000)
         }
         return snapshot()
+    }
+
+    @Synchronized fun breakTimeline() { if(active)timeline.discontinuity() }
+    @Synchronized fun detail(recordId:String,from:Int,until:Int):List<RecordingTimeline.Point> {
+        check(id.isNotEmpty()&&id==recordId){"Recording changed"}
+        return timeline.page(from,until)
     }
 
     @Synchronized fun snapshot(): RecordingSnapshot? {
@@ -123,6 +132,6 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             if (frames > 0) frames * 1e9 / total else null, minimum, maximum, stats.low1,
             bins.map { (key,value) -> RecordingPoint(minOf(elapsed.toDouble(), (key + .5) * widthNs / 1e6),
                 value.frames * 1e9 / value.ns, value.frames, value.ns / 1e6,value.peak/1e6,value.min/1e6) },
-            graph, widthNs / 1_000_000,startTimer/1_000_000,stats,appTotals.map { (name,v)->AppFrameSummary(name,v.frames,v.ns/1e6,v.frames*1e9/v.ns) })
+            graph, widthNs / 1_000_000,startTimer/1_000_000,stats,appTotals.map { (name,v)->AppFrameSummary(name,v.frames,v.ns/1e6,v.frames*1e9/v.ns) },timeline.through(),timeline.stats())
     }
 }

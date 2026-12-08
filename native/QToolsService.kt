@@ -36,6 +36,11 @@ class QToolsService : IQToolsService.Stub() {
 
     override fun recordingStart(minutes: Int): String = monitor.recordingStart(minutes).asJson().toString()
     override fun recordingStop(): String = monitor.recordingStop()?.asJson()?.toString() ?: "null"
+    override fun recordingDetail(id:String,from:Int,until:Int):String {
+        val points=monitor.recordingDetail(id,from,until)
+        return JSONObject().put("id",id).put("from",from).put("until",until)
+            .put("points",JSONArray(points.map { p->JSONArray(listOf(p.index,p.frames,p.observedMs,p.minMs,p.peakMs,p.firstMs,p.lastMs,p.coverageMs,p.segment,p.valid)) })).toString()
+    }
     override fun monitorSnapshot(): String = monitor.current().asJson()
     override fun stopMonitoring(): String {
         val stopped = monitor.stop()
@@ -152,6 +157,9 @@ class QToolsService : IQToolsService.Stub() {
         .put("minimum",minimum ?: JSONObject.NULL).put("maximum",maximum ?: JSONObject.NULL)
         .put("low",statistics.low1 ?: JSONObject.NULL).put("minimumKind","interval")
         .put("startElapsedMs",startElapsedMs)
+        .put("detailVersion",1).put("detailThrough",detailThrough).put("detailLimitMs",RecordingTimeline.LIMIT*1000L)
+        .put("sampleStatistics",JSONObject().put("count",sampled.count).put("minimum",sampled.min?:JSONObject.NULL)
+            .put("maximum",sampled.max?:JSONObject.NULL).put("jitter",sampled.jitter?:JSONObject.NULL))
         .put("frameStatistics",JSONObject().put("low5",statistics.low5?:JSONObject.NULL).put("low1",statistics.low1?:JSONObject.NULL)
             .put("low01",statistics.low01?:JSONObject.NULL).put("p50",statistics.p50?:JSONObject.NULL).put("p95",statistics.p95?:JSONObject.NULL)
             .put("p99",statistics.p99?:JSONObject.NULL).put("p999",statistics.p999?:JSONObject.NULL).put("jitter",statistics.jitter?:JSONObject.NULL)

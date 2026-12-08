@@ -54,6 +54,7 @@ internal class LiveMonitor(
     }
     fun recordingStop(): RecordingSnapshot? = recorder.stop()
     fun recordingSnapshot(): RecordingSnapshot? = recorder.snapshot()
+    fun recordingDetail(id:String,from:Int,until:Int)=recorder.detail(id,from,until)
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private val foregroundExecutor = Executors.newSingleThreadScheduledExecutor()
     private var foregroundTask: ScheduledFuture<*>? = null
@@ -149,7 +150,7 @@ internal class LiveMonitor(
                     foregroundSince = reading.changedAt
                     val eligible = foreground?.takeIf { systemWide || it in autoGames.orEmpty() }
                     if (reading.epoch != lastEpoch || (eligible != null && eligible != selectedPackage)) {
-                        tracker.resetLayer()
+                        tracker.resetLayer(); recorder.breakTimeline()
                         layer = null
                         latest = 0L
                         stale = 0
@@ -189,7 +190,7 @@ internal class LiveMonitor(
                             if (values.isNotEmpty()) { prefetched = values; true } else false
                         }
                         if (replacement != layer) {
-                            tracker.resetLayer()
+                            tracker.resetLayer(); recorder.breakTimeline()
                             latest = 0L
                         }
                         layer = replacement
@@ -204,7 +205,7 @@ internal class LiveMonitor(
                                 }
                         }
                         if (replacement != null) {
-                            tracker.resetLayer()
+                            tracker.resetLayer(); recorder.breakTimeline()
                             layer = replacement
                             latest = 0L
                         }
@@ -219,7 +220,7 @@ internal class LiveMonitor(
                     if (automatic) {
                         val latestReading = gate.current(System.nanoTime())
                         if (latestReading.epoch != lastEpoch || latestReading.packageName != pkg) {
-                            tracker.resetLayer()
+                            tracker.resetLayer(); recorder.breakTimeline()
                             layer = null
                             foreground = latestReading.packageName
                             publishCurrent("paused")
@@ -248,7 +249,7 @@ internal class LiveMonitor(
             } catch (error: Exception) {
                 if (!Thread.currentThread().isInterrupted) {
                     failures++
-                    tracker.resetLayer()
+                    tracker.resetLayer(); recorder.breakTimeline()
                     layer = null
                     latest = 0L
                     publishCurrent("unavailable", error.message ?: "Sampling failed")

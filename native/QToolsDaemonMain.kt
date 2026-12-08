@@ -226,6 +226,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         "fps.stop"->{val result=fps().stopMonitoring();monitoring=false;monitorId="";renewMonitor();result}
         "fps.record"->{check(monitoring);val n=a.getInt("minutes");require(n in setOf(0,5,10,15,20));renewMonitor();fps().recordingStart(n)}
         "fps.recordStop"->{check(monitoring);renewMonitor();fps().recordingStop()}
+        "fps.detail"->{check(fps!=null){"No recording service"};renewMonitor();fps().recordingDetail(a.getString("id"),a.getInt("from"),a.getInt("until"))}
         "fps.segments"->{val after=a.getInt("after");val before=a.getInt("before");require(after>=-1&&before>=after&&before.toLong()-after<=64);fps().completedSegments(after,before)}
         "fps.layers"->{check(!monitoring);fps().layers()}
         "fps.timeStats"->{check(!monitoring);fps().timeStats(a.getString("pkg"))}
