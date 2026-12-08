@@ -9,6 +9,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class DaemonFilesTest{
+ // Android's compile classpath does not expose the Java 11 Files string helpers.
+ private fun readUtf8(path:Path):String=String(Files.readAllBytes(path),Charsets.UTF_8)
+ private fun writeUtf8(path:Path,value:String):Path=Files.write(path,value.toByteArray(Charsets.UTF_8))
  private fun fixture(work:(DaemonFiles,Path,Path)->Unit){
   val root=Files.createTempDirectory("qtools-file-test").toRealPath()
   val internal=Files.createDirectory(root.resolve("shared"));val temp=Files.createDirectory(root.resolve("temp"))
@@ -37,17 +40,17 @@ class DaemonFilesTest{
    val file=root.resolve("a.txt")
    val before=call(e,"text","path" to file.toString())
    call(e,"save","path" to file.toString(),"text" to "hello","fingerprint" to before.getString("fingerprint"))
-   assertEquals("hello",Files.readString(file))
+   assertEquals("hello",readUtf8(file))
    assertTrue(runCatching{call(e,"save","path" to file.toString(),"text" to "bad","fingerprint" to before.getString("fingerprint"))}.isFailure)
    call(e,"rename","path" to a.getString("path"),"name" to "b.txt")
    val b=root.resolve("b.txt");val dest=Files.createDirectory(root.resolve("target"))
    assertEquals("completed",job(e,"copy",listOf(b),dest).getString("state"))
-   assertEquals("hello",Files.readString(dest.resolve("b.txt")))
+   assertEquals("hello",readUtf8(dest.resolve("b.txt")))
    assertEquals("failed",job(e,"copy",listOf(b),dest).getString("state"))
-   assertEquals("hello",Files.readString(b))
-   val moving=Files.writeString(root.resolve("move.txt"),"move")
+   assertEquals("hello",readUtf8(b))
+   val moving=writeUtf8(root.resolve("move.txt"),"move")
    assertEquals("completed",job(e,"move",listOf(moving),dest,true).getString("state"))
-   assertFalse(Files.exists(moving));assertEquals("move",Files.readString(dest.resolve("move.txt")))
+   assertFalse(Files.exists(moving));assertEquals("move",readUtf8(dest.resolve("move.txt")))
    val hash=job(e,"hash",listOf(b));assertEquals("completed",hash.getString("state"));assertTrue(hash.getString("message").contains("SHA-256"))
    val chunk=call(e,"chunk","path" to b.toString(),"offset" to 0L,"fingerprint" to "")
    assertArrayEquals("hello".toByteArray(),java.util.Base64.getDecoder().decode(chunk.getString("data")))
@@ -56,11 +59,11 @@ class DaemonFilesTest{
  }
  @Test fun safeZipExtractionAndSearch(){
   fixture{e,root,_->
-   val source=Files.createDirectory(root.resolve("source"));Files.writeString(source.resolve("hello.txt"),"payload")
+   val source=Files.createDirectory(root.resolve("source"));writeUtf8(source.resolve("hello.txt"),"payload")
    val zipped=job(e,"zip",listOf(source),root);assertEquals("completed",zipped.getString("state"))
    val zip=java.nio.file.Paths.get(zipped.getString("message"))
    val extracted=job(e,"extract",listOf(zip),root);assertEquals("completed",extracted.getString("state"))
-   assertEquals("payload",Files.readString(java.nio.file.Paths.get(extracted.getString("message")).resolve("source/hello.txt")))
+   assertEquals("payload",readUtf8(java.nio.file.Paths.get(extracted.getString("message")).resolve("source/hello.txt")))
    val evil=root.resolve("evil.zip")
    ZipOutputStream(Files.newOutputStream(evil)).use{z->z.putNextEntry(ZipEntry("../escape.txt"));z.write(byteArrayOf(1));z.closeEntry()}
    assertEquals("failed",job(e,"extract",listOf(evil),root).getString("state"));assertFalse(Files.exists(root.resolve("escape.txt")));assertFalse(Files.exists(root.resolve("evil-extracted")))
@@ -71,13 +74,13 @@ class DaemonFilesTest{
  }
  @Test fun scopeSymlinkAndDeletionConsent(){
   fixture{e,root,temp->
-   val secret=Files.writeString(temp.resolve("credential"),"private")
+   val secret=writeUtf8(temp.resolve("credential"),"private")
    assertTrue(runCatching{call(e,"text","path" to secret.toString())}.isFailure)
    val link=Files.createSymbolicLink(root.resolve("link"),secret)
    assertTrue(runCatching{call(e,"text","path" to link.toString())}.isFailure)
    assertTrue(runCatching{call(e,"create","path" to root.toString(),"name" to "../escape","folder" to false)}.isFailure)
    assertTrue(runCatching{call(e,"stat","path" to root.resolve(".qtools-transfer-secret").toString())}.isFailure)
-   val file=Files.writeString(root.resolve("delete.txt"),"test")
+   val file=writeUtf8(root.resolve("delete.txt"),"test")
    assertTrue(runCatching{job(e,"delete",listOf(file))}.isFailure);assertTrue(Files.exists(file))
    assertEquals("completed",job(e,"delete",listOf(file),consent=true).getString("state"));assertFalse(Files.exists(file))
    assertEquals("failed",job(e,"delete",listOf(root),consent=true).getString("state"));assertTrue(Files.exists(secret))

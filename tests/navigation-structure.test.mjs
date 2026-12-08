@@ -252,3 +252,6 @@ const glyphRegistry=read('src/Design.tsx').split('const paths:Record<string,stri
 const glyphKeys=[...glyphRegistry.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\s*:\s*'[^']*'/g)].map(m=>m[1]);
 assert.ok(glyphKeys.length>30&&new Set(glyphKeys).size===glyphKeys.length,'Duplicate or missing glyph registry keys');
 for(const key of ['folder','file','image','archive','bookmark','transfer','search'])assert.ok(glyphKeys.includes(key),'Missing file manager glyph: '+key);
+
+// Kotlin tests compile against Android's Java API surface, not the host JDK 17 API surface.
+assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFilesTest.kt')),'File Manager fixtures must use Android-compatible file APIs');
