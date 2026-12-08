@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {fpsSeries,hasDetailedFps,fpsResolution,pointAt,connected,renderRuns,domains,chartTicks,reportSummary} from '../src/ReportModel.ts';
+const item={id:'new',packageName:'game',startedAt:0,updatedAt:5000,historyStatus:'completed',recordingElapsedMs:5000,detailVersion:1,detailThrough:5,detailStoredThrough:5,detailLimitMs:7200000,sampleStatistics:{count:3,minimum:30,maximum:120,jitter:18},frameStatistics:{jitter:55,low5:22},minimum:3,maximum:130,minimumKind:'interval',points:[{ms:500,fps:60,startMs:0,endMs:1000}],fpsDetail:[
+ [0,120,1000,8,16,0,1000,1000,0,true],
+ [1,30,1000,8,300,1000,2000,1000,0,true],
+ [2,4,100,8,50,2000,2100,100,0,false],
+ [4,60,1000,8,20,4000,5000,1000,1,true]
+]};
+assert.ok(hasDetailedFps(item));
+const fps=fpsSeries(item),interval=fpsSeries(item,true);
+assert.deepEqual(fps.points.map(p=>p.avg),[120,30,60]);
+assert.equal(interval.points[1].max,300);
+assert.equal(interval.points.length,4);
+assert.equal(pointAt(fps,2500),undefined);
+assert.equal(pointAt(fps,5000).avg,60);
+assert.equal(pointAt(interval,2500),undefined);
+assert.equal(connected(fps.points[1],fps.points[2]),false);
+assert.deepEqual(renderRuns(fps,{start:0,end:5000},1).map(r=>r.map(p=>p.avg)),[[120,30],[60]]);
+assert.equal(reportSummary(item)[1].value,'30.0');
+assert.equal(reportSummary(item)[3].value,'18.0');
+assert.equal(reportSummary(item)[4].value,'22.0');
+const partial={...item,detailStoredThrough:2};
+assert.equal(hasDetailedFps(partial),false);
+assert.equal(fpsSeries(partial).points[0].avg,60);
+assert.ok(fpsResolution(partial).includes('Compact'));
+assert.deepEqual(domains([fps],{start:1000,end:2000}).FPS,[0,60]);
+assert.equal(chartTicks('FPS',0,123).at(-1),125);
+const points=Array.from({length:7200},(_,i)=>({start:i*1000,end:(i+1)*1000,avg:i===99?2:i===100?125:60,min:i===99?2:60,max:i===100?125:60,count:60,segment:0}));
+const run=renderRuns({...fps,points},{start:0,end:7200000},100).flat();
+assert.ok(run.length<=600);assert.ok(run.some(p=>p.avg===2));assert.ok(run.some(p=>p.avg===125));
+assert.ok(run.every((p,i)=>i===0||p.start>run[i-1].start));
+console.log('PASS: 1s detail, invalid/missing windows, legacy fallback, sampled stats, visible axis, extrema-preserving rendering');

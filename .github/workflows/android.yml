@@ -39,6 +39,7 @@ jobs:
           node tests/navigation-structure.test.mjs
           node --experimental-strip-types tests/hardware-model.test.mjs
           node --experimental-strip-types tests/report-model.test.mjs
+          node --experimental-strip-types tests/detailed-report.test.mjs
           node --experimental-strip-types tests/compact-report.test.mjs
           node --experimental-strip-types tests/quality-model.test.mjs
           node --experimental-strip-types tests/tools-model.test.mjs

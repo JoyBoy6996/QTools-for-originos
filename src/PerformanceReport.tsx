@@ -4,7 +4,7 @@ import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ThemedSwitch} from
 import {GameIcon} from './GameIcon';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ReportChart} from './ReportCharts';
-import {ReportSession,ReportKind,Window,chartTitles,graphSeries,compactSeries,compactTitles,primaryKinds,secondaryKinds,reportSummary,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor} from './ReportModel';
+import {ReportSession,ReportKind,Window,chartTitles,graphSeries,compactSeries,compactTitles,primaryKinds,secondaryKinds,reportSummary,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
 import {duration} from './UIModel';
 import {exportFormats,ExportFormat,ExportDestination,sessionLabel} from './QualityModel';
 const native=NativeModules.QTools;
@@ -27,7 +27,7 @@ const ChartBlock=React.memo(function ChartBlock({item,kind,cursor,setCursor,wind
  const [rw,setRW]=useState<Window>({start:0,end:recentTotal}),[rc,setRC]=useState<number|null>(null);
  const track=item.telemetry?.series, temp=track?.cpuTemperature,power=track?.batteryPowerW;
  const peakRecorded=item.points?.some(p=>finite(p.peakMs)&&p.peakMs>0);
- const footer=kind==='interval'? (peakRecorded?'MAX ':'MAX AVG ')+fmt(series[0]?.points.length?Math.max(...series[0].points.map(p=>p.max)):null)+' ms':kind==='temperature'&&temp?'MAX '+fmt(temp.max)+'°   MIN '+fmt(temp.min)+'°   AVG '+fmt(temp.avg)+'°':kind==='power'&&power?'MAX '+fmt(-power.min,2)+' W   MIN '+fmt(-power.max,2)+' W   AVG '+fmt(-power.avg,2)+' W':undefined;
+ const footer=kind==='overview'||kind==='fps'?fpsResolution(item):kind==='interval'? (peakRecorded?'MAX ':'MAX AVG ')+fmt(series[0]?.points.length?Math.max(...series[0].points.map(p=>p.max)):null)+' ms':kind==='temperature'&&temp?'MAX '+fmt(temp.max)+'°   MIN '+fmt(temp.min)+'°   AVG '+fmt(temp.avg)+'°':kind==='power'&&power?'MAX '+fmt(-power.min,2)+' W   MIN '+fmt(-power.max,2)+' W   AVG '+fmt(-power.avg,2)+' W':undefined;
  return <ReportChart title={compactTitles[kind]??chartTitles[kind]} series={series} total={recent?recentTotal:elapsed(item)} cursor={recent?rc:cursor} setCursor={recent?setRC:setCursor} window={recent?rw:window} setWindow={recent?setRW:setWindow} indices={recent} onDrag={onDrag} showRange={kind!=='fps'&&kind!=='overview'&&kind!=='recent'} spikes={kind==='interval'} bucketPeak={Boolean(peakRecorded)} exclusiveOverlay={kind==='overview'} footer={footer} onFull={()=>onFull(actual,recent?rc:cursor,recent?rw:window)} individual={individual} preferenceKey={actual} onToggleCores={hasCores?()=>saveQuality(current=>({individualCpu:!current.individualCpu})):undefined}/>;
 });
 type MainProps={item:ReportSession;labels:Record<string,string>;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;onMore:()=>void;onCompare:()=>void;onDelete:()=>void;setHeader:(actions:()=>React.ReactNode)=>void};
@@ -103,10 +103,10 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  return <><Surface style={{padding:12}}>{available.length?available.map(k=><Row key={k} title={chartTitles[k]} onPress={()=>onFull(k)}/>):<Copy muted>No additional recorded graphs.</Copy>}</Surface>{warnings.length?<Surface><Copy style={{fontWeight:'700',color:p.warning}}>Performance observations</Copy>{warnings.map(w=><Copy key={w}>{w}</Copy>)}</Surface>:null}
  {t?.metadata?<Fold title="Recorded device information">{Object.entries(t.metadata).map(([k,v])=><Row key={k} title={k} tail={<Copy style={{maxWidth:'58%',textAlign:'right'}}>{String(v??'-')}</Copy>}/>)}</Fold>:null}
   <Fold title="Performance" initial subtitle="FPS, frame pacing and stability">
- <Stats items={[[ '5% low',fmt(stat?.low5)],[stat?'1% low':'Recent 1% low',fmt(item.low)],['0.1% low',fmt(stat?.low01)],['Interval jitter',fmt(stat?.jitter)+'%']]}/>
+ <Stats items={[[ '5% low',fmt(stat?.low5)],[stat?'1% low':'Recent 1% low',fmt(item.low)],['0.1% low',fmt(stat?.low01)],['Interval jitter',fmt(stat?.jitter)+'%'],...(item.sampleStatistics?[[ '1s FPS samples',String(item.sampleStatistics.count)],['1s FPS jitter',fmt(item.sampleStatistics.jitter)+'%']] as [string,string][]:[])]}/>
  <Stats items={[[item.minimumKind==='interval'?'Min interval FPS':'Minimum FPS',fmt(item.minimum)],['Max interval FPS',fmt(item.maximum)],['P50 (ms)',fmt(stat?.p50,2)],['P95 (ms)',fmt(stat?.p95,2)],['P99 (ms)',fmt(stat?.p99,2)],['P99.9 (ms)',fmt(stat?.p999,2)],['Over 33.3ms',String(stat?.over33??'-')],['Over 50ms',String(stat?.over50??'-')],['Over 100ms',String(stat?.over100??'-')]]}/>
  {stat?.ranges?<Surface><Copy style={{fontWeight:'700'}}>Presentation interval distribution</Copy>{['≤8.33ms','8.33–16.67ms','16.67–33.33ms','33.33–50ms','>50ms'].map((n,i)=><Row key={n} title={n} tail={<Copy>{fmt(100*(stat.ranges?.[i]??0)/Math.max(1,item.frames??1))}% · {stat.rangeMs?duration(stat.rangeMs[i]):'-'}</Copy>}/>)}</Surface>:null}
- <Copy muted style={{fontSize:12}}>Full-session percentiles and slow-tail FPS are histogram estimates. Jitter is frame-interval coefficient of variation (standard deviation / mean × 100). Long intervals are not deadline-jank counts.</Copy>
+ <Copy muted style={{fontSize:12}}>Full-session percentiles and slow-tail FPS are histogram estimates. The 1s FPS statistics use windows with at least 80% observed coverage and one continuous rendering source; interval jitter remains frame-time coefficient of variation. Long intervals are not deadline-jank counts.</Copy>
  
  </Fold>
  <Fold title="Temperatures & thermal" subtitle="Named sensors and thermal severity">
@@ -140,7 +140,7 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
 export function FullReportGraph({item,kind,onDrag,initialCursor,initialWindow}:{item:ReportSession;kind:ReportKind;onDrag:(v:boolean)=>void;initialCursor?:number|null;initialWindow?:Window}){
  const total=kind==='recent'?Math.max(1,item.frameTimes?.length??0):elapsed(item),series=useMemo(()=>compactSeries(item,kind),[item,kind]);
  const [cursor,setCursor]=useState<number|null>(initialCursor??null),[window,setWindow]=useState<Window>(initialWindow?normalizeWindow(initialWindow,total,kind==='recent'?1:1000):{start:0,end:total});
- return <ReportChart title={compactTitles[kind]??chartTitles[kind]} tall series={series} total={total} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={onDrag} indices={kind==='recent'} preferenceKey={kind} spikes={kind==='interval'} bucketPeak={Boolean(item.points?.some(p=>finite(p.peakMs)&&p.peakMs>0))} exclusiveOverlay={kind==='overview'}/>;
+ return <ReportChart title={compactTitles[kind]??chartTitles[kind]} tall series={series} total={total} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={onDrag} indices={kind==='recent'} preferenceKey={kind} spikes={kind==='interval'} bucketPeak={Boolean(item.points?.some(p=>finite(p.peakMs)&&p.peakMs>0))} exclusiveOverlay={kind==='overview'} footer={kind==='overview'||kind==='fps'?fpsResolution(item):undefined}/>;
 }
 export function CompareReport({a,b,onDrag,labels,onChoose}:{a:ReportSession;b:ReportSession;onDrag:(active:boolean)=>void;labels:Record<string,string>;onChoose:()=>void}){
  const total=Math.max(elapsed(a),elapsed(b)),[cursor,setCursor]=useState<number|null>(null),[window,setWindow]=useState<Window>({start:0,end:total}),[kind,setKind]=useState<ReportKind>('fps');
