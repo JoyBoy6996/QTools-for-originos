@@ -615,7 +615,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                             var previous=cursor-1
                             for(i in 0 until rows.length()){
                                 val p=rows.getJSONArray(i);val index=p.getInt(0)
-                                check(p.length()==10&&index in cursor until until&&index>previous&&p.getLong(1)>0&&p.getDouble(2)>0){"Invalid recording detail row"}
+                                check(p.length() in 10..11&&index in cursor until until&&index>previous&&p.getLong(1)>0&&p.getDouble(2)>0){"Invalid recording detail row"}
                                 previous=index
                             }
                             pages.add(page);cursor=until

@@ -7,7 +7,7 @@ import org.json.JSONObject
 internal object ReportFpsTimeline {
     data class Point(val start:Long,val end:Long,val fps:Double,val count:Long,val observedMs:Double,
         val minMs:Double,val peakMs:Double,val firstAt:Long?=null,val lastAt:Long?=null,
-        val coverageMs:Double?=null,val segment:Long?=null,val valid:Boolean=true)
+        val coverageMs:Double?=null,val segment:Long?=null,val valid:Boolean=true,val packageName:String?=null)
     fun detailed(item:JSONObject):Boolean{
         val through=item.optInt("detailThrough",-1)
         return item.optInt("detailVersion")==1&&item.optJSONArray("fpsDetail")!=null&&through>=0&&
@@ -25,7 +25,7 @@ internal object ReportFpsTimeline {
             val a=item.getJSONArray("fpsDetail")
             return (0 until a.length()).mapNotNull{i->
                 val p=a.optJSONArray(i)?:return@mapNotNull null
-                if(p.length()!=10)return@mapNotNull null
+                if(p.length() !in 10..11)return@mapNotNull null
                 val index=p.optLong(0,-1);val count=p.optLong(1);val observed=p.optDouble(2)
                 val min=p.optDouble(3);val peak=p.optDouble(4);val first=p.optDouble(5);val last=p.optDouble(6);val coverage=p.optDouble(7)
                 val segment=p.optLong(8,-1)
@@ -35,7 +35,7 @@ internal object ReportFpsTimeline {
                 val start=index*1000;val end=minOf(elapsed,start+1000)
                 val firstAt=first.toLong().coerceIn(start,end);val lastAt=last.toLong().coerceIn(start,end)
                 if(lastAt<=firstAt)return@mapNotNull null
-                Point(start,end,count*1000.0/observed,count,observed,min,peak,firstAt,lastAt,coverage,segment,p.optBoolean(9,false))
+                Point(start,end,count*1000.0/observed,count,observed,min,peak,firstAt,lastAt,coverage,segment,p.optBoolean(9,false),p.opt(10) as? String)
             }.sortedBy{it.start}
         }
         val a=item.optJSONArray("points")?:return emptyList()

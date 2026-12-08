@@ -27,7 +27,29 @@ class RecordingTimelineTest {
         val p=t.page(0,4)
         assertEquals(listOf(0,2),p.map{it.index})
         assertFalse(p[0].valid);assertTrue(p[1].valid)
+        assertNull(p[0].packageName);assertEquals("other",p[1].packageName)
         assertNotEquals(p[0].segment,p[1].segment)
+    }
+    @Test fun longGamingSessionPreservesSamplesDespiteClockReadJitter(){
+        var now=1_000_000_000L;var jitter=0L
+        val r=RecordingEngine({now},{0},timerClock={now+1000+jitter})
+        val record=r.start("game",0);val base=now
+        for(second in 0 until 1634){
+            val fps=if(second<180)120 else if(second<300)90 else if(second==800)30 else 60
+            for(i in 1..fps){
+                val from=base+second*1_000_000_000L+(i-1)*1_000_000_000L/fps
+                now=base+second*1_000_000_000L+i*1_000_000_000L/fps
+                jitter=(i%13)*1000L;r.accept("game",from,now)
+            }
+        }
+        val end=r.stop()!!
+        assertEquals(1634,end.detailThrough);assertEquals(1634L,end.sampled.count)
+        assertEquals(30.0,end.sampled.min!!,0.0001);assertEquals(120.0,end.sampled.max!!,0.0001)
+        assertTrue(end.points.size<=240);assertEquals(end.frames,end.points.sumOf{it.count})
+        val all=(0 until end.detailThrough step 256).flatMap{r.detail(record.id,it,minOf(it+256,end.detailThrough))}
+        assertEquals(1634,all.size);assertTrue(all.all{it.valid&&it.packageName=="game"})
+        assertEquals(end.frames,all.sumOf{it.frames});assertEquals(30.0,all[800].fps,0.0001)
+        assertEquals(end,r.snapshot())
     }
     @Test fun capDoesNotStopSummaryAndPagesRemainBounded(){
         val t=RecordingTimeline()

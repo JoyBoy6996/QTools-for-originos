@@ -68,6 +68,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         if (!active) return
         val now = clock()
         val timerNow = timerClock()
+        val afterClock = clock()
         val frameAt = timerNow - (now - to)
         if (from >= start && from >= last && to > from && frameAt <= deadline() && to <= now) {
             if (pkg.isBlank()) pkg = packageName
@@ -76,7 +77,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             val delta = to - from
             frames++; total += delta
             distribution.add(delta)
-            val measuredOffset=(timerNow-startTimer)-(now-start)
+            val measuredOffset=(timerNow-startTimer)-(afterClock-start)
             if(measuredOffset-elapsedOffset>20_000_000L){
                 elapsedOffset=measuredOffset
                 timeline.discontinuity()
@@ -92,8 +93,8 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             maximum = maximum?.let { maxOf(it, fps) } ?: fps
             if(recent.size==120)recent.removeFirst()
             recent.addLast(delta)
-            coarsen((frameAt - startTimer).coerceAtLeast(0))
-            val index = (frameAt - startTimer - 1).coerceAtLeast(0) / widthNs
+            coarsen(relativeEnd.coerceAtLeast(0))
+            val index = (relativeEnd - 1).coerceAtLeast(0) / widthNs
             val old = bins[index] ?: Bucket(0,0.0)
             bins[index] = Bucket(old.frames + 1, old.ns + delta,maxOf(old.peak,delta),minOf(old.min,delta))
         }

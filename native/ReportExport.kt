@@ -36,6 +36,7 @@ internal object ReportExport {
                         if(p.valid)row("timeline","fps",p.start,p.end,p.fps,null,null,p.count,p.observedMs)
                         row("timeline","frame_interval_ms",p.start,p.end,1000/p.fps,p.minMs,p.peakMs,p.count,null)
                         if(p.coverageMs!=null)row("timeline_quality","coverage_ms",p.start,p.end,p.coverageMs,null,null,p.count,p.valid)
+                        if(p.packageName!=null)row("timeline_quality","source_package",p.start,p.end,null,null,null,null,p.packageName)
                     }
                     val telemetry=item.optJSONObject("telemetry")
                     if(telemetry!=null){

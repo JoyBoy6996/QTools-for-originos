@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {fpsSeries,hasDetailedFps,fpsResolution,pointAt,connected,renderRuns,domains,chartTicks,reportSummary} from '../src/ReportModel.ts';
 const item={id:'new',packageName:'game',startedAt:0,updatedAt:5000,historyStatus:'completed',recordingElapsedMs:5000,detailVersion:1,detailThrough:5,detailStoredThrough:5,detailLimitMs:7200000,sampleStatistics:{count:3,minimum:30,maximum:120,jitter:18},frameStatistics:{jitter:55,low5:22},minimum:3,maximum:130,minimumKind:'interval',points:[{ms:500,fps:60,startMs:0,endMs:1000}],fpsDetail:[
- [0,120,1000,8,16,0,1000,1000,0,true],
+ [0,120,1000,8,16,0,1000,1000,0,true,'game'],
  [1,30,1000,8,300,1000,2000,1000,0,true],
  [2,4,100,8,50,2000,2100,100,0,false],
  [4,60,1000,8,20,4000,5000,1000,1,true]
@@ -10,6 +10,7 @@ assert.ok(hasDetailedFps(item));
 const fps=fpsSeries(item),interval=fpsSeries(item,true);
 assert.deepEqual(fps.points.map(p=>p.avg),[120,30,60]);
 assert.equal(interval.points[1].max,300);
+assert.equal(fps.points[0].sourcePackage,'game');
 assert.equal(interval.points.length,4);
 assert.equal(pointAt(fps,2500),undefined);
 assert.equal(pointAt(fps,5000).avg,60);

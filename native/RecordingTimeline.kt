@@ -15,11 +15,11 @@ internal class RecordingTimeline {
     }
     internal data class Point(val index:Int,val frames:Long,val observedMs:Double,
         val minMs:Double,val peakMs:Double,val firstMs:Double,val lastMs:Double,
-        val coverageMs:Double,val segment:Long,val valid:Boolean) {
+        val coverageMs:Double,val segment:Long,val valid:Boolean,val packageName:String?) {
         val fps:Double get() = frames*1000.0/observedMs
     }
     internal data class Stats(val count:Long,val min:Double?,val max:Double?,val jitter:Double?)
-    private class Bin(val index:Long,val segment:Long) {
+    private class Bin(val index:Long,val segment:Long,val packageName:String) {
         var count=0L; var ns=0.0; var min=Long.MAX_VALUE; var max=0L
         var first=Long.MAX_VALUE; var last=0L; var covered=0L; var mixed=false
         fun add(from:Long,to:Long,seg:Long) {
@@ -32,7 +32,7 @@ internal class RecordingTimeline {
             if(seg!=segment)mixed=true
         }
         fun valid()=!mixed&&covered>=800_000_000L
-        fun point()=Point(index.toInt(),count,ns/1e6,min/1e6,max/1e6,first/1e6,last/1e6,covered/1e6,segment,valid())
+        fun point()=Point(index.toInt(),count,ns/1e6,min/1e6,max/1e6,first/1e6,last/1e6,covered/1e6,segment,valid(),if(mixed)null else packageName)
     }
     private val sealed=TreeMap<Int,Point>()
     private var open:Bin?=null
@@ -57,7 +57,7 @@ internal class RecordingTimeline {
         if(current==null||current.index!=index){
             seal()
             through=maxOf(through,minOf(index,LIMIT.toLong()).toInt())
-            open=Bin(index,segment)
+            open=Bin(index,segment,pkg)
         }
         open!!.add(from,to,segment)
     }
