@@ -7,8 +7,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-internal class ApkWorkspace(context:Context){
- private val root=File(context.noBackupFilesDir,"apk_editor_v1").apply{mkdirs()}
+internal class ApkWorkspace(context:Context,private val split:Boolean=false){
+ private val root=File(context.noBackupFilesDir,if(split)"apk_set_editor_v1" else "apk_editor_v1").apply{mkdirs()}
+ private val maxEdits=if(split)200 else MAX_EDITS
  companion object{
   const val MAX_PROJECTS=3
   const val MAX_EDITS=80
@@ -23,7 +24,7 @@ internal class ApkWorkspace(context:Context){
  private fun journal(d:File)=AtomicFile(File(d,"journal.json"))
  fun state(d:File):JSONObject{
   val raw=journal(d).readFully();require(raw.size<=MAX_JOURNAL)
-  return JSONObject(String(raw,Charsets.UTF_8)).also{val n=it.getJSONArray("edits").length();require(n<=MAX_EDITS&&it.getInt("cursor") in 0..n)}
+  return JSONObject(String(raw,Charsets.UTF_8)).also{val n=it.getJSONArray("edits").length();require(n<=maxEdits&&it.getInt("cursor") in 0..n)}
  }
  fun save(d:File,s:JSONObject){
   val bytes=s.toString().toByteArray(Charsets.UTF_8);require(bytes.size<=MAX_JOURNAL){"Edit history exceeds limit"}
@@ -33,14 +34,22 @@ internal class ApkWorkspace(context:Context){
  fun list():JSONArray{
   val out=JSONArray()
   root.listFiles()?.filter{it.isDirectory&&ID.matches(it.name)}?.sortedByDescending{it.lastModified()}?.forEach{d->
-   try{val s=state(d);out.put(JSONObject().put("id",d.name).put("label",s.getString("label")).put("packageName",s.getString("packageName")).put("bytes",original(d).length()).put("cursor",s.getInt("cursor")))}catch(_:Exception){}
+   try{val s=state(d);out.put(JSONObject().put("id",d.name).put("label",s.getString("label")).put("packageName",s.getString("packageName")).put("bytes",if(split)s.getLong("bytes")else original(d).length()).put("modules",if(split)s.getJSONArray("parts").length()else 1).put("cursor",s.getInt("cursor")))}catch(_:Exception){}
   }
   return out
  }
  fun cleanup(){
   root.listFiles()?.filter{it.isDirectory&&ID.matches(it.name)}?.forEach{d->
    if(!File(d,"journal.json").exists()&&!File(d,"journal.json.bak").exists())d.deleteRecursively()
-   else{d.listFiles()?.filter{it.name.startsWith("build-")||it.name.startsWith("sign-")}?.forEach{it.delete()};runCatching{cleanBlobs(d,state(d))}}
+   else{
+    d.listFiles()?.filter{it.name.startsWith("build-")||it.name.startsWith("sign-")}?.forEach{it.deleteRecursively()}
+    if(split){
+     val marker=File(d,"output.json")
+     val keep=runCatching{if(marker.length()>128*1024)null else JSONObject(String(AtomicFile(marker).readFully(),Charsets.UTF_8)).getString("id").takeIf{ID.matches(it)}}.getOrNull()
+     d.listFiles()?.filter{it.name.startsWith("output-")&&it.name!="output-"+keep}?.forEach{it.deleteRecursively()}
+    }
+    runCatching{cleanBlobs(d,state(d))}
+   }
   }
  }
  fun create():File{
@@ -51,7 +60,7 @@ internal class ApkWorkspace(context:Context){
  }
  fun active(s:JSONObject):List<JSONObject>{val arr=s.getJSONArray("edits");return (0 until s.getInt("cursor")).map{arr.getJSONObject(it)}}
  fun append(s:JSONObject,e:JSONObject):JSONObject{
-  val cursor=s.getInt("cursor");require(cursor<MAX_EDITS){"Edit limit reached"}
+  val cursor=s.getInt("cursor");require(cursor<maxEdits){"Edit limit reached"}
   val next=JSONObject(s.toString());val arr=JSONArray();active(s).forEach{arr.put(it)};arr.put(e)
   return next.put("edits",arr).put("cursor",cursor+1)
  }

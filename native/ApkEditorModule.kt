@@ -41,6 +41,7 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
  private fun submit(p:Promise,work:()->Any?){
   if(closed){p.reject("CLOSED","APK Editor closed");return}
   if(picker!=null||!busy.compareAndSet(false,true)){p.reject("BUSY","APK Editor is busy");return}
+  if(!ApkEditorGate.enter()){busy.set(false);p.reject("BUSY","Another APK editor operation is still running");return}
   cancelled.set(false)
   try{worker.execute{
    var result:Any?=null;var failure:Throwable?=null
@@ -48,9 +49,9 @@ class ApkEditorModule(private val react:ReactApplicationContext):ReactContextBas
    catch(e:OutOfMemoryError){failure=IllegalStateException("APK exceeds available memory; try a smaller APK")}
    catch(e:StackOverflowError){failure=IllegalStateException("Unsupported resource nesting")}
    catch(e:Exception){failure=e}
-   finally{stage="";busy.set(false)}
+   finally{stage="";ApkEditorGate.leave();busy.set(false)}
    val error=failure;if(error!=null)p.reject("APK_EDITOR",error.message?:error.javaClass.simpleName,error)else p.resolve(result)
-  }}catch(e:Exception){busy.set(false);p.reject("APK_EDITOR",e)}
+  }}catch(e:Exception){ApkEditorGate.leave();busy.set(false);p.reject("APK_EDITOR",e)}
  }
  private fun pick(p:Promise,mime:String="*/*",name:String?=null,work:(Uri)->Any?){
   main.post{

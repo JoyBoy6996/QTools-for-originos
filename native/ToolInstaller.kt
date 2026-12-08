@@ -14,7 +14,7 @@ import java.io.File
 import java.util.UUID
 
 internal object ToolInstaller{
-    fun status(c:Context):String{
+    @Synchronized fun status(c:Context):String{
         val o=JSONObject(ToolInstallReceiver.prefs(c).getString(ToolInstallReceiver.KEY,"{}")?:"{}")
         if(o.optString("state") in setOf("submitted","confirmation")&&System.currentTimeMillis()-o.optLong("at",0)>900000){
             val session=o.optInt("session",-1)
@@ -24,7 +24,25 @@ internal object ToolInstaller{
         }
         return o.toString()
     }
-    fun install(c:Context,uris:List<Uri>):String{
+    @Synchronized fun confirmation(c:Context,expectedId:String?=null):Intent{
+        val record=JSONObject(status(c))
+        require(expectedId==null||record.optString("id")==expectedId){"Installation request changed"}
+        check(record.optString("state")=="confirmation"){"No pending Android confirmation"}
+        return ToolInstallReceiver.pending?:error("Installer confirmation unavailable; cancel and retry")
+    }
+    @Synchronized fun cancel(c:Context,expectedId:String?=null):String{
+        val record=JSONObject(status(c))
+        require(expectedId==null||record.optString("id")==expectedId){"Installation request changed"}
+        val session=record.optInt("session",-1)
+        if(session>=0&&record.optString("state") in setOf("submitted","confirmation")){
+            c.packageManager.packageInstaller.abandonSession(session)
+            ToolInstallReceiver.pending=null
+            record.put("state","failed").put("message","Installation cancelled; refresh to confirm")
+            ToolInstallReceiver.prefs(c).edit().putString(ToolInstallReceiver.KEY,record.toString()).commit()
+        }
+        return record.toString()
+    }
+    @Synchronized fun install(c:Context,uris:List<Uri>):String{
         require(uris.size in 1..128&&uris.distinct().size==uris.size&&uris.all{it.scheme=="content"}){"Select APK files from the Android picker"}
         check(c.packageManager.canRequestPackageInstalls()){"Allow QTools to install unknown apps in Android settings first"}
         val previous=JSONObject(status(c))

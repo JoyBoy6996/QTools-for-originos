@@ -220,3 +220,9 @@ assert.ok(!apkEditor.includes('DaemonClient')&&!apkEditor.includes('Shizuku')&&!
 assert.ok(apkPolicy.includes('Overlapping ZIP entries')&&apkPolicy.includes('Final APK alignment failed')&&apkSigning.includes('ApkVerifier.Builder'));
 assert.ok(apkEditor.includes('signed.state')&&apkEditor.includes('workspace.original(d)')&&apkEditor.includes('cancelCheck()'));
 console.log('PASS: APK Editor navigation, privilege isolation, archive policy and signing verification wiring');
+
+const apkSet=read('native/ApkSetModule.kt'),apkSetEngine=read('native/ApkMergeEngine.kt');
+assert.ok(app.includes('name="ApkSetEditor"')&&read('native/QToolsPackage.kt').includes('ApkSetModule(context)'));
+assert.ok(apkSet.includes('ApkSetValidator.inspect')&&apkSet.includes('ApkSigningEngine.sign')&&apkSet.includes('ToolInstaller.install')&&apkSet.includes('ApkEditorGate.enter()'));
+assert.ok(apkSetEngine.includes('mergeModules(true)')&&apkSetEngine.includes('Merged executable contents do not match inputs'));
+console.log('PASS: split editor route, shared gate, validation and installer wiring');

@@ -34,15 +34,19 @@ internal object ApkSigningEngine{
   }
   return read(store,ALIAS,null)
  }
- fun sign(input:File,output:File,custom:InputStream?,password:CharArray,alias:String,minSdk:Int):String{
+ fun sign(input:File,output:File,custom:InputStream?,password:CharArray,alias:String,minSdk:Int,split:Boolean=false):String{
   val key=if(custom==null)local()else{
    val store=KeyStore.getInstance("PKCS12");custom.use{store.load(it,password)}
    val aliases=java.util.Collections.list(store.aliases()).filter{store.isKeyEntry(it)}
    val selected=alias.ifBlank{aliases.singleOrNull()?:error("Enter the key alias")};require(selected in aliases);read(store,selected,password)
   }
   val signer=ApkSigner.SignerConfig.Builder("QTOOLS",key.privateKey,key.certificates).build()
-  ApkSigner.Builder(listOf(signer)).setInputApk(input).setOutputApk(output).setV1SigningEnabled(minSdk<24).setV2SigningEnabled(true).setV3SigningEnabled(true).setV4SigningEnabled(false).setOtherSignersSignaturesPreserved(false).build().sign()
-  val v=ApkVerifier.Builder(output).build().verify()
+  val builder=ApkSigner.Builder(listOf(signer)).setInputApk(input).setOutputApk(output).setV1SigningEnabled(minSdk<24).setV2SigningEnabled(true).setV3SigningEnabled(true).setV4SigningEnabled(false).setOtherSignersSignaturesPreserved(false)
+  if(split)builder.setMinSdkVersion(minSdk)
+  builder.build().sign()
+  val verifier=ApkVerifier.Builder(output)
+  if(split)verifier.setMinCheckedPlatformVersion(minSdk)
+  val v=verifier.build().verify()
   check(v.isVerified&&v.isVerifiedUsingV2Scheme&&v.signerCertificates.size==1&&v.signerCertificates[0].encoded.contentEquals(key.certificates[0].encoded)){"APK signature verification failed"}
   return java.security.MessageDigest.getInstance("SHA-256").digest(key.certificates[0].encoded).joinToString(":"){"%02X".format(it.toInt() and 255)}
  }

@@ -20,11 +20,13 @@ internal object ApkEditorEngine {
  private fun children(e:ResXmlElement)=e.iterator().asSequence().filterIsInstance<ResXmlElement>()
  private fun app(a:ApkModule)=checkNotNull(manifest(a).getApplicationElement()){"Application element missing"}
  private fun text(s:String,max:Int=4096):String{require(s.length<=max&&!s.any{it.code<32&&it !in listOf('\t','\n','\r')}){"Invalid text"};return s}
- fun <T> open(file:File,work:(ApkModule)->T):T{
+ fun <T> open(file:File,work:(ApkModule)->T):T=openPart(file,false,work)
+ fun <T> openPart(file:File,allowSplit:Boolean,work:(ApkModule)->T):T{
   val a=ApkModule.loadApkFile(file)
   try{
    a.setLoadDefaultFramework(false);val m=manifest(a)
    val root=checkNotNull(m.getManifestElement())
+   if(allowSplit){require(!m.getPackageName().isNullOrBlank());return work(a)}
    val app=app(a)
    val splitFlag=app.searchAttribute(NS,"isSplitRequired")
    val splitTypes=root.searchAttribute(NS,"requiredSplitTypes")
@@ -108,9 +110,9 @@ internal object ApkEditorEngine {
    "versionCode"->{require(major(a)==0){"64-bit version code editing is unsupported"};val n=s.toIntOrNull();require(n!=null&&n>0){"Invalid version code"};m.setVersionCode(n)}
    "package"->{
     require(e.optBoolean("consent")&&s.length<=200&&pkg.matches(s)){"Invalid package ID"}
-    require(checkNotNull(m.getManifestElement()).searchAttribute(NS,"sharedUserId")==null&&children(app(a)).none{it.getName()=="provider"}&&children(checkNotNull(m.getManifestElement())).none{it.getName()=="instrumentation"}){"Package has providers or shared UID; rename unsupported"}
+    require(checkNotNull(m.getManifestElement()).searchAttribute(NS,"sharedUserId")==null&&(m.getApplicationElement()?.let{children(it).none{child->child.getName()=="provider"}}?:true)&&children(checkNotNull(m.getManifestElement())).none{it.getName()=="instrumentation"}){"Package has providers or shared UID; rename unsupported"}
     val old=m.getPackageName()
-    for((_,node) in nodes(m))if(node===app(a)||node.getName() in setOf("activity","activity-alias","service","receiver","provider","instrumentation")){
+    for((_,node) in nodes(m))if(node===m.getApplicationElement()||node.getName() in setOf("activity","activity-alias","service","receiver","provider","instrumentation")){
      for(name in listOf("name","targetActivity","backupAgent","appComponentFactory","manageSpaceActivity")){
       val att=node.searchAttribute(NS,name)?:continue;val v=att.getValueAsString().orEmpty()
       if(att.getValueType()==ValueType.STRING&&v.isNotBlank()&&(v.startsWith(".")||!v.contains('.')))att.setValueAsString(old+(if(v.startsWith("."))"" else ".")+v)

@@ -16,6 +16,7 @@ import {GameModePage} from './GameModeScreen';
 import {MonsterModePage} from './MonsterModeScreen';
 import {RamMonitorPage} from './RamMonitorScreen';
 import {ApkEditorPage} from './ApkEditorScreen';
+import {ApkSetEditorPage} from './ApkSetScreen';
 import {PrivilegeProviderPage} from './PrivilegeProviderScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
@@ -45,6 +46,7 @@ function Navigator(){
  <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>
   <Stack.Screen name="ApkEditor" component={ApkEditorPage} options={{title:"APK Editor"}}/>
+  <Stack.Screen name="ApkSetEditor" component={ApkSetEditorPage} options={{title:"Split APK Editor"}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>
  <Stack.Screen name="Session" component={SessionPage} options={{title:'Session details'}}/>
  <Stack.Screen name="ReportDetails" component={ReportDetailsPage} options={{title:"More metrics"}}/>

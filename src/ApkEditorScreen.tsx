@@ -1,6 +1,8 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Image,NativeModules,TextInput,View} from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect,useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {Routes} from './Routes';
 import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {Chip,errorText,useToolVisible} from './ToolCommon';
@@ -21,7 +23,7 @@ type Draft={title:string;kind:string;value:string;op:Record<string,unknown>};
 type BrowseRow=ResourceRow|FileRow|XmlRow;
 const tabs:Tab[]=['Common','Permissions','Manifest','Resources','Files','Signing'];
 export function ApkEditorPage(){
- useToolVisible('ApkEditor');const {p,showDialog}=useUI();
+ useToolVisible('ApkEditor');const {p,showDialog}=useUI();const nav=useNavigation<NativeStackNavigationProp<Routes>>();
  const [projects,setProjects]=useState<Project[]>([]),[project,setProject]=useState<Workspace|null>(null),[tab,setTab]=useState<Tab>('Common'),[busy,setBusy]=useState(false),[stage,setStage]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[apps,setApps]=useState<PickApp[]>([]),[picker,setPicker]=useState(false);
  const [draft,setDraft]=useState<Draft|null>(null),[permission,setPermission]=useState(''),[query,setQuery]=useState(''),[rows,setRows]=useState<BrowseRow[]>([]),[more,setMore]=useState(false),[offset,setOffset]=useState(0),[xmlFile,setXmlFile]=useState('AndroidManifest.xml'),[asset,setAsset]=useState('assets/'),[custom,setCustom]=useState(false),[keySelected,setKeySelected]=useState(false),[password,setPassword]=useState(''),[alias,setAlias]=useState('');
  const running=useRef(false),mounted=useRef(true),focused=useRef(false),revision=useRef(0),focusEpoch=useRef(0);
@@ -68,12 +70,13 @@ export function ApkEditorPage(){
  const status=<>{busy?<Surface><Loading text={stage||'Working…'}/><Action title="Cancel operation" onPress={()=>native.cancel()}/><Copy muted style={{fontSize:11}}>Cancellation takes effect at a safe checkpoint; the original is unchanged.</Copy></Surface>:null}<ErrorText text={error}/>{notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}</>;
  if(!project)return <PageScroll>
   <Copy muted>Offline editing · No root, Shizuku or daemon required. Work only with APKs you are authorized to modify.</Copy>
+  <Action title="Split APK Editor / AntiSplit" icon="package" disabled={busy} onPress={()=>nav.navigate("ApkSetEditor")}/>
   <Action title="Open APK" primary icon="download" disabled={busy} onPress={()=>void execute(()=>native.importApk(),start)}/>
   <Action title="Installed apps" icon="package" disabled={busy} onPress={()=>void execute(()=>native.installedApps(),raw=>{setApps(JSON.parse(raw) as PickApp[]);setPicker(true);})}/>
   {status}<Section>Recent projects</Section><Action title="Refresh projects" disabled={busy} onPress={reload}/>
   {projects.map(item=><Surface key={item.id}><Row title={item.label} subtitle={item.packageName+' · '+sizeText(item.bytes)+' · '+item.cursor+' edits'} icon="package" disabled={busy} onPress={()=>void execute(()=>native.openProject(item.id),start)}/><Action title="Delete project" disabled={busy} onPress={()=>showDialog('Delete editing project?','The private working copy and edit history will be removed. The imported original outside QTools is not affected.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>void execute(()=>native.deleteProject(item.id),()=>{setProjects(old=>old.filter(x=>x.id!==item.id));})}])}/></Surface>)}
   {!projects.length?<Copy muted>No projects yet.</Copy>:null}
-  <Copy muted style={{fontSize:12}}>Standalone APKs only. Up to 3 projects; 256 MiB APK limit. Split-dependent APKs, DEX/Smali edits and unsupported resources are rejected.</Copy>
+  <Copy muted style={{fontSize:12}}>Standalone workspace: up to 3 projects, 256 MiB APK limit. For split-dependent APKs, use Split APK Editor above. DEX/Smali edits are not supported.</Copy>
   <ToolAppPicker visible={picker} apps={apps} title="Choose installed app" onClose={()=>setPicker(false)} onPick={app=>{setPicker(false);void execute(()=>native.importInstalled(app.packageName),start);}}/>
  </PageScroll>;
  const fields:[string,string,string][]=[['Application name','label',project.label],['Package name (experimental)','package',project.packageName],['Version name','versionName',project.versionName??''],['Version code','versionCode',versionDisplay(project.versionCode,project.versionCodeMajor)]];

@@ -43,6 +43,7 @@ jobs:
           node --experimental-strip-types tests/quality-model.test.mjs
           node --experimental-strip-types tests/tools-model.test.mjs
           node --experimental-strip-types tests/apk-editor-model.test.mjs
+          node --experimental-strip-types tests/apk-set-model.test.mjs
           node --experimental-strip-types tests/monster-model.test.mjs
           # Pure models are type-checked before expensive Android generation below.
       - name: Validate bootstrap script syntax

@@ -239,14 +239,10 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     }
     @ReactMethod fun installationStatus(p:Promise)=submit(storageWorker,p){ToolInstaller.status(context)}
     @ReactMethod fun continueInstall(p:Promise){
-        main.post{try{val intent=ToolInstallReceiver.pending?:error("Installer confirmation unavailable; cancel and retry");(currentActivity?:error("Open QTools first")).startActivity(intent);p.resolve(true)}catch(e:Exception){p.reject("INSTALL",e)}}
+        main.post{try{val intent=ToolInstaller.confirmation(context);(currentActivity?:error("Open QTools first")).startActivity(intent);p.resolve(true)}catch(e:Exception){p.reject("INSTALL",e)}}
     }
     @ReactMethod fun cancelInstall(p:Promise)=submit(storageWorker,p){
-        val o=JSONObject(ToolInstaller.status(context));val id=o.optInt("session",-1)
-        if(id>=0&&o.optString("state") in setOf("submitted","confirmation")){
-            pm.packageInstaller.abandonSession(id);ToolInstallReceiver.pending=null
-            o.put("state","failed").put("message","Installation cancelled; refresh to confirm");prefs.edit().putString(ToolInstallReceiver.KEY,o.toString()).commit()
-        };o.toString()
+        ToolInstaller.cancel(context)
     }
     @ReactMethod fun shellIdentity(p:Promise)=submit(shellWorker,p){try{shell.get().identity()}finally{shell.idleAfter()}}
     @ReactMethod fun startShell(command:String,p:Promise)=submit(shellWorker,p){
