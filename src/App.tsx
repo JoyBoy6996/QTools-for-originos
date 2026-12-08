@@ -1,5 +1,5 @@
 import React,{useEffect,useCallback,useRef} from 'react';
-import {StatusBar,View,AppState,DeviceEventEmitter,NativeModules} from 'react-native';
+import {StatusBar,View,AppState,DeviceEventEmitter,NativeModules,ToastAndroid} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NavigationContainer,DefaultTheme,DarkTheme,createNavigationContainerRef} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
@@ -28,6 +28,7 @@ function Navigator(){
  const checkNetworkRecovery=useCallback(async()=>{if(recoveryReading.current||!navigationRef.isReady())return;recoveryReading.current=true;try{const state=JSON.parse(await NativeModules.QToolsNetworkLock.status());if(state.busy)return;if(!state.recovery){recoverySeen.current=false;return;}if(navigationRef.getCurrentRoute()?.name==='NetworkLock'||recoverySeen.current)return;recoverySeen.current=true;showDialog('Assistant recovery required','A previous Network Lock request may have left your assistant configuration changed. Open Network Lock to review and restore it. No network settings will be changed.',[{text:'Later',style:'cancel'},{text:'Open recovery',onPress:()=>{if(navigationRef.isReady())navigationRef.navigate('NetworkLock');}}]);}catch{}finally{recoveryReading.current=false;}},[showDialog]);
  const openCompleted=useCallback(async function drain(){if(!navigationRef.isReady())return;if(checking.current){pending.current=true;return;}checking.current=true;try{const id=await NativeModules.QTools.consumeCompletedSession();if(typeof id==='string'&&id&&navigationRef.isReady()){const route=navigationRef.getCurrentRoute();if(route?.name!=='Session'||(route.params as {id?:string}|undefined)?.id!==id)navigationRef.navigate('Session',{id});}}catch{}finally{checking.current=false;if(pending.current){pending.current=false;void drain();}}},[]);
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
+ useEffect(()=>{if(!ready)return;let alive=true;void Promise.resolve().then(()=>NativeModules.QTools.consumeUpgradeNotice()).then((updated:boolean)=>{if(alive&&updated&&AppState.currentState==='active')ToastAndroid.show('Level Up! QTools updated.',ToastAndroid.SHORT);}).catch(()=>{});return()=>{alive=false;};},[ready]);
  if(!ready)return <View style={{flex:1,backgroundColor:p.bg,justifyContent:'center'}}><StatusBar barStyle={p.light?'dark-content':'light-content'}/><Loading text="Opening QTools…"/></View>;
  const base=p.light?DefaultTheme:DarkTheme;
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};

@@ -267,3 +267,5 @@ assert.ok(screens.includes("cards.slice().sort(")&&!screens.includes("name:'File
 const hatchPanelRefined=read('src/HatchZipPanel.tsx');
 assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes('chooseDestination')&&hatchPanelRefined.includes('autoPlan.current!==planKey'));
 assert.ok(read('rust/qtools-hatch-worker.rs').includes('Storage does not enforce exclusive archive locks')&&read('scripts/patch-hatchzip-android.py').includes('qtools_ofd_lock'));
+
+assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('Level Up! QTools updated.'));

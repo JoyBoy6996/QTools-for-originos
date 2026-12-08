@@ -51,6 +51,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun uiHaptic() { runtime.uiHaptic() }
     @ReactMethod fun launchApp(packageName: String, promise: Promise) { runtime.launchApp(packageName, promise) }
     @ReactMethod fun appVersion(promise: Promise) { runtime.appVersion(promise) }
+    @ReactMethod fun consumeUpgradeNotice(promise:Promise) { runtime.consumeUpgradeNotice(promise) }
     @ReactMethod fun hardwareDetails(group: String, promise: Promise) { runtime.hardwareDetails(group, promise) }
     @ReactMethod fun deviceDiagnostics(promise: Promise) { runtime.deviceDiagnostics(promise) }
     @ReactMethod fun overlaySettings(promise: Promise) { runtime.overlaySettings(promise) }
@@ -288,6 +289,17 @@ internal class QToolsRuntime private constructor(private val context: android.co
 
     // UI-only preferences: deliberately isolated from recording and overlay state.
     private val uiPrefs by lazy { context.getSharedPreferences("qtools_ui", android.content.Context.MODE_PRIVATE) }
+
+    // UI-only Easter egg, once per installed version change. Fresh installs are silent.
+    fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint(promise){
+        val info=context.packageManager.getPackageInfo(context.packageName,0)
+        val version=info.versionName.orEmpty()
+        val previous=uiPrefs.getString("noticed_app_version",null)
+        if(version.isEmpty()||previous==version)false else{
+            val saved=uiPrefs.edit().putString("noticed_app_version",version).commit()
+            saved&&(previous!=null||info.lastUpdateTime>info.firstInstallTime)
+        }
+    }
 
     fun getUiPreferences(promise: Promise) {
         promise.resolve(uiPrefs.getString("appearance", "{}") ?: "{}")
