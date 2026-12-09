@@ -5,7 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Svg,{Path,Rect,Line,Text as SvgText} from 'react-native-svg';
 import {useUI,Copy,Row,Action,Divider,Glyph,ThemedSwitch,ErrorText} from './Design';
 import {visiblePolling} from './VisiblePolling';
-import {BatteryTab,BatteryMode,BatteryOptions,BatterySnapshot,BatteryHistory,BatteryEstimate,BatteryUsage,BatterySession,BatteryPoint,finite,number,duration,rate,sleepShare,averagePower,coverage,medianCapacity,plot} from './BatteryModel';
+import {BatteryTab,BatteryMode,BatteryOptions,BatterySnapshot,BatteryHistory,BatteryEstimate,BatteryUsage,BatterySession,BatteryPoint,finite,number,duration,rate,sleepShare,averagePower,coverage,capacityEvidence,chargeEta,plot} from './BatteryModel';
 const native=NativeModules.QToolsBatteryMonitor;
 const tabs:[BatteryTab,string][]=[['Health','heart'],['Charging','zap'],['Usage','storage'],['Info','info'],['Settings','sliders']];
 type Advanced={values:Record<string,unknown>;sources:Record<string,string>;shell?:string};
@@ -24,7 +24,7 @@ function Graph({points,metric}:{points:BatteryPoint[];metric:'level'|'watts'}){
   <Path d={g.path} stroke={p.accent} fill="none" strokeWidth={2} strokeLinejoin="round"/>
   <SvgText x={24} y={142} fill={p.muted} fontSize={10}>{duration(g.start)}</SvgText><SvgText x={324} y={142} fill={p.muted} fontSize={10} textAnchor="end">{duration(g.end)}</SvgText>
  </Svg>
- <View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:12,height:12,backgroundColor:p.accent,opacity:0.2}}/><Copy muted style={{fontSize:12}}>Screen interactive · {metric==='level'?'Battery level (%)':'Sampled battery power magnitude (W)'}</Copy></View>
+ <View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:12,height:12,backgroundColor:p.accent,opacity:0.2}}/><Copy muted style={{fontSize:12}}>Screen interactive · {metric==='level'?'Battery level (%)':'Sampled positive battery charging power (W)'}</Copy></View>
  {points.length>=500?<Copy muted style={{fontSize:12}}>Latest 500 samples shown; full session available in export</Copy>:null}
  </View>;
 }
@@ -33,6 +33,7 @@ export function BatteryMonitorPage(){
  const [appActive,setAppActive]=useState(AppState.currentState==='active'),[tab,setTab]=useState<BatteryTab>('Usage');
  const [snapshot,setSnapshot]=useState<BatterySnapshot|null>(null),[history,setHistory]=useState<BatteryHistory|null>(null),[advanced,setAdvanced]=useState<Advanced|null>(null),[estimates,setEstimates]=useState<BatteryEstimate[]>([]),[usage,setUsage]=useState<BatteryUsage|null>(null),[selected,setSelected]=useState<string|null>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,refresh]=useState(0);
+ const [usagePeriod,setUsagePeriod]=useState('session'),[periodData,setPeriodData]=useState<{summary:BatterySession;points:BatteryPoint[]}|null>(null);
  const inFlight=useRef(false),actionBusy=useRef(false),active=focused&&appActive;
  const period=quality.efficiencyMode==='eco'?3000:quality.efficiencyMode==='precision'?500:1000;
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>setAppActive(s==='active'));return()=>sub.remove();},[]);
@@ -49,6 +50,7 @@ export function BatteryMonitorPage(){
     if((tab==='Usage'||tab==='Charging')&&now-lastHistory>=15000){
      const next=JSON.parse(await native.history(tab==='Charging',selected)) as BatteryHistory;
      if(!alive)return;setHistory(next);lastHistory=now;
+     if(tab==='Usage'&&usagePeriod!=='session'){const aggregate=JSON.parse(await native.period(usagePeriod)) as {summary:BatterySession;points:BatteryPoint[]};if(alive)setPeriodData(aggregate);}
     }
     if((tab==='Health'||tab==='Info')&&now-lastHardware>=30000){
      const result=JSON.parse(await NativeModules.QTools.hardwareDetails('battery')) as Advanced;
@@ -59,8 +61,8 @@ export function BatteryMonitorPage(){
    finally{inFlight.current=false;}
   },tab==='Health'||tab==='Settings'?Math.max(period,3000):period,true);
   return()=>{alive=false;loop.dispose();};
- },[active,tab,selected,period,revision]);
- const changeTab=(next:BatteryTab)=>{if(next===tab)return;setHistory(null);setSelected(null);setError('');setTab(next);};
+ },[active,tab,selected,period,revision,usagePeriod]);
+ const changeTab=(next:BatteryTab)=>{if(next===tab)return;setHistory(null);setSelected(null);setUsagePeriod('session');setPeriodData(null);setError('');setTab(next);};
  async function action(work:()=>Promise<void>){if(actionBusy.current)return;actionBusy.current=true;setBusy(true);setError('');try{await work();refresh(v=>v+1);}catch(e){setError(String(e));}finally{actionBusy.current=false;setBusy(false);}}
  const configure=(patch:Partial<BatteryOptions>)=>void action(async()=>{
   if((patch.chargeAlert||patch.lowAlert||patch.tempAlert)&&Platform.OS==='android'&&Number(Platform.Version)>=33){
@@ -68,11 +70,13 @@ export function BatteryMonitorPage(){
   }
   setSnapshot(JSON.parse(await native.configure(JSON.stringify(patch))) as BatterySnapshot);
  });
- const live=snapshot?.live??{},options=snapshot?.options,item=history?.selected??null,v=advanced?.values??{},estimate=medianCapacity(estimates);
+ const live=snapshot?.live??{},options=snapshot?.options,item=history?.selected??null,v=advanced?.values??{},evidence=capacityEvidence(estimates),estimate=evidence.estimate;
+ const usageItem=usagePeriod==='session'?item:periodData?.summary??null;
+ const usagePoints=usagePeriod==='session'?history?.points??[]:periodData?.points??[];
  const historySection=()=> <View style={{gap:8}}>
   <Heading>{tab==='Charging'?'Charging history':'Discharge history'}</Heading>
   <Copy muted style={{fontSize:13}}>Latest 60 sessions · Interrupted sessions are marked</Copy>
-  {(history?.sessions??[]).map(s=><React.Fragment key={s.id}><Row title={pct(s.startPct)+' → '+pct(s.endPct)} subtitle={stamp(s.startWall)+' · '+s.state} onPress={()=>setSelected(s.id)} tail={<Copy muted>{duration(s.onMs+s.offMs)}</Copy>}/><Divider/></React.Fragment>)}
+  {(history?.sessions??[]).map(s=><React.Fragment key={s.id}><Row title={pct(s.startPct)+' → '+pct(s.endPct)} subtitle={stamp(s.startWall)+' · '+s.state} onPress={()=>{setUsagePeriod('session');setSelected(s.id);}} tail={<Copy muted>{duration(s.onMs+s.offMs)}</Copy>}/><Divider/></React.Fragment>)}
   {!history?.sessions?.length?<Copy muted>No recorded sessions</Copy>:null}
   {selected?<Action title="Return to latest session" onPress={()=>setSelected(null)}/>:null}
   {item?<View style={{gap:8}}><Heading>Export selected session</Heading>{(['csv','json','pdf'] as const).map(format=><Action key={format} title={'Share '+format.toUpperCase()} disabled={busy} onPress={()=>void action(async()=>{await native.export(item.id,format);})}/>)}</View>:null}
@@ -82,9 +86,9 @@ export function BatteryMonitorPage(){
   return charging?[
    ['Session duration',duration(total)],['Battery gained',finite(s.startPct)&&finite(s.endPct)?number(s.endPct-s.startPct,' pp',0):'Unavailable'],
    ['Net charge added (covered)',s.chargeCoverageMs>0?number(s.chargeMah,' mAh',0):'Unavailable'],['Sampled energy',s.powerMs>0?number(s.energyWh,' Wh',2):'Unavailable'],
-   ['Average sampled power',number(averagePower(s),' W',2)],['Power coverage',pct(coverage(s))],['Peak sampled magnitude',number(s.peakW,' W',2)],['Highest temperature',number(s.tempMax,' °C')]
+   ['Average sampled power',number(averagePower(s),' W',2)],['Power coverage',pct(coverage(s))],['Peak sampled charging power',number(s.peakW,' W',2)],['Highest temperature',number(s.tempMax,' °C')]
   ]:[
-   ['Screen off',duration(s.offMs)],['Total tracked time',duration(total)],['Battery used',finite(s.startPct)&&finite(s.endPct)?number(s.startPct-s.endPct,' pp',0):'Unavailable'],
+   ['Screen off',duration(s.offMs)],['Total tracked time',duration(total)],['Battery used',finite(s.startPct)&&finite(s.endPct)?number(s.startPct-s.endPct,' pp',0):completePct?number(s.onPct+s.offPct,' pp',1):'Unavailable'],
    ['Deep sleep (screen off)',pct(sleepShare(s))],['Screen-off awake',duration(s.offMs-s.sleepMs)],
    ['Screen-on drain (estimated)',number(completePct?rate(s.onPct,s.onMs):null,' %/h')],['Screen-off drain (estimated)',number(completePct?rate(s.offPct,s.offMs):null,' %/h')],
    ['Projected screen-on time',completePct&&rate(s.onPct,s.onMs)!>0?duration(100*3600000/rate(s.onPct,s.onMs)!):'Unavailable'],['Sampled energy',s.powerMs>0?number(s.energyWh,' Wh',2):'Unavailable'],['Power coverage',pct(coverage(s))]
@@ -101,7 +105,7 @@ export function BatteryMonitorPage(){
   <Reading large label="Hardware-reported health" value={number(v.batteryHealthPercent,'%',1)}/>
   <Copy muted>Full / design capacity from the same reported battery supply</Copy>
   <Divider/><Reading label="Learned charge-counter capacity" value={number(estimate,' mAh',0)}/>
-  <Copy muted>{estimates.length} eligible charging sessions · Counter basis may differ from hardware capacity</Copy>
+  <Copy muted>{evidence.count} accepted charging sessions · {evidence.confidence} confidence</Copy><Copy muted style={{fontSize:13}}>Counter basis may differ from hardware capacity</Copy>
   <Metrics items={ [['Reported design capacity',number(v.batteryDesignMah,' mAh',0)],['Reported full capacity',number(v.batteryFullMah,' mAh',0)],['Charge cycles',number(v.batteryCycles??live.batteryCycles,'',0)],['Battery supply',typeof v.batterySupply==='string'?v.batterySupply:'Unavailable'],['Condition',live.batteryHealth??'Unavailable']] }/>
   <Heading>Capacity history</Heading>
   {!estimates.length?<Copy muted>Complete a charge session spanning at least 20 percentage points to estimate capacity</Copy>:estimates.slice(0,20).map((r,i)=><Row key={r.startWall+':'+i} title={stamp(r.startWall)} tail={<Copy>{number(r.estimate,' mAh',0)}</Copy>}/>)}
@@ -112,13 +116,13 @@ export function BatteryMonitorPage(){
   <View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}><Reading label="Current" value={number(live.batteryMa,' mA',0)}/><Reading label="Voltage" value={number(live.batteryVoltage,' V',2)}/><Reading label="Temperature" value={number(live.batteryC,' °C')}/></View>
   <Copy muted style={{fontSize:13}}>Battery-side power is not wall-adapter output</Copy>
   <Divider/><Heading>Charging curve</Heading><Graph points={history?.points??[]} metric="watts"/>
-  {item?<><Copy muted>{stamp(item.startWall)} · {item.state}</Copy><Metrics items={sessionMetrics(item,true)}/></>:<Copy muted>Enable tracking to record charging sessions</Copy>}
+  {item?<><Copy muted>{stamp(item.startWall)} · {item.state}</Copy><Metrics items={[...sessionMetrics(item,true),['Estimated time to 80% (recent session pace)',duration(chargeEta(item,live.batteryPercent,80))]]}/></>:<Copy muted>Enable tracking to record charging sessions</Copy>}
   {historySection()}
  </>:tab==='Usage'?<>
-  <Reading large label="Screen-on time (interactive)" value={item?duration(item.onMs):'Unavailable'}/>
-  <Copy muted>{item?'Discharge session · '+stamp(item.startWall)+' · '+item.state:'Enable battery history in Settings'}</Copy>
-  <Graph points={history?.points??[]} metric="level"/>
-  {item?<Metrics items={sessionMetrics(item,false)}/>:null}
+  <Row title="Period" subtitle={usagePeriod==='session'?'Selected discharge session':usagePeriod} onPress={()=>showDialog('Usage period','Only fully tracked discharge intervals are included.',[...([['session','Discharge session'],['today','Today'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']] as const).map(([key,text])=>({text,onPress:()=>{setPeriodData(null);setUsagePeriod(key);}})),{text:'Cancel',style:'cancel'}],'menu')}/><Reading large label="Screen-on time (interactive)" value={usageItem?duration(usageItem.onMs):'Unavailable'}/>
+  <Copy muted>{usageItem?(usagePeriod==='session'?'Discharge session · '+stamp(usageItem.startWall)+' · '+usageItem.state:'Only observed discharge intervals; missing and boundary periods excluded'):'Enable battery history in Settings'}</Copy>
+  <Graph points={usagePoints} metric="level"/>
+  {usageItem?<Metrics items={sessionMetrics(usageItem,false)}/>:null}
   <Divider/><Heading>Android battery accounting</Heading>
   <Copy muted style={{fontSize:13}}>On-demand OS estimates. The accounting period may differ from the selected QTools session.</Copy>
   <Action title="Read app consumption" disabled={busy} onPress={()=>void action(async()=>setUsage(JSON.parse(await native.appUsage()) as BatteryUsage))}/>
@@ -150,6 +154,7 @@ export function BatteryMonitorPage(){
    <Copy muted style={{fontSize:13}}>The widget stops reading while the screen is off or locked. Uses a foreground notification.</Copy>
    <Divider/><Heading>Data and storage</Heading>
    <Row title="Keep history" subtitle={options.retention===0?'Up to 2,000 completed sessions':options.retention+' days'} onPress={()=>showDialog('History retention','Older completed sessions are deleted when the policy is applied.',[...([30,90,365,0] as const).map(retention=>({text:retention===0?'No age limit':retention+' days',onPress:()=>configure({retention})})),{text:'Cancel',style:'cancel' as const}])}/>
+   <Row title="Back up history" icon="share" subtitle="All retained completed sessions · JSON" disabled={busy||snapshot?.tracking} onPress={()=>void action(async()=>{await native.backup();})}/><Row title="Restore history" icon="download" subtitle="Import a QTools battery backup" disabled={busy||snapshot?.tracking} onPress={()=>showDialog('Restore battery history?','Existing IDs are preserved. Imported sessions are marked and do not train health estimates.',[{text:'Cancel',style:'cancel'},{text:'Choose backup',onPress:()=>void action(async()=>{await native.restore();setHistory(null);setEstimates([]);})}])}/>
    <Row title="Clear battery history" icon="trash" onPress={()=>showDialog('Clear battery history?','Stop tracking first. This deletes Battery Monitor history only.',[{text:'Cancel',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>void action(async()=>{await native.clear();setHistory(null);setEstimates([]);})}])}/>
   </>:null}
   <Divider/><Heading>Efficiency diagnostics</Heading><Metrics items={[['Background JS polling','Off'],['Scheduled wakeup alarms','None'],['Tracking service',snapshot?.service?'Running':'Not running'],['Data storage','On device']]}/>

@@ -14,6 +14,7 @@ class BatteryMathTest{
         assertNull(BatteryMath.delta(s(0,0,80,4000.0,-3.0),s(1000,1000,81,4010.0,3.0))!!.usedPct)
     }
     @Test fun capacity(){
+        assertNull(BatteryMath.capacity(null,80,1200.0,4800.0))
         assertEquals(6000.0,BatteryMath.capacity(20,80,1200.0,4800.0)!!,0.001)
         assertNull(BatteryMath.capacity(20,25,1200.0,1500.0))
         assertNull(BatteryMath.capacity(20,80,4800.0,1200.0))

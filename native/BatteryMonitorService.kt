@@ -53,7 +53,7 @@ class BatteryMonitorService:Service(){
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action=="stop"){engine.stopServiceTracking();stopSelf();return START_NOT_STICKY}
         try{
-            val manager=getSystemService(NotificationManager::class.java)
+            val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(NotificationChannel("qtools_battery_tracking","Battery tracking",NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,7120,Intent(this,BatteryMonitorService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val open=packageManager.getLaunchIntentForPackage(packageName)?.let{PendingIntent.getActivity(this,7120,it,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)}
@@ -66,7 +66,7 @@ class BatteryMonitorService:Service(){
         return START_NOT_STICKY
     }
     private fun allowed()=!destroyed&&Build.VERSION.SDK_INT>=26&&prefs.getBoolean("overlay",false)&&Settings.canDrawOverlays(this)&&
-        getSystemService(PowerManager::class.java).isInteractive&&!getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        (getSystemService(POWER_SERVICE) as PowerManager).isInteractive&&!(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
     private fun remove(){
         handler.removeCallbacks(tick)
         view?.let{try{wm.removeView(it)}catch(_:Exception){}}

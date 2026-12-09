@@ -153,6 +153,32 @@ internal class BatteryEngine private constructor(private val context:Context){
         if(registered&&visible)safely{capture(true)}
         return store.history(plugged,selected)
     }
+    fun period(key:String):JSONObject{
+        require(key in setOf("today","24h","7d","30d"))
+        if(registered&&visible)safely{capture(true)}
+        val now=System.currentTimeMillis()
+        val cutoff=when(key){
+            "today"->java.util.Calendar.getInstance().apply{set(java.util.Calendar.HOUR_OF_DAY,0);set(java.util.Calendar.MINUTE,0);set(java.util.Calendar.SECOND,0);set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
+            "24h"->now-86400000L
+            "7d"->now-7*86400000L
+            else->now-30*86400000L
+        }
+        return store.period(cutoff,now)
+    }
+    fun backup():java.io.File{
+        check(!registered){"Disable tracking before backing up history"}
+        val file=java.io.File(java.io.File(context.cacheDir,"session_exports").apply{mkdirs()},"Battery_history_"+java.util.UUID.randomUUID().toString().take(8)+".json")
+        try{store.backup(file);return file}catch(e:Exception){file.delete();throw e}
+    }
+    fun restore(uri:android.net.Uri):Int{
+        check(!registered){"Disable tracking before restoring history"}
+        val out=java.io.ByteArrayOutputStream()
+        context.contentResolver.openInputStream(uri)?.use{input->
+            val b=ByteArray(8192)
+            while(true){val n=input.read(b);if(n<0)break;require(out.size()+n<=20*1024*1024){"Backup exceeds 20 MiB"};out.write(b,0,n)}
+        }?:error("Cannot open backup")
+        return store.restore(JSONObject(out.toString("UTF-8")))
+    }
     fun estimates()=store.estimates()
     fun clear(){check(!registered){"Disable tracking before clearing history"};store.clear()}
     fun export(id:String,format:String):java.io.File{

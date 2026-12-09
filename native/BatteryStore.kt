@@ -10,21 +10,27 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Private incremental database, accessed exclusively on BatteryEngine's serial handler. */
-internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_history.db",null,1) {
+internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_history.db",null,2) {
     override fun onConfigure(db:SQLiteDatabase){db.setForeignKeyConstraintsEnabled(true)}
     override fun onCreate(db:SQLiteDatabase){
         db.execSQL("CREATE TABLE sessions(id TEXT PRIMARY KEY,plugged INTEGER NOT NULL,startWall INTEGER NOT NULL,endWall INTEGER NOT NULL,startPct INTEGER,endPct INTEGER,startMah REAL,endMah REAL,onMs INTEGER NOT NULL DEFAULT 0,offMs INTEGER NOT NULL DEFAULT 0,sleepMs INTEGER NOT NULL DEFAULT 0,onPct REAL NOT NULL DEFAULT 0,offPct REAL NOT NULL DEFAULT 0,pctCoverageMs INTEGER NOT NULL DEFAULT 0,chargeMah REAL NOT NULL DEFAULT 0,chargeCoverageMs INTEGER NOT NULL DEFAULT 0,energyWh REAL NOT NULL DEFAULT 0,powerMs INTEGER NOT NULL DEFAULT 0,peakW REAL,tempMax REAL,state TEXT NOT NULL,estimate REAL)")
-        db.execSQL("CREATE TABLE points(seq INTEGER PRIMARY KEY AUTOINCREMENT,session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,elapsed INTEGER NOT NULL,wall INTEGER NOT NULL,level INTEGER,watts REAL,temp REAL,screenOn INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE points(seq INTEGER PRIMARY KEY AUTOINCREMENT,session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,elapsed INTEGER NOT NULL,wall INTEGER NOT NULL,level INTEGER,watts REAL,temp REAL,screenOn INTEGER NOT NULL,onMs INTEGER,offMs INTEGER,sleepMs INTEGER,usedPct REAL,chargeDelta REAL,energyWh REAL,powerMs INTEGER)")
         db.execSQL("CREATE INDEX battery_points_session ON points(session,seq)")
         db.execSQL("CREATE INDEX battery_session_wall ON sessions(startWall)")
+        db.execSQL("CREATE INDEX battery_points_wall ON points(wall)")
     }
-    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){error("Unsupported battery history migration")}
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){
+        check(oldVersion==1&&newVersion==2){"Unsupported battery history migration"}
+        for(column in listOf("onMs INTEGER","offMs INTEGER","sleepMs INTEGER","usedPct REAL","chargeDelta REAL","energyWh REAL","powerMs INTEGER"))db.execSQL("ALTER TABLE points ADD COLUMN "+column)
+        db.execSQL("CREATE INDEX IF NOT EXISTS battery_points_wall ON points(wall)")
+    }
     fun recover(){writableDatabase.execSQL("UPDATE sessions SET state='interrupted' WHERE state='active'")}
     private fun ContentValues.number(key:String,value:Double?){if(value==null)putNull(key)else put(key,value)}
     private fun ContentValues.level(key:String,value:Int?){if(value==null)putNull(key)else put(key,value)}
-    private fun append(db:SQLiteDatabase,id:String,s:BatteryMath.Sample,elapsed:Long){
+    private fun append(db:SQLiteDatabase,id:String,s:BatteryMath.Sample,elapsed:Long,d:BatteryMath.Delta?=null){
         db.insertOrThrow("points",null,ContentValues().apply{
             put("session",id);put("elapsed",elapsed);put("wall",s.wall);level("level",s.level);number("watts",s.watts);number("temp",s.temp);put("screenOn",if(s.on)1 else 0)
+            if(d!=null){put("onMs",d.onMs);put("offMs",d.offMs);put("sleepMs",d.sleepMs);number("usedPct",d.usedPct);number("chargeDelta",d.dischargeMah);number("energyWh",d.energyWh);put("powerMs",d.powerMs)}
         })
     }
     fun begin(s:BatteryMath.Sample):String{
@@ -32,7 +38,7 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         db.beginTransaction()
         try{
             db.insertOrThrow("sessions",null,ContentValues().apply{
-                put("id",id);put("plugged",if(s.plugged)1 else 0);put("startWall",s.wall);put("endWall",s.wall);level("startPct",s.level);level("endPct",s.level);number("startMah",s.chargeMah);number("endMah",s.chargeMah);number("peakW",s.watts?.let{kotlin.math.abs(it)});number("tempMax",s.temp);put("state","active")
+                put("id",id);put("plugged",if(s.plugged)1 else 0);put("startWall",s.wall);put("endWall",s.wall);level("startPct",s.level);level("endPct",s.level);number("startMah",s.chargeMah);number("endMah",s.chargeMah);number("peakW",s.watts?.takeIf{if(s.plugged)it>=0 else it<=0}?.let{kotlin.math.abs(it)});number("tempMax",s.temp);put("state","active")
             })
             append(db,id,s,0);db.setTransactionSuccessful()
         }finally{db.endTransaction()}
@@ -42,8 +48,8 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         val db=writableDatabase;db.beginTransaction()
         try{
             db.execSQL("UPDATE sessions SET endWall=?,endPct=?,endMah=?,onMs=onMs+?,offMs=offMs+?,sleepMs=sleepMs+?,onPct=onPct+?,offPct=offPct+?,pctCoverageMs=pctCoverageMs+?,chargeMah=chargeMah+?,chargeCoverageMs=chargeCoverageMs+?,energyWh=energyWh+?,powerMs=powerMs+?,peakW=CASE WHEN ? IS NULL THEN peakW WHEN peakW IS NULL THEN ? ELSE MAX(peakW,?) END,tempMax=CASE WHEN ? IS NULL THEN tempMax WHEN tempMax IS NULL THEN ? ELSE MAX(tempMax,?) END WHERE id=? AND state='active'",
-                arrayOf<Any?>(s.wall,s.level,s.chargeMah,d.onMs,d.offMs,d.sleepMs,if(d.onMs>0)d.usedPct?:0.0 else 0.0,if(d.offMs>0)d.usedPct?:0.0 else 0.0,if(d.usedPct!=null)d.duration else 0L,d.dischargeMah?:0.0,if(d.dischargeMah!=null)d.duration else 0L,d.energyWh?:0.0,d.powerMs,s.watts?.let{kotlin.math.abs(it)},s.watts?.let{kotlin.math.abs(it)},s.watts?.let{kotlin.math.abs(it)},s.temp,s.temp,s.temp,id))
-            append(db,id,s,elapsed);db.setTransactionSuccessful()
+                arrayOf<Any?>(s.wall,s.level,s.chargeMah,d.onMs,d.offMs,d.sleepMs,if(d.onMs>0)d.usedPct?:0.0 else 0.0,if(d.offMs>0)d.usedPct?:0.0 else 0.0,if(d.usedPct!=null)d.duration else 0L,d.dischargeMah?:0.0,if(d.dischargeMah!=null)d.duration else 0L,d.energyWh?:0.0,d.powerMs,s.watts?.takeIf{if(s.plugged)it>=0 else it<=0}?.let{kotlin.math.abs(it)},s.watts?.takeIf{if(s.plugged)it>=0 else it<=0}?.let{kotlin.math.abs(it)},s.watts?.takeIf{if(s.plugged)it>=0 else it<=0}?.let{kotlin.math.abs(it)},s.temp,s.temp,s.temp,id))
+            append(db,id,s,elapsed,d);db.setTransactionSuccessful()
         }finally{db.endTransaction()}
     }
     fun finish(id:String,complete:Boolean){
@@ -51,7 +57,8 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         db.beginTransaction()
         try{
             val row=session(id)
-            val estimate=if(complete&&row?.optInt("plugged")==1)BatteryMath.capacity(
+            val total=(row?.optLong("onMs")?:0L)+(row?.optLong("offMs")?:0L)
+            val estimate=if(complete&&row!=null&&row.optInt("plugged")==1&&total>=60000&&row.optLong("chargeCoverageMs")>=total*0.95&&row.optLong("pctCoverageMs")>=total*0.95)BatteryMath.capacity(
                 row.optInt("startPct",-1).takeIf{it>=0},row.optInt("endPct",-1).takeIf{it>=0},
                 row.optDouble("startMah",Double.NaN).takeIf{it.isFinite()},row.optDouble("endMah",Double.NaN).takeIf{it.isFinite()}
             )else null
@@ -73,6 +80,17 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         if(item!=null)db.rawQuery("SELECT * FROM (SELECT elapsed,wall,level,watts,temp,screenOn FROM points WHERE session=? ORDER BY seq DESC LIMIT 500) ORDER BY elapsed",arrayOf(item.getString("id"))).use{while(it.moveToNext())points.put(row(it))}
         return JSONObject().put("sessions",a).put("selected",item?:JSONObject.NULL).put("points",points).put("pointLimit",500)
     }
+    fun period(cutoff:Long,now:Long):JSONObject{
+        require(cutoff>=0&&now>=cutoff&&now-cutoff<=32*86400000L)
+        val db=readableDatabase
+        val where="s.plugged=0 AND s.state!='imported' AND p.wall>=? AND p.wall<=? AND p.wall-(p.onMs+p.offMs)>=? AND p.onMs IS NOT NULL"
+        val args=arrayOf(cutoff.toString(),now.toString(),cutoff.toString())
+        val summary=db.rawQuery("SELECT COALESCE(SUM(p.onMs),0) AS onMs,COALESCE(SUM(p.offMs),0) AS offMs,COALESCE(SUM(p.sleepMs),0) AS sleepMs,COALESCE(SUM(CASE WHEN p.onMs>0 THEN p.usedPct ELSE 0 END),0) AS onPct,COALESCE(SUM(CASE WHEN p.offMs>0 THEN p.usedPct ELSE 0 END),0) AS offPct,COALESCE(SUM(CASE WHEN p.usedPct IS NOT NULL THEN p.onMs+p.offMs ELSE 0 END),0) AS pctCoverageMs,COALESCE(SUM(p.chargeDelta),0) AS chargeMah,COALESCE(SUM(CASE WHEN p.chargeDelta IS NOT NULL THEN p.onMs+p.offMs ELSE 0 END),0) AS chargeCoverageMs,COALESCE(SUM(p.energyWh),0) AS energyWh,COALESCE(SUM(p.powerMs),0) AS powerMs FROM points p JOIN sessions s ON s.id=p.session WHERE "+where,args).use{it.moveToFirst();row(it)}
+        val points=JSONArray()
+        db.rawQuery("SELECT * FROM (SELECT p.wall-? AS elapsed,p.wall,p.level,p.watts,p.temp,p.screenOn,p.session AS segment FROM points p JOIN sessions s ON s.id=p.session WHERE s.plugged=0 AND s.state!='imported' AND p.wall BETWEEN ? AND ? ORDER BY p.seq DESC LIMIT 500) ORDER BY wall",arrayOf(cutoff.toString(),cutoff.toString(),now.toString())).use{while(it.moveToNext())points.put(row(it))}
+        summary.put("id","period").put("plugged",0).put("startWall",cutoff).put("endWall",now).put("state","tracked intervals").put("startPct",JSONObject.NULL).put("endPct",JSONObject.NULL)
+        return JSONObject().put("summary",summary).put("points",points)
+    }
     fun estimates():JSONArray{
         val a=JSONArray()
         readableDatabase.rawQuery("SELECT startWall,estimate FROM sessions WHERE estimate IS NOT NULL AND state='completed' ORDER BY startWall DESC LIMIT 60",null).use{while(it.moveToNext())a.put(row(it))}
@@ -85,6 +103,83 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         db.execSQL("DELETE FROM sessions WHERE state!='active' AND id IN (SELECT id FROM sessions WHERE state!='active' ORDER BY startWall DESC LIMIT -1 OFFSET 2000)")
     }
     fun clear(){writableDatabase.delete("sessions",null,null)}
+    fun backup(file:java.io.File){
+        val db=readableDatabase
+        var count=0L
+        file.bufferedWriter().use{w->
+            w.write("{\"version\":2,\"sessions\":[")
+            var first=true
+            db.rawQuery("SELECT * FROM sessions WHERE state!='active' ORDER BY startWall",null).use{c->
+                while(c.moveToNext()){
+                    val session=row(c)
+                    if(!first)w.write(",");first=false
+                    w.write("{\"session\":");w.write(session.toString());w.write(",\"points\":[")
+                    var firstPoint=true
+                    db.rawQuery("SELECT elapsed,wall,level,watts,temp,screenOn,onMs,offMs,sleepMs,usedPct,chargeDelta,energyWh,powerMs FROM points WHERE session=? ORDER BY seq",arrayOf(session.getString("id"))).use{p->
+                        while(p.moveToNext()){
+                            count++;check(count<=100000){"Backup exceeds 100,000 samples; export individual sessions"}
+                            if(!firstPoint)w.write(",");firstPoint=false;w.write(row(p).toString())
+                        }
+                    }
+                    w.write("]}")
+                }
+            }
+            w.write("]}")
+        }
+        check(file.length()<=20*1024*1024){"Backup exceeds 20 MiB; export individual sessions"}
+    }
+    /** Import user-selected backups transactionally. Never replace an existing ID or trust imported capacity estimates. */
+    fun restore(root:JSONObject):Int{
+        require(root.getInt("version")==2){"Unsupported backup format"}
+        val items=root.getJSONArray("sessions");require(items.length()<=2000)
+        val db=writableDatabase;var inserted=0;var pointCount=0
+        fun n(o:JSONObject,k:String,lo:Double,hi:Double,nullable:Boolean=false):Double?{
+            if(o.isNull(k)){require(nullable){"Missing "+k};return null}
+            val v=o.optDouble(k,Double.NaN);require(v.isFinite()&&v in lo..hi){"Invalid "+k};return v
+        }
+        fun l(o:JSONObject,k:String,lo:Long,hi:Long,nullable:Boolean=false):Long?{
+            val v=n(o,k,lo.toDouble(),hi.toDouble(),nullable)?:return null
+            require(v==v.toLong().toDouble());return v.toLong()
+        }
+        val maxTime=3660*86400000L
+        val maxWall=System.currentTimeMillis()+86400000L
+        fun ContentValues.optional(k:String,v:Long?){if(v==null)putNull(k)else put(k,v)}
+        db.beginTransaction()
+        try{
+            for(i in 0 until items.length()){
+                val item=items.getJSONObject(i);val s=item.getJSONObject("session");val points=item.getJSONArray("points")
+                pointCount+=points.length();require(pointCount<=100000)
+                val id=s.getString("id");require(UUID.fromString(id).toString()==id)
+                val begin=l(s,"startWall",0,maxWall)!!;val end=l(s,"endWall",begin,maxWall)!!
+                val plugged=l(s,"plugged",0,1)!!
+                val on=l(s,"onMs",0,maxTime)!!;val off=l(s,"offMs",0,maxTime-on)!!;val total=on+off
+                val sleep=l(s,"sleepMs",0,off)!!
+                val pc=l(s,"pctCoverageMs",0,total)!!;val cc=l(s,"chargeCoverageMs",0,total)!!;val pm=l(s,"powerMs",0,total)!!
+                if(session(id)!=null)continue
+                db.insertOrThrow("sessions",null,ContentValues().apply{
+                    put("id",id);put("plugged",plugged);put("startWall",begin);put("endWall",end)
+                    optional("startPct",l(s,"startPct",0,100,true));optional("endPct",l(s,"endPct",0,100,true))
+                    number("startMah",n(s,"startMah",0.0,30000.0,true));number("endMah",n(s,"endMah",0.0,30000.0,true))
+                    put("onMs",on);put("offMs",off);put("sleepMs",sleep);put("pctCoverageMs",pc);put("chargeCoverageMs",cc);put("powerMs",pm)
+                    number("onPct",n(s,"onPct",0.0,10000.0));number("offPct",n(s,"offPct",0.0,10000.0));number("chargeMah",n(s,"chargeMah",0.0,30000000.0));number("energyWh",n(s,"energyWh",0.0,300*pm/3600000.0+0.001))
+                    number("peakW",n(s,"peakW",0.0,300.0,true));number("tempMax",n(s,"tempMax",-30.0,100.0,true));put("state","imported");putNull("estimate")
+                })
+                var previous=-1L
+                for(j in 0 until points.length()){
+                    val p=points.getJSONObject(j);val elapsed=l(p,"elapsed",0,maxTime)!!;require(elapsed>previous);previous=elapsed
+                    val wall=l(p,"wall",begin,end)!!;val a=l(p,"onMs",0,total,true);val b=l(p,"offMs",0,total,true);val d=(a?:0)+(b?:0)
+                    require((a==null)==(b==null)&&d<=total)
+                    db.insertOrThrow("points",null,ContentValues().apply{
+                        put("session",id);put("elapsed",elapsed);put("wall",wall);optional("level",l(p,"level",0,100,true));number("watts",n(p,"watts",-300.0,300.0,true));number("temp",n(p,"temp",-30.0,100.0,true));put("screenOn",l(p,"screenOn",0,1)!!)
+                        optional("onMs",a);optional("offMs",b);optional("sleepMs",l(p,"sleepMs",0,b?:0,true));number("usedPct",n(p,"usedPct",0.0,100.0,true));number("chargeDelta",n(p,"chargeDelta",0.0,30000.0,true));number("energyWh",n(p,"energyWh",0.0,5.001,true));optional("powerMs",l(p,"powerMs",0,d,true))
+                    })
+                }
+                inserted++
+            }
+            db.setTransactionSuccessful()
+        }finally{db.endTransaction()}
+        return inserted
+    }
     fun exportRows(id:String,consume:(JSONObject)->Unit){
         readableDatabase.rawQuery("SELECT elapsed,wall,level,watts,temp,screenOn FROM points WHERE session=? ORDER BY seq",arrayOf(id)).use{while(it.moveToNext())consume(row(it))}
     }

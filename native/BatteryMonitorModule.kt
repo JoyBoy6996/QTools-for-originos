@@ -31,6 +31,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
     @ReactMethod fun snapshot(p:Promise)=submit(p){engine.snapshot().toString()}
     @ReactMethod fun history(plugged:Boolean,id:String?,p:Promise)=submit(p){engine.history(plugged,id).toString()}
     @ReactMethod fun estimates(p:Promise)=submit(p){engine.estimates().toString()}
+    @ReactMethod fun period(key:String,p:Promise)=submit(p){engine.period(key).toString()}
     @ReactMethod fun configure(raw:String,p:Promise){
         if(closed){p.reject("CLOSED","Battery Monitor closed");return}
         try{
@@ -61,6 +62,37 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
         }catch(e:Exception){p.reject("BATTERY_OVERLAY",e)}
     }
     @ReactMethod fun clear(p:Promise)=submit(p){engine.clear();true}
+    @ReactMethod fun backup(p:Promise)=submit(p){
+        val file=engine.backup()
+        share(file,"application/json")
+        file.name
+    }
+    private var restorePromise:Promise?=null
+    private val events=object:com.facebook.react.bridge.BaseActivityEventListener(){
+        override fun onActivityResult(activity:android.app.Activity,requestCode:Int,resultCode:Int,data:Intent?){
+            if(requestCode!=7219)return
+            val p=restorePromise?:return;restorePromise=null
+            val uri=data?.data
+            if(resultCode!=android.app.Activity.RESULT_OK||uri==null){p.resolve(0);return}
+            submit(p){engine.restore(uri)}
+        }
+    }
+    override fun initialize(){super.initialize();react.addActivityEventListener(events)}
+    @ReactMethod fun restore(p:Promise){
+        main.post{
+            try{
+                check(!closed&&restorePromise==null){"A restore is already in progress"}
+                val activity=currentActivity?:error("Open Battery Monitor first")
+                restorePromise=p
+                activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE),7219)
+            }catch(e:Exception){restorePromise=null;p.reject("BATTERY_RESTORE",e)}
+        }
+    }
+    private fun share(file:java.io.File,mime:String){
+        val uri=FileProvider.getUriForFile(react,react.packageName+".exports",file)
+        val intent=Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        main.post{try{react.startActivity(Intent.createChooser(intent,"Export battery data").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(_:Exception){}}
+    }
     @ReactMethod fun export(id:String,format:String,p:Promise)=submit(p){
         val file=engine.export(id,format)
         val uri=FileProvider.getUriForFile(react,react.packageName+".exports",file)
@@ -95,5 +127,5 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             finally{access.idleAfter();usageBusy.set(false)}
         }}catch(e:Exception){usageBusy.set(false);p.reject("BATTERY_USAGE",e)}
     }
-    override fun invalidate(){closed=true;access.close();worker.shutdownNow();engine.post{engine.setVisible(false)};super.invalidate()}
+    override fun invalidate(){closed=true;react.removeActivityEventListener(events);main.post{restorePromise?.reject("CLOSED","Battery Monitor closed");restorePromise=null};access.close();worker.shutdownNow();engine.post{engine.setVisible(false)};super.invalidate()}
 }
