@@ -79,10 +79,11 @@ internal class BatteryEngine private constructor(private val context:Context){
     fun config(raw:JSONObject){
         val next=raw.optString("mode",mode);require(next in setOf("off","efficient","continuous","manual"))
         val retention=raw.optInt("retention",prefs.getInt("retention",90));require(retention in setOf(0,30,90,365))
+        val reference=raw.optInt("referenceMah",prefs.getInt("referenceMah",0));require(reference==0||reference in 500..30000)
         val charge=raw.optInt("chargeLimit",prefs.getInt("chargeLimit",80));require(charge in 50..100)
         val low=raw.optInt("lowLimit",prefs.getInt("lowLimit",20));require(low in 5..40)
         val temp=raw.optInt("tempLimit",prefs.getInt("tempLimit",42));require(temp in 35..50)
-        check(prefs.edit().putString("mode",next).putInt("retention",retention).putInt("chargeLimit",charge).putInt("lowLimit",low).putInt("tempLimit",temp)
+        check(prefs.edit().putString("mode",next).putInt("retention",retention).putInt("referenceMah",reference).putInt("chargeLimit",charge).putInt("lowLimit",low).putInt("tempLimit",temp)
             .putBoolean("chargeAlert",raw.optBoolean("chargeAlert",prefs.getBoolean("chargeAlert",false)))
             .putBoolean("lowAlert",raw.optBoolean("lowAlert",prefs.getBoolean("lowAlert",false)))
             .putBoolean("tempAlert",raw.optBoolean("tempAlert",prefs.getBoolean("tempAlert",false)))
@@ -109,9 +110,11 @@ internal class BatteryEngine private constructor(private val context:Context){
         val old=previous
         if(old==null||id==null){id=store.begin(s);started=s.elapsed;previous=s;schedule(s)}
         else if(old.plugged!=s.plugged){
-            // The power-transition event is not a sample of the old electrical state.
-            // Close at the last observed point rather than fabricate energy or charge.
-            store.finish(id!!,true);id=store.begin(s);started=s.elapsed;previous=s;schedule(s)
+            // Close the old interval at the measured transition, without power integration.
+            val boundary=s.copy(plugged=old.plugged,watts=null)
+            val delta=BatteryMath.delta(old,boundary).takeIf{kotlin.math.abs((s.wall-old.wall)-(s.elapsed-old.elapsed))<=60000L}
+            if(delta!=null)store.advance(id!!,boundary,delta,s.elapsed-started)
+            store.finish(id!!,delta!=null);id=store.begin(s);started=s.elapsed;previous=s;schedule(s)
         }else{
             val changed=old.level!=s.level||old.on!=s.on
             val elapsed=s.elapsed-old.elapsed
@@ -145,7 +148,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     fun snapshot():JSONObject{
         val raw=BatteryReadings.read(context,200)
-        val options=JSONObject().put("mode",mode).put("retention",prefs.getInt("retention",90)).put("chargeLimit",prefs.getInt("chargeLimit",80)).put("lowLimit",prefs.getInt("lowLimit",20)).put("tempLimit",prefs.getInt("tempLimit",42))
+        val options=JSONObject().put("mode",mode).put("retention",prefs.getInt("retention",90)).put("referenceMah",prefs.getInt("referenceMah",0)).put("chargeLimit",prefs.getInt("chargeLimit",80)).put("lowLimit",prefs.getInt("lowLimit",20)).put("tempLimit",prefs.getInt("tempLimit",42))
             .put("chargeAlert",prefs.getBoolean("chargeAlert",false)).put("lowAlert",prefs.getBoolean("lowAlert",false)).put("tempAlert",prefs.getBoolean("tempAlert",false)).put("overlay",prefs.getBoolean("overlay",false))
         return JSONObject().put("live",raw).put("options",options).put("tracking",registered).put("service",service).put("error",error?:JSONObject.NULL)
     }
@@ -155,7 +158,6 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     fun period(key:String):JSONObject{
         require(key in setOf("today","24h","7d","30d"))
-        if(registered&&visible)safely{capture(true)}
         val now=System.currentTimeMillis()
         val cutoff=when(key){
             "today"->java.util.Calendar.getInstance().apply{set(java.util.Calendar.HOUR_OF_DAY,0);set(java.util.Calendar.MINUTE,0);set(java.util.Calendar.SECOND,0);set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
@@ -180,6 +182,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         return store.restore(JSONObject(out.toString("UTF-8")))
     }
     fun estimates()=store.estimates()
+    fun health()=JSONObject().put("estimates",store.estimates()).put("throughput",store.throughput())
     fun clear(){check(!registered){"Disable tracking before clearing history"};store.clear()}
     fun export(id:String,format:String):java.io.File{
         val session=store.session(id)?:error("Session unavailable")

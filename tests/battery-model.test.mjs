@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {plot,rate,duration,medianCapacity,sleepShare,averagePower,coverage} from '../src/BatteryModel.ts';
+import {plot,rate,duration,medianCapacity,capacityEvidence,chargeEta,sleepShare,averagePower,coverage} from '../src/BatteryModel.ts';
 assert.equal(duration(8*3600000+42*60000),'8h 42m');
 assert.equal(rate(60,8*3600000),7.5);
 assert.equal(rate(1,1000),null);
@@ -9,4 +9,8 @@ const s={onMs:1000,offMs:1000,sleepMs:750,energyWh:.001,powerMs:1000};
 assert.equal(sleepShare(s),75);assert.equal(averagePower(s),3.6);assert.equal(coverage(s),50);
 const points=[{elapsed:0,screenOn:1,level:100,watts:2},{elapsed:1000,screenOn:0,level:99,watts:3},{elapsed:100000,screenOn:0,level:98,watts:4}];
 assert.equal(plot(points,'level').bands.length,1);assert.equal(plot(points,'watts').path.match(/ M /g).length,2);
-console.log('PASS: battery rates, sleep, energy coverage, median capacity and chart gaps');
+assert.equal(capacityEvidence([{estimate:6000},{estimate:6010},{estimate:5990},{estimate:9000}]).count,3);
+assert.equal(chargeEta({state:'active',plugged:1},50,80,[{elapsed:0,level:45},{elapsed:300000,level:50}]),1800000);
+assert.equal(chargeEta({state:'active',plugged:1},50,80,[{elapsed:0,level:49},{elapsed:1000,level:50}]),null);
+assert.equal(plot([{elapsed:0,level:80,screenOn:1,segment:'a'},{elapsed:1000,level:79,screenOn:0,segment:'b'}],'level').path.match(/ M /g).length,2);
+console.log('PASS: battery rates, sleep, energy coverage, capacity evidence, charge ETA and chart gaps');

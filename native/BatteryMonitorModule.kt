@@ -31,6 +31,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
     @ReactMethod fun snapshot(p:Promise)=submit(p){engine.snapshot().toString()}
     @ReactMethod fun history(plugged:Boolean,id:String?,p:Promise)=submit(p){engine.history(plugged,id).toString()}
     @ReactMethod fun estimates(p:Promise)=submit(p){engine.estimates().toString()}
+    @ReactMethod fun health(p:Promise)=submit(p){engine.health().toString()}
     @ReactMethod fun period(key:String,p:Promise)=submit(p){engine.period(key).toString()}
     @ReactMethod fun configure(raw:String,p:Promise){
         if(closed){p.reject("CLOSED","Battery Monitor closed");return}

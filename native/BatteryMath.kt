@@ -6,7 +6,7 @@ internal object BatteryMath {
     data class Delta(val duration:Long,val onMs:Long,val offMs:Long,val sleepMs:Long,val usedPct:Double?,val dischargeMah:Double?,val energyWh:Double?,val powerMs:Long)
     fun delta(a:Sample,b:Sample):Delta? {
         val dt=b.elapsed-a.elapsed;val awake=b.uptime-a.uptime
-        if(dt<=0||awake<0||awake>dt+20||a.plugged!=b.plugged)return null
+        if(dt<=0||awake<0||awake>dt+20||a.plugged!=b.plugged||a.on&&dt-awake>1000)return null
         val sleep=if(a.on)0L else (dt-awake).coerceIn(0,dt)
         val pct=if(a.level!=null&&b.level!=null) (if(a.plugged)b.level-a.level else a.level-b.level).toDouble().takeIf{it in 0.0..100.0} else null
         val charge=if(a.chargeMah!=null&&b.chargeMah!=null)(if(a.plugged)b.chargeMah-a.chargeMah else a.chargeMah-b.chargeMah).takeIf{it.isFinite()&&it in 0.0..30000.0}else null

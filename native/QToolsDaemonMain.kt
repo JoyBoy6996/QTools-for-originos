@@ -160,6 +160,11 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             val value=if(op.startsWith("file.")){
                 synchronized(lock){validate();renewExpiry()}
                 synchronized(fileEngine){validate();fileEngine.dispatch(op,request.getJSONObject("args"))}
+            }else if(op=="battery.usage"){
+                synchronized(lock){validate();renewExpiry()}
+                val args=request.getJSONObject("args");require(args.length()==0)
+                check(batteryAccountingBusy.compareAndSet(false,true)){"Battery accounting already running"}
+                try{BatteryUsageReader.read()}finally{batteryAccountingBusy.set(false)}
             }else synchronized(lock){
                 validate()
                 val result=dispatch(op,request.getJSONObject("args"))
@@ -209,6 +214,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             return "Accepted"
         }finally{r.close()}
     }
+    private val batteryAccountingBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
@@ -217,7 +223,6 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
         "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
-        "battery.usage"->{check(a.length()==0){"No battery accounting arguments allowed"};BatteryUsageReader.read()}
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
         "fps.auto"->{
             val arr=a.getJSONArray("packages");require(arr.length() in 1..500)

@@ -1,6 +1,6 @@
 export type BatteryTab='Health'|'Charging'|'Usage'|'Info'|'Settings';
 export type BatteryMode='off'|'efficient'|'continuous'|'manual';
-export type BatteryOptions={mode:BatteryMode;retention:number;chargeLimit:number;lowLimit:number;tempLimit:number;chargeAlert:boolean;lowAlert:boolean;tempAlert:boolean;overlay?:boolean};
+export type BatteryOptions={mode:BatteryMode;retention:number;chargeLimit:number;lowLimit:number;tempLimit:number;chargeAlert:boolean;lowAlert:boolean;tempAlert:boolean;overlay?:boolean;referenceMah?:number};
 export type LiveBattery={batteryPercent?:number|null;batteryMa?:number|null;batteryVoltage?:number|null;batteryC?:number|null;batteryPowerW?:number|null;batteryChargeMah?:number|null;batteryCycles?:number|null;batteryTechnology?:string|null;batteryHealth?:string|null;batteryStatus?:string|null;plugged?:number|null;interactive?:boolean;sampledAt?:number;wall?:number};
 export type BatterySnapshot={live:LiveBattery;options:BatteryOptions;tracking:boolean;service:boolean;error?:string|null};
 export type BatterySession={id:string;plugged:number;startWall:number;endWall:number;startPct:number|null;endPct:number|null;startMah:number|null;endMah:number|null;onMs:number;offMs:number;sleepMs:number;onPct:number;offPct:number;pctCoverageMs:number;chargeMah:number;chargeCoverageMs:number;energyWh:number;powerMs:number;peakW:number|null;tempMax:number|null;state:string;estimate:number|null};
@@ -38,4 +38,11 @@ export function plot(points:BatteryPoint[],metric:'level'|'watts',width=300,heig
  return {path,bands,start,end,max};
 }
 
-export function chargeEta(session:BatterySession,level:unknown,target:number){if(!finite(level)||!finite(target)||level>=target||session.state!=='active'||session.plugged!==1)return null;const minutes=(session.onMs+session.offMs)/60000;if(minutes<5||!finite(session.startPct)||level-session.startPct<5)return null;const pace=(level-session.startPct)/minutes;return pace>0?(target-level)/pace*60000:null;}
+export function chargeEta(session:BatterySession,level:unknown,target:number,points:BatteryPoint[]){
+ if(!finite(level)||!finite(target)||level>=target||session.state!=='active'||session.plugged!==1)return null;
+ const rows=points.filter(p=>finite(p.level)&&finite(p.elapsed));const last=rows.at(-1);
+ if(!last||!finite(last.level)||Math.abs(last.level-level)>1)return null;
+ const first=rows.find(p=>p.elapsed>=last.elapsed-15*60000);
+ if(!first||!finite(first.level)||last.elapsed-first.elapsed<5*60000||last.level-first.level<3)return null;
+ return (target-level)*(last.elapsed-first.elapsed)/(last.level-first.level);
+}
