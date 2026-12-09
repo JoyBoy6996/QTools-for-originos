@@ -86,7 +86,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         if(lastPrune==0L||now-lastPrune>=BatteryNotice.DAY_MS){store.prune();lastPrune=now}
     }
     fun setVisible(value:Boolean){visible=value;safely{if(value)maintenance();reconcile();publishNotice(force=true)}}
-    fun setService(value:Boolean){post{service=value;safely{reconcile();publishNotice(force=true)}}}
+    fun setService(value:Boolean){post{service=value;if(!value)try{notificationManager.cancel(BatteryNotice.FOREGROUND)}catch(_:Exception){};safely{reconcile();publishNotice(force=true)}}}
     fun stopServiceTracking(){post{safely{config(JSONObject().put("mode","off").put("overlay",false).put("notification",false))}}}
     fun config(raw:JSONObject){
         val next=raw.optString("mode",mode);require(next in setOf("off","efficient","continuous","manual"))
@@ -133,17 +133,20 @@ internal class BatteryEngine private constructor(private val context:Context){
             }
         }
         maintenance()
-        publishNotice(raw,force||old?.plugged!=s.plugged||old?.level!=s.level)
+        publishNotice(raw,old==null||old.plugged!=s.plugged||old.level!=s.level||old.on!=s.on)
     }
     private fun publishNotice(raw:JSONObject?=null,force:Boolean=false){
         // Never let notification failures interrupt battery history.
         try{
             val rich=registered&&prefs.getBoolean("notification",false)
             if(!rich)notificationManager.cancel(BatteryNotice.LIVE)
-            if(!service&&!rich){noticeSignature=null;return}
+            if(!service&&!rich){noticeSignature=null;lastNotice=Long.MIN_VALUE;return}
             val now=android.os.SystemClock.elapsedRealtime()
             if(!force&&lastNotice!=Long.MIN_VALUE&&now-lastNotice<30000)return
-            val text=if(rich)BatteryNotice.describe(raw?:BatteryReadings.read(context,200),id?.let{store.session(it)})else null
+            val sample=if(rich)raw?:BatteryReadings.read(context,200)else null
+            val row=if(rich)id?.let{store.session(it)}else null
+            val eta=if(sample!=null&&row?.optInt("plugged")==1&&sample.optString("batteryStatus")=="Charging")id?.let{store.chargeEta(it,sample.optInt("batteryPercent",-1))}else null
+            val text=sample?.let{BatteryNotice.describe(it,row,eta)}
             val signature=service.toString()+":"+text.toString()
             if(signature==noticeSignature&&!force)return
             if(service)notificationManager.cancel(BatteryNotice.LIVE)

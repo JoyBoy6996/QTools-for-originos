@@ -31,3 +31,7 @@ assert.equal(learnedHealth(3300,3400,null).capacity,3300);
 assert.equal(sessionDrain({onMs:3600000,offMs:3600000,onPct:8,offPct:2,pctCoverageMs:0}).active,null);
 assert.equal(sessionDrain({onMs:3600000,offMs:3600000,onPct:8,offPct:2,pctCoverageMs:7200000}).active,8);
 assert.equal(shortDuration(25000),'25s');
+
+assert.equal(learnedHealth(6800,3400,profile),null);
+assert.equal(chargeEta({state:'active',plugged:1},50,101,[{elapsed:0,level:45},{elapsed:300000,level:50}]),null);
+assert.equal(chargeEta({state:'active',plugged:1},50,80,[{elapsed:0,level:45},{elapsed:350000,level:49},{elapsed:300000,level:50}]),null);

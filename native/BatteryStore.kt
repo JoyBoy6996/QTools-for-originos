@@ -91,6 +91,15 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         summary.put("id","period").put("plugged",0).put("startWall",cutoff).put("endWall",now).put("state","tracked intervals").put("startPct",JSONObject.NULL).put("endPct",JSONObject.NULL)
         return JSONObject().put("summary",summary).put("points",points)
     }
+    fun chargeEta(id:String,level:Int):Long?{
+        if(level !in 0..99)return null
+        val rows=readableDatabase.rawQuery("SELECT elapsed,level FROM points WHERE session=? AND level IS NOT NULL ORDER BY seq DESC LIMIT 120",arrayOf(id)).use{c->
+            val a=ArrayList<Pair<Long,Int>>()
+            while(c.moveToNext())a.add(c.getLong(0) to c.getInt(1))
+            a.asReversed().toList()
+        }
+        return BatteryMath.chargeEta(rows,level,100)
+    }
     fun estimates():JSONArray{
         val a=JSONArray()
         readableDatabase.rawQuery("SELECT startWall,estimate FROM sessions WHERE estimate IS NOT NULL AND state='completed' ORDER BY startWall DESC LIMIT 60",null).use{while(it.moveToNext())a.put(row(it))}
@@ -99,7 +108,7 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
     fun throughput():JSONObject=readableDatabase.rawQuery("SELECT COALESCE(SUM(chargeMah),0) AS mah,COALESCE(SUM(chargeCoverageMs),0) AS coverageMs FROM sessions WHERE plugged=0 AND state!='imported'",null).use{it.moveToFirst();row(it)}
     fun prune(){
         val db=writableDatabase
-        db.delete("sessions","state!='active' AND endWall<?",arrayOf((System.currentTimeMillis()-BatteryNotice.RETENTION_DAYS*BatteryNotice.DAY_MS).toString()))
+        db.delete("sessions","state!='active' AND endWall<?",arrayOf(BatteryMath.retentionCutoff(System.currentTimeMillis()).toString()))
         // Additional storage bounds apply within the rolling retention window.
         db.execSQL("DELETE FROM sessions WHERE state!='active' AND id IN (SELECT id FROM sessions WHERE state!='active' ORDER BY startWall DESC LIMIT -1 OFFSET 2000)")
         // Drop oldest completed sessions only when the retained sample count is excessive.

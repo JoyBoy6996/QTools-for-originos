@@ -19,6 +19,20 @@ internal object BatteryMath {
         if(startPct==null||endPct==null||startMah==null||endMah==null||startPct !in 0..100||endPct !in 0..100||endPct-startPct<20||startMah<0||endMah<=startMah)return null
         return ((endMah-startMah)*100/(endPct-startPct)).takeIf{it.isFinite()&&it in 500.0..30000.0}
     }
+    const val RETENTION_DAYS=50
+    fun retentionCutoff(now:Long):Long=now-RETENTION_DAYS*86400000L
+    /** Recent observed charging pace, not a guarantee about the final taper. */
+    fun chargeEta(points:List<Pair<Long,Int>>,level:Int,target:Int):Long?{
+        if(level !in 0..100||target !in 1..100||level>=target)return null
+        val valid=points.filter{it.first>=0&&it.second in 0..100}
+        val last=valid.lastOrNull()?:return null
+        if(kotlin.math.abs(last.second-level)>1)return null
+        val first=valid.firstOrNull{it.first>=last.first-900000L}?:return null
+        val elapsed=last.first-first.first;val gained=last.second-first.second
+        if(elapsed<300000||gained<3)return null
+        if(valid.zipWithNext().any{(a,b)->b.first<a.first})return null
+        return ((target-level).toDouble()*elapsed/gained).toLong().takeIf{it>0}
+    }
     fun median(values:List<Double>):Double? {
         val a=values.filter{it.isFinite()&&it>0}.sorted()
         if(a.isEmpty())return null

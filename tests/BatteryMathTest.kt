@@ -14,6 +14,13 @@ class BatteryMathTest{
         assertNull(BatteryMath.delta(s(0,0,80,4000.0,-3.0,on=true),s(3600000,1000,79,3990.0,-3.0)))
         assertNull(BatteryMath.delta(s(0,0,80,4000.0,-3.0),s(1000,1000,81,4010.0,3.0))!!.usedPct)
     }
+    @Test fun recentEtaAndRetention(){
+        assertEquals(50*86400000L,100*86400000L-BatteryMath.retentionCutoff(100*86400000L))
+        assertEquals(3000000L,BatteryMath.chargeEta(listOf(0L to 45,300000L to 50),50,100))
+        assertNull(BatteryMath.chargeEta(listOf(0L to 49,1000L to 50),50,100))
+        assertNull(BatteryMath.chargeEta(listOf(0L to 45,300000L to 50),53,100))
+        assertNull(BatteryMath.chargeEta(listOf(0L to 45,350000L to 49,300000L to 50),50,100))
+    }
     @Test fun capacity(){
         assertNull(BatteryMath.capacity(null,80,1200.0,4800.0))
         assertEquals(6000.0,BatteryMath.capacity(20,80,1200.0,4800.0)!!,0.001)

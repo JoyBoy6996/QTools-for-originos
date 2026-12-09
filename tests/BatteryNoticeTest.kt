@@ -20,6 +20,6 @@ class BatteryNoticeTest{
     }
     @Test fun charging(){
         val text=BatteryNotice.describe(JSONObject().put("plugged",1).put("batteryStatus","Charging"),JSONObject().put("plugged",1).put("startPct",38).put("endPct",80).put("onMs",600000).put("offMs",900000))
-        assertTrue(text.body.contains("Charged: +42%"));assertTrue(text.body.contains("25m"));assertFalse(text.body.contains("Screen on"))
+        assertTrue(text.body.contains("Charged: +42%"));assertFalse(text.body.contains("Estimated time to full"));assertTrue(text.body.contains("25m"));assertFalse(text.body.contains("Screen on"))
     }
 }

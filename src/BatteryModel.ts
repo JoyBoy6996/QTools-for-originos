@@ -54,11 +54,11 @@ export function plot(points:BatteryPoint[],metric:'level'|'watts',width=300,heig
 }
 
 export function chargeEta(session:BatterySession,level:unknown,target:number,points:BatteryPoint[]){
- if(!finite(level)||!finite(target)||level>=target||session.state!=='active'||session.plugged!==1)return null;
- const rows=points.filter(p=>finite(p.level)&&finite(p.elapsed));const last=rows.at(-1);
+ if(!finite(level)||level<0||!finite(target)||target>100||level>=target||session.state!=='active'||session.plugged!==1)return null;
+ const rows=points.filter(p=>finite(p.level)&&p.level>=0&&p.level<=100&&finite(p.elapsed)&&p.elapsed>=0);const last=rows.at(-1);
  if(!last||!finite(last.level)||Math.abs(last.level-level)>1)return null;
  const first=rows.find(p=>p.elapsed>=last.elapsed-15*60000);
- if(!first||!finite(first.level)||last.elapsed-first.elapsed<5*60000||last.level-first.level<3)return null;
+ if(!first||!finite(first.level)||last.elapsed-first.elapsed<5*60000||last.level-first.level<3||rows.some((r,i)=>i>0&&r.elapsed<rows[i-1].elapsed))return null;
  return (target-level)*(last.elapsed-first.elapsed)/(last.level-first.level);
 }
 
@@ -69,7 +69,7 @@ export function consumptionShares<T extends {mah:number}>(rows:T[]){
  return valid.slice().sort((a,b)=>b.mah-a.mah).map(r=>({...r,share:sum>0&&finite(sum)?100*r.mah/sum:null}));
 }
 export function learnedHealth(estimate:unknown,reference:unknown,profile:ReturnType<typeof batteryProfile>){
- if(!finite(estimate)||estimate<=0||!finite(reference)||reference<=0)return null;
+ if(!finite(estimate)||estimate<=0||!finite(reference)||reference<=0||estimate/reference>1.2||estimate/reference<0.3)return null;
  const equivalent=profile!==null&&(reference===profile.ratedPack||reference===profile.typicalPack);
  return {percent:100*estimate/reference,capacity:equivalent?estimate*2:estimate,original:equivalent?reference*2:reference,equivalent};
 }

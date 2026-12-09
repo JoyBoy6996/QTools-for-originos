@@ -13,7 +13,7 @@ internal object BatteryNotice {
     const val EXTRA="qtools.openBatteryMonitor"
     const val FOREGROUND=7120
     const val LIVE=7124
-    const val RETENTION_DAYS=50
+    const val RETENTION_DAYS=BatteryMath.RETENTION_DAYS
     const val DAY_MS=86400000L
     data class Text(val title:String,val body:String)
     private fun num(o:JSONObject?,key:String):Double?=o?.optDouble(key,Double.NaN)?.takeIf{it.isFinite()}
@@ -22,7 +22,7 @@ internal object BatteryNotice {
         val min=(ms/60000).toLong()
         return if(min>=60)"${min/60}h ${min%60}m" else "${min}m"
     }
-    fun describe(raw:JSONObject,session:JSONObject?):Text{
+    fun describe(raw:JSONObject,session:JSONObject?,eta:Long?=null):Text{
         val level=num(raw,"batteryPercent")?.takeIf{it in 0.0..100.0}
         val temp=num(raw,"batteryC")?.takeIf{it in -30.0..100.0}
         val current=num(raw,"batteryMa")
@@ -41,6 +41,7 @@ internal object BatteryNotice {
             if(plugged){
                 if(start!=null&&end!=null&&end>=start)lines.add("Charged: +"+format(end-start)+"%")
                 if(total!=null)lines.add("Charging time: "+time(total))
+                if(eta!=null&&eta>0)lines.add("Estimated time to full: "+time(eta.toDouble()))
             }else{
                 if(on!=null)lines.add("Screen on: "+time(on))
                 if(off!=null)lines.add("Screen off: "+time(off))
@@ -65,7 +66,7 @@ internal object BatteryNotice {
             putExtra(EXTRA,true);addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }?.let{PendingIntent.getActivity(context,7120,it,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)}
         val b=Notification.Builder(context,"qtools_battery_tracking")
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(text?.title?:"QTools battery monitor")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_charging).setContentTitle(text?.title?:"QTools battery monitor")
             .setContentText(text?.body?.substringBefore('\n')?:"Monitoring enabled")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
         if(text!=null)b.setStyle(Notification.BigTextStyle().bigText(text.body))
