@@ -11,7 +11,7 @@ internal object BatteryUsageReader{
     private const val NUM="[0-9]+(?:\\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?"
     private val uidPattern=Regex("^\\s*UID\\s+(-?[0-9]+|u[0-9]+[asi][0-9]+):\\s*($NUM)(?:\\s|$).*",RegexOption.IGNORE_CASE)
     private val component=Regex("^\\s*([a-z][a-z0-9_]+):\\s*($NUM)\\s+apps:\\s*($NUM)(?:\\s|$).*")
-    private val capacity=Regex("^Capacity:\\s*($NUM),\\s*Computed drain:\\s*($NUM),\\s*actual drain:\\s*($NUM).*",RegexOption.IGNORE_CASE)
+    private val capacity=Regex("^Capacity:\\s*($NUM),\\s*Computed drain:\\s*($NUM),\\s*actual drain:\\s*($NUM)(?:\\s|$).*",RegexOption.IGNORE_CASE)
     private val time=Regex("(\\d+)(ms|d|h|m|s)")
     private val summaryPrefixes=listOf("Statistics since last charge:","Time on battery:","Time on battery screen off:","Time on battery screen doze:","Battery time remaining:","Estimated screen on time:","Start clock time:","Screen on:","Discharge:","Screen off discharge:","Screen on discharge:","Screen doze discharge:","Amount discharged (lower bound):","Amount discharged (upper bound):","Amount discharged while screen on:","Amount discharged while screen off:","Amount discharged while screen doze:")
     private fun valid(s:String?)=s?.toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..1000000.0}
@@ -31,19 +31,29 @@ internal object BatteryUsageReader{
         private var accounting=false
         private var done=false
         private var global=false
-        fun keep(raw:String):Boolean{
+        fun extract(raw:String):String?{
             val s=raw.trim()
-            if(s.equals("Estimated power use (mAh):",true)){if(done)return false;accounting=true;return true}
+            if(s.equals("Estimated power use (mAh):",true)){if(done)return null;accounting=true;return s}
             if(accounting){
-                if(s.isEmpty()){accounting=false;done=true;return true}
-                if(s=="Global"){global=true;return true}
-                if(s.startsWith("(")){if(global){global=false;return true};return false}
-                if(uidPattern.matches(raw))global=false
-                return s.startsWith("Capacity:",true)||uidPattern.matches(raw)||global&&component.matches(raw)
+                if(s.isEmpty()){accounting=false;done=true;return ""}
+                if(s=="Global"){global=true;return s}
+                if(s.startsWith("(")){if(global){global=false;return "(screen state subset)"};return null}
+                val uid=uidPattern.matchEntire(raw)
+                if(uid!=null){global=false;return "UID "+uid.groupValues[1]+": "+uid.groupValues[2]}
+                val cap=capacity.matchEntire(s)
+                if(cap!=null)return "Capacity: "+cap.groupValues[1]+", Computed drain: "+cap.groupValues[2]+", actual drain: "+cap.groupValues[3]
+                if(global){
+                    val part=component.matchEntire(raw)
+                    if(part!=null)return part.groupValues[1]+": "+part.groupValues[2]+" apps: "+part.groupValues[3]
+                }
+                return null
             }
-            return !done&&summaryPrefixes.any{s.startsWith(it)}||!done&&(s.startsWith("DUMP TIMEOUT",true)||s.startsWith("Permission Denial",true)||s.startsWith("Error with service",true))
+            return if(!done&&summaryPrefixes.any{s.startsWith(it)}&&!s.endsWith("[line clipped]"))s else null
         }
     }
+    internal fun parseStream(reader:java.io.Reader):JSONObject =
+        parse(DumpRunner.readSelected(reader,512000,Selection()::extract))
+
     fun parse(raw:String):JSONObject{
         val rows=JSONArray();val parts=JSONArray();val seen=HashSet<String>();val stats=JSONObject()
         var section=false;var global=false;var found=false;var omitted=0
@@ -97,7 +107,7 @@ internal object BatteryUsageReader{
         return JSONObject().put("rows",rows).put("components",parts).put("summary",stats).put("period","Android statistics since last charge").put("available",found&&rows.length()>0).put("omitted",omitted)
     }
     fun read():String=DumpRunner(25000,512000).use{
-        val selected=it.select(listOf("/system/bin/dumpsys","-t","20","batterystats","--charged"),Selection()::keep)
+        val selected=it.select(listOf("/system/bin/dumpsys","-t","20","batterystats","--charged"),Selection()::extract)
         val result=parse(selected)
         check(result.optBoolean("available")||result.getJSONObject("summary").has("batteryMs")){"Android battery accounting unavailable; refresh after checking Domain access"}
         result.put("readAt",System.currentTimeMillis()).toString()

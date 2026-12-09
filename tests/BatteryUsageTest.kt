@@ -37,5 +37,38 @@ Other data
         assertEquals(19128543L,s.getLong("screenOnMs"))
         assertEquals(43.0,s.getDouble("onPct"),0.0)
     }
+    @Test fun oversizedLinesDoNotAbortAccounting(){
+        val longTail="x".repeat(100000)
+        val raw="Unrelated "+longTail+"\n"+
+            "Estimated power use (mAh):\n"+
+            "Capacity: 3331, Computed drain: 1864, actual drain: 1864\n"+
+            "Global\ncpu: 985 apps: 984 "+longTail+"\n"+
+            "(on battery, screen on) "+longTail+"\n"+
+            "cpu: 869 apps: 869\n"+
+            "UID u0a123: 201 "+longTail+"\n"+
+            "irrelevant "+longTail+"UID u0a999: 99\n"+
+            "UID u0a124: 12.5\n\n"+
+            "UID u0a125: 99"
+        val parsed=BatteryUsageReader.parseStream(java.io.StringReader(raw))
+        assertTrue(parsed.getBoolean("available"))
+        val rows=parsed.getJSONArray("rows")
+        assertEquals(2,rows.length())
+        assertEquals("u0a123",rows.getJSONObject(0).getString("uid"))
+        assertEquals(201.0,rows.getJSONObject(0).getDouble("mah"),0.0)
+        assertEquals(12.5,rows.getJSONObject(1).getDouble("mah"),0.0)
+        assertEquals(1,parsed.getJSONArray("components").length())
+    }
+    @Test fun selectedOutputStillBounded(){
+        try{
+            DumpRunner.readSelected(java.io.StringReader("a\nb\nc\n"),4){it}
+            fail("Expected selected-output cap")
+        }catch(e:IllegalStateException){assertEquals("Selected diagnostic output exceeded limit",e.message)}
+    }
+    @Test fun clippedNumericTokenNotAccepted(){
+        val raw="Estimated power use (mAh):\nUID u0a123: "+"0".repeat(4084)+"9999999\nUID u0a124: 4\n"
+        val rows=BatteryUsageReader.parseStream(java.io.StringReader(raw)).getJSONArray("rows")
+        assertEquals(1,rows.length())
+        assertEquals("u0a124",rows.getJSONObject(0).getString("uid"))
+    }
     @Test fun noSection(){assertFalse(BatteryUsageReader.parse("Permission Denial").getBoolean("available"))}
 }
