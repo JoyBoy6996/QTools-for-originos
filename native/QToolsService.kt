@@ -93,16 +93,7 @@ class QToolsService : IQToolsService.Stub() {
         RenderingLayers.candidates(layers(), packageName)
 
     private fun presentationTimes(layer: String): List<Long> =
-        surfaceFlinger("--latency", layer).lineSequence()
-            .drop(1)
-            .mapNotNull { line ->
-                val columns = line.trim().split(WHITESPACE)
-                if (columns.size == 3) columns[1].toLongOrNull() else null
-            }
-            .filter { it > 0 && it != Long.MAX_VALUE }
-            .distinct()
-            .sorted()
-            .toList()
+        PresentationParser.parse(surfaceFlinger("--latency",layer))
 
     private fun surfaceFlinger(vararg args: String): String = dump("SurfaceFlinger", *args)
 

@@ -7,12 +7,18 @@ internal object ForegroundParser {
         Regex("""^\s*""" + marker + """\s*[:=]\s*""")
     }
     fun packageName(dump: String): String? {
-        for (prefix in prefixes) {
-            val records = dump.lineSequence().filter { prefix.containsMatchIn(it) }.toList()
-            if (records.isEmpty()) continue
-            val matches = records.map { component.find(it)?.groupValues?.get(1) }
-            return matches.distinct().singleOrNull()
+        val seen=BooleanArray(prefixes.size)
+        val matches=Array(prefixes.size){linkedSetOf<String?>()}
+        for(line in dump.lineSequence()){
+            for(i in prefixes.indices){
+                if(prefixes[i].containsMatchIn(line)){
+                    seen[i]=true
+                    matches[i].add(component.find(line)?.groupValues?.get(1))
+                    break
+                }
+            }
         }
+        for(i in prefixes.indices)if(seen[i])return matches[i].singleOrNull()
         return null
     }
 }

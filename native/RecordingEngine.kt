@@ -15,7 +15,7 @@ internal data class RecordingSnapshot(val id: String, val pkg: String, val apps:
 /** Independent user-initiated recorder. Uses the existing sampler's accepted intervals only. */
 internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private val wall: () -> Long = System::currentTimeMillis, private val capacity: Int = 240, private val timerClock: () -> Long = clock,private val fineDetail:Boolean=false) {
-    private data class Bucket(val frames: Long, val ns: Double, val peak:Long=0, val min:Long=Long.MAX_VALUE)
+    private data class Bucket(var frames:Long,var ns:Double,var peak:Long=0,var min:Long=Long.MAX_VALUE)
     private val distribution=FrameDistribution()
     private val timeline=RecordingTimeline(if(fineDetail)250L else 1000L)
     private val summaryTimeline=if(fineDetail)RecordingTimeline(1000,false)else timeline
@@ -88,8 +88,8 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             timeline.add(packageName,relativeEnd-delta,relativeEnd)
             if(fineDetail)summaryTimeline.add(packageName,relativeEnd-delta,relativeEnd)
             val key=if(packageName in appTotals||appTotals.size<127)packageName else "Other applications"
-            val app=appTotals[key]?:Bucket(0,0.0)
-            appTotals[key]=Bucket(app.frames+1,app.ns+delta)
+            val app=appTotals.getOrPut(key){Bucket(0,0.0)}
+            app.frames++;app.ns+=delta
             val fps = 1e9 / delta
             minimum = minimum?.let { minOf(it, fps) } ?: fps
             maximum = maximum?.let { maxOf(it, fps) } ?: fps
@@ -97,8 +97,8 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             recent.addLast(delta)
             coarsen(relativeEnd.coerceAtLeast(0))
             val index = (relativeEnd - 1).coerceAtLeast(0) / widthNs
-            val old = bins[index] ?: Bucket(0,0.0)
-            bins[index] = Bucket(old.frames + 1, old.ns + delta,maxOf(old.peak,delta),minOf(old.min,delta))
+            val old=bins.getOrPut(index){Bucket(0,0.0)}
+            old.frames++;old.ns+=delta;old.peak=maxOf(old.peak,delta);old.min=minOf(old.min,delta)
         }
     }
 

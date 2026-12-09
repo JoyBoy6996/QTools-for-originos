@@ -71,7 +71,7 @@ internal class RecordingTimeline(private val widthMs:Long=1000L,private val reta
     private fun seal(){
         val b=open?:return
         if(retain&&b.index<limit)sealed[b.index.toInt()]=b.point()
-        if(b.valid()){
+        if((widthMs==1000L)&&b.valid()){
             val fps=b.count*1e9/b.ns
             n++;val delta=fps-mean;mean+=delta/n;m2+=delta*(fps-mean)
             minimum=minimum?.let{minOf(it,fps)}?:fps

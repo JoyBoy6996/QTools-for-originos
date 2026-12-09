@@ -5,7 +5,10 @@ import org.json.JSONObject
 
 /** Shared in-app process state; no React rendering or second privileged sampling loop. */
 internal object OverlayRuntime {
-    data class Reading(val token: Long, val json: String, val receivedMs: Long, val stop: (Long) -> Unit, val record: (Long, Int) -> Unit)
+    data class Reading(val token: Long, val json: String, val receivedMs: Long, val stop: (Long) -> Unit, val record: (Long, Int) -> Unit) {
+        val parsed:JSONObject by lazy { JSONObject(json) }
+        val active:Boolean get()=parsed.optString("state") !in setOf("stopped","error","disconnected")
+    }
     @Volatile var reading: Reading? = null
         private set
     private var sequence = 0L

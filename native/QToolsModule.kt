@@ -658,6 +658,13 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
     }
 
+    private fun overlaySnapshot():String{
+        val full=JSONObject(checkpoint.current())
+        val result=JSONObject()
+        for(key in listOf("state","packageName","foregroundPackage","sampledAtNs","fps"))result.put(key,full.opt(key)?:JSONObject.NULL)
+        full.optJSONObject("recording")?.let{r->result.put("recording",JSONObject().put("active",r.optBoolean("active")).put("recordingElapsedMs",r.optLong("recordingElapsedMs")))}
+        return result.toString()
+    }
     private fun compactSnapshot(): String {
         val j = JSONObject(checkpoint.current())
         j.optJSONObject("recording")?.let { it.remove("points"); it.remove("frameTimes"); it.remove("appStats"); it.remove("frameStatistics") }
@@ -687,7 +694,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         persistRecording(record)
         val updated = JSONObject(checkpoint.current()).put("recording", record ?: JSONObject.NULL)
         checkpoint.record(updated.toString())
-        OverlayRuntime.publish(overlayToken, compactSnapshot())
+        OverlayRuntime.publish(overlayToken, overlaySnapshot())
         return JSONObject(compactSnapshot()).put("historyError",historyError ?: JSONObject.NULL)
             .put("appCpuMs",appCpuMs() ?: JSONObject.NULL).toString()
     }
@@ -767,7 +774,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         checkpointTask?.cancel(false)
         monitorRemote = remote
         rememberRecovery(remote,started,true)
-        val token = OverlayRuntime.begin(started, { requestedToken ->
+        val token = OverlayRuntime.begin(overlaySnapshot(), { requestedToken ->
             // Explicit notification stop must invalidate the recovery marker before queued IPC.
             if(OverlayRuntime.reading?.token==requestedToken)recoveryPrefs.edit().clear().commit()
             try { worker.execute { if (overlayToken == requestedToken) stopSession() } }
@@ -850,7 +857,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             }
             checkpoint.record(raw)
             rememberRecovery(remote,checkpoint.current(),false)
-            OverlayRuntime.publish(overlayToken, compactSnapshot())
+            OverlayRuntime.publish(overlayToken, overlaySnapshot())
             persistCheckpoint()
             if (!checkpoint.isActive()) endCheckpointPolling()
         } catch (_: Exception) {

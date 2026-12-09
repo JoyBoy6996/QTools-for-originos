@@ -50,6 +50,13 @@ class FpsOverlayService : Service() {
     private var recovering = false
     private var config = OverlaySettings()
     private var notificationKey = ""
+    private var configRaw:String?=null
+    private var cachedConfig=OverlaySettings()
+    private fun readConfig():OverlaySettings{
+        val raw=prefs.getString("settings","{}")?:"{}"
+        if(configRaw!=raw){cachedConfig=try{OverlaySettings.parse(raw)}catch(_:Exception){OverlaySettings()};configRaw=raw}
+        return cachedConfig
+    }
     private var dragX = 0f
     private var dragY = 0f
     private var dragging = false
@@ -59,7 +66,7 @@ class FpsOverlayService : Service() {
     private var commandPendingUntil = 0L
     private val menuTimeout = Runnable {
         if (choosing && !stopping && OverlayRuntime.reading?.token == token && Settings.canDrawOverlays(this) &&
-            OverlaySettings.load(this).enabled &&
+            readConfig().enabled &&
             (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
             !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) {
             choosing = false
@@ -92,7 +99,7 @@ class FpsOverlayService : Service() {
         if(intent==null){
             if(recovering)return START_STICKY
             val reading=OverlayRuntime.reading
-            if(reading!=null&&OverlayRuntime.active(reading.json)){
+            if(reading!=null&&reading.active){
                 return onStartCommand(Intent(this,FpsOverlayService::class.java).setAction(ACTION_START).putExtra("token",reading.token),flags,startId)
             }
             recovering=true;stopping=false
@@ -116,7 +123,7 @@ class FpsOverlayService : Service() {
             }
             when (intent.action) {
                 ACTION_STOP -> { terminate(true); return START_NOT_STICKY }
-                ACTION_HIDE -> OverlaySettings.save(this, OverlaySettings.load(this).let { it.copy(enabled = !it.enabled) })
+                ACTION_HIDE -> OverlaySettings.save(this, readConfig().let { it.copy(enabled = !it.enabled) })
                 ACTION_RECORD -> { cancelMenu(); sendRecording(if (isRecording()) -1 else 0); resizeWidget() }
             }
             safeRender()
@@ -134,7 +141,7 @@ class FpsOverlayService : Service() {
         token = incoming
         commandPendingUntil = 0L
         stopping = false
-        config = OverlaySettings.load(this)
+        config = readConfig()
         notificationKey = ""
         try {
             startForegroundCompat(notification("Monitoring armed"))
@@ -198,13 +205,13 @@ class FpsOverlayService : Service() {
 
     private fun render() {
         val reading = OverlayRuntime.reading
-        if (reading == null || reading.token != token || !OverlayRuntime.active(reading.json)) {
+        if (reading == null || reading.token != token || !reading.active) {
             terminate(false)
             return
         }
-        val json = JSONObject(reading.json)
+        val json = reading.parsed
         val previous = config
-        config = OverlaySettings.load(this)
+        config = readConfig()
         val state = json.optString("state")
         val target = json.optString("packageName").takeUnless { it == "null" || it.isBlank() }
         val foreground = json.optString("foregroundPackage").takeUnless { it == "null" || it.isBlank() }
@@ -270,7 +277,7 @@ class FpsOverlayService : Service() {
     }
 
     private fun isRecording(): Boolean =
-        OverlayRuntime.reading?.let { JSONObject(it.json).optJSONObject("recording")?.optBoolean("active") } == true
+        OverlayRuntime.reading?.parsed?.optJSONObject("recording")?.optBoolean("active") == true
 
     private fun sendRecording(minutes: Int) {
         val now = SystemClock.elapsedRealtime()
@@ -421,37 +428,21 @@ class FpsOverlayService : Service() {
     private inner class FpsView : View(windowContext) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var fps = "-"
-        private var average = "-"
-        private var low = "-"
-        private var frameTime = "-"
-        private var graph = FloatArray(0)
-        private var style = OverlaySettings()
-        private var signature = ""
-        private var menu = false
-        private var recording = false
-        private var recTime = ""
-        fun update(j: JSONObject, settings: OverlaySettings, record: JSONObject?, choosingDuration: Boolean) {
-            fun format(name: String): String {
-                val number = j.optDouble(name, Double.NaN)
-                return if (number.isFinite()) String.format(Locale.US, "%.0f", number) else "-"
-            }
-            val nextFps = format("fps")
-            val nextAvg = format("average")
-            val nextLow = format("low")
-            val frame = j.optDouble("fps", Double.NaN)
-            val nextTime = if (frame.isFinite() && frame > 0) String.format(Locale.US, "%.2f", 1000 / frame) else "-"
-            val array = j.optJSONArray("frameTimes")
-            val nextGraph = if (settings.graph && array != null) FloatArray(min(60, array.length())) {
-                array.optDouble(array.length() - min(60, array.length()) + it, 0.0).toFloat()
-            } else FloatArray(0)
-            val active = record?.optBoolean("active") == true
-            val seconds = (record?.optLong("recordingElapsedMs") ?: 0L) / 1000
-            val time = String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60)
-            val nextSignature = listOf(nextFps, nextAvg, nextLow, nextTime, settings, nextGraph.contentHashCode(), active, time, choosingDuration).joinToString("|")
-            if (signature == nextSignature) return
-            signature = nextSignature
-            menu = choosingDuration; recording = active; recTime = time
-            fps = nextFps; average = nextAvg; low = nextLow; frameTime = nextTime; graph = nextGraph; style = settings
+        private var style=OverlaySettings()
+        private var menu=false
+        private var recording=false
+        private var recTime=""
+        private val normalTypeface=Typeface.create("sans-serif",Typeface.NORMAL)
+        private val boldTypeface=Typeface.create("sans-serif",Typeface.BOLD)
+        fun update(j:JSONObject,settings:OverlaySettings,record:JSONObject?,choosingDuration:Boolean){
+            val number=j.optDouble("fps",Double.NaN)
+            val nextFps=if(number.isFinite())String.format(Locale.US,"%.0f",number)else "-"
+            val active=record?.optBoolean("active")==true
+            val seconds=(record?.optLong("recordingElapsedMs")?:0L)/1000
+            val time=if(active)String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60)else ""
+            // Only visible fields can invalidate the window.
+            if(fps==nextFps&&style==settings&&menu==choosingDuration&&recording==active&&recTime==time)return
+            fps=nextFps;style=settings;menu=choosingDuration;recording=active;recTime=time
             invalidate()
         }
 
@@ -473,7 +464,7 @@ class FpsOverlayService : Service() {
             }
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
                 paint.color = color; paint.alpha = 255; paint.textSize = size
-                paint.typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
+                paint.typeface = if(bold)boldTypeface else normalTypeface
                 canvas.drawText(s, x, y, paint)
             }
             if (menu) {

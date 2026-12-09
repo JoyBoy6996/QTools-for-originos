@@ -10,6 +10,8 @@ internal class FrameDistribution {
     private val counts=LongArray(3840)
     private val sums=DoubleArray(counts.size)
     private var count=0L
+    private var firstBin=counts.size
+    private var lastBin=-1
     private var mean=0.0
     private var m2=0.0
     private var slow33=0L
@@ -17,7 +19,7 @@ internal class FrameDistribution {
     private var slow100=0L
     private val ranges=LongArray(5)
     private val rangeMs=DoubleArray(5)
-    fun clear(){counts.fill(0);sums.fill(0.0);count=0;mean=0.0;m2=0.0;slow33=0;slow50=0;slow100=0;ranges.fill(0);rangeMs.fill(0.0)}
+    fun clear(){counts.fill(0);sums.fill(0.0);count=0;firstBin=counts.size;lastBin=-1;mean=0.0;m2=0.0;slow33=0;slow50=0;slow100=0;ranges.fill(0);rangeMs.fill(0.0)}
     private fun index(ms:Double):Int=when{
         ms<200 -> (ms*10).toInt().coerceIn(0,1999)
         ms<2000 -> 2000+(ms-200).toInt()
@@ -25,7 +27,7 @@ internal class FrameDistribution {
     }
     fun add(ns:Long){
         if(ns<=0)return
-        val ms=ns/1e6;val i=index(ms);counts[i]++;sums[i]+=ms
+        val ms=ns/1e6;val i=index(ms);counts[i]++;sums[i]+=ms;firstBin=minOf(firstBin,i);lastBin=maxOf(lastBin,i)
         count++;val d=ms-mean;mean+=d/count;m2+=d*(ms-mean)
         if(ms>1000.0/30)slow33++
         if(ms>50)slow50++
@@ -36,7 +38,7 @@ internal class FrameDistribution {
     fun low(fraction:Double):Double?{
         if(count<ceil(1/fraction).toLong())return null
         val n=ceil(count*fraction).toLong().coerceAtLeast(1);var left=n;var sum=0.0
-        for(i in counts.indices.reversed()){
+        for(i in lastBin downTo firstBin){
             if(counts[i]==0L)continue
             val used=minOf(counts[i],left);sum+=sums[i]*used/counts[i];left-=used;if(left==0L)break
         }
@@ -45,7 +47,7 @@ internal class FrameDistribution {
     fun percentile(q:Double):Double?{
         if(count==0L)return null
         val target=ceil(count*q).toLong().coerceAtLeast(1);var seen=0L
-        for(i in counts.indices){seen+=counts[i];if(seen>=target)return sums[i]/counts[i]}
+        for(i in firstBin..lastBin){seen+=counts[i];if(seen>=target)return sums[i]/counts[i]}
         return null
     }
     fun snapshot()=FrameStatistics(count,low(.05),low(.01),low(.001),percentile(.5),percentile(.95),percentile(.99),percentile(.999),

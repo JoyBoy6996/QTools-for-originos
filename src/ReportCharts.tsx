@@ -13,7 +13,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  const gesture=useRef<{origin:number;distance:number;window:Window;center:number;initialX:number}|null>(null);
  const active=useMemo(()=>series.filter(s=>s.points.length>0&&!hidden.includes(s.id)).map(s=>({...s,color:reportColor(s.color,p.light,p.ink)})),[series,hidden,p.light,p.ink]);
  const scales=useMemo(()=>{const raw=domains(active,window);return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi)]));},[active,window]);
- const minimumWindow=indices?1:series.some(s=>s.points.some(p=>p.end-p.start<=250&&p.coverageMs!==undefined))?250:1000;
+ const minimumWindow=useMemo(()=>indices?1:series.some(s=>s.points.some(p=>p.end-p.start<=250&&p.coverageMs!==undefined))?250:1000,[indices,series]);
  const units=Object.keys(scales),first=units[0]??'',second=units[1],height=tall?Math.max(240,Math.min(600,screen.height*.64)):212,left=38,right=second?37:12,top=19,bottom=28;
  const pw=Math.max(1,width-left-right),ph=height-top-bottom,span=Math.max(1,window.end-window.start);
  const rendered=useMemo(()=>active.map(s=>({s,runs:renderRuns(s,window,pw)})),[active,window,pw]);

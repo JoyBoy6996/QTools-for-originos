@@ -6,6 +6,24 @@ import kotlin.math.ceil
 import kotlin.random.Random
 
 class SamplingOptimizationTest {
+    @Test fun presentationParserMatchesLegacy(){
+        val random=Random(71)
+        repeat(100){
+            val raw=buildString{
+                appendLine("8333333")
+                repeat(128){
+                    val n=random.nextLong(-2,200)
+                    appendLine(if(it%7==0)"0 "+Long.MAX_VALUE+" 0" else if(it%11==0)"bad" else "  0\t"+n+"  0 ")
+                }
+            }
+            val expected=raw.lineSequence().drop(1).mapNotNull{line->
+                val columns=line.trim().split(Regex("\\s+"))
+                if(columns.size==3)columns[1].toLongOrNull()else null
+            }.filter{it>0&&it!=Long.MAX_VALUE}.distinct().sorted().toList()
+            assertEquals(expected,PresentationParser.parse(raw))
+        }
+        assertEquals(listOf(10L,20L),PresentationParser.parse("1\n0 10 0\n0 10 0\n0 20 0"))
+    }
     @Test fun policyReservesHistoryAndBacksOffOutsideGames() {
         assertEquals(380L, SamplingPolicy.delayMs("monitoring", 1033.3, 20, false))
         assertEquals(173L, SamplingPolicy.delayMs("monitoring", 430.5, 20, false))

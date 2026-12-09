@@ -32,7 +32,15 @@ internal class FrameTracker {
         private set
     val observedMs: Double get() = totalNs / 1e6
     val average: Double? get() = if (intervals == 0L) null else intervals * 1e9 / totalNs
+    private var cachedAt=-1L
+    private var cachedLow:Double?=null
     val low: Double? get() {
+        if(cachedAt==intervals)return cachedLow
+        cachedAt=intervals
+        cachedLow=computeLow()
+        return cachedLow
+    }
+    private fun computeLow():Double? {
         if (recent.size < 100) return null
         val n = ceil(recent.size * 0.01).toInt()
         var remaining = n
@@ -45,7 +53,15 @@ internal class FrameTracker {
         }
         return n * 1e9 / sum
     }
+    private var graphAt=-1L
+    private var cachedGraph:List<Double> = emptyList()
     val graph: List<Double> get() {
+        if(graphAt==intervals)return cachedGraph
+        graphAt=intervals
+        cachedGraph=computeGraph()
+        return cachedGraph
+    }
+    private fun computeGraph():List<Double> {
         val result = ArrayList<Double>(minOf(recent.size, 120))
         val iterator = recent.descendingIterator()
         while (iterator.hasNext() && result.size < 120) result.add(iterator.next() / 1e6)
@@ -77,21 +93,23 @@ internal class FrameTracker {
             fps = null
             return
         }
-        val fresh = times.filter { it > old }
-        if (fresh.isEmpty()) { fps = 0.0; idleSamples++; return }
-        val lostOverlap = old !in times
+        val match=times.binarySearch(old)
+        val first=if(match>=0)match+1 else -match-1
+        if(first>=times.size){fps=0.0;idleSamples++;return}
+        val lostOverlap=match<0
         if (lostOverlap) {
             // Recover only intervals wholly inside the new buffer, never bridge the unknown gap.
             gaps++
             overlapLosses++
         }
-        var last: Long = if (lostOverlap) fresh.first() else old
-        val measured = if (lostOverlap) fresh.drop(1) else fresh
-        previous = fresh.last()
-        watermark = fresh.last()
-        if (measured.isEmpty()) { fps = null; return }
-        var duration = 0.0
-        for (time in measured) {
+        var last=if(lostOverlap)times[first]else old
+        val begin=if(lostOverlap)first+1 else first
+        val count=times.size-begin
+        previous=times.last();watermark=times.last()
+        if(count==0){fps=null;return}
+        var duration=0.0
+        for(i in begin until times.size){
+            val time=times[i]
             val delta = time - last
             onInterval?.invoke(last, time)
             duration += delta
@@ -104,11 +122,11 @@ internal class FrameTracker {
             counts[delta] = (counts[delta] ?: 0) + 1
             last = time
         }
-        frames += measured.size
-        intervals += measured.size
+        frames += count
+        intervals += count
         totalNs += duration
         previous = last
-        record(measured.size * 1e9 / duration)
+        record(count * 1e9 / duration)
     }
 
     private fun record(value: Double) {
