@@ -3,17 +3,38 @@ import {AppState,NativeModules,View,Pressable,StyleSheet,ScrollView,PermissionsA
 import {useIsFocused} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Svg,{Path,Rect,Line,Text as SvgText} from 'react-native-svg';
-import {useUI,Copy,Row,Action,Divider,Glyph,ThemedSwitch,ErrorText} from './Design';
+import {useUI,Copy,Row,Action,Divider,Glyph,ThemedSwitch,ErrorText,Surface} from './Design';
+import {GameIcon} from './GameIcon';
 import {visiblePolling} from './VisiblePolling';
-import {BatteryTab,BatteryMode,BatteryOptions,BatterySnapshot,BatteryHistory,BatteryEstimate,BatteryUsage,BatterySession,BatteryPoint,finite,number,duration,rate,sleepShare,averagePower,coverage,capacityEvidence,chargeEta,plot} from './BatteryModel';
+import {BatteryTab,BatteryMode,BatteryOptions,BatterySnapshot,BatteryHistory,BatteryEstimate,BatteryUsage,BatterySession,BatteryPoint,finite,number,duration,rate,sleepShare,averagePower,coverage,capacityEvidence,chargeEta,plot,batteryProfile,osUsage} from './BatteryModel';
 const native=NativeModules.QToolsBatteryMonitor;
-const tabs:[BatteryTab,string][]=[['Health','heart'],['Charging','zap'],['Usage','storage'],['Info','info'],['Settings','sliders']];
+const tabs:[BatteryTab,string][]=[['Health','heart'],['Charging','zap'],['Usage','clock'],['Info','info'],['Settings','sliders']];
 type Advanced={values:Record<string,unknown>;sources:Record<string,string>;shell?:string};
 const stamp=(v:number)=>new Date(v).toLocaleString();
 const pct=(v:unknown)=>number(v,'%',0);
-function Heading({children}:{children:React.ReactNode}){return <Copy style={{fontSize:18,fontWeight:'500',marginTop:8}}>{children}</Copy>;}
-function Reading({label,value,large=false}:{label:string;value:string;large?:boolean}){const {p}=useUI();return <View style={{gap:4,flexShrink:1}}><Copy muted style={{fontSize:13}}>{label}</Copy><Copy style={{fontSize:large?40:24,lineHeight:large?48:32,fontWeight:'500',color:large?p.accent:p.ink,fontVariant:['tabular-nums']}}>{value}</Copy></View>;}
-function Metrics({items}:{items:[string,string][]}){return <View>{items.map(([label,value])=><Row key={label} title={label} tail={<Copy style={{fontSize:14,fontVariant:['tabular-nums'],textAlign:'right',maxWidth:160}}>{value}</Copy>}/>)}</View>;}
+function Heading({children}:{children:React.ReactNode}){return <Copy style={{fontSize:16,fontWeight:'600'}}>{children}</Copy>;}
+function Reading({label,value,large=false}:{label:string;value:string;large?:boolean}){const {p}=useUI();return <View style={{gap:4,flexShrink:1}}><Copy muted style={{fontSize:13}}>{label}</Copy><Copy style={{fontSize:value==='Unavailable'?16:large?36:22,lineHeight:value==='Unavailable'?24:large?44:28,fontWeight:'500',color:large?p.accent:p.ink,fontVariant:['tabular-nums']}}>{value}</Copy></View>;}
+function Metrics({items}:{items:[string,string][]}){const {p}=useUI();return <View>{items.map(([label,value],i)=><View key={label} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,minHeight:40,paddingVertical:8,borderTopWidth:i?StyleSheet.hairlineWidth:0,borderColor:p.line}}><Copy muted style={{flex:1,fontSize:13}}>{label}</Copy><Copy style={{fontSize:14,fontVariant:['tabular-nums'],textAlign:'right',maxWidth:'52%'}}>{value==='Unavailable'?'—':value}</Copy></View>)}</View>;}
+function BatteryLevel({level,charging}:{level:unknown;charging:boolean}){
+ const {p}=useUI();return <View style={{gap:8}}><View style={{flexDirection:'row',alignItems:'center',gap:4}}><View style={{height:24,flex:1,borderRadius:6,borderWidth:1,borderColor:p.line,padding:3}}><View style={{height:'100%',width:finite(level)?Math.max(0,Math.min(100,level))+'%':'0%',backgroundColor:p.accent,borderRadius:3}}/></View><View style={{width:4,height:10,borderRadius:2,backgroundColor:p.muted}}/><Copy style={{fontVariant:['tabular-nums'],marginLeft:8}}>{pct(level)}</Copy></View><Copy muted style={{fontSize:12}}>{charging?'Connected to power':'On battery'}</Copy></View>;
+}
+function OSAccounting({data}:{data:BatteryUsage}){
+ const {p}=useUI(),s=data.summary??{},a=osUsage(s),[view,setView]=useState<'apps'|'components'>('apps'),[all,setAll]=useState(false);
+ const slices=[{name:'Screen on',ms:a.on,color:p.accent},{name:'Screen off · awake',ms:a.awake,color:p.muted},{name:'Screen off · sleep',ms:a.sleep,color:p.line}];
+ const total=slices.reduce((sum,r)=>sum+(r.ms??0),0),validTime=slices.every(r=>r.ms!==null)&&total>0&&a.total!==null&&Math.abs(total-a.total)<60000;
+ const rows=view==='apps'?data.rows.map(r=>({key:r.uid,label:r.label??'UID '+r.uid,mah:r.mah,pkg:r.packageName})): (data.components??[]).map(r=>({key:r.name,label:({cpu:'CPU',screen:'Display',mobile_radio:'Mobile radio',wifi:'Wi-Fi',gnss:'GPS',wakelock:'Wake locks'} as Record<string,string>)[r.name]??r.name.replace(/_/g,' '),mah:r.mah,pkg:undefined}));
+ const ranked=rows.slice().sort((x,y)=>y.mah-x.mah);
+ return <View style={{gap:16}}>
+ <Surface style={{gap:12}}><Copy muted style={{fontSize:12}}>Since last charge · Android</Copy><Reading large label="Screen-on time" value={duration(a.on)}/>
+ {validTime?<><View style={{flexDirection:'row',height:10,borderRadius:4,overflow:'hidden'}}>{slices.map(r=><View key={r.name} style={{flex:(r.ms??0)/total,backgroundColor:r.color}}/>)}</View>{slices.map(r=><View key={r.name} style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:8,height:8,borderRadius:2,backgroundColor:r.color}}/><Copy muted style={{flex:1,fontSize:13}}>{r.name}</Copy><Copy style={{fontVariant:['tabular-nums'],fontSize:13}}>{duration(r.ms)}</Copy></View>)}</>:null}
+ <Divider/><Metrics items={[['Time on battery',duration(a.total)],['Screen-off sleep',pct(a.sleepPercent)],['Battery consumed',finite(s.lowerPct)&&finite(s.upperPct)?s.lowerPct+'–'+s.upperPct+'%':'Unavailable'],['Screen-on drain',number(a.onRate,' %/h',2)],['Screen-off drain',number(a.offRate,' %/h',2)],['Projected full-charge SOT',duration(a.projectedOn)],['Android time remaining',duration(s.remainingMs)],['Reported discharge',number(s.dischargeMah,' mAh',0)]]}/>
+ {s.startClock?<Copy muted style={{fontSize:12}}>Accounting started {s.startClock}</Copy>:null}</Surface>
+ <Surface style={{gap:12}}><Heading>Consumption</Heading><Reading label="Android computed drain" value={number(s.computedMah,' mAh',0)}/>
+ <View style={{flexDirection:'row',gap:4,padding:4,backgroundColor:p.bg,borderRadius:8}}>{(['apps','components'] as const).map(k=><Pressable key={k} accessibilityRole="button" accessibilityState={{selected:view===k}} onPress={()=>{setView(k);setAll(false);}} style={{flex:1,minHeight:44,borderRadius:6,backgroundColor:view===k?p.raised:'transparent',alignItems:'center',justifyContent:'center'}}><Copy style={{fontSize:13,color:view===k?p.ink:p.muted}}>{k==='apps'?'Apps / UIDs':'Components'}</Copy></Pressable>)}</View>
+ {ranked.slice(0,all?50:8).map(r=><View key={r.key} style={{flexDirection:'row',gap:12,alignItems:'center',minHeight:44}}>{r.pkg?<GameIcon pkg={r.pkg} label={r.label} size={32}/>:null}<View style={{flex:1,gap:6}}><View style={{flexDirection:'row',gap:8,alignItems:'center'}}><Copy style={{flex:1,fontSize:13}}>{r.label}</Copy><Copy style={{fontSize:13,fontVariant:['tabular-nums']}}>{number(r.mah,' mAh',r.mah<1?2:1)}</Copy></View>{finite(s.computedMah)&&s.computedMah>0?<View style={{height:4,backgroundColor:p.line,borderRadius:2,overflow:'hidden'}}><View style={{height:4,width:Math.min(100,100*r.mah/s.computedMah)+'%',backgroundColor:p.accent}}/></View>:null}</View></View>)}
+ {!ranked.length?<Copy muted>No supported estimates in this snapshot</Copy>:null}{ranked.length>8?<Action title={all?'Show less':'Show more (up to 50)'} onPress={()=>setAll(v=>!v)}/>:null}
+ <Copy muted style={{fontSize:12}}>OS estimates · UID totals can include plugged-in activity and shared apps. Not a QTools session. Raw Android mAh basis.</Copy></Surface></View>;
+}
 function Graph({points,metric}:{points:BatteryPoint[];metric:'level'|'watts'}){
  const {p}=useUI(),g=plot(points,metric);
  const [width,setWidth]=useState(0),[cursor,setCursor]=useState<number|null>(null);
@@ -46,9 +67,12 @@ export function BatteryMonitorPage(){
  const [appActive,setAppActive]=useState(AppState.currentState==='active'),[tab,setTab]=useState<BatteryTab>('Usage');
  const [snapshot,setSnapshot]=useState<BatterySnapshot|null>(null),[history,setHistory]=useState<BatteryHistory|null>(null),[advanced,setAdvanced]=useState<Advanced|null>(null),[estimates,setEstimates]=useState<BatteryEstimate[]>([]),[usage,setUsage]=useState<BatteryUsage|null>(null),[selected,setSelected]=useState<string|null>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,refresh]=useState(0);
- const [usagePeriod,setUsagePeriod]=useState('session'),[periodData,setPeriodData]=useState<{summary:BatterySession;points:BatteryPoint[]}|null>(null);
+ const [usagePeriod,setUsagePeriod]=useState('android'),[periodData,setPeriodData]=useState<{summary:BatterySession;points:BatteryPoint[]}|null>(null);
  const [throughput,setThroughput]=useState<{mah:number;coverageMs:number}|null>(null),[reference,setReference]=useState(''),[compareId,setCompareId]=useState<string|null>(null);
  const inFlight=useRef(false),actionBusy=useRef(false),active=focused&&appActive;
+ const [usageError,setUsageError]=useState(''),[usageLoading,setUsageLoading]=useState(false),[usageRefresh,setUsageRefresh]=useState(0);
+ const lastUsage=useRef(0),usageInFlight=useRef(false);
+ useEffect(()=>{if(!active||tab!=='Usage'||usagePeriod!=='android'||usageInFlight.current||Date.now()-lastUsage.current<60000&&usageRefresh===0)return;let alive=true;usageInFlight.current=true;setUsageLoading(true);setUsageError('');void native.appUsage().then((raw:string)=>{if(alive){setUsage(JSON.parse(raw) as BatteryUsage);lastUsage.current=Date.now();}}).catch((e:unknown)=>{if(alive)setUsageError(String(e));}).finally(()=>{usageInFlight.current=false;if(alive)setUsageLoading(false);});return()=>{alive=false;setUsageLoading(false);};},[active,tab,usagePeriod,usageRefresh]);
  const period=quality.efficiencyMode==='eco'?3000:quality.efficiencyMode==='precision'?500:1000;
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>setAppActive(s==='active'));return()=>sub.remove();},[]);
  useEffect(()=>{void native.visible(active).catch(()=>{});return()=>{if(active)void native.visible(false).catch(()=>{});};},[active]);
@@ -59,12 +83,12 @@ export function BatteryMonitorPage(){
    if(inFlight.current||actionBusy.current)return;inFlight.current=true;
    try{
     const raw=JSON.parse(await native.snapshot()) as BatterySnapshot;
-    if(!alive)return;setSnapshot(raw);setError(raw.error??'');
+    if(!alive)return;setSnapshot(raw);if(raw.error)setError(raw.error);
     const now=Date.now();
     if((tab==='Usage'||tab==='Charging')&&now-lastHistory>=15000){
      const next=JSON.parse(await native.history(tab==='Charging',selected)) as BatteryHistory;
      if(!alive)return;setHistory(next);lastHistory=now;
-     if(tab==='Usage'&&usagePeriod!=='session'){const aggregate=JSON.parse(await native.period(usagePeriod)) as {summary:BatterySession;points:BatteryPoint[]};if(alive)setPeriodData(aggregate);}
+     if(tab==='Usage'&&usagePeriod!=='session'&&usagePeriod!=='android'){const aggregate=JSON.parse(await native.period(usagePeriod)) as {summary:BatterySession;points:BatteryPoint[]};if(alive)setPeriodData(aggregate);}
     }
     if((tab==='Health'||tab==='Info')&&now-lastHardware>=30000){
      const result=JSON.parse(await NativeModules.QTools.hardwareDetails('battery')) as Advanced;
@@ -76,7 +100,7 @@ export function BatteryMonitorPage(){
   },tab==='Health'||tab==='Settings'?Math.max(period,3000):period,true);
   return()=>{alive=false;loop.dispose();};
  },[active,tab,selected,period,revision,usagePeriod]);
- const changeTab=(next:BatteryTab)=>{if(next===tab)return;setHistory(null);setSelected(null);setCompareId(null);setUsagePeriod('session');setPeriodData(null);setError('');setTab(next);};
+ const changeTab=(next:BatteryTab)=>{if(next===tab)return;setHistory(null);setSelected(null);setCompareId(null);setUsagePeriod('android');setPeriodData(null);setError('');setTab(next);};
  async function action(work:()=>Promise<void>){if(actionBusy.current)return;actionBusy.current=true;setBusy(true);setError('');try{await work();refresh(v=>v+1);}catch(e){setError(String(e));}finally{actionBusy.current=false;setBusy(false);}}
  const configure=(patch:Partial<BatteryOptions>)=>void action(async()=>{
   if((patch.chargeAlert||patch.lowAlert||patch.tempAlert)&&Platform.OS==='android'&&Number(Platform.Version)>=33){
@@ -84,7 +108,7 @@ export function BatteryMonitorPage(){
   }
   setSnapshot(JSON.parse(await native.configure(JSON.stringify(patch))) as BatterySnapshot);
  });
- const live=snapshot?.live??{},options=snapshot?.options,item=history?.selected??null,v=advanced?.values??{},evidence=capacityEvidence(estimates),estimate=evidence.estimate;
+ const live=snapshot?.live??{},options=snapshot?.options,item=history?.selected??null,v=advanced?.values??{},evidence=capacityEvidence(estimates),estimate=evidence.estimate,profile=batteryProfile(snapshot);
  const aggregate=periodData?.summary;const usageItem=usagePeriod==='session'?item:aggregate&&aggregate.onMs+aggregate.offMs>0?aggregate:null;
  const comparison=history?.sessions.find(s=>s.id===compareId&&s.id!==item?.id);
  const usagePoints=usagePeriod==='session'?history?.points??[]:periodData?.points??[];
@@ -112,44 +136,39 @@ export function BatteryMonitorPage(){
   ];
  };
  return <View style={{flex:1,backgroundColor:p.bg}}>
- <ScrollView contentContainerStyle={{padding:20,gap:20,paddingBottom:32}} keyboardShouldPersistTaps="handled">
+ <ScrollView key={tab} contentContainerStyle={{padding:16,gap:16,paddingBottom:24}} keyboardShouldPersistTaps="handled">
  <View style={{gap:4}}>
  <View style={{flexDirection:'row',gap:8,alignItems:'center'}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:snapshot?.tracking?p.accent:p.muted}}/><Copy muted style={{fontSize:12}}>{snapshot?.tracking?'Tracking active':options?.mode==='continuous'?'Continuous tracking interrupted':'Tracking inactive'}</Copy></View>
- <Copy style={{fontSize:28,fontWeight:'500'}}>{tab}</Copy>
+ <Copy style={{fontSize:22,fontWeight:'500'}}>{tab}</Copy>
  </View>
  <ErrorText text={error}/>
  {tab==='Health'?<>
-  <Reading large label="Hardware-reported health" value={number(v.batteryHealthPercent,'%',1)}/>
-  <Copy muted>Full / design capacity from the same reported battery supply</Copy>
-  <Divider/><Reading label="Learned charge-counter capacity" value={number(estimate,' mAh',0)}/>
+  <Surface><Heading>Battery health</Heading>{finite(v.batteryHealthPercent)?<Reading large label="Hardware-reported health" value={number(v.batteryHealthPercent,'%',1)}/>:<Copy muted>Measured health is not exposed by this device. Use learned charging capacity instead.</Copy>}<Reading label="Learned charge-counter capacity" value={number(estimate,' mAh',0)}/><BatteryLevel level={live.batteryPercent} charging={Boolean(live.plugged)}/></Surface>
+  {profile?<Surface><Heading>{profile.name}</Heading><Reading label="Typical equivalent capacity" value={number(profile.typicalEquivalent,' mAh',0)}/><Metrics items={ [['Rated equivalent capacity',number(profile.ratedEquivalent,' mAh',0)],['Typical pack capacity',number(profile.typicalPack,' mAh',0)],['Rated pack capacity',number(profile.ratedPack,' mAh',0)],['Nominal energy',number(profile.nominalWh,' Wh',2)]] }/><Copy muted style={{fontSize:12}}>{profile.source} · Not measured battery health</Copy></Surface>:null}
   {options?.referenceMah&&estimate?<Reading label="Estimated health · confirmed counter basis" value={number(100*estimate/options.referenceMah,'%',1)}/>:<Copy muted style={{fontSize:13}}>Set a matching design-capacity reference in Settings to calculate learned health</Copy>}
   <Copy muted>{evidence.count} accepted charging sessions · {evidence.confidence} confidence</Copy><Copy muted style={{fontSize:13}}>Counter basis may differ from hardware capacity</Copy>
   <Metrics items={ [['Reported design capacity',number(v.batteryDesignMah,' mAh',0)],['Reported full capacity',number(v.batteryFullMah,' mAh',0)],['Charge cycles',number(v.batteryCycles??live.batteryCycles,'',0)],['Battery supply',typeof v.batterySupply==='string'?v.batterySupply:'Unavailable'],['Condition',live.batteryHealth??'Unavailable'],['Equivalent cycles (retained, covered)',options?.referenceMah&&throughput&&throughput.coverageMs>0?number(throughput.mah/options.referenceMah,'',1):'Unavailable']] }/>
-  <Heading>Capacity history · mAh</Heading><CapacityGraph rows={estimates}/>
+  <Surface><Heading>Capacity history · mAh</Heading><CapacityGraph rows={estimates}/></Surface>
   {!estimates.length?<Copy muted>Complete a charge session spanning at least 20 percentage points to estimate capacity</Copy>:estimates.slice(0,20).map((r,i)=><Row key={r.startWall+':'+i} title={stamp(r.startWall)} tail={<Copy>{number(r.estimate,' mAh',0)}</Copy>}/>)}
   <Copy muted style={{fontSize:13}}>No automatic dual-cell multiplier. Capacity estimates are independent of Android's condition indicator.</Copy>
  </>:tab==='Charging'?<>
-  <Reading large label="Net battery power" value={number(live.batteryPowerW,' W',2)}/>
-  <Copy muted>{live.batteryStatus??'Status unavailable'} · {pct(live.batteryPercent)}</Copy>
+  <Surface><Reading large label="Reported battery power" value={number(live.batteryPowerW,' W',2)}/><BatteryLevel level={live.batteryPercent} charging={Boolean(live.plugged)}/><Copy muted style={{fontSize:12}}>{live.batteryStatus??'Status unavailable'} · Raw Android basis</Copy></Surface>
   <View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}><Reading label="Current" value={number(live.batteryMa,' mA',0)}/><Reading label="Voltage" value={number(live.batteryVoltage,' V',2)}/><Reading label="Temperature" value={number(live.batteryC,' °C')}/></View>
   <Copy muted style={{fontSize:13}}>Battery-side power is not wall-adapter output</Copy>
-  <Divider/><Heading>Charging curve</Heading><Graph points={history?.points??[]} metric="watts"/>
-  {item?<><Copy muted>{stamp(item.startWall)} · {item.state}</Copy><Metrics items={[...sessionMetrics(item,true),['Estimated time to 80% (recent session pace)',duration(chargeEta(item,live.batteryPercent,80,history?.points??[]))]]}/></>:<Copy muted>Enable tracking to record charging sessions</Copy>}
+  <Surface><Heading>Charging curve</Heading><Graph points={history?.points??[]} metric="watts"/></Surface>
+  {item?<><Copy muted>{stamp(item.startWall)} · {item.state}</Copy><Metrics items={[...sessionMetrics(item,true),['Estimated time to 80% (recent session pace)',duration(chargeEta(item,live.batteryPercent,80,history?.points??[]))]]}/></>:<Copy muted>{snapshot?.tracking?'Tracking active. Connect your charger to begin a charging session.':'Enable tracking in Settings to record charging sessions.'}</Copy>}
   {historySection()}
  </>:tab==='Usage'?<>
-  <Row title="Period" subtitle={usagePeriod==='session'?'Selected discharge session':usagePeriod} onPress={()=>showDialog('Usage period','Only fully tracked discharge intervals are included.',[...([['session','Discharge session'],['today','Today'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']] as const).map(([key,text])=>({text,onPress:()=>{setPeriodData(null);setUsagePeriod(key);}})),{text:'Cancel',style:'cancel'}],'menu')}/><Reading large label="Screen-on time (interactive)" value={usageItem?duration(usageItem.onMs):'Unavailable'}/>
+  <Row title="Period" subtitle={usagePeriod==='android'?'Android · since last charge':usagePeriod==='session'?'QTools · discharge session':usagePeriod} onPress={()=>showDialog('Usage period','Android accounting and QTools recordings are separate sources.',[...([['android','Android · since last charge'],['session','QTools · discharge session'],['today','Today'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']] as const).map(([key,text])=>({text,onPress:()=>{setPeriodData(null);setUsagePeriod(key);}})),{text:'Cancel',style:'cancel'}],'menu')}/>
+ {usagePeriod==='android'?<>{usage?<OSAccounting data={usage}/>:<Surface><Heading>Android battery usage</Heading><Copy muted>{usageLoading?'Reading system battery accounting…':'Read Android statistics to see usage before QTools tracking began.'}</Copy></Surface>}<ErrorText text={usageError}/><Action title={usageLoading?'Reading…':'Refresh Android statistics'} disabled={usageLoading} onPress={()=>setUsageRefresh(v=>v+1)}/>{usage?.readAt?<Copy muted style={{fontSize:12}}>Snapshot {stamp(usage.readAt)} · Cached for 60 seconds</Copy>:null}</>:<><Surface><Reading large label="Screen-on time (interactive)" value={usageItem?duration(usageItem.onMs):'Unavailable'}/>
   <Copy muted>{usageItem?(usagePeriod==='session'?'Discharge session · '+stamp(usageItem.startWall)+' · '+usageItem.state:'Only observed discharge intervals; missing and boundary periods excluded'):'Enable battery history in Settings'}</Copy>
   <Graph points={usagePoints} metric="level"/>
-  {usageItem?<Metrics items={sessionMetrics(usageItem,false)}/>:null}
-  <Divider/><Heading>Android battery accounting</Heading>
-  <Copy muted style={{fontSize:13}}>On-demand OS estimates. The accounting period may differ from the selected QTools session.</Copy>
-  <Action title="Read app consumption" disabled={busy} onPress={()=>void action(async()=>setUsage(JSON.parse(await native.appUsage()) as BatteryUsage))}/>
-  {usage?<><Copy muted>{usage.period}</Copy>{usage.available?usage.rows.slice().sort((a,b)=>b.mah-a.mah).slice(0,30).map(r=><Row key={r.uid} title={r.label??r.uid} subtitle={r.label?r.uid:undefined} tail={<Copy>{number(r.mah,' mAh',2)}</Copy>}/>):<Copy muted>No supported power accounting rows on this device</Copy>}</>:null}
+  {usageItem?<Metrics items={sessionMetrics(usageItem,false)}/>:null}</Surface></>}
   {historySection()}
  </>:tab==='Info'?<>
-  <Reading large label="Net battery power" value={number(live.batteryPowerW,' W',2)}/>
+  <Surface><Reading large label="Reported battery power" value={number(live.batteryPowerW,' W',2)}/><BatteryLevel level={live.batteryPercent} charging={Boolean(live.plugged)}/><Copy muted style={{fontSize:12}}>Raw Android voltage × current; whole-pack power not confirmed</Copy></Surface>
   <View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}><Reading label="Current" value={number(live.batteryMa,' mA',0)}/><Reading label="Voltage" value={number(live.batteryVoltage,' V',2)}/><Reading label="Temperature" value={number(live.batteryC,' °C')}/></View>
-  <Divider/><Heading>Specifications and sources</Heading>
+  {profile?<Surface><Heading>Device profile</Heading><Metrics items={ [['Model',profile.name],['Equivalent typical capacity',number(profile.typicalEquivalent,' mAh',0)],['Pack rated capacity',number(profile.ratedPack,' mAh',0)],['Nominal energy',number(profile.nominalWh,' Wh',2)],['OS accounting capacity',number(usage?.summary?.accountingCapacityMah,' mAh',0)]] }/><Copy muted style={{fontSize:12}}>Published specifications are separate from measured capacity.</Copy></Surface>:null}<Heading>Specifications and sources</Heading>
   {([['Technology','batteryTechnology',''],['Condition','batteryHealth',''],['Design capacity','batteryDesignMah',' mAh'],['Full capacity','batteryFullMah',' mAh'],['Charge counter','batteryChargeMah',' mAh'],['Cycle count','batteryCycles',''],['Design maximum voltage','batteryMaxVoltage',' V'],['Battery supply','batterySupply','']] as const).map(([label,key,unit])=>{const value=v[key]??live[key as keyof typeof live];return <Row key={key} title={label} subtitle={advanced?.sources?.[key]??(value==null?'Not exposed':'Android API')} tail={<Copy>{typeof value==='string'?value:number(value,unit,unit===' V'?2:0)}</Copy>}/>;})}
   <Heading>Thermal sensors</Heading>
   {(Array.isArray(v.thermalSensors)?v.thermalSensors:[]).slice(0,160).map((s:{name?:string;kind?:string;c?:number;source?:string},i:number)=><Row key={i} title={s.name??s.kind??'Sensor'} subtitle={s.source} tail={<Copy>{number(s.c,' °C')}</Copy>}/>)}
@@ -159,7 +178,7 @@ export function BatteryMonitorPage(){
  </>:<>
   <Heading>Tracking</Heading>
   <Copy muted style={{fontSize:13}}>Optional history recording. No background JavaScript or scheduled wakeup alarms.</Copy>
-  {([['off','Off','No history collection'],['efficient','Ultra efficient','Best-effort events while QTools process is available'],['continuous','Continuous','Foreground notification; may still be interrupted by Android'],['manual','Manual','Only while Battery Monitor is visible']] as [BatteryMode,string,string][]).map(([mode,label,subtitle])=><Row key={mode} title={label} subtitle={subtitle} disabled={busy||!options} onPress={()=>configure({mode})} tail={<Glyph name={options?.mode===mode?'check':'info'} color={options?.mode===mode?p.accent:p.muted}/>}/>)}
+  {([['off','Off','No history collection'],['efficient','Ultra efficient','Best-effort events while QTools process is available'],['continuous','Continuous','Foreground notification; may still be interrupted by Android'],['manual','Manual','Only while Battery Monitor is visible']] as [BatteryMode,string,string][]).map(([mode,label,subtitle])=><Pressable key={mode} accessibilityRole="radio" accessibilityState={{checked:options?.mode===mode,disabled:busy||!options}} disabled={busy||!options} onPress={()=>configure({mode})} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:48,paddingVertical:8}}><View style={{width:20,height:20,borderRadius:10,borderWidth:1.5,borderColor:options?.mode===mode?p.accent:p.muted,alignItems:'center',justifyContent:'center'}}>{options?.mode===mode?<View style={{width:10,height:10,borderRadius:5,backgroundColor:p.accent}}/>:null}</View><View style={{flex:1,gap:4}}><Copy>{label}</Copy><Copy muted style={{fontSize:12}}>{subtitle}</Copy></View></Pressable>)}
   {options?.mode==='continuous'&&!snapshot?.service?<Action title="Restart continuous tracking" disabled={busy} onPress={()=>configure({mode:'continuous'})}/>:null}
   <Divider/><Heading>Reminders</Heading>
   {options?<>
@@ -167,7 +186,7 @@ export function BatteryMonitorPage(){
    <Row title="Low battery reminder" subtitle={options.lowLimit+'% · tap to change'} onPress={()=>configure({lowLimit:options.lowLimit>=40?5:options.lowLimit+5})} tail={<ThemedSwitch accessibilityLabel="Low battery reminder" value={options.lowAlert} disabled={busy} onValueChange={lowAlert=>configure({lowAlert})}/>}/>
    <Row title="Temperature reminder" subtitle={options.tempLimit+' °C · tap to change'} onPress={()=>configure({tempLimit:options.tempLimit>=50?35:options.tempLimit+1})} tail={<ThemedSwitch accessibilityLabel="Temperature reminder" value={options.tempAlert} disabled={busy} onValueChange={tempAlert=>configure({tempAlert})}/>}/>
    <Copy muted>Reminders never change charging controls. Tracking must be active.</Copy>
-   <Divider/><Heading>Capacity reference</Heading><Copy muted style={{fontSize:13}}>Enter the known design capacity in the same cell or pack basis as Android's charge counter. Leave unset if uncertain.</Copy><Row title="Confirmed reference" tail={<Copy>{options.referenceMah?number(options.referenceMah,' mAh',0):'Unset'}</Copy>}/><TextInput accessibilityLabel="Design capacity reference in mAh" keyboardType="number-pad" value={reference} onChangeText={setReference} placeholder="500–30000 mAh" placeholderTextColor={p.muted} style={{minHeight:48,color:p.ink,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:8,padding:12}}/><Action title="Save reference" disabled={busy||!/^\d{3,5}$/.test(reference)||Number(reference)<500||Number(reference)>30000} onPress={()=>configure({referenceMah:Number(reference)})}/><Action title="Clear reference" disabled={busy||!options.referenceMah} onPress={()=>configure({referenceMah:0})}/>
+   <Divider/><Heading>Capacity reference</Heading><Copy muted style={{fontSize:13}}>Enter the known design capacity in the same cell or pack basis as Android's charge counter. Leave unset if uncertain.</Copy><Row title="Confirmed reference" tail={<Copy>{options.referenceMah?number(options.referenceMah,' mAh',0):'Unset'}</Copy>}/>{profile?<Action title="Use rated pack reference (3400 mAh)" disabled={busy} onPress={()=>showDialog('Confirm charge-counter basis','Use this only if the Android charge counter reports pack-basis mAh. Published pack reference is not measured health.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>configure({referenceMah:profile.ratedPack})}])}/>:null}<TextInput accessibilityLabel="Design capacity reference in mAh" keyboardType="number-pad" value={reference} onChangeText={setReference} placeholder="500–30000 mAh" placeholderTextColor={p.muted} style={{minHeight:48,color:p.ink,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:8,padding:12}}/><Action title="Save reference" disabled={busy||!/^\d{3,5}$/.test(reference)||Number(reference)<500||Number(reference)>30000} onPress={()=>configure({referenceMah:Number(reference)})}/><Action title="Clear reference" disabled={busy||!options.referenceMah} onPress={()=>configure({referenceMah:0})}/>
    <Divider/><Heading>Floating widget</Heading>
    <Row title="Show battery widget" subtitle="Power, charge level and temperature over other apps" tail={<ThemedSwitch accessibilityLabel="Floating battery widget" value={options.overlay===true} disabled={busy} onValueChange={value=>void action(async()=>{if(value&&!await native.requestOverlay()){setError('Grant overlay permission, then enable the widget again');return;}setSnapshot(JSON.parse(await native.configure(JSON.stringify({overlay:value}))) as BatterySnapshot);})}/>}/>
    <Copy muted style={{fontSize:13}}>The widget stops reading while the screen is off or locked. Uses a foreground notification.</Copy>

@@ -37,6 +37,7 @@ export function DesignProvider({children}:{children:React.ReactNode}){
  return <ThemeContext.Provider value={{p,prefs,quality,saveQuality,ready,reduce,error,save,tap,showDialog}}>{children}{dialog?<ThemedDialog request={dialog} onClose={action=>closeDialog(dialog,action)}/>:null}</ThemeContext.Provider>;
 }
 const paths:Record<string,string>={
+ clock:'M12 8v4l3 2 M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
  more:'M12 5 H12.1 M12 12 H12.1 M12 19 H12.1',
  About:'M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M12 11 V17 M12 7 H12.1',
  code:'M8 6 L2 12 L8 18 M16 6 L22 12 L16 18 M14 3 L10 21',

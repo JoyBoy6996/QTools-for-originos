@@ -2,12 +2,26 @@ export type BatteryTab='Health'|'Charging'|'Usage'|'Info'|'Settings';
 export type BatteryMode='off'|'efficient'|'continuous'|'manual';
 export type BatteryOptions={mode:BatteryMode;retention:number;chargeLimit:number;lowLimit:number;tempLimit:number;chargeAlert:boolean;lowAlert:boolean;tempAlert:boolean;overlay?:boolean;referenceMah?:number};
 export type LiveBattery={batteryPercent?:number|null;batteryMa?:number|null;batteryVoltage?:number|null;batteryC?:number|null;batteryPowerW?:number|null;batteryChargeMah?:number|null;batteryCycles?:number|null;batteryTechnology?:string|null;batteryHealth?:string|null;batteryStatus?:string|null;plugged?:number|null;interactive?:boolean;sampledAt?:number;wall?:number};
-export type BatterySnapshot={live:LiveBattery;options:BatteryOptions;tracking:boolean;service:boolean;error?:string|null};
+export type BatterySnapshot={live:LiveBattery;options:BatteryOptions;tracking:boolean;service:boolean;error?:string|null;deviceModel?:string;device?:string;brand?:string};
 export type BatterySession={id:string;plugged:number;startWall:number;endWall:number;startPct:number|null;endPct:number|null;startMah:number|null;endMah:number|null;onMs:number;offMs:number;sleepMs:number;onPct:number;offPct:number;pctCoverageMs:number;chargeMah:number;chargeCoverageMs:number;energyWh:number;powerMs:number;peakW:number|null;tempMax:number|null;state:string;estimate:number|null};
 export type BatteryPoint={elapsed:number;wall:number;level:number|null;watts:number|null;temp:number|null;screenOn:number;segment?:string};
 export type BatteryHistory={sessions:BatterySession[];selected:BatterySession|null;points:BatteryPoint[];pointLimit:number};
 export type BatteryEstimate={startWall:number;estimate:number};
-export type BatteryUsage={rows:{uid:string;label?:string;mah:number}[];period:string;available:boolean};
+export type BatteryOSSummary={batteryMs?:number;batteryAwakeMs?:number;offMs?:number;offAwakeMs?:number;screenOnMs?:number;dozeMs?:number;remainingMs?:number;osProjectedOnMs?:number;startClock?:string;dischargeMah?:number;onMah?:number;offMah?:number;lowerPct?:number;upperPct?:number;onPct?:number;offPct?:number;accountingCapacityMah?:number;computedMah?:number;actualMah?:number};
+export type BatteryUsage={rows:{uid:string;label?:string;packageName?:string;mah:number}[];period:string;available:boolean;summary?:BatteryOSSummary;components?:{name:string;mah:number}[];readAt?:number;omitted?:number};
+export function batteryProfile(snapshot:BatterySnapshot|null){
+ const id=snapshot?.deviceModel?.toUpperCase();
+ return id==='I2405'?{name:'iQOO Neo 10',typicalEquivalent:7000,ratedEquivalent:6800,typicalPack:3500,ratedPack:3400,nominalWh:26.95,source:'iQOO published specifications · I2405'}:null;
+}
+export function osUsage(s:BatteryOSSummary){
+ const off=finite(s.offMs)&&s.offMs>=0?s.offMs:null;
+ const awake=off!==null&&finite(s.offAwakeMs)&&s.offAwakeMs>=0&&s.offAwakeMs<=off?s.offAwakeMs:null;
+ const sleep=off!==null&&awake!==null?off-awake:null;
+ const on=finite(s.screenOnMs)&&s.screenOnMs>=0?s.screenOnMs:null;
+ const total=finite(s.batteryMs)&&s.batteryMs>0?s.batteryMs:null;
+ const onRate=rate(s.onPct,on),offRate=rate(s.offPct,off);
+ return {on,off,awake,sleep,total,onRate,offRate,sleepPercent:off&&sleep!==null?sleep*100/off:null,projectedOn:onRate&&onRate>0?360000000/onRate:null};
+}
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 export const number=(x:unknown,unit='',digits=1)=>finite(x)?x.toFixed(digits)+unit:'Unavailable';
 export function duration(ms:unknown){if(!finite(ms)||ms<0)return 'Unavailable';const minutes=Math.floor(ms/60000);return Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';}

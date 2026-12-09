@@ -14,3 +14,8 @@ assert.equal(chargeEta({state:'active',plugged:1},50,80,[{elapsed:0,level:45},{e
 assert.equal(chargeEta({state:'active',plugged:1},50,80,[{elapsed:0,level:49},{elapsed:1000,level:50}]),null);
 assert.equal(plot([{elapsed:0,level:80,screenOn:1,segment:'a'},{elapsed:1000,level:79,screenOn:0,segment:'b'}],'level').path.match(/ M /g).length,2);
 console.log('PASS: battery rates, sleep, energy coverage, capacity evidence, charge ETA and chart gaps');
+
+import {osUsage,batteryProfile} from '../src/BatteryModel.ts';
+const os=osUsage({batteryMs:60545752,offMs:41417209,offAwakeMs:6101569,screenOnMs:19128543,onPct:43,offPct:14});
+assert.equal(os.sleep,35315640);assert.ok(os.sleepPercent>85&&os.sleepPercent<86);assert.equal(osUsage({offMs:10,offAwakeMs:20}).sleep,null);
+assert.equal(batteryProfile({deviceModel:'I2405'}).ratedPack,3400);assert.equal(batteryProfile({deviceModel:'unknown'}),null);
