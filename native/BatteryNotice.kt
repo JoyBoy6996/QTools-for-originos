@@ -1,0 +1,78 @@
+package com.qtools.originos
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import org.json.JSONObject
+import java.util.Locale
+
+internal object BatteryNotice {
+    const val EXTRA="qtools.openBatteryMonitor"
+    const val FOREGROUND=7120
+    const val LIVE=7124
+    const val RETENTION_DAYS=50
+    const val DAY_MS=86400000L
+    data class Text(val title:String,val body:String)
+    private fun num(o:JSONObject?,key:String):Double?=o?.optDouble(key,Double.NaN)?.takeIf{it.isFinite()}
+    private fun format(v:Double,d:Int=0)=String.format(Locale.US,"%."+d+"f",v)
+    private fun time(ms:Double):String{
+        val min=(ms/60000).toLong()
+        return if(min>=60)"${min/60}h ${min%60}m" else "${min}m"
+    }
+    fun describe(raw:JSONObject,session:JSONObject?):Text{
+        val level=num(raw,"batteryPercent")?.takeIf{it in 0.0..100.0}
+        val temp=num(raw,"batteryC")?.takeIf{it in -30.0..100.0}
+        val current=num(raw,"batteryMa")
+        val power=num(raw,"batteryPowerW")
+        val plugged=(num(raw,"plugged")?:-1.0)>0
+        val status=raw.optString("batteryStatus","").takeIf{it in setOf("Charging","Discharging","Full","Not charging")}
+        val title=listOfNotNull(level?.let{format(it)+"%"},temp?.let{format(it,1)+"°C"},status).joinToString(" · ").ifEmpty{"Battery monitoring"}
+        val lines=mutableListOf<String>()
+        if(current!=null||power!=null)lines.add(listOfNotNull(current?.let{format(it)+" mA"},power?.let{format(it,2)+" W"}).joinToString(" · ")+" reported")
+        if(session!=null&&session.optInt("plugged",-1)==(if(plugged)1 else 0)){
+            val on=num(session,"onMs")?.takeIf{it>=0}
+            val off=num(session,"offMs")?.takeIf{it>=0}
+            val total=if(on!=null&&off!=null)on+off else null
+            val start=num(session,"startPct")
+            val end=num(session,"endPct")
+            if(plugged){
+                if(start!=null&&end!=null&&end>=start)lines.add("Charged: +"+format(end-start)+"%")
+                if(total!=null)lines.add("Charging time: "+time(total))
+            }else{
+                if(on!=null)lines.add("Screen on: "+time(on))
+                if(off!=null)lines.add("Screen off: "+time(off))
+                val sleep=num(session,"sleepMs")?.takeIf{off!=null&&it in 0.0..off}
+                if(sleep!=null&&off!=null&&off>0)lines.add("Deep sleep: "+time(sleep)+" ("+format(sleep*100/off)+"%) · Awake: "+time(off-sleep))
+                val covered=num(session,"pctCoverageMs")
+                if(total!=null&&total>0&&covered!=null&&covered>=total){
+                    val rates=listOfNotNull(
+                        num(session,"onPct")?.takeIf{on!=null&&on>=300000&&it>=0}?.let{"Active "+format(it*3600000/on!!,2)+"%/h"},
+                        num(session,"offPct")?.takeIf{off!=null&&off>=300000&&it>=0}?.let{"Idle "+format(it*3600000/off!!,2)+"%/h"})
+                    if(rates.isNotEmpty())lines.add(rates.joinToString(" · "))
+                }
+            }
+            lines.add("Current QTools session")
+        }
+        return Text(title,lines.joinToString("\n").ifEmpty{"Recording battery activity"})
+    }
+    fun build(context:Context,text:Text?,foreground:Boolean):Notification{
+        val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(NotificationChannel("qtools_battery_tracking","Battery monitoring",NotificationManager.IMPORTANCE_LOW).apply{setSound(null,null);enableVibration(false);setShowBadge(false)})
+        val open=context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply{
+            putExtra(EXTRA,true);addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }?.let{PendingIntent.getActivity(context,7120,it,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)}
+        val b=Notification.Builder(context,"qtools_battery_tracking")
+            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(text?.title?:"QTools battery monitor")
+            .setContentText(text?.body?.substringBefore('\n')?:"Monitoring enabled")
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+        if(text!=null)b.setStyle(Notification.BigTextStyle().bigText(text.body))
+        if(foreground){
+            val stop=PendingIntent.getService(context,7120,Intent(context,BatteryMonitorService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(Notification.Action.Builder(null,"Stop",stop).build())
+        }
+        return b.build()
+    }
+}

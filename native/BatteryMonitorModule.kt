@@ -30,7 +30,26 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
         if(closed){p.reject("CLOSED","Battery Monitor closed");return}
         if(!engine.post{try{p.resolve(work())}catch(e:Exception){p.reject("BATTERY",e)}})p.reject("CLOSED","Battery worker unavailable")
     }
-    @ReactMethod fun visible(value:Boolean,p:Promise)=submit(p){engine.setVisible(value);engine.snapshot().toString()}
+    @ReactMethod fun visible(value:Boolean,p:Promise)=submit(p){
+        engine.setVisible(value)
+        val snapshot=engine.snapshot()
+        val opts=snapshot.getJSONObject("options")
+        // Resume a previously enabled foreground service only on returning to the visible tool.
+        if(value&&!snapshot.optBoolean("service")&&(opts.optString("mode")=="continuous"||opts.optBoolean("overlay"))){
+            if(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){
+                try{val i=Intent(react,BatteryMonitorService::class.java);react.startForegroundService(i)}catch(_:Exception){}
+            }
+        }
+        snapshot.toString()
+    }
+    @ReactMethod fun consumeOpenBattery(p:Promise){
+        main.post{
+            val intent=currentActivity?.intent
+            val open=intent?.getBooleanExtra(BatteryNotice.EXTRA,false)==true
+            intent?.removeExtra(BatteryNotice.EXTRA)
+            p.resolve(open)
+        }
+    }
     @ReactMethod fun snapshot(p:Promise)=submit(p){engine.snapshot().toString()}
     @ReactMethod fun history(plugged:Boolean,id:String?,p:Promise)=submit(p){engine.history(plugged,id).toString()}
     @ReactMethod fun estimates(p:Promise)=submit(p){engine.estimates().toString()}
@@ -73,6 +92,9 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
     }
     private var restorePromise:Promise?=null
     private val events=object:com.facebook.react.bridge.BaseActivityEventListener(){
+        override fun onNewIntent(intent:Intent){
+            if(intent.getBooleanExtra(BatteryNotice.EXTRA,false))try{react.getJSModule(com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("qtools.openBattery",null)}catch(_:Exception){}
+        }
         override fun onActivityResult(activity:android.app.Activity,requestCode:Int,resultCode:Int,data:Intent?){
             if(requestCode!=7219)return
             val p=restorePromise?:return;restorePromise=null

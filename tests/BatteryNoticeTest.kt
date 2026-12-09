@@ -1,0 +1,25 @@
+package com.qtools.originos
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class BatteryNoticeTest{
+    @Test fun dischargeAndSleep(){
+        val raw=JSONObject().put("batteryPercent",38).put("batteryC",36.9).put("batteryMa",-250).put("batteryPowerW",-.95).put("plugged",0).put("batteryStatus","Discharging")
+        val s=JSONObject().put("plugged",0).put("onMs",3600000).put("offMs",3600000).put("sleepMs",2700000).put("pctCoverageMs",7200000).put("onPct",8).put("offPct",2)
+        val text=BatteryNotice.describe(raw,s)
+        assertEquals("38% · 36.9°C · Discharging",text.title)
+        assertTrue(text.body.contains("75%"));assertTrue(text.body.contains("Active 8.00%/h"));assertTrue(text.body.contains("Idle 2.00%/h"))
+        assertFalse(BatteryNotice.describe(raw,s.put("pctCoverageMs",0)).body.contains("Active"))
+        assertFalse(BatteryNotice.describe(raw,s.put("plugged",1)).body.contains("Screen on"))
+    }
+    @Test fun noInventedReadings(){
+        val text=BatteryNotice.describe(JSONObject(),null)
+        assertEquals("Battery monitoring",text.title);assertFalse(text.body.contains("0%"))
+        assertEquals(50,BatteryNotice.RETENTION_DAYS)
+    }
+    @Test fun charging(){
+        val text=BatteryNotice.describe(JSONObject().put("plugged",1).put("batteryStatus","Charging"),JSONObject().put("plugged",1).put("startPct",38).put("endPct",80).put("onMs",600000).put("offMs",900000))
+        assertTrue(text.body.contains("Charged: +42%"));assertTrue(text.body.contains("25m"));assertFalse(text.body.contains("Screen on"))
+    }
+}

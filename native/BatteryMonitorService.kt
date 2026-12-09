@@ -53,13 +53,7 @@ class BatteryMonitorService:Service(){
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action=="stop"){engine.stopServiceTracking();stopSelf();return START_NOT_STICKY}
         try{
-            val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(NotificationChannel("qtools_battery_tracking","Battery tracking",NotificationManager.IMPORTANCE_LOW))
-            val stop=PendingIntent.getService(this,7120,Intent(this,BatteryMonitorService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val open=packageManager.getLaunchIntentForPackage(packageName)?.let{PendingIntent.getActivity(this,7120,it,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)}
-            val notification=Notification.Builder(this,"qtools_battery_tracking").setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("QTools battery monitor").setContentText("Battery tracking or floating widget enabled").setOngoing(true)
-                .setContentIntent(open).addAction(Notification.Action.Builder(null,"Stop",stop).build()).build()
+            val notification=BatteryNotice.build(this,null,true)
             if(Build.VERSION.SDK_INT>=34)startForeground(7120,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)else startForeground(7120,notification)
             engine.setService(true);render()
         }catch(_:Exception){stopSelf()}

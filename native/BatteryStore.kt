@@ -97,10 +97,10 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         return a
     }
     fun throughput():JSONObject=readableDatabase.rawQuery("SELECT COALESCE(SUM(chargeMah),0) AS mah,COALESCE(SUM(chargeCoverageMs),0) AS coverageMs FROM sessions WHERE plugged=0 AND state!='imported'",null).use{it.moveToFirst();row(it)}
-    fun prune(days:Int){
+    fun prune(){
         val db=writableDatabase
-        if(days>0)db.delete("sessions","state!='active' AND endWall<?",arrayOf((System.currentTimeMillis()-days*86400000L).toString()))
-        // Bound completed history even with retention set to unlimited.
+        db.delete("sessions","state!='active' AND endWall<?",arrayOf((System.currentTimeMillis()-BatteryNotice.RETENTION_DAYS*BatteryNotice.DAY_MS).toString()))
+        // Additional storage bounds apply within the rolling retention window.
         db.execSQL("DELETE FROM sessions WHERE state!='active' AND id IN (SELECT id FROM sessions WHERE state!='active' ORDER BY startWall DESC LIMIT -1 OFFSET 2000)")
         // Drop oldest completed sessions only when the retained sample count is excessive.
         val count=db.rawQuery("SELECT COUNT(*) FROM points",null).use{it.moveToFirst();it.getLong(0)}
