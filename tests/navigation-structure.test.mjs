@@ -265,7 +265,7 @@ assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absol
 
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
-assert.ok(screens.includes("cards.map((card,i)")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+assert.ok(screens.includes("cards.slice().sort(")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 
 const hatchPanelRefined=read('src/HatchZipPanel.tsx');
 assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes('chooseDestination')&&hatchPanelRefined.includes('autoPlan.current!==planKey'));
