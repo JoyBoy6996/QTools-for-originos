@@ -19,3 +19,15 @@ import {osUsage,batteryProfile} from '../src/BatteryModel.ts';
 const os=osUsage({batteryMs:60545752,offMs:41417209,offAwakeMs:6101569,screenOnMs:19128543,onPct:43,offPct:14});
 assert.equal(os.sleep,35315640);assert.ok(os.sleepPercent>85&&os.sleepPercent<86);assert.equal(osUsage({offMs:10,offAwakeMs:20}).sleep,null);
 assert.equal(batteryProfile({deviceModel:'I2405'}).ratedPack,3400);assert.equal(batteryProfile({deviceModel:'unknown'}),null);
+
+import {consumptionShares,learnedHealth,sessionDrain,shortDuration} from '../src/BatteryModel.ts';
+const shares=consumptionShares([{mah:60},{mah:40},{mah:NaN},{mah:-5}]);
+assert.deepEqual(shares.map(x=>x.share),[60,40]);
+assert.equal(consumptionShares([{mah:0}])[0].share,null);
+assert.equal(learnedHealth(3300,0,null),null);
+const profile=batteryProfile({deviceModel:'I2405'});
+assert.deepEqual(learnedHealth(3300,3400,profile),{percent:100*3300/3400,capacity:6600,original:6800,equivalent:true});
+assert.equal(learnedHealth(3300,3400,null).capacity,3300);
+assert.equal(sessionDrain({onMs:3600000,offMs:3600000,onPct:8,offPct:2,pctCoverageMs:0}).active,null);
+assert.equal(sessionDrain({onMs:3600000,offMs:3600000,onPct:8,offPct:2,pctCoverageMs:7200000}).active,8);
+assert.equal(shortDuration(25000),'25s');

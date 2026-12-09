@@ -1,6 +1,6 @@
 export type BatteryTab='Health'|'Charging'|'Usage'|'Info'|'Settings';
 export type BatteryMode='off'|'efficient'|'continuous'|'manual';
-export type BatteryOptions={mode:BatteryMode;retention:number;chargeLimit:number;lowLimit:number;tempLimit:number;chargeAlert:boolean;lowAlert:boolean;tempAlert:boolean;overlay?:boolean;referenceMah?:number};
+export type BatteryOptions={mode:BatteryMode;notification?:boolean;overlay?:boolean;referenceMah?:number};
 export type LiveBattery={batteryPercent?:number|null;batteryMa?:number|null;batteryVoltage?:number|null;batteryC?:number|null;batteryPowerW?:number|null;batteryChargeMah?:number|null;batteryCycles?:number|null;batteryTechnology?:string|null;batteryHealth?:string|null;batteryStatus?:string|null;plugged?:number|null;interactive?:boolean;sampledAt?:number;wall?:number};
 export type BatterySnapshot={live:LiveBattery;options:BatteryOptions;tracking:boolean;service:boolean;error?:string|null;deviceModel?:string;device?:string;brand?:string};
 export type BatterySession={id:string;plugged:number;startWall:number;endWall:number;startPct:number|null;endPct:number|null;startMah:number|null;endMah:number|null;onMs:number;offMs:number;sleepMs:number;onPct:number;offPct:number;pctCoverageMs:number;chargeMah:number;chargeCoverageMs:number;energyWh:number;powerMs:number;peakW:number|null;tempMax:number|null;state:string;estimate:number|null};
@@ -25,6 +25,7 @@ export function osUsage(s:BatteryOSSummary){
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 export const number=(x:unknown,unit='',digits=1)=>finite(x)?x.toFixed(digits)+unit:'Unavailable';
 export function duration(ms:unknown){if(!finite(ms)||ms<0)return 'Unavailable';const minutes=Math.floor(ms/60000);return Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';}
+export function shortDuration(ms:unknown){if(!finite(ms)||ms<0)return '—';if(ms<60000)return Math.floor(ms/1000)+'s';if(ms<3600000)return Math.floor(ms/60000)+'m';return duration(ms);}
 export function rate(delta:unknown,ms:unknown){return finite(delta)&&delta>=0&&finite(ms)&&ms>=300000?delta*3600000/ms:null;}
 export function sleepShare(s:BatterySession){return s.offMs>0&&s.sleepMs>=0&&s.sleepMs<=s.offMs?s.sleepMs*100/s.offMs:null;}
 export function averagePower(s:BatterySession){return s.powerMs>0?s.energyWh*3600000/s.powerMs:null;}
@@ -59,4 +60,20 @@ export function chargeEta(session:BatterySession,level:unknown,target:number,poi
  const first=rows.find(p=>p.elapsed>=last.elapsed-15*60000);
  if(!first||!finite(first.level)||last.elapsed-first.elapsed<5*60000||last.level-first.level<3)return null;
  return (target-level)*(last.elapsed-first.elapsed)/(last.level-first.level);
+}
+
+/** Percentage of the returned estimates, never a percentage of battery charge. */
+export function consumptionShares<T extends {mah:number}>(rows:T[]){
+ const valid=rows.filter(r=>finite(r.mah)&&r.mah>=0);
+ const sum=valid.reduce((a,r)=>a+r.mah,0);
+ return valid.slice().sort((a,b)=>b.mah-a.mah).map(r=>({...r,share:sum>0&&finite(sum)?100*r.mah/sum:null}));
+}
+export function learnedHealth(estimate:unknown,reference:unknown,profile:ReturnType<typeof batteryProfile>){
+ if(!finite(estimate)||estimate<=0||!finite(reference)||reference<=0)return null;
+ const equivalent=profile!==null&&(reference===profile.ratedPack||reference===profile.typicalPack);
+ return {percent:100*estimate/reference,capacity:equivalent?estimate*2:estimate,original:equivalent?reference*2:reference,equivalent};
+}
+export function sessionDrain(s:BatterySession){
+ const total=s.onMs+s.offMs,covered=total>0&&s.pctCoverageMs>=total;
+ return {total,active:covered?rate(s.onPct,s.onMs):null,idle:covered?rate(s.offPct,s.offMs):null};
 }
