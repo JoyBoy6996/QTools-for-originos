@@ -1,0 +1,189 @@
+package com.qtools.originos
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import org.json.JSONObject
+
+/** Event-driven, app-process tracking. No wake locks, alarms or privileged background queries. */
+internal class BatteryEngine private constructor(private val context:Context){
+    companion object{
+        @Volatile private var instance:BatteryEngine?=null
+        fun get(context:Context):BatteryEngine=instance?:synchronized(this){instance?:BatteryEngine(context.applicationContext).also{instance=it}}
+    }
+    private val thread=HandlerThread("qtools-battery").apply{start()}
+    private val handler=Handler(thread.looper)
+    private val prefs=context.getSharedPreferences("qtools_battery",Context.MODE_PRIVATE)
+    private val store by lazy{BatteryStore(context).also{it.recover()}}
+    private var visible=false
+    private var service=false
+    private var registered=false
+    private var id:String?=null
+    private var previous:BatteryMath.Sample?=null
+    private var started=0L
+    private var lastPrune=0L
+    private var error:String?=null
+    private var chargeAlerted=false
+    private var tempAlerted=false
+    private var lowAlerted=false
+    private val mode get()=prefs.getString("mode","off")?:"off"
+    private val receiver=object:BroadcastReceiver(){
+        override fun onReceive(c:Context,i:Intent){
+            if(!registered)return
+            safely{capture(i.action!=Intent.ACTION_BATTERY_CHANGED)}
+        }
+    }
+    private val chargingTick=Runnable{safely{capture(true)}}
+    fun post(work:()->Unit):Boolean=handler.post{work()}
+    private fun safely(work:()->Unit){
+        try{work();error=null}catch(e:Exception){
+            error=e.message?.take(180)?:"Battery tracking failed"
+            handler.removeCallbacks(chargingTick)
+            if(registered){try{context.unregisterReceiver(receiver)}catch(_:Exception){};registered=false}
+            val old=id;id=null;previous=null
+            if(old!=null)try{store.finish(old,false)}catch(_:Exception){}
+        }
+    }
+    private fun requested()=when(mode){"efficient"->true;"continuous"->service;"manual"->visible;else->false}
+    private fun reconcile(){
+        if(requested()&&!registered){
+            store.recover()
+            val filter=IntentFilter().apply{
+                addAction(Intent.ACTION_BATTERY_CHANGED);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_POWER_CONNECTED);addAction(Intent.ACTION_POWER_DISCONNECTED)
+            }
+            @Suppress("DEPRECATION")
+            if(Build.VERSION.SDK_INT>=33)context.registerReceiver(receiver,filter,null,handler,Context.RECEIVER_NOT_EXPORTED)
+            else context.registerReceiver(receiver,filter,null,handler)
+            registered=true;capture(true)
+        }else if(!requested()&&registered){
+            try{capture(true)}finally{
+                registered=false;handler.removeCallbacks(chargingTick)
+                context.unregisterReceiver(receiver)
+                id?.let{store.finish(it,false)};id=null;previous=null
+            }
+        }
+    }
+    fun setVisible(value:Boolean){visible=value;safely{reconcile()}}
+    fun setService(value:Boolean){post{service=value;safely{reconcile()}}}
+    fun config(raw:JSONObject){
+        val next=raw.optString("mode",mode);require(next in setOf("off","efficient","continuous","manual"))
+        val retention=raw.optInt("retention",prefs.getInt("retention",90));require(retention in setOf(0,30,90,365))
+        val charge=raw.optInt("chargeLimit",prefs.getInt("chargeLimit",80));require(charge in 50..100)
+        val low=raw.optInt("lowLimit",prefs.getInt("lowLimit",20));require(low in 5..40)
+        val temp=raw.optInt("tempLimit",prefs.getInt("tempLimit",42));require(temp in 35..50)
+        check(prefs.edit().putString("mode",next).putInt("retention",retention).putInt("chargeLimit",charge).putInt("lowLimit",low).putInt("tempLimit",temp)
+            .putBoolean("chargeAlert",raw.optBoolean("chargeAlert",prefs.getBoolean("chargeAlert",false)))
+            .putBoolean("lowAlert",raw.optBoolean("lowAlert",prefs.getBoolean("lowAlert",false)))
+            .putBoolean("tempAlert",raw.optBoolean("tempAlert",prefs.getBoolean("tempAlert",false))).commit()){"Cannot save battery preferences"}
+        chargeAlerted=false;lowAlerted=false;tempAlerted=false
+        safely{reconcile();store.prune(retention)}
+        check(error==null){error?:"Cannot start battery tracking"}
+    }
+    private fun parse(j:JSONObject):BatteryMath.Sample?{
+        val plugged=j.optInt("plugged",-1);val on=j.opt("interactive") as? Boolean?:return null
+        if(plugged<0)return null
+        fun num(k:String)=j.optDouble(k,Double.NaN).takeIf{it.isFinite()}
+        return BatteryMath.Sample(j.getLong("sampledAt"),j.getLong("uptime"),j.getLong("wall"),j.optInt("batteryPercent",-1).takeIf{it in 0..100},
+            num("batteryChargeMah")?.takeIf{it in 0.0..30000.0},num("batteryPowerW")?.takeIf{kotlin.math.abs(it)<=300},num("batteryC")?.takeIf{it in -30.0..100.0},plugged>0,on)
+    }
+    private fun schedule(s:BatteryMath.Sample){
+        handler.removeCallbacks(chargingTick)
+        // Handler delays use uptime, and never wake a sleeping device.
+        if(registered&&s.plugged&&s.on)handler.postDelayed(chargingTick,30000)
+    }
+    private fun capture(force:Boolean){
+        val raw=BatteryReadings.read(context);val s=parse(raw)?:run{handler.removeCallbacks(chargingTick);id?.let{store.finish(it,false)};id=null;previous=null;return}
+        alerts(s)
+        val old=previous
+        if(old==null||id==null){id=store.begin(s);started=s.elapsed;previous=s;schedule(s)}
+        else if(old.plugged!=s.plugged){
+            // The power-transition event is not a sample of the old electrical state.
+            // Close at the last observed point rather than fabricate energy or charge.
+            store.finish(id!!,true);id=store.begin(s);started=s.elapsed;previous=s;schedule(s)
+        }else{
+            val changed=old.level!=s.level||old.on!=s.on
+            val elapsed=s.elapsed-old.elapsed
+            if(changed||force||s.plugged&&elapsed>=30000){
+                if(elapsed>0){
+                    val d=BatteryMath.delta(old,s)
+                    if(d==null){store.finish(id!!,false);id=store.begin(s);started=s.elapsed}
+                    else store.advance(id!!,s,d,s.elapsed-started)
+                    previous=s
+                }
+                schedule(s)
+            }
+        }
+        if(s.elapsed-lastPrune>=86400000L||lastPrune==0L){store.prune(prefs.getInt("retention",90));lastPrune=s.elapsed}
+    }
+    private fun alerts(s:BatteryMath.Sample){
+        if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return
+        val manager=context.getSystemService(NotificationManager::class.java)?:return
+        fun notify(code:Int,title:String,message:String){
+            manager.createNotificationChannel(NotificationChannel("qtools_battery_alerts","Battery reminders",NotificationManager.IMPORTANCE_DEFAULT))
+            manager.notify(code,Notification.Builder(context,"qtools_battery_alerts").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message).setAutoCancel(true).build())
+        }
+        val level=s.level
+        if(!s.plugged||level==null||level<prefs.getInt("chargeLimit",80))chargeAlerted=false
+        else if(prefs.getBoolean("chargeAlert",false)&&!chargeAlerted){notify(7121,"Charge reminder","Battery reached "+level+"%");chargeAlerted=true}
+        if(s.plugged||level==null||level>prefs.getInt("lowLimit",20))lowAlerted=false
+        else if(prefs.getBoolean("lowAlert",false)&&!lowAlerted){notify(7122,"Low battery","Battery at "+level+"%");lowAlerted=true}
+        val temp=s.temp
+        if(temp==null||temp<prefs.getInt("tempLimit",42)-1)tempAlerted=false
+        else if(temp>=prefs.getInt("tempLimit",42)&&prefs.getBoolean("tempAlert",false)&&!tempAlerted){notify(7123,"Battery temperature","Battery temperature "+temp+" °C");tempAlerted=true}
+    }
+    fun snapshot():JSONObject{
+        val raw=BatteryReadings.read(context,200)
+        val options=JSONObject().put("mode",mode).put("retention",prefs.getInt("retention",90)).put("chargeLimit",prefs.getInt("chargeLimit",80)).put("lowLimit",prefs.getInt("lowLimit",20)).put("tempLimit",prefs.getInt("tempLimit",42))
+            .put("chargeAlert",prefs.getBoolean("chargeAlert",false)).put("lowAlert",prefs.getBoolean("lowAlert",false)).put("tempAlert",prefs.getBoolean("tempAlert",false))
+        return JSONObject().put("live",raw).put("options",options).put("tracking",registered).put("service",service).put("error",error?:JSONObject.NULL)
+    }
+    fun history(plugged:Boolean,selected:String?):JSONObject{
+        if(registered)safely{capture(false)}
+        return store.history(plugged,selected)
+    }
+    fun estimates()=store.estimates()
+    fun clear(){check(!registered){"Disable tracking before clearing history"};store.clear()}
+    fun export(id:String,format:String):java.io.File{
+        val session=store.session(id)?:error("Session unavailable")
+        require(format in setOf("json","csv","pdf"))
+        val dir=java.io.File(context.cacheDir,"session_exports").apply{mkdirs()}
+        val file=java.io.File(dir,"Battery_"+java.util.UUID.randomUUID().toString().take(8)+"."+format)
+        try{
+            when(format){
+                "json"->file.bufferedWriter().use{w->
+                    w.write("{\"version\":1,\"session\":");w.write(session.toString());w.write(",\"points\":[")
+                    var first=true;store.exportRows(id){if(!first)w.write(",");first=false;w.write(it.toString())};w.write("]}")
+                }
+                "csv"->file.bufferedWriter().use{w->
+                    val fields=listOf("elapsed","wall","level","watts","temp","screenOn")
+                    w.appendLine(fields.joinToString(","));store.exportRows(id){r->w.appendLine(fields.joinToString(","){k->if(r.isNull(k))""else r.get(k).toString()})}
+                }
+                else->{
+                    val pdf=android.graphics.pdf.PdfDocument()
+                    try{
+                        val page=pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,1).create())
+                        val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.BLACK;textSize=18f}
+                        page.canvas.drawText("QTools · Battery session",32f,42f,paint);paint.textSize=12f
+                        var y=74f
+                        for(k in listOf("state","startPct","endPct","onMs","offMs","sleepMs","chargeMah","energyWh","powerMs","peakW","tempMax","estimate")){
+                            page.canvas.drawText(k+": "+(if(session.isNull(k))"Unavailable"else session.get(k).toString()),32f,y,paint);y+=24f
+                        }
+                        page.canvas.drawText("Energy reflects sampled coverage only.",32f,y+12,paint)
+                        pdf.finishPage(page);file.outputStream().use{pdf.writeTo(it)}
+                    }finally{pdf.close()}
+                }
+            }
+            return file
+        }catch(e:Exception){file.delete();throw e}
+    }
+}

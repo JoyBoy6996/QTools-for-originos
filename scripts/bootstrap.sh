@@ -116,7 +116,11 @@ refresh_receiver = '''        <receiver android:name="com.qtools.RefreshRateRece
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
 '''
+battery_service = '''        <service android:name="com.qtools.BatteryMonitorService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="false">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled battery and screen activity history tracking" />
+        </service>
+'''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
-p.write_text(s.replace(closing_tag, provider + overlay + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + overlay + battery_service + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
 PY
