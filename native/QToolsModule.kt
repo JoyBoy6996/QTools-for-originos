@@ -347,7 +347,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private val providerStatusBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     // Only the metrics worker touches this cache; Home reuses recent processor samples.
     private var processorSample:JSONObject?=null
-    private fun readHardware(group:String):JSONObject=hardware.snapshot(group).also{if(group=="processor")processorSample=it}
+    private var batterySample:JSONObject?=null
+    private fun readHardware(group:String):JSONObject=hardware.snapshot(group).also{if(group=="processor")processorSample=it else if(group=="battery")batterySample=it}
     private val telemetry = SessionTelemetry()
     private var telemetryTask: ScheduledFuture<*>? = null
     private var metadataPackage=""
@@ -392,7 +393,10 @@ internal class QToolsRuntime private constructor(private val context: android.co
 
     fun hardwareDetails(group: String, promise: Promise) {
         try { metricsWorker.execute {
-            try { promise.resolve(readHardware(group).toString()) }
+            try {
+                val cached=if(group=="battery")batterySample?.takeIf{SystemClock.elapsedRealtime()-it.optLong("sampledAt",-10000L) in 0L..1000L}else null
+                promise.resolve((cached?:readHardware(group)).toString())
+            }
             catch(error:Exception) { promise.reject("HARDWARE",error) }
         } } catch(error:Exception) { promise.reject("CLOSED",error) }
     }

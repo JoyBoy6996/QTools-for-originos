@@ -75,6 +75,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     fun setVisible(value:Boolean){visible=value;safely{reconcile()}}
     fun setService(value:Boolean){post{service=value;safely{reconcile()}}}
+    fun stopServiceTracking(){post{safely{config(JSONObject().put("mode","off").put("overlay",false))}}}
     fun config(raw:JSONObject){
         val next=raw.optString("mode",mode);require(next in setOf("off","efficient","continuous","manual"))
         val retention=raw.optInt("retention",prefs.getInt("retention",90));require(retention in setOf(0,30,90,365))
@@ -84,7 +85,8 @@ internal class BatteryEngine private constructor(private val context:Context){
         check(prefs.edit().putString("mode",next).putInt("retention",retention).putInt("chargeLimit",charge).putInt("lowLimit",low).putInt("tempLimit",temp)
             .putBoolean("chargeAlert",raw.optBoolean("chargeAlert",prefs.getBoolean("chargeAlert",false)))
             .putBoolean("lowAlert",raw.optBoolean("lowAlert",prefs.getBoolean("lowAlert",false)))
-            .putBoolean("tempAlert",raw.optBoolean("tempAlert",prefs.getBoolean("tempAlert",false))).commit()){"Cannot save battery preferences"}
+            .putBoolean("tempAlert",raw.optBoolean("tempAlert",prefs.getBoolean("tempAlert",false)))
+            .putBoolean("overlay",raw.optBoolean("overlay",prefs.getBoolean("overlay",false))).commit()){"Cannot save battery preferences"}
         chargeAlerted=false;lowAlerted=false;tempAlerted=false
         safely{reconcile();store.prune(retention)}
         check(error==null){error?:"Cannot start battery tracking"}
@@ -115,7 +117,7 @@ internal class BatteryEngine private constructor(private val context:Context){
             val elapsed=s.elapsed-old.elapsed
             if(changed||force||s.plugged&&elapsed>=30000){
                 if(elapsed>0){
-                    val d=BatteryMath.delta(old,s)
+                    val d=BatteryMath.delta(old,s).takeIf{kotlin.math.abs((s.wall-old.wall)-elapsed)<=60000L}
                     if(d==null){store.finish(id!!,false);id=store.begin(s);started=s.elapsed}
                     else store.advance(id!!,s,d,s.elapsed-started)
                     previous=s
@@ -144,11 +146,11 @@ internal class BatteryEngine private constructor(private val context:Context){
     fun snapshot():JSONObject{
         val raw=BatteryReadings.read(context,200)
         val options=JSONObject().put("mode",mode).put("retention",prefs.getInt("retention",90)).put("chargeLimit",prefs.getInt("chargeLimit",80)).put("lowLimit",prefs.getInt("lowLimit",20)).put("tempLimit",prefs.getInt("tempLimit",42))
-            .put("chargeAlert",prefs.getBoolean("chargeAlert",false)).put("lowAlert",prefs.getBoolean("lowAlert",false)).put("tempAlert",prefs.getBoolean("tempAlert",false))
+            .put("chargeAlert",prefs.getBoolean("chargeAlert",false)).put("lowAlert",prefs.getBoolean("lowAlert",false)).put("tempAlert",prefs.getBoolean("tempAlert",false)).put("overlay",prefs.getBoolean("overlay",false))
         return JSONObject().put("live",raw).put("options",options).put("tracking",registered).put("service",service).put("error",error?:JSONObject.NULL)
     }
     fun history(plugged:Boolean,selected:String?):JSONObject{
-        if(registered)safely{capture(false)}
+        if(registered&&visible)safely{capture(true)}
         return store.history(plugged,selected)
     }
     fun estimates()=store.estimates()

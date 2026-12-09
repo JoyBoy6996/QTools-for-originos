@@ -32,15 +32,33 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
     @ReactMethod fun history(plugged:Boolean,id:String?,p:Promise)=submit(p){engine.history(plugged,id).toString()}
     @ReactMethod fun estimates(p:Promise)=submit(p){engine.estimates().toString()}
     @ReactMethod fun configure(raw:String,p:Promise){
+        if(closed){p.reject("CLOSED","Battery Monitor closed");return}
         try{
-            val config=JSONObject(raw);val mode=config.optString("mode")
-            if(mode=="continuous"){
-                check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Battery Monitor before starting background tracking"}
-                val intent=Intent(react,BatteryMonitorService::class.java)
-                if(Build.VERSION.SDK_INT>=26)react.startForegroundService(intent)else react.startService(intent)
-            }else if(mode.isNotBlank())react.stopService(Intent(react,BatteryMonitorService::class.java))
-            submit(p){engine.config(config);engine.snapshot().toString()}
+            val config=JSONObject(raw)
+            if(!engine.post{
+                try{
+                    val prior=engine.snapshot().getJSONObject("options")
+                    val mode=config.optString("mode",prior.getString("mode"))
+                    val overlay=config.optBoolean("overlay",prior.optBoolean("overlay",false))
+                    val needs=mode=="continuous"||overlay
+                    if(needs)check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Battery Monitor before starting the service"}
+                    if(overlay)check(android.provider.Settings.canDrawOverlays(react)){"Allow display over other apps first"}
+                    engine.config(config)
+                    val intent=Intent(react,BatteryMonitorService::class.java)
+                    if(needs){
+                        if(Build.VERSION.SDK_INT>=26)react.startForegroundService(intent)else react.startService(intent)
+                    }else react.stopService(intent)
+                    p.resolve(engine.snapshot().toString())
+                }catch(e:Exception){p.reject("BATTERY_CONFIG",e)}
+            })p.reject("CLOSED","Battery worker unavailable")
         }catch(e:Exception){p.reject("BATTERY_CONFIG",e)}
+    }
+    @ReactMethod fun requestOverlay(p:Promise){
+        try{
+            if(android.provider.Settings.canDrawOverlays(react)){p.resolve(true);return}
+            val activity=currentActivity?:error("Open Battery Monitor first")
+            main.post{try{activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+react.packageName)));p.resolve(false)}catch(e:Exception){p.reject("BATTERY_OVERLAY",e)}}
+        }catch(e:Exception){p.reject("BATTERY_OVERLAY",e)}
     }
     @ReactMethod fun clear(p:Promise)=submit(p){engine.clear();true}
     @ReactMethod fun export(id:String,format:String,p:Promise)=submit(p){
@@ -57,7 +75,11 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             try{
                 check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Battery Monitor first"}
                 check(android.os.Process.myUid()/100000==0){"Owner profile required"}
-                val raw=if(DaemonProvider.selected(react))DaemonClient(react).call("battery.usage",timeoutOverrideMs=8000)else access.get().usage()
+                val raw=if(DaemonProvider.selected(react)){
+                    val client=DaemonClient(react);val capabilities=client.status(2500).optJSONArray("capabilities")?:JSONArray()
+                    check((0 until capabilities.length()).any{capabilities.optString(it)=="Battery Monitor"}){"Restart QTools Domain to load Battery Monitor support"}
+                    client.call("battery.usage",timeoutOverrideMs=8000)
+                }else access.get().usage()
                 val data=JSONObject(raw);val rows=data.getJSONArray("rows")
                 @Suppress("DEPRECATION")
                 val apps=react.packageManager.getInstalledApplications(0).groupBy{it.uid}
