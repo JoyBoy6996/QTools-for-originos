@@ -10,7 +10,7 @@ internal object ReportFpsTimeline {
         val coverageMs:Double?=null,val segment:Long?=null,val valid:Boolean=true,val packageName:String?=null)
     fun detailed(item:JSONObject):Boolean{
         val through=item.optInt("detailThrough",-1)
-        return item.optInt("detailVersion") in 1..2&&item.optJSONArray("fpsDetail")!=null&&through>=0&&
+        return item.optInt("detailVersion") in 1..2&&item.optJSONArray("fpsDetail")!=null&&through in 0..RecordingTimeline.detailLimit(item.optInt("detailVersion"))&&
             through==item.optInt("detailStoredThrough",-2)&&item.optLong("recordingElapsedMs",Long.MAX_VALUE)<=item.optLong("detailLimitMs",0)
     }
     fun resolution(item:JSONObject):String=when{

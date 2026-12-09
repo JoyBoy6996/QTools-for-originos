@@ -3,7 +3,7 @@ package com.qtools.originos
 import java.util.TreeMap
 import kotlin.math.sqrt
 
-/** One-second windows indexed by elapsed realtime. Only sealed windows are transferred.
+/** 1s or 250ms windows indexed by elapsed realtime. Only sealed windows are transferred.
  * At most two hours of detail; full-session summary continues beyond the detail cap.
  * Unknown or mixed-source windows are retained for frame-time inspection but excluded
  * from sampled FPS statistics. All raw interval statistics remain independent. */
@@ -71,7 +71,7 @@ internal class RecordingTimeline(private val widthMs:Long=1000L,private val reta
     private fun seal(){
         val b=open?:return
         if(retain&&b.index<limit)sealed[b.index.toInt()]=b.point()
-        if((widthMs==1000L)&&b.valid()){
+        if(b.valid()){
             val fps=b.count*1e9/b.ns
             n++;val delta=fps-mean;mean+=delta/n;m2+=delta*(fps-mean)
             minimum=minimum?.let{minOf(it,fps)}?:fps

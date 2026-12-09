@@ -58,6 +58,22 @@ class VisualReportTest {
         item.put("detailStoredThrough",1)
         assertEquals(1,VisualReport.Data(item).fps(false)!!.points.size)
     }
+    @Test fun fineDetailExportsUseCorrectTimeAndPeak(){
+        val item=legacy().put("detailVersion",2).put("detailThrough",40).put("detailStoredThrough",40).put("detailLimitMs",7200000)
+            .put("fpsDetail",JSONArray().put(JSONArray(listOf(0,15,250,16,17,0,250,250,0,true)))
+                .put(JSONArray(listOf(1,5,250,16,100,250,500,250,0,true)))
+                .put(JSONArray(listOf(3,15,250,16,17,750,1000,250,1,true))))
+        val points=ReportFpsTimeline.points(item)
+        assertEquals(listOf(0L,250L,750L),points.map{it.start})
+        assertEquals(500L,points[1].end)
+        assertEquals(20.0,points[1].fps,0.001)
+        assertEquals(100.0,points[1].peakMs,0.001)
+        assertTrue(ReportFpsTimeline.resolution(item).contains("250ms"))
+        assertEquals(100.0,VisualReport.Data(item).fps(true)!!.points[1].max,0.001)
+        item.put("detailStoredThrough",2)
+        assertFalse(ReportFpsTimeline.detailed(item))
+        assertEquals(1,ReportFpsTimeline.points(item).size)
+    }
     @Test fun paginationKeepsEveryBlockAndBounds(){
         val h=listOf(84f,51f,106f,208f,208f,208f,208f,208f,208f,390f,67f)
         val pages=VisualReport.paginate(h)

@@ -45,3 +45,9 @@ assert.equal(fpsSeries(fine,true).points[1].max,100);
 assert.equal(pointAt(fpsSeries(fine),625),undefined);
 assert.equal(renderRuns(fpsSeries(fine),{start:0,end:1000},1).length,2);
 assert.equal(fpsSeries({...fine,detailStoredThrough:2}).points[0].avg,60);
+
+assert.equal(hasDetailedFps({...fine,detailThrough:28801,detailStoredThrough:28801}),false);
+assert.equal(hasDetailedFps({...fine,detailThrough:-1,detailStoredThrough:-1}),false);
+const fineLong={...fps,points:Array.from({length:28800},(_,i)=>({start:i*250,end:(i+1)*250,avg:i===12345?8:120,min:i===12345?8:120,max:i===12345?8:120,count:30,segment:0}))};
+const reduced=renderRuns(fineLong,{start:0,end:7200000},100).flat();
+assert.ok(reduced.some(p=>p.avg===8));assert.ok(reduced.length<=600);

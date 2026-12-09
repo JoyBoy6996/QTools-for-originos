@@ -69,7 +69,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
          const linked=i>0;
          if(spikes){const l=x(Math.max(window.start,point.start)),r=x(Math.min(window.end,point.end)),base=y(0,s.unit);fill+=' M'+l+' '+base+' V'+yy+' H'+r+' V'+base+' Z';extrema+=' M'+xx.toFixed(2)+' '+yy.toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);}
          else {d+=(linked?' L':' M')+xx.toFixed(2)+' '+yy.toFixed(2);
-           if(showRange&&point.max>point.min)extrema+=' M'+xx.toFixed(2)+' '+y(point.min,s.unit).toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);
+           if((showRange||(exclusiveOverlay&&s.unit!=='FPS'))&&point.max>point.min)extrema+=' M'+xx.toFixed(2)+' '+y(point.min,s.unit).toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);
            if(!linked)dots.push({x:xx,y:yy});}
        }
        const value=cursor==null?undefined:pointAt(s,cursor);

@@ -6,7 +6,7 @@ internal object PresentationParser {
         val result=ArrayList<Long>(128)
         var ordered=true
         for(line in raw.lineSequence().drop(1)){
-            val tokens=java.util.StringTokenizer(line)
+            val tokens=java.util.StringTokenizer(line.trim()," \t\n\r\u000B\u000C")
             if(tokens.countTokens()!=3)continue
             tokens.nextToken()
             val stamp=tokens.nextToken().toLongOrNull()?:continue

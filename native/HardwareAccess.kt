@@ -114,7 +114,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         val interval=when(group){"processor"->2000L;"storage"->5000L;else->1000L}
         val cached=publicCache[group]
         val publicMetrics=if(cached==null||now-cached.first>=interval){
-            api.snapshot(false,group=="battery",group=="network").also { publicCache[group]=now to it }
+            api.snapshot(false,group=="battery",group=="network",group).also { publicCache[group]=now to it }
         }else cached.second
         val result=direct.collect(group)
         val values=result.getJSONObject("values");val sources=result.getJSONObject("sources");val statuses=result.getJSONObject("status")

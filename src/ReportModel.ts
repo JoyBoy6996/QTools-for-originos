@@ -24,7 +24,7 @@ function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:s
 }
 function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,colors[i%colors.length]);}
 export function hasDetailedFps(s:ReportSession):boolean{
- return (s.detailVersion===1||s.detailVersion===2)&&Array.isArray(s.fpsDetail)&&finite(s.detailThrough)&&s.detailThrough===s.detailStoredThrough&&finite(s.detailLimitMs)&&elapsed(s)<=s.detailLimitMs;
+ return (s.detailVersion===1||s.detailVersion===2)&&Array.isArray(s.fpsDetail)&&finite(s.detailThrough)&&Number.isInteger(s.detailThrough)&&s.detailThrough>=0&&s.detailThrough<=(s.detailVersion===2?28800:7200)&&s.detailThrough===s.detailStoredThrough&&finite(s.detailLimitMs)&&elapsed(s)<=s.detailLimitMs;
 }
 export function fpsResolution(s:ReportSession):string{
  return hasDetailedFps(s)?(s.detailVersion===2?'250ms':'1s')+' samples · ≥80% coverage':(s.detailVersion===1||s.detailVersion===2)?'Compact history · detail unavailable or limit exceeded':(finite(s.bucketMs)?s.bucketMs/1000+'s':'Legacy')+' recorded buckets';

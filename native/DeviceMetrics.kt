@@ -36,16 +36,17 @@ internal class DeviceMetrics(private val context: Context) {
         return (100.0 * (1.0 - (idle-old.second).toDouble()/(total-old.first))).coerceIn(0.0,100.0)
     }
 
-    fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false, includeNetwork: Boolean = true): JSONObject {
+    fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false, includeNetwork: Boolean = true,group:String?=null): JSONObject {
         val j = JSONObject()
         fun put(key: String, value: Any?) { j.put(key,value ?: JSONObject.NULL) }
+        require(group==null||group in setOf("processor","memory","storage","battery","display","network"))
+        if(group==null||group=="battery"){
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val manager = context.getSystemService(BatteryManager::class.java)
         val temp = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
         val current = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         val level = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val power = context.getSystemService(PowerManager::class.java)
-        val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
         put("batteryC",temp?.takeIf { it != Int.MIN_VALUE }?.let { it/10.0 })
         put("batteryMa",current?.takeIf { it != Int.MIN_VALUE }?.let { it/1000.0 })
         put("batteryPercent",level?.takeIf { it in 0..100 })
@@ -83,9 +84,13 @@ internal class DeviceMetrics(private val context: Context) {
             }
             put("thermalHeadroom",headroom?.toDouble())
         }
+        }
+        if(group==null||group=="display"){
+        val display=context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
         put("dashboardDisplayHz",display?.refreshRate?.toDouble())
         put("resolution",display?.mode?.let { "${it.physicalWidth} × ${it.physicalHeight}" })
-        if(includeProcessor) {
+        }
+        if(includeProcessor&&(group==null||group=="processor")) {
         put("cpuUsage",cpuUsage())
         put("cpuCores",Runtime.getRuntime().availableProcessors())
         val frequencies = (0 until Runtime.getRuntime().availableProcessors().coerceAtMost(32)).mapNotNull {
@@ -93,20 +98,27 @@ internal class DeviceMetrics(private val context: Context) {
         }
         put("cpuFrequency",frequencies.maxOrNull()?.let { it/1000.0 })
         }
+        if(group==null||group=="memory"){
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memory)
         put("ramTotal",memory.totalMem.takeIf { it>0 }?.let { it/1073741824.0 })
         put("ramUsed",memory.totalMem.takeIf { it>0 }?.let { (it-memory.availMem).coerceAtLeast(0)/1073741824.0 })
         put("ramLow",memory.lowMemory)
         put("ramThreshold",memory.threshold.takeIf { it>0 }?.div(1073741824.0))
+        }
+        if(group==null||group=="storage"){
         val storage = StatFs(context.filesDir.absolutePath)
         put("storageTotal",storage.totalBytes/1073741824.0)
         put("storageUsed",(storage.totalBytes-storage.availableBytes)/1073741824.0)
         put("storageAvailable",storage.availableBytes/1073741824.0)
-        put("uptimeSeconds",SystemClock.elapsedRealtime()/1000)
+        }
+        if(group==null||group=="display")put("uptimeSeconds",SystemClock.elapsedRealtime()/1000)
+        if(group==null||group=="processor"||group=="display"){
         put("device",Build.MANUFACTURER + " " + Build.MODEL)
         put("os","Android " + Build.VERSION.RELEASE)
         put("soc",if(Build.VERSION.SDK_INT>=31) Build.SOC_MANUFACTURER+" "+Build.SOC_MODEL else Build.HARDWARE)
+        }
+        if(group==null||group=="network"){
         val conn = context.getSystemService(ConnectivityManager::class.java)
         val caps = conn?.getNetworkCapabilities(conn.activeNetwork)
         put("connection",when {
@@ -125,6 +137,7 @@ internal class DeviceMetrics(private val context: Context) {
             put("rxKBps",(rx-old.first).toDouble()/(now-old.third))
             put("txKBps",(tx-old.second).toDouble()/(now-old.third))
         } else { put("rxKBps",null); put("txKBps",null) }
+        }
         }
         return j
     }
