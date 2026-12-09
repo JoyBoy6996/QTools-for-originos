@@ -28,6 +28,14 @@ class BatteryMathTest{
         assertNull(BatteryMath.refreshDelay(false,true))
         assertNull(BatteryMath.refreshDelay(true,false))
     }
+    @Test fun fractionalDrainAndFallback(){
+        val d=BatteryMath.drain(810000.0,0.0,true,40.0,true,3400.0)
+        assertEquals("counter",d.source);assertEquals(5.2287581699,d.rate!!,0.0001)
+        assertEquals("No 1% drop",BatteryMath.drain(810000.0,0.0,true,40.0,true,null).reason)
+        assertEquals("No 1% drop",BatteryMath.drain(810000.0,0.0,true,40.0,false,3400.0).reason)
+        assertEquals("Learning",BatteryMath.drain(0.0,0.0,true,0.0,true,3400.0).reason)
+        assertEquals("Insufficient data",BatteryMath.drain(810000.0,0.0,false,40.0,false,3400.0).reason)
+    }
     @Test fun capacity(){
         assertNull(BatteryMath.capacity(null,80,1200.0,4800.0))
         assertEquals(6000.0,BatteryMath.capacity(20,80,1200.0,4800.0)!!,0.001)

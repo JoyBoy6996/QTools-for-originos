@@ -3,7 +3,7 @@ export type BatteryMode='off'|'continuous';
 export type BatteryOptions={mode:BatteryMode;overlay?:boolean;referenceMah?:number};
 export type LiveBattery={batteryPercent?:number|null;batteryMa?:number|null;batteryVoltage?:number|null;batteryC?:number|null;batteryPowerW?:number|null;batteryChargeMah?:number|null;batteryCycles?:number|null;batteryTechnology?:string|null;batteryHealth?:string|null;batteryStatus?:string|null;plugged?:number|null;interactive?:boolean;sampledAt?:number;wall?:number};
 export type BatterySnapshot={live:LiveBattery;options:BatteryOptions;tracking:boolean;service:boolean;notificationsAllowed?:boolean;error?:string|null;deviceModel?:string;device?:string;brand?:string};
-export type BatterySession={id:string;plugged:number;startWall:number;endWall:number;startPct:number|null;endPct:number|null;startMah:number|null;endMah:number|null;onMs:number;offMs:number;sleepMs:number;onPct:number;offPct:number;pctCoverageMs:number;chargeMah:number;chargeCoverageMs:number;energyWh:number;powerMs:number;peakW:number|null;tempMax:number|null;state:string;estimate:number|null};
+export type BatterySession={id:string;plugged:number;startWall:number;endWall:number;startPct:number|null;endPct:number|null;startMah:number|null;endMah:number|null;onMs:number;offMs:number;sleepMs:number;onPct:number;offPct:number;pctCoverageMs:number;chargeMah:number;chargeCoverageMs:number;onChargeMah?:number;offChargeMah?:number;onChargeMs?:number;offChargeMs?:number;energyWh:number;powerMs:number;peakW:number|null;tempMax:number|null;state:string;estimate:number|null};
 export type BatteryPoint={elapsed:number;wall:number;level:number|null;watts:number|null;temp:number|null;screenOn:number;segment?:string};
 export type BatteryHistory={sessions:BatterySession[];selected:BatterySession|null;points:BatteryPoint[];pointLimit:number};
 export type BatteryEstimate={startWall:number;estimate:number};
@@ -25,7 +25,7 @@ export function osUsage(s:BatteryOSSummary){
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 export const number=(x:unknown,unit='',digits=1)=>finite(x)?x.toFixed(digits)+unit:'Unavailable';
 export function duration(ms:unknown){if(!finite(ms)||ms<0)return 'Unavailable';const minutes=Math.floor(ms/60000);return Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';}
-export function shortDuration(ms:unknown){if(!finite(ms)||ms<0)return '—';if(ms<60000)return Math.floor(ms/1000)+'s';if(ms<3600000)return Math.floor(ms/60000)+'m';return duration(ms);}
+export function shortDuration(ms:unknown){if(!finite(ms)||ms<0)return '—';if(ms>0&&ms<1000)return '<1s';if(ms<60000)return Math.floor(ms/1000)+'s';if(ms<3600000)return Math.floor(ms/60000)+'m';return duration(ms);}
 export function rate(delta:unknown,ms:unknown){return finite(delta)&&delta>=0&&finite(ms)&&ms>=300000?delta*3600000/ms:null;}
 export function sleepShare(s:BatterySession){return s.offMs>0&&s.sleepMs>=0&&s.sleepMs<=s.offMs?s.sleepMs*100/s.offMs:null;}
 export function averagePower(s:BatterySession){return s.powerMs>0?s.energyWh*3600000/s.powerMs:null;}
@@ -73,7 +73,24 @@ export function learnedHealth(estimate:unknown,reference:unknown,profile:ReturnT
  const equivalent=profile!==null&&(reference===profile.ratedPack||reference===profile.typicalPack);
  return {percent:100*estimate/reference,capacity:equivalent?estimate*2:estimate,original:equivalent?reference*2:reference,equivalent};
 }
-export function sessionDrain(s:BatterySession){
- const total=s.onMs+s.offMs,covered=total>0&&s.pctCoverageMs>=total;
- return {total,active:covered?rate(s.onPct,s.onMs):null,idle:covered?rate(s.offPct,s.offMs):null};
+export type DrainReading={rate:number|null;reason:string;source?:'counter'|'level'};
+export function drainReading(ms:unknown,pct:unknown,pctCovered:boolean,mah:unknown,chargeCovered:boolean,reference:unknown):DrainReading{
+ if(!finite(ms)||ms<300000)return {rate:null,reason:'Learning'};
+ if(finite(reference)&&reference>=500&&reference<=30000&&chargeCovered&&finite(mah)&&mah>=0){
+  const value=100*mah/reference*3600000/ms;
+  if(finite(value)&&value>=0&&value<=100)return value>0?{rate:value,reason:'Estimated',source:'counter'}:{rate:null,reason:'No counter change',source:'counter'};
+ }
+ if(!pctCovered||!finite(pct)||pct<0)return {rate:null,reason:'Insufficient data'};
+ if(pct===0)return {rate:null,reason:'No 1% drop',source:'level'};
+ const value=pct*3600000/ms;
+ return finite(value)?{rate:value,reason:'Observed',source:'level'}:{rate:null,reason:'Insufficient data'};
 }
+export function drainLabel(d:DrainReading|null|undefined){return d?(d.rate===null?d.reason:(d.source==='counter'?'~':'')+d.rate.toFixed(2)+'%/h'):'Learning';}
+export function sessionDrain(s:BatterySession,reference?:number){
+ const total=s.onMs+s.offMs,covered=total>0&&s.pctCoverageMs>=total;
+ const on=drainReading(s.onMs,s.onPct,covered,s.onChargeMah,finite(s.onChargeMs)&&s.onChargeMs>=s.onMs,reference);
+ const off=drainReading(s.offMs,s.offPct,covered,s.offChargeMah,finite(s.offChargeMs)&&s.offChargeMs>=s.offMs,reference);
+ return {total,active:on.rate,idle:off.rate,on,off};
+}
+export function etaLabel(ms:unknown){return finite(ms)&&ms>0?'~'+Math.ceil(ms/60000)+' min':'Learning';}
+

@@ -19,6 +19,19 @@ internal object BatteryMath {
         if(startPct==null||endPct==null||startMah==null||endMah==null||startPct !in 0..100||endPct !in 0..100||endPct-startPct<20||startMah<0||endMah<=startMah)return null
         return ((endMah-startMah)*100/(endPct-startPct)).takeIf{it.isFinite()&&it in 500.0..30000.0}
     }
+    data class Drain(val rate:Double?,val reason:String,val source:String?=null)
+    /** Never infer fractional percentage from an instantaneous current sample. */
+    fun drain(ms:Double?,pct:Double?,pctCovered:Boolean,mah:Double?,chargeCovered:Boolean,reference:Double?):Drain{
+        if(ms==null||!ms.isFinite()||ms<300000)return Drain(null,"Learning")
+        if(reference!=null&&reference.isFinite()&&reference in 500.0..30000.0&&chargeCovered&&mah!=null&&mah.isFinite()&&mah>=0){
+            val value=100*mah/reference*3600000/ms
+            if(value.isFinite()&&value in 0.0..100.0)return if(value>0)Drain(value,"Estimated","counter")else Drain(null,"No counter change","counter")
+        }
+        if(!pctCovered||pct==null||!pct.isFinite()||pct<0)return Drain(null,"Insufficient data")
+        if(pct==0.0)return Drain(null,"No 1% drop","level")
+        val value=pct*3600000/ms
+        return if(value.isFinite())Drain(value,"Observed","level")else Drain(null,"Insufficient data")
+    }
     fun monitoringMode(saved:String?)=if(saved in setOf("efficient","manual","continuous"))"continuous" else "off"
     fun refreshDelay(interactive:Boolean,registered:Boolean):Long?=if(interactive&&registered)30000L else null
     const val RETENTION_DAYS=50

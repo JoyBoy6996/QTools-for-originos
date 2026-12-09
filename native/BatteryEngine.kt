@@ -146,9 +146,10 @@ internal class BatteryEngine private constructor(private val context:Context){
             val now=android.os.SystemClock.elapsedRealtime()
             if(!force&&lastNotice!=Long.MIN_VALUE&&now-lastNotice<30000)return
             val sample=if(rich)raw?:BatteryReadings.read(context,200)else null
-            val row=if(rich)id?.let{store.session(it)}else null
+            val reference=prefs.getInt("referenceMah",0)
+            val row=if(rich)id?.let{store.session(it)}?.let{store.addDrainCounters(it,reference)}else null
             val eta=if(sample!=null&&row?.optInt("plugged")==1&&sample.optString("batteryStatus")=="Charging")id?.let{store.chargeEta(it,sample.optInt("batteryPercent",-1))}else null
-            val text=sample?.let{BatteryNotice.describe(it,row,eta)}
+            val text=sample?.let{BatteryNotice.describe(it,row,eta,reference.toDouble())}
             val signature=service.toString()+":"+text?.title+":"+text?.body
             if(signature==noticeSignature&&!force)return
             if(service)notificationManager.cancel(BatteryNotice.LIVE)
@@ -165,7 +166,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     fun history(plugged:Boolean,selected:String?):JSONObject{
         if(registered&&visible)safely{capture(true)}
-        return store.history(plugged,selected)
+        return store.history(plugged,selected,prefs.getInt("referenceMah",0))
     }
     fun period(key:String):JSONObject{
         require(key in setOf("today","24h","7d","30d"))

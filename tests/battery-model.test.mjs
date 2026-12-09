@@ -35,3 +35,12 @@ assert.equal(shortDuration(25000),'25s');
 assert.equal(learnedHealth(6800,3400,profile),null);
 assert.equal(chargeEta({state:'active',plugged:1},50,101,[{elapsed:0,level:45},{elapsed:300000,level:50}]),null);
 assert.equal(chargeEta({state:'active',plugged:1},50,80,[{elapsed:0,level:45},{elapsed:350000,level:49},{elapsed:300000,level:50}]),null);
+
+import {drainReading,drainLabel,etaLabel} from '../src/BatteryModel.ts';
+assert.equal(drainLabel(drainReading(810000,0,true,40,true,3400)),'~5.23%/h');
+assert.equal(drainLabel(drainReading(810000,0,true,40,true,null)),'No 1% drop');
+assert.equal(drainLabel(drainReading(810000,0,true,40,false,3400)),'No 1% drop');
+assert.equal(drainLabel(drainReading(0,0,true,0,true,3400)),'Learning');
+assert.equal(drainLabel(drainReading(810000,0,false,40,false,3400)),'Insufficient data');
+assert.equal(etaLabel(1910000),'~32 min');
+assert.equal(shortDuration(200),'<1s');

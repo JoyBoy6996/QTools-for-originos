@@ -9,8 +9,8 @@ class BatteryNoticeTest{
         val s=JSONObject().put("plugged",0).put("onMs",3600000).put("offMs",3600000).put("sleepMs",2700000).put("pctCoverageMs",7200000).put("onPct",8).put("offPct",2)
         val text=BatteryNotice.describe(raw,s)
         assertEquals("38% · 36.9°C · Discharging",text.title)
-        assertTrue(text.body.contains("75%"));assertTrue(text.body.contains("Active 8.00%/h"));assertTrue(text.body.contains("Idle 2.00%/h"))
-        assertFalse(BatteryNotice.describe(raw,s.put("pctCoverageMs",0)).body.contains("Active"))
+        assertTrue(text.body.contains("75%"));assertTrue(text.body.contains("Active drain: 8.00%/h"));assertTrue(text.body.contains("Idle drain: 2.00%/h"))
+        assertTrue(BatteryNotice.describe(raw,s.put("pctCoverageMs",0)).body.contains("Active drain: Insufficient data"))
         assertFalse(BatteryNotice.describe(raw,s.put("plugged",1)).body.contains("Screen on"))
     }
     @Test fun shortIntervalsAndCoverage(){
@@ -19,9 +19,18 @@ class BatteryNoticeTest{
         val text=BatteryNotice.describe(raw,session)
         assertTrue(text.body.contains("Screen on: 14s (0%)"))
         assertTrue(text.body.contains("Screen off: 6s (0%)"))
-        assertFalse(text.body.contains("Active "))
+        assertTrue(text.body.contains("Active drain: Learning"));assertTrue(text.body.contains("Idle drain: Learning"))
         assertTrue(text.body.contains("Awake: 4s"))
         assertFalse(BatteryNotice.describe(raw,session.put("pctCoverageMs",0)).body.contains("Screen on: 14s (0%)"))
+    }
+    @Test fun flatLevelIsNotZeroDrain(){
+        val raw=JSONObject().put("plugged",0).put("batteryPercent",40)
+        val s=JSONObject().put("plugged",0).put("onMs",810000).put("offMs",0).put("onPct",0).put("offPct",0).put("pctCoverageMs",810000).put("onChargeMah",40).put("onChargeMs",810000)
+        assertTrue(BatteryNotice.describe(raw,s).body.contains("Active drain: No 1% drop"))
+        val refined=BatteryNotice.describe(raw,s,reference=3400.0).body
+        assertTrue(refined.contains("Active drain: ~5.23%/h"))
+        assertTrue(refined.contains("Idle drain: Learning"))
+        assertFalse(refined.contains("Awake: 0s (100%)"))
     }
     @Test fun noInventedReadings(){
         val text=BatteryNotice.describe(JSONObject(),null)
