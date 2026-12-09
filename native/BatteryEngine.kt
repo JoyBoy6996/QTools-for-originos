@@ -78,8 +78,9 @@ internal class BatteryEngine private constructor(private val context:Context){
     private fun maintenance(){
         if(!migrated){
             prefs.edit().remove("retention").remove("chargeAlert").remove("lowAlert").remove("tempAlert").remove("chargeLimit").remove("lowLimit").remove("tempLimit").apply()
-            for(code in 7121..7123)notificationManager.cancel(code)
-            notificationManager.deleteNotificationChannel("qtools_battery_alerts")
+            try{for(code in 7121..7123)notificationManager.cancel(code)
+                if(Build.VERSION.SDK_INT>=26)notificationManager.deleteNotificationChannel("qtools_battery_alerts")
+            }catch(_:Exception){}
             migrated=true
         }
         val now=android.os.SystemClock.elapsedRealtime()

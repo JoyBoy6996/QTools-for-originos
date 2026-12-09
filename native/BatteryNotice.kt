@@ -15,7 +15,7 @@ internal object BatteryNotice {
     const val LIVE=7124
     const val RETENTION_DAYS=BatteryMath.RETENTION_DAYS
     const val DAY_MS=86400000L
-    data class Text(val title:String,val body:String)
+    data class Text(val title:String,val body:String,val wall:Long?=null)
     private fun num(o:JSONObject?,key:String):Double?=o?.optDouble(key,Double.NaN)?.takeIf{it.isFinite()}
     private fun format(v:Double,d:Int=0)=String.format(Locale.US,"%."+d+"f",v)
     private fun time(ms:Double):String{
@@ -57,7 +57,7 @@ internal object BatteryNotice {
             }
             lines.add("Current QTools session")
         }
-        return Text(title,lines.joinToString("\n").ifEmpty{"Recording battery activity"})
+        return Text(title,lines.joinToString("\n").ifEmpty{"Recording battery activity"},num(raw,"wall")?.takeIf{it>0}?.toLong())
     }
     fun build(context:Context,text:Text?,foreground:Boolean):Notification{
         val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -68,7 +68,8 @@ internal object BatteryNotice {
         val b=Notification.Builder(context,"qtools_battery_tracking")
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging).setContentTitle(text?.title?:"QTools battery monitor")
             .setContentText(text?.body?.substringBefore('\n')?:"Monitoring enabled")
-            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(text?.wall!=null)
+        text?.wall?.let{b.setWhen(it)}
         if(text!=null)b.setStyle(Notification.BigTextStyle().bigText(text.body))
         if(foreground){
             val stop=PendingIntent.getService(context,7120,Intent(context,BatteryMonitorService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

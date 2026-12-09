@@ -37,7 +37,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
         // Resume a previously enabled foreground service only on returning to the visible tool.
         if(value&&!snapshot.optBoolean("service")&&(opts.optString("mode")=="continuous"||opts.optBoolean("overlay"))){
             if(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){
-                try{val i=Intent(react,BatteryMonitorService::class.java);react.startForegroundService(i)}catch(_:Exception){}
+                try{val i=Intent(react,BatteryMonitorService::class.java);if(Build.VERSION.SDK_INT>=26)react.startForegroundService(i)else react.startService(i)}catch(_:Exception){}
             }
         }
         snapshot.toString()
@@ -71,7 +71,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
                     engine.config(config)
                     val intent=Intent(react,BatteryMonitorService::class.java)
                     if(needs){
-                        if(!engine.snapshot().optBoolean("service")||config.has("overlay"))react.startForegroundService(intent)
+                        if(!engine.snapshot().optBoolean("service")||config.has("overlay")){if(Build.VERSION.SDK_INT>=26)react.startForegroundService(intent)else react.startService(intent)}
                     }else react.stopService(intent)
                     p.resolve(engine.snapshot().toString())
                 }catch(e:Exception){p.reject("BATTERY_CONFIG",e)}
