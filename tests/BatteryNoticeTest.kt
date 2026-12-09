@@ -13,6 +13,16 @@ class BatteryNoticeTest{
         assertFalse(BatteryNotice.describe(raw,s.put("pctCoverageMs",0)).body.contains("Active"))
         assertFalse(BatteryNotice.describe(raw,s.put("plugged",1)).body.contains("Screen on"))
     }
+    @Test fun shortIntervalsAndCoverage(){
+        val raw=JSONObject().put("plugged",0).put("batteryPercent",21)
+        val session=JSONObject().put("plugged",0).put("onMs",14000).put("offMs",6000).put("sleepMs",2000).put("onPct",0).put("offPct",0).put("pctCoverageMs",20000)
+        val text=BatteryNotice.describe(raw,session)
+        assertTrue(text.body.contains("Screen on: 14s (0%)"))
+        assertTrue(text.body.contains("Screen off: 6s (0%)"))
+        assertFalse(text.body.contains("Active "))
+        assertTrue(text.body.contains("Awake: 4s"))
+        assertFalse(BatteryNotice.describe(raw,session.put("pctCoverageMs",0)).body.contains("Screen on: 14s (0%)"))
+    }
     @Test fun noInventedReadings(){
         val text=BatteryNotice.describe(JSONObject(),null)
         assertEquals("Battery monitoring",text.title);assertFalse(text.body.contains("0%"))

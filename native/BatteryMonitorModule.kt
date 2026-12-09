@@ -35,7 +35,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
         val snapshot=engine.snapshot()
         val opts=snapshot.getJSONObject("options")
         // Resume a previously enabled foreground service only on returning to the visible tool.
-        if(value&&!snapshot.optBoolean("service")&&(opts.optString("mode")=="continuous"||opts.optBoolean("overlay"))){
+        if(value&&!snapshot.optBoolean("service")&&opts.optString("mode")=="continuous"){
             if(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){
                 try{val i=Intent(react,BatteryMonitorService::class.java);if(Build.VERSION.SDK_INT>=26)react.startForegroundService(i)else react.startService(i)}catch(_:Exception){}
             }
@@ -62,16 +62,20 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             if(!engine.post{
                 try{
                     val prior=engine.snapshot().getJSONObject("options")
-                    val mode=config.optString("mode",prior.getString("mode"))
-                    val overlay=config.optBoolean("overlay",prior.optBoolean("overlay",false))
-                    require(mode in setOf("off","efficient","continuous","manual"))
-                    val needs=mode=="continuous"||overlay
+                    val requested=config.optString("mode",prior.getString("mode"))
+                    require(requested in setOf("off","efficient","continuous","manual"))
+                    val mode=BatteryMath.monitoringMode(requested)
+                    val overlay=mode=="continuous"&&config.optBoolean("overlay",prior.optBoolean("overlay",false))
+                    val needs=mode=="continuous"
+                    if(config.optBoolean("overlay",false))check(needs){"Enable battery monitoring first"}
                     if(needs)check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Battery Monitor before starting the service"}
                     if(overlay)check(android.provider.Settings.canDrawOverlays(react)){"Allow display over other apps first"}
                     engine.config(config)
                     val intent=Intent(react,BatteryMonitorService::class.java)
                     if(needs){
-                        if(!engine.snapshot().optBoolean("service")||config.has("overlay")){if(Build.VERSION.SDK_INT>=26)react.startForegroundService(intent)else react.startService(intent)}
+                        try{if(!engine.snapshot().optBoolean("service")||config.has("overlay")){if(Build.VERSION.SDK_INT>=26)react.startForegroundService(intent)else react.startService(intent)}}catch(e:Exception){
+                            engine.config(JSONObject().put("mode","off").put("overlay",false));throw e
+                        }
                     }else react.stopService(intent)
                     p.resolve(engine.snapshot().toString())
                 }catch(e:Exception){p.reject("BATTERY_CONFIG",e)}
@@ -104,7 +108,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             submit(p){engine.restore(uri)}
         }
     }
-    override fun initialize(){super.initialize();react.addActivityEventListener(events);if(react.getSharedPreferences("qtools_battery",android.content.Context.MODE_PRIVATE).getString("mode","off")=="efficient")engine.post{engine.setVisible(false)}}
+    override fun initialize(){super.initialize();react.addActivityEventListener(events);}
     @ReactMethod fun restore(p:Promise){
         main.post{
             try{

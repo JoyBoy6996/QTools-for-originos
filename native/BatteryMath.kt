@@ -19,6 +19,8 @@ internal object BatteryMath {
         if(startPct==null||endPct==null||startMah==null||endMah==null||startPct !in 0..100||endPct !in 0..100||endPct-startPct<20||startMah<0||endMah<=startMah)return null
         return ((endMah-startMah)*100/(endPct-startPct)).takeIf{it.isFinite()&&it in 500.0..30000.0}
     }
+    fun monitoringMode(saved:String?)=if(saved in setOf("efficient","manual","continuous"))"continuous" else "off"
+    fun refreshDelay(interactive:Boolean,registered:Boolean):Long?=if(interactive&&registered)30000L else null
     const val RETENTION_DAYS=50
     fun retentionCutoff(now:Long):Long=now-RETENTION_DAYS*86400000L
     /** Recent observed charging pace, not a guarantee about the final taper. */

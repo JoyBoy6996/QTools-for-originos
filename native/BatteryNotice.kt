@@ -19,8 +19,9 @@ internal object BatteryNotice {
     private fun num(o:JSONObject?,key:String):Double?=o?.optDouble(key,Double.NaN)?.takeIf{it.isFinite()}
     private fun format(v:Double,d:Int=0)=String.format(Locale.US,"%."+d+"f",v)
     private fun time(ms:Double):String{
-        val min=(ms/60000).toLong()
-        return if(min>=60)"${min/60}h ${min%60}m" else "${min}m"
+        val seconds=(ms/1000).toLong()
+        val min=seconds/60
+        return if(min>=60)"${min/60}h ${min%60}m" else if(min>0)"${min}m ${seconds%60}s" else "${seconds}s"
     }
     fun describe(raw:JSONObject,session:JSONObject?,eta:Long?=null):Text{
         val level=num(raw,"batteryPercent")?.takeIf{it in 0.0..100.0}
@@ -43,12 +44,13 @@ internal object BatteryNotice {
                 if(total!=null)lines.add("Charging time: "+time(total))
                 if(eta!=null&&eta>0)lines.add("Estimated time to full: "+time(eta.toDouble()))
             }else{
-                if(on!=null)lines.add("Screen on: "+time(on))
-                if(off!=null)lines.add("Screen off: "+time(off))
-                val sleep=num(session,"sleepMs")?.takeIf{off!=null&&it in 0.0..off}
-                if(sleep!=null&&off!=null&&off>0)lines.add("Deep sleep: "+time(sleep)+" ("+format(sleep*100/off)+"%) · Awake: "+time(off-sleep))
                 val covered=num(session,"pctCoverageMs")
-                if(total!=null&&total>0&&covered!=null&&covered>=total){
+                val pctKnown=total!=null&&total>0&&covered!=null&&covered>=total
+                if(on!=null)lines.add("Screen on: "+time(on)+(if(pctKnown)num(session,"onPct")?.let{" ("+format(it)+"%)"}?:"" else ""))
+                if(off!=null)lines.add("Screen off: "+time(off)+(if(pctKnown)num(session,"offPct")?.let{" ("+format(it)+"%)"}?:"" else ""))
+                val sleep=num(session,"sleepMs")?.takeIf{off!=null&&it in 0.0..off}
+                if(sleep!=null&&off!=null&&off>0){lines.add("Deep sleep: "+time(sleep)+" ("+format(sleep*100/off)+"%)");lines.add("Awake: "+time(off-sleep)+" ("+format((off-sleep)*100/off)+"%)")}
+                if(pctKnown){
                     val rates=listOfNotNull(
                         num(session,"onPct")?.takeIf{on!=null&&on>=300000&&it>=0}?.let{"Active "+format(it*3600000/on!!,2)+"%/h"},
                         num(session,"offPct")?.takeIf{off!=null&&off>=300000&&it>=0}?.let{"Idle "+format(it*3600000/off!!,2)+"%/h"})
@@ -57,7 +59,7 @@ internal object BatteryNotice {
             }
             lines.add("Current QTools session")
         }
-        return Text(title,lines.joinToString("\n").ifEmpty{"Recording battery activity"},num(raw,"wall")?.takeIf{it>0}?.toLong())
+        return Text(title,lines.joinToString("\n").ifEmpty{"Waiting for battery samples"},num(raw,"wall")?.takeIf{it>0}?.toLong())
     }
     fun build(context:Context,text:Text?,foreground:Boolean):Notification{
         val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -67,7 +69,7 @@ internal object BatteryNotice {
         }?.let{PendingIntent.getActivity(context,7120,it,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)}
         val b=Notification.Builder(context,"qtools_battery_tracking")
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging).setContentTitle(text?.title?:"QTools battery monitor")
-            .setContentText(text?.body?.substringBefore('\n')?:"Monitoring enabled")
+            .setContentText(text?.body?.substringBefore('\n')?:"Starting battery monitoring")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(text?.wall!=null)
         text?.wall?.let{b.setWhen(it)}
         if(text!=null)b.setStyle(Notification.BigTextStyle().bigText(text.body))

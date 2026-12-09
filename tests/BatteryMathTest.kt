@@ -21,6 +21,13 @@ class BatteryMathTest{
         assertNull(BatteryMath.chargeEta(listOf(0L to 45,300000L to 50),53,100))
         assertNull(BatteryMath.chargeEta(listOf(0L to 45,350000L to 49,300000L to 50),50,100))
     }
+    @Test fun monitoringMigrationAndRefresh(){
+        for(mode in listOf("efficient","manual","continuous"))assertEquals("continuous",BatteryMath.monitoringMode(mode))
+        for(mode in listOf("off",null,"unknown"))assertEquals("off",BatteryMath.monitoringMode(mode))
+        assertEquals(30000L,BatteryMath.refreshDelay(true,true))
+        assertNull(BatteryMath.refreshDelay(false,true))
+        assertNull(BatteryMath.refreshDelay(true,false))
+    }
     @Test fun capacity(){
         assertNull(BatteryMath.capacity(null,80,1200.0,4800.0))
         assertEquals(6000.0,BatteryMath.capacity(20,80,1200.0,4800.0)!!,0.001)

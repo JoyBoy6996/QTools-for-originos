@@ -51,15 +51,16 @@ class BatteryMonitorService:Service(){
         receiverRegistered=true
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
-        if(intent?.action=="stop"){engine.stopServiceTracking();stopSelf();return START_NOT_STICKY}
+        if(intent?.action=="stop"){engine.stopServiceTracking{handler.post{stopSelfResult(startId)}};return START_NOT_STICKY}
+        if(BatteryMath.monitoringMode(prefs.getString("mode","off"))=="off"){stopSelfResult(startId);return START_NOT_STICKY}
         try{
             val notification=BatteryNotice.build(this,null,true)
             if(Build.VERSION.SDK_INT>=34)startForeground(7120,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)else startForeground(7120,notification)
             engine.setService(true);render()
-        }catch(_:Exception){stopSelf()}
-        return START_NOT_STICKY
+        }catch(_:Exception){stopSelfResult(startId);return START_NOT_STICKY}
+        return START_STICKY
     }
-    private fun allowed()=!destroyed&&Build.VERSION.SDK_INT>=26&&prefs.getBoolean("overlay",false)&&Settings.canDrawOverlays(this)&&
+    private fun allowed()=!destroyed&&Build.VERSION.SDK_INT>=26&&BatteryMath.monitoringMode(prefs.getString("mode","off"))=="continuous"&&prefs.getBoolean("overlay",false)&&Settings.canDrawOverlays(this)&&
         (getSystemService(POWER_SERVICE) as PowerManager).isInteractive&&!(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
     private fun remove(){
         handler.removeCallbacks(tick)
