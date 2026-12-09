@@ -44,6 +44,10 @@ class BatteryNoticeTest{
         assertTrue(body.contains("Idle drain: 2.00%/h"))
         assertFalse(body.contains("Current QTools session"))
     }
+    @Test fun unknownPlugStateNeverInventsSession(){
+        val s=JSONObject().put("plugged",0).put("onMs",1000).put("offMs",0)
+        assertFalse(BatteryNotice.describe(JSONObject(),s).body.contains("Screen on"))
+    }
     @Test fun charging(){
         val text=BatteryNotice.describe(JSONObject().put("plugged",1).put("batteryStatus","Charging"),JSONObject().put("plugged",1).put("startPct",38).put("endPct",80).put("onMs",600000).put("offMs",900000))
         assertTrue(text.body.contains("Charged: +42%"));assertFalse(text.body.contains("Estimated time to full"));assertTrue(text.body.contains("25m"));assertFalse(text.body.contains("Screen on"))

@@ -33,7 +33,7 @@ export function BatteryMonitorPage(){
  const [snapshot,setSnapshot]=useState<BatterySnapshot|null>(null),[history,setHistory]=useState<BatteryHistory|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  const changing=useRef(false),flight=useRef(false),active=focused&&foreground;
  const enabled=snapshot?.options.mode==='continuous';
- const back=useCallback(()=>{setError('');setPage(v=>v==='session'?'history':'home');},[]);
+ const back=useCallback(()=>{setError('');setHistory(null);setPage(v=>v==='session'?'history':'home');},[]);
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>setForeground(s==='active'));return()=>sub.remove();},[]);
  useEffect(()=>{navigation.setOptions({title:page==='home'?'Battery Monitor':page==='session'?'Session details':charging?'Charging history':'Discharge history',headerLeft:page==='home'?undefined:()=> <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={back} style={{minWidth:48,minHeight:48,justifyContent:'center'}}><Glyph name="back" color={p.ink}/></Pressable>});},[navigation,page,charging,back,p.ink]);
  useEffect(()=>{if(!focused||page==='home')return;const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});return()=>sub.remove();},[focused,page,back]);
@@ -76,18 +76,18 @@ export function BatteryMonitorPage(){
    ListEmptyComponent={<Copy muted>{history?'No sessions recorded yet':'Loading sessions…'}</Copy>}
    renderItem={({item:s,index})=><View>
     {index===0||new Date(history!.sessions[index-1].startWall).toDateString()!==new Date(s.startWall).toDateString()?<Copy muted style={{fontSize:12,paddingTop:16,paddingBottom:8}}>{new Date(s.startWall).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</Copy>:null}
-    <Pressable accessibilityRole="button" onPress={()=>{setSelected(s.id);setPage('session');}} style={{minHeight:64,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:12}}>
+    <Pressable accessibilityRole="button" onPress={()=>{setSelected(s.id);setHistory(null);setPage('session');}} style={{minHeight:64,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:12}}>
      <View style={{flex:1,gap:4}}><Copy style={{fontSize:16,fontVariant:['tabular-nums']}}>{pct(s.startPct)} → {pct(s.endPct)}</Copy><Copy muted style={{fontSize:12}}>{new Date(s.startWall).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})} · {status(s)}</Copy></View>
      <Copy muted style={{fontVariant:['tabular-nums']}}>{shortDuration(s.onMs+s.offMs)}</Copy><Glyph name="next" size={16} color={p.muted}/>
     </Pressable><Divider/>
    </View>}/>;
  if(page==='session'){
-   const s=history?.selected?.id===selected?history.selected:null;
+   const s=history&&history.selected&&history.selected.id===selected?history.selected:null;
    return <ScrollView contentContainerStyle={{...padding,gap:16}}>
     {s?<><Surface style={{padding:20,gap:12}}><Copy muted>{charging?'Charging session':'Discharge session'}</Copy><Copy style={{fontSize:32,color:p.accent,fontWeight:'500',fontVariant:['tabular-nums']}}>{pct(s.startPct)} → {pct(s.endPct)}</Copy><Copy muted style={{fontSize:12}}>{stamp(s.startWall)} · {status(s)}</Copy><Divider/><Summary body={s.summary??'Session statistics unavailable'}/></Surface>
      {s.state==='interrupted'?<Copy muted>Only recorded intervals are included. Unobserved time is not estimated.</Copy>:null}
      <Copy muted style={{fontSize:12}}>Drain is an observed battery-level rate, not a precise power measurement. Screen time is device interactive time.</Copy>
-    </>:<Copy muted>{error||'Loading session…'}</Copy>}
+    </>:<Copy muted>{error||(history?'Session no longer available':'Loading session…')}</Copy>}
    </ScrollView>;
  }
  return <ScrollView contentContainerStyle={{...padding,gap:20}}>
@@ -101,9 +101,9 @@ export function BatteryMonitorPage(){
   <Surface style={{padding:20,gap:12}}>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12}}><Copy muted>{snapshot?.live.batteryStatus??'Battery'}</Copy><View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{height:8,width:8,borderRadius:4,backgroundColor:snapshot?.tracking?p.accent:p.muted}}/><Copy muted style={{fontSize:12}}>{snapshot?.tracking?'Recording':enabled?'Starting':'Off'}</Copy></View></View>
    <Copy style={{fontSize:40,fontWeight:'500',color:p.accent,fontVariant:['tabular-nums']}}>{pct(snapshot?.live.batteryPercent)}</Copy>
-   {snapshot?.tracking&&snapshot.notice?<><Copy muted style={{fontSize:13}}>{snapshot.notice.title}</Copy><Divider/><Summary body={snapshot.notice.body}/></>:<Copy muted>{enabled?'Waiting for a valid sample':'Enable monitoring to start a battery session'}</Copy>}
+   {snapshot?.tracking&&snapshot.notice?<><Copy muted style={{fontSize:13}}>{snapshot.notice.title.split(' · ').slice(1).filter(v=>v!==snapshot.live.batteryStatus).join(' · ')}</Copy><Divider/><Summary body={snapshot.notice.body}/></>:<Copy muted>{enabled?'Waiting for a valid sample':'Enable monitoring to start a battery session'}</Copy>}
   </Surface>
   <View style={{gap:4}}><Copy style={{fontSize:16,fontWeight:'500'}}>Battery sessions</Copy><LinkRow label="Discharge history" subtitle="Screen time, drain and sleep" icon="clock" onPress={()=>openHistory(false)}/><Divider/><LinkRow label="Charging history" subtitle="Battery gained and connected time" icon="zap" onPress={()=>openHistory(true)}/></View>
-  <Copy muted style={{fontSize:12}}>History is automatically cleared after 50 days. Rates use observed battery-level changes; small changes may not be measurable yet.</Copy>
+  <Copy muted style={{fontSize:12}}>History is retained for up to 50 days. Drain uses reported battery-level changes; small changes may not be measurable yet.</Copy>
  </ScrollView>;
 }

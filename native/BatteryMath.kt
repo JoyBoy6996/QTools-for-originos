@@ -15,6 +15,20 @@ internal object BatteryMath {
             (if(a.plugged)p>=0&&q>=0 else p<=0&&q<=0))kotlin.math.abs((p+q)/2)*dt/3600000.0 else null
         return Delta(dt,if(a.on)dt else 0,if(a.on)0 else dt,sleep,pct,charge,energy,if(energy!=null)dt else 0)
     }
+    /** An interactive heartbeat should arrive every 30s. A missing >120s
+     * heartbeat is an unknown interval, not uninterrupted screen time. */
+    fun recordedDelta(a:Sample,b:Sample):Delta?{
+        val dt=b.elapsed-a.elapsed
+        if(kotlin.math.abs((b.wall-a.wall)-dt)>60000L||a.on&&dt>120000L)return null
+        return delta(a,b)
+    }
+    /** Never attribute an ambiguous change at the plug boundary to the old state. */
+    fun plugBoundary(a:Sample,b:Sample):Pair<Sample,Delta>?{
+        if(a.plugged==b.plugged)return null
+        val end=b.copy(plugged=a.plugged,watts=null,chargeMah=null,level=a.level)
+        val d=recordedDelta(a,end)?:return null
+        return end to d.copy(usedPct=if(a.level==b.level)d.usedPct else null,dischargeMah=null,energyWh=null,powerMs=0)
+    }
     fun capacity(startPct:Int?,endPct:Int?,startMah:Double?,endMah:Double?):Double? {
         if(startPct==null||endPct==null||startMah==null||endMah==null||startPct !in 0..100||endPct !in 0..100||endPct-startPct<20||startMah<0||endMah<=startMah)return null
         return ((endMah-startMah)*100/(endPct-startPct)).takeIf{it.isFinite()&&it in 500.0..30000.0}

@@ -26,6 +26,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     private val store by lazy{BatteryStore(context).also{it.recover()}}
     private var lastRaw:JSONObject?=null
     private var lastText:BatteryNotice.Text?=null
+    private var noticeRaw:JSONObject?=null
     private var service=false
     private var registered=false
     private var id:String?=null
@@ -74,7 +75,7 @@ internal class BatteryEngine private constructor(private val context:Context){
                 registered=false;handler.removeCallbacks(chargingTick)
                 try{context.unregisterReceiver(receiver)}catch(_:Exception){}
                 id?.let{store.finish(it,false,mode=="off")};id=null;previous=null
-                lastText=null
+                lastText=null;noticeRaw=null
             }
         }
     }
@@ -96,7 +97,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         val requestedMode=raw.optString("mode",mode);require(requestedMode in setOf("off","efficient","continuous","manual"))
         val next=BatteryMath.monitoringMode(requestedMode)
         check(prefs.edit().putString("mode",next).remove("referenceMah").remove("notification").remove("overlay").commit()){"Cannot save battery preferences"}
-        safely{maintenance();reconcile();publishNotice(force=true)}
+        safely{maintenance();reconcile();if(requested()&&registered&&id==null)capture(true);publishNotice(force=true)}
         check(error==null){error?:"Cannot start battery tracking"}
     }
     private fun parse(j:JSONObject):BatteryMath.Sample?{
@@ -118,16 +119,15 @@ internal class BatteryEngine private constructor(private val context:Context){
         if(old==null||id==null){id=store.begin(s);started=s.elapsed;previous=s;schedule(s)}
         else if(old.plugged!=s.plugged){
             // Close the old interval at the measured transition, without power integration.
-            val boundary=s.copy(plugged=old.plugged,watts=null,chargeMah=null)
-            val delta=BatteryMath.delta(old,boundary).takeIf{kotlin.math.abs((s.wall-old.wall)-(s.elapsed-old.elapsed))<=60000L}
-            if(delta!=null)store.advance(id!!,boundary,delta.copy(usedPct=if(old.level==s.level)delta.usedPct else null,dischargeMah=null,energyWh=null,powerMs=0),s.elapsed-started)
-            store.finish(id!!,delta!=null);id=store.begin(s);started=s.elapsed;previous=s;schedule(s)
+            val boundary=BatteryMath.plugBoundary(old,s)
+            if(boundary!=null)store.advance(id!!,boundary.first,boundary.second,s.elapsed-started)
+            store.finish(id!!,boundary!=null);id=store.begin(s);started=s.elapsed;previous=s;schedule(s)
         }else{
             val changed=old.level!=s.level||old.on!=s.on
             val elapsed=s.elapsed-old.elapsed
             if(changed||force||elapsed>=30000&&s.on){
                 if(elapsed>0){
-                    val d=BatteryMath.delta(old,s).takeIf{kotlin.math.abs((s.wall-old.wall)-elapsed)<=60000L}
+                    val d=BatteryMath.recordedDelta(old,s)
                     if(d==null){store.finish(id!!,false);id=store.begin(s);started=s.elapsed}
                     else store.advance(id!!,s,d,s.elapsed-started)
                     previous=s
@@ -143,7 +143,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         try{
             val rich=registered&&mode=="continuous"&&service&&id!=null
             if(!rich)notificationManager.cancel(BatteryNotice.LIVE)
-            if(!service&&!rich){noticeSignature=null;lastNotice=Long.MIN_VALUE;return}
+            if(!service&&!rich){noticeSignature=null;lastNotice=Long.MIN_VALUE;lastText=null;return}
             val now=android.os.SystemClock.elapsedRealtime()
             if(!force&&lastNotice!=Long.MIN_VALUE&&now-lastNotice<30000)return
             val sample=if(rich)raw?:lastRaw else null
@@ -155,11 +155,11 @@ internal class BatteryEngine private constructor(private val context:Context){
             if(service)notificationManager.cancel(BatteryNotice.LIVE)
             val allowed=Build.VERSION.SDK_INT<33||context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
             if(service||allowed)notificationManager.notify(if(service)BatteryNotice.FOREGROUND else BatteryNotice.LIVE,BatteryNotice.build(context,text,service))
-            noticeSignature=signature;lastNotice=now;lastText=text
+            noticeSignature=signature;lastNotice=now;lastText=text;noticeRaw=sample
         }catch(_:Exception){}
     }
     fun snapshot():JSONObject{
-        val raw=lastRaw?:BatteryReadings.read(context,200)
+        val raw=if(registered)noticeRaw?:lastRaw?:BatteryReadings.read(context,200)else BatteryReadings.read(context,200)
         val options=JSONObject().put("mode",mode)
         val notice=lastText?.let{JSONObject().put("title",it.title).put("body",it.body)}
         return JSONObject().put("live",raw).put("options",options).put("tracking",registered&&id!=null&&error==null)

@@ -36,6 +36,17 @@ class BatteryMathTest{
         assertEquals("Learning",BatteryMath.drain(0.0,0.0,true,0.0,true,3400.0).reason)
         assertEquals("Insufficient data",BatteryMath.drain(810000.0,0.0,false,40.0,false,3400.0).reason)
     }
+    @Test fun recordedIntervalsAndPlugBoundaries(){
+        val a=s(0,0,40,1500.0,-2.0,on=true)
+        assertNull(BatteryMath.recordedDelta(a,s(180000,180000,39,1490.0,-2.0,on=true)))
+        assertNull(BatteryMath.recordedDelta(a,s(30000,30000,40,1500.0,-2.0,on=true).copy(wall=120000)))
+        val d=BatteryMath.recordedDelta(s(0,0,40,1500.0,-2.0),s(3600000,60000,39,1490.0,-2.0))!!
+        assertEquals(3540000L,d.sleepMs)
+        val boundary=BatteryMath.plugBoundary(a,s(30000,30000,41,1510.0,2.0,true,true))!!
+        assertEquals(40,boundary.first.level)
+        assertNull(boundary.second.usedPct);assertNull(boundary.second.dischargeMah);assertNull(boundary.second.energyWh)
+        assertEquals(30000L,boundary.second.onMs)
+    }
     @Test fun capacity(){
         assertNull(BatteryMath.capacity(null,80,1200.0,4800.0))
         assertEquals(6000.0,BatteryMath.capacity(20,80,1200.0,4800.0)!!,0.001)

@@ -79,12 +79,10 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
     private val drainColumns="COALESCE(SUM(CASE WHEN p.onMs>0 THEN p.chargeDelta ELSE 0 END),0) AS onChargeMah,COALESCE(SUM(CASE WHEN p.offMs>0 THEN p.chargeDelta ELSE 0 END),0) AS offChargeMah,COALESCE(SUM(CASE WHEN p.chargeDelta IS NOT NULL THEN p.onMs ELSE 0 END),0) AS onChargeMs,COALESCE(SUM(CASE WHEN p.chargeDelta IS NOT NULL THEN p.offMs ELSE 0 END),0) AS offChargeMs"
     fun history(plugged:Boolean,selected:String?,reference:Int=0):JSONObject{
         val db=readableDatabase;val a=JSONArray()
-        db.rawQuery("SELECT * FROM sessions WHERE plugged=? ORDER BY startWall DESC LIMIT 2000",arrayOf(if(plugged)"1"else "0")).use{while(it.moveToNext())a.put(row(it))}
-        val item=if(selected!=null)session(selected)?.takeIf{it.optInt("plugged")==if(plugged)1 else 0}else a.optJSONObject(0)
+        if(selected==null)db.rawQuery("SELECT id,plugged,startWall,endWall,startPct,endPct,onMs,offMs,state FROM sessions WHERE plugged=? ORDER BY startWall DESC LIMIT 2000",arrayOf(if(plugged)"1"else "0")).use{while(it.moveToNext())a.put(row(it))}
+        val item=selected?.let{session(it)}?.takeIf{it.optInt("plugged")==if(plugged)1 else 0}
         if(item!=null)item.put("summary",BatteryNotice.sessionSummary(item))
-        val points=JSONArray()
-        if(item!=null)db.rawQuery("SELECT * FROM (SELECT elapsed,wall,level,watts,temp,screenOn FROM points WHERE session=? ORDER BY seq DESC LIMIT 500) ORDER BY elapsed",arrayOf(item.getString("id"))).use{while(it.moveToNext())points.put(row(it))}
-        return JSONObject().put("sessions",a).put("selected",item?:JSONObject.NULL).put("points",points).put("pointLimit",500)
+        return JSONObject().put("sessions",a).put("selected",item?:JSONObject.NULL).put("points",JSONArray()).put("pointLimit",0)
     }
     fun period(cutoff:Long,now:Long):JSONObject{
         require(cutoff>=0&&now>=cutoff&&now-cutoff<=32*86400000L)
