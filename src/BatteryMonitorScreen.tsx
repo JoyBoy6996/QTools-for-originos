@@ -16,7 +16,7 @@ function Heading({children}:{children:React.ReactNode}){return <Copy style={{fon
 function Reading({label,value,large=false}:{label:string;value:string;large?:boolean}){const {p}=useUI();return <View style={{gap:4,flexShrink:1}}><Copy muted style={{fontSize:13}}>{label}</Copy><Copy style={{fontSize:value==='Unavailable'?16:large?36:22,lineHeight:value==='Unavailable'?24:large?44:28,fontWeight:'500',color:large?p.accent:p.ink,fontVariant:['tabular-nums']}}>{value}</Copy></View>;}
 function Metrics({items}:{items:[string,string][]}){const {p}=useUI();return <View>{items.map(([label,value],i)=><View key={label} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,minHeight:40,paddingVertical:8,borderTopWidth:i?StyleSheet.hairlineWidth:0,borderColor:p.line}}><Copy muted style={{flex:1,fontSize:13}}>{label}</Copy><Copy style={{fontSize:14,fontVariant:['tabular-nums'],textAlign:'right',maxWidth:'52%'}}>{value==='Unavailable'?'—':value}</Copy></View>)}</View>;}
 function BatteryLevel({level,charging}:{level:unknown;charging:boolean}){
- const {p}=useUI();return <View style={{gap:8}}><View style={{flexDirection:'row',alignItems:'center',gap:4}}><View style={{height:24,flex:1,borderRadius:6,borderWidth:1,borderColor:p.line,padding:3}}><View style={{height:'100%',width:finite(level)?Math.max(0,Math.min(100,level))+'%':'0%',backgroundColor:p.accent,borderRadius:3}}/></View><View style={{width:4,height:10,borderRadius:2,backgroundColor:p.muted}}/><Copy style={{fontVariant:['tabular-nums'],marginLeft:8}}>{pct(level)}</Copy></View><Copy muted style={{fontSize:12}}>{charging?'Connected to power':'On battery'}</Copy></View>;
+ const {p}=useUI();return <View style={{gap:8}}><View style={{flexDirection:'row',alignItems:'center',gap:4}}><View style={{height:24,flex:1,borderRadius:6,borderWidth:1,borderColor:p.line,padding:3}}><View style={{height:'100%',width:finite(level)?(`${Math.max(0,Math.min(100,level))}%` as const):'0%',backgroundColor:p.accent,borderRadius:3}}/></View><View style={{width:4,height:10,borderRadius:2,backgroundColor:p.muted}}/><Copy style={{fontVariant:['tabular-nums'],marginLeft:8}}>{pct(level)}</Copy></View><Copy muted style={{fontSize:12}}>{charging?'Connected to power':'On battery'}</Copy></View>;
 }
 function OSAccounting({data}:{data:BatteryUsage}){
  const {p}=useUI(),s=data.summary??{},a=osUsage(s),[view,setView]=useState<'apps'|'components'>('apps'),[all,setAll]=useState(false);
@@ -31,7 +31,7 @@ function OSAccounting({data}:{data:BatteryUsage}){
  {s.startClock?<Copy muted style={{fontSize:12}}>Accounting started {s.startClock}</Copy>:null}</Surface>
  <Surface style={{gap:12}}><Heading>Consumption</Heading><Reading label="Android computed drain" value={number(s.computedMah,' mAh',0)}/>
  <View style={{flexDirection:'row',gap:4,padding:4,backgroundColor:p.bg,borderRadius:8}}>{(['apps','components'] as const).map(k=><Pressable key={k} accessibilityRole="button" accessibilityState={{selected:view===k}} onPress={()=>{setView(k);setAll(false);}} style={{flex:1,minHeight:44,borderRadius:6,backgroundColor:view===k?p.raised:'transparent',alignItems:'center',justifyContent:'center'}}><Copy style={{fontSize:13,color:view===k?p.ink:p.muted}}>{k==='apps'?'Apps / UIDs':'Components'}</Copy></Pressable>)}</View>
- {ranked.slice(0,all?50:8).map(r=><View key={r.key} style={{flexDirection:'row',gap:12,alignItems:'center',minHeight:44}}>{r.pkg?<GameIcon pkg={r.pkg} label={r.label} size={32}/>:null}<View style={{flex:1,gap:6}}><View style={{flexDirection:'row',gap:8,alignItems:'center'}}><Copy style={{flex:1,fontSize:13}}>{r.label}</Copy><Copy style={{fontSize:13,fontVariant:['tabular-nums']}}>{number(r.mah,' mAh',r.mah<1?2:1)}</Copy></View>{finite(s.computedMah)&&s.computedMah>0?<View style={{height:4,backgroundColor:p.line,borderRadius:2,overflow:'hidden'}}><View style={{height:4,width:Math.min(100,100*r.mah/s.computedMah)+'%',backgroundColor:p.accent}}/></View>:null}</View></View>)}
+ {ranked.slice(0,all?50:8).map(r=><View key={r.key} style={{flexDirection:'row',gap:12,alignItems:'center',minHeight:44}}>{r.pkg?<GameIcon pkg={r.pkg} label={r.label} size={32}/>:null}<View style={{flex:1,gap:6}}><View style={{flexDirection:'row',gap:8,alignItems:'center'}}><Copy style={{flex:1,fontSize:13}}>{r.label}</Copy><Copy style={{fontSize:13,fontVariant:['tabular-nums']}}>{number(r.mah,' mAh',r.mah<1?2:1)}</Copy></View>{finite(s.computedMah)&&s.computedMah>0?<View style={{height:4,backgroundColor:p.line,borderRadius:2,overflow:'hidden'}}><View style={{height:4,width:`${Math.min(100,100*r.mah/s.computedMah)}%` as const,backgroundColor:p.accent}}/></View>:null}</View></View>)}
  {!ranked.length?<Copy muted>No supported estimates in this snapshot</Copy>:null}{ranked.length>8?<Action title={all?'Show less':'Show more (up to 50)'} onPress={()=>setAll(v=>!v)}/>:null}
  <Copy muted style={{fontSize:12}}>OS estimates · UID totals can include plugged-in activity and shared apps. Not a QTools session. Raw Android mAh basis.</Copy></Surface></View>;
 }
@@ -71,8 +71,16 @@ export function BatteryMonitorPage(){
  const [throughput,setThroughput]=useState<{mah:number;coverageMs:number}|null>(null),[reference,setReference]=useState(''),[compareId,setCompareId]=useState<string|null>(null);
  const inFlight=useRef(false),actionBusy=useRef(false),active=focused&&appActive;
  const [usageError,setUsageError]=useState(''),[usageLoading,setUsageLoading]=useState(false),[usageRefresh,setUsageRefresh]=useState(0);
- const lastUsage=useRef(0),usageInFlight=useRef(false);
- useEffect(()=>{if(!active||tab!=='Usage'||usagePeriod!=='android'||usageInFlight.current||Date.now()-lastUsage.current<60000&&usageRefresh===0)return;let alive=true;usageInFlight.current=true;setUsageLoading(true);setUsageError('');void native.appUsage().then((raw:string)=>{if(alive){setUsage(JSON.parse(raw) as BatteryUsage);lastUsage.current=Date.now();}}).catch((e:unknown)=>{if(alive)setUsageError(String(e));}).finally(()=>{usageInFlight.current=false;if(alive)setUsageLoading(false);});return()=>{alive=false;setUsageLoading(false);};},[active,tab,usagePeriod,usageRefresh]);
+ const lastUsage=useRef(0),usageInFlight=useRef(false),usageGeneration=useRef(0);
+ useEffect(()=>{
+  if(!active||tab!=='Usage'||usagePeriod!=='android')return;
+  if(usageInFlight.current)return;
+  if(Date.now()-lastUsage.current<60000&&usageRefresh===0)return;
+  usageInFlight.current=true;setUsageLoading(true);setUsageError('');
+  const g=++usageGeneration.current;
+  void native.appUsage().then((raw:string)=>{if(g===usageGeneration.current){setUsage(JSON.parse(raw) as BatteryUsage);lastUsage.current=Date.now();}}).catch((e:unknown)=>{if(g===usageGeneration.current)setUsageError(String(e));}).finally(()=>{usageInFlight.current=false;if(g===usageGeneration.current)setUsageLoading(false);});
+ },[active,tab,usagePeriod,usageRefresh]);
+ useEffect(()=>()=>{usageGeneration.current++;},[]);
  const period=quality.efficiencyMode==='eco'?3000:quality.efficiencyMode==='precision'?500:1000;
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>setAppActive(s==='active'));return()=>sub.remove();},[]);
  useEffect(()=>{void native.visible(active).catch(()=>{});return()=>{if(active)void native.visible(false).catch(()=>{});};},[active]);

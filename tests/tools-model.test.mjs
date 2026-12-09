@@ -48,3 +48,5 @@ assert.equal(ramGroups(ramRows,'Apps','2').length,1);
 assert.equal(ramGroups(ramRows,'System','')[0].label,'init');
 assert.equal(ramGroups(ramRows,'All','does not exist').length,0);
 console.log('PASS: RAM grouping, PID search, filters, deduplication and memory metric fallbacks');
+
+const large=appendConsole(emptyConsole,Array.from({length:1000},()=>({kind:'stdout',text:'x'.repeat(2048)})));assert.ok(large.bytes<=262144&&large.lines.length<=320&&large.truncated);
