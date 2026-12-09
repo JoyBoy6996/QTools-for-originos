@@ -29,12 +29,13 @@ internal object BatteryNotice {
         val temp=num(raw,"batteryC")?.takeIf{it in -30.0..100.0}
         val current=num(raw,"batteryMa")
         val power=num(raw,"batteryPowerW")
-        val plugged=(num(raw,"plugged")?:-1.0)>0
+        val plugValue=num(raw,"plugged")
+        val plugged=plugValue!=null&&plugValue>0
         val status=raw.optString("batteryStatus","").takeIf{it in setOf("Charging","Discharging","Full","Not charging")}
         val title=listOfNotNull(level?.let{format(it)+"%"},temp?.let{format(it,1)+"°C"},status).joinToString(" · ").ifEmpty{"Battery monitoring"}
         val lines=mutableListOf<String>()
         if(current!=null||power!=null)lines.add(listOfNotNull(current?.let{format(it)+" mA"},power?.let{format(it,2)+" W"}).joinToString(" · "))
-        if(session!=null&&session.optInt("plugged",-1)==(if(plugged)1 else 0)){
+        if(plugValue!=null&&plugValue>=0&&session!=null&&session.optInt("plugged",-1)==(if(plugged)1 else 0)){
             val on=num(session,"onMs")?.takeIf{it>=0}
             val off=num(session,"offMs")?.takeIf{it>=0}
             val total=if(on!=null&&off!=null)on+off else null
@@ -42,7 +43,7 @@ internal object BatteryNotice {
             val end=num(session,"endPct")
             if(plugged){
                 if(start!=null&&end!=null&&end>=start)lines.add("Charged: +"+format(end-start)+"%")
-                if(total!=null)lines.add("Charging time: "+time(total))
+                if(total!=null)lines.add("Connected time: "+time(total))
                 if(eta!=null&&eta>0)lines.add("Estimated time to full: ~"+kotlin.math.ceil(eta/60000.0).toLong()+" min")
             }else{
                 val covered=num(session,"pctCoverageMs")
@@ -62,9 +63,14 @@ internal object BatteryNotice {
                     lines.add("Awake: "+time(off-sleep)+" ("+format((off-sleep)*100/off)+"%)")
                 }else{lines.add("Deep sleep: —");lines.add("Awake: —")}
             }
-            lines.add("Current QTools session")
+            if(session.optString("state")=="active")lines.add("Current QTools session")
         }
         return Text(title,lines.joinToString("\n").ifEmpty{"Waiting for battery samples"},num(raw,"wall")?.takeIf{it>0}?.toLong())
+    }
+    fun sessionSummary(session:JSONObject):String{
+        val plugged=session.optInt("plugged",-1)
+        val raw=JSONObject().put("plugged",plugged)
+        return describe(raw,session).body
     }
     fun build(context:Context,text:Text?,foreground:Boolean):Notification{
         val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

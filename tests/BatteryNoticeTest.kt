@@ -37,6 +37,13 @@ class BatteryNoticeTest{
         assertEquals("Battery monitoring",text.title);assertFalse(text.body.contains("0%"))
         assertEquals(50,BatteryNotice.RETENTION_DAYS)
     }
+    @Test fun historicalSummaryUsesSameRates(){
+        val s=JSONObject().put("plugged",0).put("state","completed").put("onMs",3600000).put("offMs",3600000).put("sleepMs",2700000).put("pctCoverageMs",7200000).put("onPct",8).put("offPct",2)
+        val body=BatteryNotice.sessionSummary(s)
+        assertTrue(body.contains("Active drain: 8.00%/h"))
+        assertTrue(body.contains("Idle drain: 2.00%/h"))
+        assertFalse(body.contains("Current QTools session"))
+    }
     @Test fun charging(){
         val text=BatteryNotice.describe(JSONObject().put("plugged",1).put("batteryStatus","Charging"),JSONObject().put("plugged",1).put("startPct",38).put("endPct",80).put("onMs",600000).put("offMs",900000))
         assertTrue(text.body.contains("Charged: +42%"));assertFalse(text.body.contains("Estimated time to full"));assertTrue(text.body.contains("25m"));assertFalse(text.body.contains("Screen on"))

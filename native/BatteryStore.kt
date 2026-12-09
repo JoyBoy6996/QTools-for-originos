@@ -52,17 +52,11 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
             append(db,id,s,elapsed,d);db.setTransactionSuccessful()
         }finally{db.endTransaction()}
     }
-    fun finish(id:String,complete:Boolean){
+    fun finish(id:String,complete:Boolean,stopped:Boolean=false){
         val db=writableDatabase
         db.beginTransaction()
         try{
-            val row=session(id)
-            val total=(row?.optLong("onMs")?:0L)+(row?.optLong("offMs")?:0L)
-            val estimate=if(complete&&row!=null&&row.optInt("plugged")==1&&total>=60000&&row.optLong("chargeCoverageMs")>=total*0.95&&row.optLong("pctCoverageMs")>=total*0.95)BatteryMath.capacity(
-                row.optInt("startPct",-1).takeIf{it>=0},row.optInt("endPct",-1).takeIf{it>=0},
-                row.optDouble("startMah",Double.NaN).takeIf{it.isFinite()},row.optDouble("endMah",Double.NaN).takeIf{it.isFinite()}
-            )else null
-            db.update("sessions",ContentValues().apply{put("state",if(complete)"completed"else "interrupted");number("estimate",estimate)},"id=? AND state='active'",arrayOf(id))
+            db.update("sessions",ContentValues().apply{put("state",if(complete)"completed"else if(stopped)"stopped"else "interrupted");putNull("estimate")},"id=? AND state='active'",arrayOf(id))
             db.setTransactionSuccessful()
         }finally{db.endTransaction()}
     }
@@ -85,9 +79,9 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
     private val drainColumns="COALESCE(SUM(CASE WHEN p.onMs>0 THEN p.chargeDelta ELSE 0 END),0) AS onChargeMah,COALESCE(SUM(CASE WHEN p.offMs>0 THEN p.chargeDelta ELSE 0 END),0) AS offChargeMah,COALESCE(SUM(CASE WHEN p.chargeDelta IS NOT NULL THEN p.onMs ELSE 0 END),0) AS onChargeMs,COALESCE(SUM(CASE WHEN p.chargeDelta IS NOT NULL THEN p.offMs ELSE 0 END),0) AS offChargeMs"
     fun history(plugged:Boolean,selected:String?,reference:Int=0):JSONObject{
         val db=readableDatabase;val a=JSONArray()
-        db.rawQuery("SELECT * FROM sessions WHERE plugged=? ORDER BY startWall DESC LIMIT 60",arrayOf(if(plugged)"1"else "0")).use{while(it.moveToNext())a.put(row(it))}
+        db.rawQuery("SELECT * FROM sessions WHERE plugged=? ORDER BY startWall DESC LIMIT 2000",arrayOf(if(plugged)"1"else "0")).use{while(it.moveToNext())a.put(row(it))}
         val item=if(selected!=null)session(selected)?.takeIf{it.optInt("plugged")==if(plugged)1 else 0}else a.optJSONObject(0)
-        if(item!=null)addDrainCounters(item,reference)
+        if(item!=null)item.put("summary",BatteryNotice.sessionSummary(item))
         val points=JSONArray()
         if(item!=null)db.rawQuery("SELECT * FROM (SELECT elapsed,wall,level,watts,temp,screenOn FROM points WHERE session=? ORDER BY seq DESC LIMIT 500) ORDER BY elapsed",arrayOf(item.getString("id"))).use{while(it.moveToNext())points.put(row(it))}
         return JSONObject().put("sessions",a).put("selected",item?:JSONObject.NULL).put("points",points).put("pointLimit",500)
