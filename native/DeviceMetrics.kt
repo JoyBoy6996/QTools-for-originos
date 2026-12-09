@@ -39,41 +39,10 @@ internal class DeviceMetrics(private val context: Context) {
     fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false, includeNetwork: Boolean = true): JSONObject {
         val j = JSONObject()
         fun put(key: String, value: Any?) { j.put(key,value ?: JSONObject.NULL) }
-        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val manager = context.getSystemService(BatteryManager::class.java)
-        val temp = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-        val current = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-        val level = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val battery=BatteryReadings.read(context)
+        for(key in battery.keys())if(key !in setOf("plugged","interactive","sampledAt","uptime","wall"))put(key,battery.opt(key))
         val power = context.getSystemService(PowerManager::class.java)
         val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-        put("batteryC",temp?.takeIf { it != Int.MIN_VALUE }?.let { it/10.0 })
-        put("batteryMa",current?.takeIf { it != Int.MIN_VALUE }?.let { it/1000.0 })
-        put("batteryPercent",level?.takeIf { it in 0..100 })
-        put("batteryVoltage",battery?.getIntExtra(BatteryManager.EXTRA_VOLTAGE,-1)?.takeIf { it>0 }?.let { it/1000.0 })
-        put("batteryHealth",when(battery?.getIntExtra(BatteryManager.EXTRA_HEALTH,0)) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Overheat"
-            BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
-            BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
-            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Failure"
-            else -> null
-        })
-        put("charging",manager?.isCharging)
-        // Public broadcast extra is absent on unsupported versions/devices.
-        put("batteryCycles",battery?.getIntExtra("android.os.extra.CYCLE_COUNT",-1)?.takeIf { it>=0 })
-        put("batteryChargeMah",manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)?.takeIf { it>=0 }?.div(1000.0))
-        put("batteryCurrentAverageMa",manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)?.takeIf { it!=Int.MIN_VALUE }?.div(1000.0))
-        put("batteryTechnology",battery?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() })
-        put("batteryStatus",when(battery?.getIntExtra(BatteryManager.EXTRA_STATUS,0)) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Discharging"
-            BatteryManager.BATTERY_STATUS_FULL -> "Full"
-            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not charging"
-            else -> null
-        })
-        val v=j.optDouble("batteryVoltage",Double.NaN);val ma=j.optDouble("batteryMa",Double.NaN)
-        put("batteryPowerW",(v*ma/1000.0).takeIf { it.isFinite() })
         put("thermalStatus",if(Build.VERSION.SDK_INT>=29) power?.currentThermalStatus else null)
         if(includeHeadroom && Build.VERSION.SDK_INT>=30) {
             val now=SystemClock.elapsedRealtime()

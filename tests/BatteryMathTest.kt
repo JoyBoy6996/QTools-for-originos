@@ -1,0 +1,22 @@
+package com.qtools.originos
+import org.junit.Assert.*
+import org.junit.Test
+class BatteryMathTest{
+    private fun s(t:Long,u:Long,p:Int,c:Double,w:Double,plug:Boolean=false,on:Boolean=false)=BatteryMath.Sample(t,u,t,p,c,w,35.0,plug,on)
+    @Test fun sleepAndEnergy(){
+        val d=BatteryMath.delta(s(0,0,80,4000.0,-3.0),s(30000,5000,79,3990.0,-3.0))!!
+        assertEquals(25000L,d.sleepMs);assertEquals(30000L,d.offMs);assertEquals(0.025,d.energyWh!!,0.00001);assertEquals(10.0,d.dischargeMah!!,0.001)
+    }
+    @Test fun gapsAndTransitions(){
+        assertNull(BatteryMath.delta(s(0,0,80,4000.0,-3.0),s(1000,1000,80,4000.0,3.0,true)))
+        assertNull(BatteryMath.delta(s(1000,1000,80,4000.0,-3.0),s(0,0,80,4000.0,-3.0)))
+        assertNull(BatteryMath.delta(s(0,0,80,4000.0,-3.0),s(3600000,1000,79,3990.0,-3.0))!!.energyWh)
+        assertNull(BatteryMath.delta(s(0,0,80,4000.0,-3.0),s(1000,1000,81,4010.0,3.0))!!.usedPct)
+    }
+    @Test fun capacity(){
+        assertEquals(6000.0,BatteryMath.capacity(20,80,1200.0,4800.0)!!,0.001)
+        assertNull(BatteryMath.capacity(20,25,1200.0,1500.0))
+        assertNull(BatteryMath.capacity(20,80,4800.0,1200.0))
+        assertEquals(6000.0,BatteryMath.median(listOf(5900.0,6000.0,6200.0))!!,0.001)
+    }
+}
