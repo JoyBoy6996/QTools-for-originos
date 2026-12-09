@@ -139,7 +139,7 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
 }
 export function FullReportGraph({item,kind,onDrag,initialCursor,initialWindow}:{item:ReportSession;kind:ReportKind;onDrag:(v:boolean)=>void;initialCursor?:number|null;initialWindow?:Window}){
  const total=kind==='recent'?Math.max(1,item.frameTimes?.length??0):elapsed(item),series=useMemo(()=>compactSeries(item,kind),[item,kind]);
- const [cursor,setCursor]=useState<number|null>(initialCursor??null),[window,setWindow]=useState<Window>(initialWindow?normalizeWindow(initialWindow,total,kind==='recent'?1:1000):{start:0,end:total});
+ const [cursor,setCursor]=useState<number|null>(initialCursor??null),[window,setWindow]=useState<Window>(initialWindow?normalizeWindow(initialWindow,total,kind==='recent'?1:item.detailVersion===2?250:1000):{start:0,end:total});
  return <ReportChart title={compactTitles[kind]??chartTitles[kind]} tall series={series} total={total} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={onDrag} indices={kind==='recent'} preferenceKey={kind} spikes={kind==='interval'} bucketPeak={Boolean(item.points?.some(p=>finite(p.peakMs)&&p.peakMs>0))} exclusiveOverlay={kind==='overview'} footer={kind==='overview'||kind==='fps'?fpsResolution(item):undefined}/>;
 }
 export function CompareReport({a,b,onDrag,labels,onChoose}:{a:ReportSession;b:ReportSession;onDrag:(active:boolean)=>void;labels:Record<string,string>;onChoose:()=>void}){

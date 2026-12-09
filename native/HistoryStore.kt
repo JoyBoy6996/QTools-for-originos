@@ -95,8 +95,8 @@ internal class HistoryStore(context: Context) : SQLiteOpenHelper(context, "qtool
     }
     fun detail(id:String):String{
         val item=JSONObject(baseDetail(id))
-        if(item.optInt("detailVersion")==1){
-            val end=item.optInt("detailThrough").coerceIn(0,RecordingTimeline.LIMIT)
+        if(item.optInt("detailVersion") in 1..2){
+            val end=item.optInt("detailThrough").coerceIn(0,RecordingTimeline.detailLimit(item.optInt("detailVersion")))
             val points=JSONArray();var cursor=0
             ready().query("recording_detail",arrayOf("from_index","until_index","payload"),"session_id = ?",arrayOf(id),null,null,"from_index ASC").use { c->
                 while(c.moveToNext()){

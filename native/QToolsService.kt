@@ -158,7 +158,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("minimum",minimum ?: JSONObject.NULL).put("maximum",maximum ?: JSONObject.NULL)
         .put("low",statistics.low1 ?: JSONObject.NULL).put("minimumKind","interval")
         .put("startElapsedMs",startElapsedMs)
-        .put("detailVersion",1).put("detailThrough",detailThrough).put("detailLimitMs",RecordingTimeline.LIMIT*1000L)
+        .put("detailVersion",detailVersion).put("detailThrough",detailThrough).put("detailLimitMs",7_200_000L)
         .put("sampleStatistics",JSONObject().put("count",sampled.count).put("minimum",sampled.min?:JSONObject.NULL)
             .put("maximum",sampled.max?:JSONObject.NULL).put("jitter",sampled.jitter?:JSONObject.NULL))
         .put("frameStatistics",JSONObject().put("low5",statistics.low5?:JSONObject.NULL).put("low1",statistics.low1?:JSONObject.NULL)

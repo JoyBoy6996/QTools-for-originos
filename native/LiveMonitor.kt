@@ -46,7 +46,7 @@ internal class LiveMonitor(
     private val adaptive: Boolean = intervalMs == 200L,
     private val recordingClock: () -> Long = System::nanoTime
 ) {
-    private val recorder = RecordingEngine(timerClock = recordingClock)
+    private val recorder = RecordingEngine(timerClock = recordingClock, fineDetail=true)
     @Synchronized fun recordingStart(minutes: Int): RecordingSnapshot {
         check(task != null) { "Start FPS monitoring first" }
         return recorder.start(snapshot.foregroundPackage ?: snapshot.packageName, minutes)

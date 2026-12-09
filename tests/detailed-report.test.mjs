@@ -37,3 +37,11 @@ const run=renderRuns({...fps,points},{start:0,end:7200000},100).flat();
 assert.ok(run.length<=600);assert.ok(run.some(p=>p.avg===2));assert.ok(run.some(p=>p.avg===125));
 assert.ok(run.every((p,i)=>i===0||p.start>run[i-1].start));
 console.log('PASS: 1s detail, invalid/missing windows, legacy fallback, sampled stats, visible axis, extrema-preserving rendering');
+
+const fine={...item,recordingElapsedMs:1000,detailVersion:2,detailThrough:4,detailStoredThrough:4,fpsDetail:[[0,15,250,16,17,0,250,250,0,true,'game'],[1,5,250,16,100,250,500,250,0,true,'game'],[3,15,250,16,17,750,1000,250,1,true,'game']]};
+assert.ok(hasDetailedFps(fine));assert.ok(fpsResolution(fine).includes('250ms'));
+assert.deepEqual(fpsSeries(fine).points.map(p=>p.avg),[60,20,60]);
+assert.equal(fpsSeries(fine,true).points[1].max,100);
+assert.equal(pointAt(fpsSeries(fine),625),undefined);
+assert.equal(renderRuns(fpsSeries(fine),{start:0,end:1000},1).length,2);
+assert.equal(fpsSeries({...fine,detailStoredThrough:2}).points[0].avg,60);

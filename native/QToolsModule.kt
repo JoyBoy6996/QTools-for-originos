@@ -617,8 +617,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
             val copy = JSONObject(record.toString()).put("active", !terminal).put("historyStatus", status)
             telemetry.snapshot(id)?.let { copy.put("telemetry",it) }
             val pages=mutableListOf<JSONObject>()
-            if(copy.optInt("detailVersion")==1){
-                val through=copy.optInt("detailThrough").coerceIn(0,RecordingTimeline.LIMIT)
+            if(copy.optInt("detailVersion") in 1..2){
+                val through=copy.optInt("detailThrough").coerceIn(0,RecordingTimeline.detailLimit(copy.optInt("detailVersion")))
                 var cursor=historyStore.detailThrough(id).coerceIn(0,through)
                 val source=monitorRemote
                 if(source!=null&&!interrupted&&status!="interrupted"){
@@ -643,7 +643,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             }
             historyStore.saveRecording(copy, status,pages)
             // Never discard daemon data before the transaction has committed.
-            if((pages.isNotEmpty()||terminal)&&copy.optInt("detailVersion")==1&&copy.optInt("detailStoredThrough")>0){
+            if((pages.isNotEmpty()||terminal)&&copy.optInt("detailVersion") in 1..2&&copy.optInt("detailStoredThrough")>0){
                 try{monitorRemote?.acknowledgeRecordingDetail(id,copy.getInt("detailStoredThrough"))}catch(_:Exception){}
             }
             lastRecordingId = id; lastRecordingWrite = now

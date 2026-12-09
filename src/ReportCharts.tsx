@@ -13,6 +13,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  const gesture=useRef<{origin:number;distance:number;window:Window;center:number;initialX:number}|null>(null);
  const active=useMemo(()=>series.filter(s=>s.points.length>0&&!hidden.includes(s.id)).map(s=>({...s,color:reportColor(s.color,p.light,p.ink)})),[series,hidden,p.light,p.ink]);
  const scales=useMemo(()=>{const raw=domains(active,window);return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi)]));},[active,window]);
+ const minimumWindow=indices?1:series.some(s=>s.points.some(p=>p.end-p.start<=250&&p.coverageMs!==undefined))?250:1000;
  const units=Object.keys(scales),first=units[0]??'',second=units[1],height=tall?Math.max(240,Math.min(600,screen.height*.64)):212,left=38,right=second?37:12,top=19,bottom=28;
  const pw=Math.max(1,width-left-right),ph=height-top-bottom,span=Math.max(1,window.end-window.start);
  const rendered=useMemo(()=>active.map(s=>({s,runs:renderRuns(s,window,pw)})),[active,window,pw]);
@@ -27,14 +28,14 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  }
  function move(e:GestureResponderEvent){
    const g=gesture.current;if(!g)return;const d=distance(e);
-   if(d>0){if(g.distance<=0){g.distance=d;g.window=window;g.center=at(e.nativeEvent.pageX-g.origin);}else setWindow(zoomWindow(g.window,total,d/g.distance,g.center,indices?1:1000));}
+   if(d>0){if(g.distance<=0){g.distance=d;g.window=window;g.center=at(e.nativeEvent.pageX-g.origin);}else setWindow(zoomWindow(g.window,total,d/g.distance,g.center,minimumWindow));}
    else if(g.distance>0){g.distance=0;g.window=window;g.initialX=e.nativeEvent.pageX;}
-   else if(pan){const delta=(g.initialX-e.nativeEvent.pageX)/pw*(g.window.end-g.window.start);setWindow(normalizeWindow({start:g.window.start+delta,end:g.window.end+delta},total,indices?1:1000));}
+   else if(pan){const delta=(g.initialX-e.nativeEvent.pageX)/pw*(g.window.end-g.window.start);setWindow(normalizeWindow({start:g.window.start+delta,end:g.window.end+delta},total,minimumWindow));}
    else setCursor(at(e.nativeEvent.pageX-g.origin));
  }
  function finish(){gesture.current=null;touch.current=null;onDrag?.(false);}
  useEffect(()=>()=>{if(gesture.current)onDrag?.(false);},[onDrag]);
- const tickLabel=(v:number)=>indices?String(Math.round(v)):time(v);
+ const tickLabel=(v:number)=>indices?String(Math.round(v)):span<10000?(v/1000).toFixed(span<2000?2:1)+'s':time(v);
  const toggle=(id:string)=>{if(!preferenceKey){setLocalHidden(old=>toggleSeries(series,old,id,exclusiveOverlay));return;}
    saveQuality(current=>{const stored=current.hiddenSeries[preferenceKey],old=rememberedHidden(series,stored,defaultHidden(series,exclusiveOverlay),exclusiveOverlay),next=toggleSeries(series,old,id,exclusiveOverlay);return {hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(stored,series.map(s=>s.id),next,exclusiveOverlay?overlayChoice(series,next,stored?.overlayUnit):undefined)}};});};
  const resetVisibility=()=>{if(!preferenceKey){setLocalHidden(defaultHidden(series,exclusiveOverlay));return;}saveQuality(current=>{const hiddenSeries={...current.hiddenSeries};delete hiddenSeries[preferenceKey];return {hiddenSeries};});};
@@ -87,12 +88,12 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:4,opacity:v?1:.5}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:12,color}}>{s.label}</Copy></Pressable>;
   })}</View>
   {footer?<Copy muted style={{fontSize:12,textAlign:'center'}}>{footer}</Copy>:null}
-  {selected&&cursor!==null?<View style={{backgroundColor:p.raised,borderRadius:10,padding:8,gap:4}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}{spikes?(bucketPeak?' · bucket peak':' · bucket average'):''}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes?v.max:v.avg):'-'} {s.unit}{v&&s.unit==='FPS'&&v.coverageMs!==undefined?' · '+v.count+' frames · '+Math.round(v.coverageMs/10)+'% covered'+(v.sourcePackage?' · '+v.sourcePackage:''):''}</Copy>;})}</View></View>:null}
+  {selected&&cursor!==null?<View style={{backgroundColor:p.raised,borderRadius:10,padding:8,gap:4}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}{spikes?(bucketPeak?' · bucket peak':' · bucket average'):''}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes?v.max:v.avg):'-'} {s.unit}{v&&s.unit==='FPS'&&v.coverageMs!==undefined?' · '+v.count+' frames · '+Math.round(100*v.coverageMs/Math.max(1,v.end-v.start))+'% covered'+(v.sourcePackage?' · '+v.sourcePackage:''):''}</Copy>;})}</View></View>:null}
   {units.length>2?<Copy muted style={{fontSize:12}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
   <Modal transparent visible={options} onRequestClose={()=>setOptions(false)} animationType="none"><ModalFrame onDismiss={()=>setOptions(false)}><Surface style={{maxHeight:screen.height*.8}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}><Copy style={{fontWeight:'600',fontSize:20}}>Chart options</Copy><Copy muted style={{fontSize:13}}>Choose visible series and adjust the timeline</Copy>{series.filter(s=>s.points.length).map(s=><Row key={s.id} title={s.label} onPress={()=>toggle(s.id)} tail={<Copy muted>{hidden.includes(s.id)?'Off':'On'}</Copy>}/>)}
   {series.some(s=>s.id==='batteryPowerW'||s.id.endsWith(':batteryPowerW'))?<Copy muted style={{fontSize:12}}>Battery draw is positive when discharging and negative while charging.</Copy>:null}
   {onToggleCores?<Action title={individual?'Show CPU clusters':'Show individual cores'} onPress={()=>{onToggleCores();setOptions(false);}}/>:null}
-  <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[ ['Zoom in',()=>setWindow(zoomWindow(window,total,2,cursor??(window.start+window.end)/2,indices?1:1000))],['Zoom out',()=>setWindow(zoomWindow(window,total,.5,cursor??(window.start+window.end)/2,indices?1:1000))],[pan?'Inspect mode':'Pan mode',()=>setPan(v=>!v)],['Reset',()=>{setWindow({start:0,end:total});setCursor(null);setPan(false);}]].map(([label,fn])=><Action key={String(label)} title={String(label)} onPress={()=>{(fn as ()=>void)();setOptions(false);}}/>)}</View>
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[ ['Zoom in',()=>setWindow(zoomWindow(window,total,2,cursor??(window.start+window.end)/2,minimumWindow))],['Zoom out',()=>setWindow(zoomWindow(window,total,.5,cursor??(window.start+window.end)/2,minimumWindow))],[pan?'Inspect mode':'Pan mode',()=>setPan(v=>!v)],['Reset',()=>{setWindow({start:0,end:total});setCursor(null);setPan(false);}]].map(([label,fn])=><Action key={String(label)} title={String(label)} onPress={()=>{(fn as ()=>void)();setOptions(false);}}/>)}</View>
   <Action title="Reset visible series" onPress={resetVisibility}/><Action title="Done" onPress={()=>setOptions(false)}/></ScrollView></Surface></ModalFrame></Modal>
  </Surface>;
 });

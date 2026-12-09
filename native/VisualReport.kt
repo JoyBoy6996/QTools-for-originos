@@ -92,7 +92,7 @@ internal object VisualReport {
             val charge=track("batteryPercent","Charge","%",BLUE)
             return listOf(
                 Chart(if(battery!=null)"FPS & temperature"else if(cpu!=null||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+listOfNotNull(cpu,gpu)else it},footer=ReportFpsTimeline.resolution(item)),
-                Chart("Frame time (bucket intervals)",listOfNotNull(frame),true,frame?.let{val a=item.optJSONArray("points");val peaks=a!=null&&(0 until a.length()).any{i->value(a.optJSONObject(i),"peakMs")>0};(if(peaks)"MAX "else "MAX AVG ")+fmt(it.points.maxOf{p->p.max})+" ms"}),
+                Chart("Frame time (bucket intervals)",listOfNotNull(frame),true,frame?.let{val a=item.optJSONArray("points");val peaks=ReportFpsTimeline.detailed(item)||a!=null&&(0 until a.length()).any{i->value(a.optJSONObject(i),"peakMs")>0};(if(peaks)"MAX "else "MAX AVG ")+fmt(it.points.maxOf{p->p.max})+" ms"}),
                 Chart("CPU usage",listOfNotNull(cpu)+core("Usage")),
                 Chart("CPU frequency",core("MHz")),
                 Chart("Power & battery capacity",listOfNotNull(power,charge),footer=footer("batteryPowerW","W",true)),

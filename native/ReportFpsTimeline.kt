@@ -10,18 +10,20 @@ internal object ReportFpsTimeline {
         val coverageMs:Double?=null,val segment:Long?=null,val valid:Boolean=true,val packageName:String?=null)
     fun detailed(item:JSONObject):Boolean{
         val through=item.optInt("detailThrough",-1)
-        return item.optInt("detailVersion")==1&&item.optJSONArray("fpsDetail")!=null&&through>=0&&
+        return item.optInt("detailVersion") in 1..2&&item.optJSONArray("fpsDetail")!=null&&through>=0&&
             through==item.optInt("detailStoredThrough",-2)&&item.optLong("recordingElapsedMs",Long.MAX_VALUE)<=item.optLong("detailLimitMs",0)
     }
     fun resolution(item:JSONObject):String=when{
-        detailed(item)->"1s samples · ≥80% coverage"
-        item.optInt("detailVersion")==1->"Compact history · detail unavailable or limit exceeded"
+        detailed(item)->if(item.optInt("detailVersion")==2)"250ms samples · ≥80% coverage" else "1s samples · ≥80% coverage"
+        item.optInt("detailVersion") in 1..2->"Compact history · detail unavailable or limit exceeded"
         item.has("bucketMs")->(item.optLong("bucketMs")/1000.0).toString()+"s recorded buckets"
         else->"Legacy recorded buckets"
     }
     fun points(item:JSONObject):List<Point>{
         val elapsed=item.optLong("recordingElapsedMs",item.optDouble("observedMs",0.0).toLong()).coerceAtLeast(1)
         if(detailed(item)){
+            val width=RecordingTimeline.detailWidth(item.optInt("detailVersion"))
+            val limit=RecordingTimeline.detailLimit(item.optInt("detailVersion"))
             val a=item.getJSONArray("fpsDetail")
             return (0 until a.length()).mapNotNull{i->
                 val p=a.optJSONArray(i)?:return@mapNotNull null
@@ -29,10 +31,10 @@ internal object ReportFpsTimeline {
                 val index=p.optLong(0,-1);val count=p.optLong(1);val observed=p.optDouble(2)
                 val min=p.optDouble(3);val peak=p.optDouble(4);val first=p.optDouble(5);val last=p.optDouble(6);val coverage=p.optDouble(7)
                 val segment=p.optLong(8,-1)
-                if(index !in 0 until RecordingTimeline.LIMIT.toLong()||index*1000>=elapsed||count<=0||!observed.isFinite()||observed<=0||
+                if(index !in 0 until limit.toLong()||index*width>=elapsed||count<=0||!observed.isFinite()||observed<=0||
                     !min.isFinite()||min<=0||!peak.isFinite()||peak<min||!first.isFinite()||!last.isFinite()||first>last||
-                    !coverage.isFinite()||coverage !in 0.0..1000.0||segment<0)return@mapNotNull null
-                val start=index*1000;val end=minOf(elapsed,start+1000)
+                    !coverage.isFinite()||coverage !in 0.0..width.toDouble()||segment<0)return@mapNotNull null
+                val start=index*width;val end=minOf(elapsed,start+width)
                 val firstAt=first.toLong().coerceIn(start,end);val lastAt=last.toLong().coerceIn(start,end)
                 if(lastAt<=firstAt)return@mapNotNull null
                 Point(start,end,count*1000.0/observed,count,observed,min,peak,firstAt,lastAt,coverage,segment,p.optBoolean(9,false),p.opt(10) as? String)

@@ -3,6 +3,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecordingTimelineTest {
+    @Test fun fineDetailPreservesOneSecondStatistics(){
+        var now=1_000_000_000L
+        val fine=RecordingEngine({now},{0L},fineDetail=true)
+        val legacy=RecordingEngine({now},{0L})
+        val id=fine.start("game",0).id;legacy.start("game",0)
+        repeat(120){i->
+            val from=now;now+=if(i==25)100_000_000L else 16_666_667L
+            fine.accept("game",from,now);legacy.accept("game",from,now)
+        }
+        val a=fine.stop()!!;val b=legacy.stop()!!
+        assertEquals(2,a.detailVersion);assertEquals(b.sampled,a.sampled)
+        assertEquals(b.statistics,a.statistics);assertEquals(b.frames,a.frames)
+        assertEquals(b.points,a.points)
+        val detail=fine.detail(id,0,a.detailThrough)
+        assertEquals(a.frames,detail.sumOf{it.frames})
+        assertEquals(100.0,detail.maxOf{it.peakMs},0.001)
+        assertTrue(detail.any{it.valid&&it.fps<50})
+    }
+    @Test fun fineCapAndGaps(){
+        val t=RecordingTimeline(250)
+        t.add("game",0,250_000_000);t.discontinuity()
+        t.add("other",500_000_000,750_000_000);t.finish(1000)
+        assertEquals(listOf(0,2),t.page(0,4).map{it.index})
+        assertNotEquals(t.page(0,4)[0].segment,t.page(0,4)[1].segment)
+        t.clear();t.finish(7_300_000);assertEquals(28800,t.through())
+    }
     @Test fun exactBoundariesAndStablePages(){
         val t=RecordingTimeline()
         for(i in 1..60)t.add("game",(i-1)*1_000_000_000L/60,i*1_000_000_000L/60)

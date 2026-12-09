@@ -24,17 +24,17 @@ function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:s
 }
 function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,colors[i%colors.length]);}
 export function hasDetailedFps(s:ReportSession):boolean{
- return s.detailVersion===1&&Array.isArray(s.fpsDetail)&&finite(s.detailThrough)&&s.detailThrough===s.detailStoredThrough&&finite(s.detailLimitMs)&&elapsed(s)<=s.detailLimitMs;
+ return (s.detailVersion===1||s.detailVersion===2)&&Array.isArray(s.fpsDetail)&&finite(s.detailThrough)&&s.detailThrough===s.detailStoredThrough&&finite(s.detailLimitMs)&&elapsed(s)<=s.detailLimitMs;
 }
 export function fpsResolution(s:ReportSession):string{
- return hasDetailedFps(s)?'1s samples · ≥80% coverage':s.detailVersion===1?'Compact history · detail unavailable or limit exceeded':(finite(s.bucketMs)?s.bucketMs/1000+'s':'Legacy')+' recorded buckets';
+ return hasDetailedFps(s)?(s.detailVersion===2?'250ms':'1s')+' samples · ≥80% coverage':(s.detailVersion===1||s.detailVersion===2)?'Compact history · detail unavailable or limit exceeded':(finite(s.bucketMs)?s.bucketMs/1000+'s':'Legacy')+' recorded buckets';
 }
 export function fpsSeries(s:ReportSession,interval=false):Series{
  const w=finite(s.bucketMs)&&s.bucketMs>0?s.bucketMs:1000,end=elapsed(s);
- const detailed=hasDetailedFps(s);
+ const detailed=hasDetailedFps(s),detailWidth=s.detailVersion===2?250:1000;
  const points:Point[]=detailed?(s.fpsDetail??[]).flatMap(p=>{
-   if(!Array.isArray(p)||(p.length!==10&&p.length!==11)||!p.slice(0,9).every(finite)||!Number.isInteger(p[0])||p[0]<0||p[0]*1000>=end||p[1]<=0||p[2]<=0||p[3]<=0||p[4]<p[3]||p[5]>p[6]||p[7]<0||p[7]>1000||(!interval&&p[9]!==true))return [];
-   const start=p[0]*1000,stop=Math.min(end,start+1000),avg=interval?p[2]/p[1]:p[1]*1000/p[2];
+   if(!Array.isArray(p)||(p.length!==10&&p.length!==11)||!p.slice(0,9).every(finite)||!Number.isInteger(p[0])||p[0]<0||p[0]>=7200000/detailWidth||p[0]*detailWidth>=end||p[1]<=0||p[2]<=0||p[3]<=0||p[4]<p[3]||p[5]>p[6]||p[7]<0||p[7]>detailWidth||(!interval&&p[9]!==true))return [];
+   const start=p[0]*detailWidth,stop=Math.min(end,start+detailWidth),avg=interval?p[2]/p[1]:p[1]*1000/p[2];
    const sampleStart=Math.max(start,Math.min(stop,p[5])),sampleEnd=Math.max(start,Math.min(stop,p[6]));
    if(sampleEnd<=sampleStart||!finite(avg))return [];
    return [{start,end:stop,avg,min:interval?p[3]:avg,max:interval?p[4]:avg,count:p[1],sampleStart,sampleEnd,coverageMs:p[7],observedMs:p[2],segment:p[8],sourcePackage:typeof p[10]==='string'?p[10]:undefined}];
