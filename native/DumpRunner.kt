@@ -47,5 +47,31 @@ internal class DumpRunner(private val deadlineMs: Long = 4500L, private val maxC
         }
     }
 
+    /** Bounded streaming selection: never buffer the irrelevant diagnostic history. */
+    fun select(command:List<String>,keep:(String)->Boolean):String {
+        val process=ProcessBuilder(command).redirectErrorStream(true).start()
+        val task=try{readers.submit(Callable{
+            val selected=StringBuilder();val line=StringBuilder();var total=0L
+            fun flush(){
+                val value=line.toString().trimEnd('\r');line.setLength(0)
+                if(keep(value)){check(selected.length+value.length+1<=maxChars){"Selected diagnostic output exceeded limit"};selected.append(value).append('\n')}
+            }
+            process.inputStream.bufferedReader().use{r->
+                val buf=CharArray(4096)
+                while(true){
+                    val n=r.read(buf);if(n<0)break
+                    total+=n;check(total<=16_000_000L){"Diagnostic stream exceeded limit"}
+                    for(i in 0 until n){val c=buf[i];if(c=='\n')flush()else{check(line.length<32768){"Diagnostic line exceeded limit"};line.append(c)}}
+                }
+                if(line.isNotEmpty())flush()
+            }
+            check(process.waitFor()==0){"Diagnostic command failed"}
+            selected.toString()
+        })}catch(e:Exception){process.destroy();throw e}
+        try{return task.get(deadlineMs,TimeUnit.MILLISECONDS)}
+        catch(e:TimeoutException){throw IllegalStateException("Diagnostic command timed out after $deadlineMs ms",e)}
+        catch(e:ExecutionException){throw IllegalStateException(e.cause?.message?:"Diagnostic command failed",e.cause)}
+        finally{task.cancel(true);process.destroy()}
+    }
     override fun close() { readers.shutdownNow() }
 }

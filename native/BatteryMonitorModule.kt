@@ -23,6 +23,9 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
     private val main=Handler(Looper.getMainLooper())
     private val access=ToolsAccess(react,BatteryUsageService::class.java,"battery_usage_v1"){IBatteryUsageService.Stub.asInterface(it)}
     @Volatile private var closed=false
+    private var usageCache:String?=null
+    private var usageCacheAt=0L
+    private var usageCacheDaemon:Boolean?=null
     private fun submit(p:Promise,work:()->Any?){
         if(closed){p.reject("CLOSED","Battery Monitor closed");return}
         if(!engine.post{try{p.resolve(work())}catch(e:Exception){p.reject("BATTERY",e)}})p.reject("CLOSED","Battery worker unavailable")
@@ -108,10 +111,14 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             try{
                 check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Battery Monitor first"}
                 check(android.os.Process.myUid()/100000==0){"Owner profile required"}
-                val raw=if(DaemonProvider.selected(react)){
+                val daemon=DaemonProvider.selected(react)
+                val now=android.os.SystemClock.elapsedRealtime()
+                val cached=usageCache
+                if(cached!=null&&usageCacheDaemon==daemon&&now-usageCacheAt in 0L..60000L){p.resolve(cached);return@execute}
+                val raw=if(daemon){
                     val client=DaemonClient(react);val capabilities=client.status(2500).optJSONArray("capabilities")?:JSONArray()
                     check((0 until capabilities.length()).any{capabilities.optString(it)=="Battery Monitor"}){"Restart QTools Domain to load Battery Monitor support"}
-                    client.call("battery.usage",timeoutOverrideMs=8000)
+                    client.call("battery.usage",timeoutOverrideMs=30000)
                 }else access.get().usage()
                 val data=JSONObject(raw);val rows=data.getJSONArray("rows")
                 @Suppress("DEPRECATION")
@@ -121,9 +128,13 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
                     val m=Regex("u(\\d+)a(\\d+)").matchEntire(name)
                     val uid=name.toIntOrNull()?:m?.let{val u=it.groupValues[1].toIntOrNull();val a=it.groupValues[2].toIntOrNull();if(u==0&&a!=null&&a in 0..89999)10000+a else null}
                     val app=uid?.let{apps[it]?.singleOrNull()}
-                    if(app!=null)r.put("label",app.loadLabel(react.packageManager).toString()).put("packageName",app.packageName)
+                    if(app!=null)r.put("label",app.loadLabel(react.packageManager).toString().take(120)).put("packageName",app.packageName)
+                    else if(uid==0)r.put("label","System UID 0")
+                    else if(uid==1000)r.put("label","Android system")
+                    else if(uid==2000)r.put("label","ADB shell")
+                    else if(uid!=null&&(apps[uid]?.size?:0)>1)r.put("label","Shared UID "+name)
                 }
-                p.resolve(data.toString())
+                val result=data.toString();usageCache=result;usageCacheAt=android.os.SystemClock.elapsedRealtime();usageCacheDaemon=daemon;p.resolve(result)
             }catch(e:Exception){p.reject("BATTERY_USAGE",e)}
             finally{access.idleAfter();usageBusy.set(false)}
         }}catch(e:Exception){usageBusy.set(false);p.reject("BATTERY_USAGE",e)}

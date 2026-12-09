@@ -150,7 +150,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         val raw=BatteryReadings.read(context,200)
         val options=JSONObject().put("mode",mode).put("retention",prefs.getInt("retention",90)).put("referenceMah",prefs.getInt("referenceMah",0)).put("chargeLimit",prefs.getInt("chargeLimit",80)).put("lowLimit",prefs.getInt("lowLimit",20)).put("tempLimit",prefs.getInt("tempLimit",42))
             .put("chargeAlert",prefs.getBoolean("chargeAlert",false)).put("lowAlert",prefs.getBoolean("lowAlert",false)).put("tempAlert",prefs.getBoolean("tempAlert",false)).put("overlay",prefs.getBoolean("overlay",false))
-        return JSONObject().put("live",raw).put("options",options).put("tracking",registered).put("service",service).put("error",error?:JSONObject.NULL)
+        return JSONObject().put("deviceModel",Build.MODEL).put("device",Build.DEVICE).put("brand",Build.BRAND).put("live",raw).put("options",options).put("tracking",registered).put("service",service).put("error",error?:JSONObject.NULL)
     }
     fun history(plugged:Boolean,selected:String?):JSONObject{
         if(registered&&visible)safely{capture(true)}
