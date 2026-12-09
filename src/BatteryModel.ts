@@ -1,0 +1,37 @@
+export type BatteryTab='Health'|'Charging'|'Usage'|'Info'|'Settings';
+export type BatteryMode='off'|'efficient'|'continuous'|'manual';
+export type BatteryOptions={mode:BatteryMode;retention:number;chargeLimit:number;lowLimit:number;tempLimit:number;chargeAlert:boolean;lowAlert:boolean;tempAlert:boolean;overlay?:boolean};
+export type LiveBattery={batteryPercent?:number|null;batteryMa?:number|null;batteryVoltage?:number|null;batteryC?:number|null;batteryPowerW?:number|null;batteryChargeMah?:number|null;batteryCycles?:number|null;batteryTechnology?:string|null;batteryHealth?:string|null;batteryStatus?:string|null;plugged?:number|null;interactive?:boolean;sampledAt?:number;wall?:number};
+export type BatterySnapshot={live:LiveBattery;options:BatteryOptions;tracking:boolean;service:boolean;error?:string|null};
+export type BatterySession={id:string;plugged:number;startWall:number;endWall:number;startPct:number|null;endPct:number|null;startMah:number|null;endMah:number|null;onMs:number;offMs:number;sleepMs:number;onPct:number;offPct:number;pctCoverageMs:number;chargeMah:number;chargeCoverageMs:number;energyWh:number;powerMs:number;peakW:number|null;tempMax:number|null;state:string;estimate:number|null};
+export type BatteryPoint={elapsed:number;wall:number;level:number|null;watts:number|null;temp:number|null;screenOn:number};
+export type BatteryHistory={sessions:BatterySession[];selected:BatterySession|null;points:BatteryPoint[];pointLimit:number};
+export type BatteryEstimate={startWall:number;estimate:number};
+export type BatteryUsage={rows:{uid:string;label?:string;mah:number}[];period:string;available:boolean};
+export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
+export const number=(x:unknown,unit='',digits=1)=>finite(x)?x.toFixed(digits)+unit:'Unavailable';
+export function duration(ms:unknown){if(!finite(ms)||ms<0)return 'Unavailable';const minutes=Math.floor(ms/60000);return Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';}
+export function rate(delta:unknown,ms:unknown){return finite(delta)&&delta>=0&&finite(ms)&&ms>=300000?delta*3600000/ms:null;}
+export function sleepShare(s:BatterySession){return s.offMs>0&&s.sleepMs>=0&&s.sleepMs<=s.offMs?s.sleepMs*100/s.offMs:null;}
+export function averagePower(s:BatterySession){return s.powerMs>0?s.energyWh*3600000/s.powerMs:null;}
+export function coverage(s:BatterySession){const total=s.onMs+s.offMs;return total>0?Math.max(0,Math.min(100,s.powerMs*100/total)):null;}
+export function medianCapacity(rows:BatteryEstimate[]){const values=rows.map(r=>r.estimate).filter(v=>finite(v)&&v>=500&&v<=30000).sort((a,b)=>a-b);if(!values.length)return null;const mid=Math.floor(values.length/2);return values.length%2?values[mid]:(values[mid-1]+values[mid])/2;}
+export function plot(points:BatteryPoint[],metric:'level'|'watts',width=300,height=116){
+ const rows=points.filter(p=>finite(p.elapsed)&&p.elapsed>=0).slice(-500).sort((a,b)=>a.elapsed-b.elapsed);
+ const start=rows[0]?.elapsed??0,end=rows.at(-1)?.elapsed??start,span=Math.max(1,end-start);
+ const value=(p:BatteryPoint)=>metric==='level'?p.level:finite(p.watts)?Math.abs(p.watts):null;
+ const max=metric==='level'?100:Math.max(1,...rows.map(value).filter(finite));
+ const x=(p:BatteryPoint)=>24+(p.elapsed-start)*width/span,y=(v:number)=>8+height*(1-v/max);
+ let path='',prior:BatteryPoint|undefined;
+ const bands:{x:number;width:number}[]=[];
+ for(const p of rows){
+  const v=value(p);
+  if(prior&&prior.screenOn===1&&p.elapsed>prior.elapsed)bands.push({x:x(prior),width:x(p)-x(prior)});
+  if(finite(v)&&v>=0&&v<=max){
+   const contiguous=prior&&finite(value(prior))&&(metric==='level'||p.elapsed-prior.elapsed<=60000);
+   path+=contiguous?(metric==='level'?' H '+x(p)+' V '+y(v):' L '+x(p)+' '+y(v)):' M '+x(p)+' '+y(v);
+  }
+  prior=p;
+ }
+ return {path,bands,start,end,max};
+}

@@ -15,6 +15,7 @@ import {RefreshRatePage} from './RefreshRateScreen';
 import {GameModePage} from './GameModeScreen';
 import {MonsterModePage} from './MonsterModeScreen';
 import {RamMonitorPage} from './RamMonitorScreen';
+import {BatteryMonitorPage} from './BatteryMonitorScreen';
 import {FileManagerPage} from './FileManagerScreen';
 import {ApkEditorPage} from './ApkEditorScreen';
 import {ApkSetEditorPage} from './ApkSetScreen';
@@ -47,6 +48,7 @@ function Navigator(){
  <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor"}}/>
  <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>
+  <Stack.Screen name="BatteryMonitor" component={BatteryMonitorPage} options={{title:"Battery Monitor"}}/>
   <Stack.Screen name="ApkEditor" component={ApkEditorPage} options={{title:"APK Editor"}}/>
   <Stack.Screen name="FileManager" component={FileManagerPage} options={{title:"File Manager"}}/>
   <Stack.Screen name="ApkSetEditor" component={ApkSetEditorPage} options={{title:"Split APK Editor"}}/>
