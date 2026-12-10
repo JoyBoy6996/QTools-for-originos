@@ -37,6 +37,17 @@ class BatteryNoticeTest{
         assertEquals("Battery monitoring",text.title);assertFalse(text.body.contains("0%"))
         assertEquals(50,BatteryNotice.RETENTION_DAYS)
     }
+    @Test fun gapsDoNotInflateMeasuredDrain(){
+        val s=JSONObject().put("plugged",0).put("state","active").put("onMs",3600000).put("offMs",3600000)
+            .put("sleepMs",2700000).put("pctCoverageMs",7200000).put("onPct",8).put("offPct",2)
+            .put("startPct",100).put("endPct",85).put("gapCount",1).put("gapMs",120000)
+        val body=BatteryNotice.sessionSummary(s)
+        assertTrue(body.contains("Active drain: 8.00%/h"))
+        assertTrue(body.contains("Idle drain: 2.00%/h"))
+        assertTrue(body.contains("Recorded duration: 2h 0m"))
+        assertTrue(body.contains("Tracking gaps: 1"))
+        assertTrue(body.contains("Unrecorded time: 2m 0s"))
+    }
     @Test fun historicalSummaryUsesSameRates(){
         val s=JSONObject().put("plugged",0).put("state","completed").put("onMs",3600000).put("offMs",3600000).put("sleepMs",2700000).put("pctCoverageMs",7200000).put("onPct",8).put("offPct",2)
         val body=BatteryNotice.sessionSummary(s)

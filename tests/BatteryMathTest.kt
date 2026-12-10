@@ -50,6 +50,7 @@ class BatteryMathTest{
     @Test fun recoveryRequiresShortSameBootMatchingState(){
         val next=s(110000,100000,66,2000.0,-2.0)
         assertTrue(BatteryMath.canResume(5,5,100000,100000,66,false,next))
+        assertFalse(BatteryMath.canResume(5,5,110000,110000,66,false,next))
         assertFalse(BatteryMath.canResume(5,4,100000,100000,66,false,next))
         assertFalse(BatteryMath.canResume(-1,-1,100000,100000,66,false,next))
         assertFalse(BatteryMath.canResume(5,5,100000,100000,65,false,next))

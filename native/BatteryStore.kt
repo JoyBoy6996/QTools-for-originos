@@ -54,7 +54,7 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
     }
     fun recover(){val db=writableDatabase;db.beginTransaction();try{
         db.execSQL("UPDATE session_usage SET baseline=NULL WHERE session IN (SELECT id FROM sessions WHERE state='active')")
-        db.execSQL("UPDATE sessions SET state='interrupted' WHERE state='active'");db.setTransactionSuccessful()
+        db.execSQL("UPDATE sessions SET state='interrupted',gapReason='Service/process restarted' WHERE state='active'");db.setTransactionSuccessful()
     }finally{db.endTransaction()}}
     private fun ContentValues.number(key:String,value:Double?){if(value==null)putNull(key)else put(key,value)}
     private fun ContentValues.level(key:String,value:Int?){if(value==null)putNull(key)else put(key,value)}
@@ -105,7 +105,12 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         }finally{db.endTransaction()}
     }
     fun pause(id:String,reason:String){
-        writableDatabase.update("sessions",ContentValues().apply{put("state","interrupted");put("gapReason",reason)},"id=? AND state='active'",arrayOf(id))
+        val db=writableDatabase;db.beginTransaction()
+        try{
+            db.update("sessions",ContentValues().apply{put("state","interrupted");put("gapReason",reason)},"id=? AND state='active'",arrayOf(id))
+            db.execSQL("UPDATE session_usage SET baseline=NULL WHERE session=?",arrayOf(id))
+            db.setTransactionSuccessful()
+        }finally{db.endTransaction()}
     }
     fun abandonRecovery(){
         writableDatabase.execSQL("UPDATE sessions SET resumeEligible=0 WHERE resumeEligible=1 AND state!='active'")
@@ -144,7 +149,7 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         val item=selected?.let{session(it)}?.takeIf{it.optInt("plugged")==if(plugged)1 else 0}
         if(item!=null){
             item.put("summary",BatteryNotice.sessionSummary(item))
-            if(!plugged){val key=item.getString("id");val result=usage(key,"result");if(result!=null)item.put("appUsage",result);item.put("canRefreshUsage",item.optString("state")=="active"&&item.optInt("gapCount")==0&&usage(key,"baseline")!=null)}
+            if(!plugged){val key=item.getString("id");val result=usage(key,"result");if(result!=null)item.put("appUsage",result)else if(item.optInt("gapCount")>0)item.put("appUsage",SessionUsageMath.unavailable("No saved app snapshot before tracking interruption"));item.put("canRefreshUsage",item.optString("state")=="active"&&item.optInt("gapCount")==0&&usage(key,"baseline")!=null)}
         }
         return JSONObject().put("sessions",a).put("selected",item?:JSONObject.NULL).put("points",JSONArray()).put("pointLimit",0)
     }

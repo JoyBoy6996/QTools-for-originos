@@ -30,7 +30,7 @@ internal object BatteryMath {
     /** Short same-boot recovery is plausible, not proof of uninterrupted discharge. */
     fun canResume(boot:Int,priorBoot:Int,elapsed:Long,wall:Long,level:Int?,plugged:Boolean,s:Sample):Boolean{
         val dt=s.elapsed-elapsed
-        return boot>=0&&boot==priorBoot&&elapsed>=0&&dt in 0L..120000L&&
+        return boot>=0&&boot==priorBoot&&elapsed>=0&&dt in 1L..120000L&&
             wall>0&&kotlin.math.abs(s.wall-wall-dt)<=2000L&&s.plugged==plugged&&
             level!=null&&s.level!=null&&(if(plugged)s.level>=level else s.level<=level)
     }

@@ -76,7 +76,7 @@ internal class BatteryEngine private constructor(private val context:Context){
             else context.registerReceiver(receiver,filter,null,handler)
             registered=true;capture(true)
         }else if(!requested()&&registered){
-            try{if(id!=null&&previous!=null)capture(true)}finally{
+            try{if(id!=null&&previous!=null)capture(true)}catch(e:Exception){pendingGap="Final battery sample unavailable";throw e}finally{
                 registered=false;handler.removeCallbacks(chargingTick)
                 try{context.unregisterReceiver(receiver)}catch(_:Exception){}
                 id?.let{if(mode=="off")finishSession(it,false,true)else store.pause(it,"Service stopped")};id=null;previous=null;pendingGap=null
@@ -139,7 +139,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     private fun finishSession(key:String,complete:Boolean,stopped:Boolean=false){
         store.finish(key,complete,stopped)
         try{
-            if(complete||stopped)requestUsage(key,true)
+            if((complete||stopped)&&pendingGap==null)requestUsage(key,true)
             else store.saveUsage(key,"result",store.usage(key,"result")?:SessionUsageMath.unavailable("Tracking interrupted"),true)
         }catch(_:Exception){}
     }
@@ -217,7 +217,7 @@ internal class BatteryEngine private constructor(private val context:Context){
             val sample=if(rich)raw?:lastRaw else null
             val row=if(rich)id?.let{store.session(it)}else null
             val eta=if(sample!=null&&row?.optInt("plugged")==1&&row.optInt("gapCount")==0&&sample.optString("batteryStatus")=="Charging")id?.let{store.chargeEta(it,sample.optInt("batteryPercent",-1))}else null
-            val text=sample?.let{BatteryNotice.describe(it,row,eta)}?:if(error!=null)BatteryNotice.Text("Battery monitoring","Tracking interrupted · waiting for a valid reading")else null
+            val text=sample?.let{BatteryNotice.describe(it,row,eta)}?:if(error!=null||pendingGap!=null)BatteryNotice.Text("Battery monitoring","Tracking interrupted · waiting for a valid reading")else null
             val signature=service.toString()+":"+text?.title+":"+text?.body
             if(signature==noticeSignature&&!force)return
             if(service)notificationManager.cancel(BatteryNotice.LIVE)
@@ -230,10 +230,10 @@ internal class BatteryEngine private constructor(private val context:Context){
         val raw=if(registered)noticeRaw?:lastRaw?:BatteryReadings.read(context,200)else BatteryReadings.read(context,200)
         val options=JSONObject().put("mode",mode)
         val notice=lastText?.let{JSONObject().put("title",it.title).put("body",it.body)}
-        return JSONObject().put("live",raw).put("options",options).put("tracking",registered&&id!=null&&error==null)
+        return JSONObject().put("live",raw).put("options",options).put("tracking",registered&&id!=null&&error==null&&pendingGap==null)
             .put("service",service).put("notice",notice?:JSONObject.NULL)
             .put("notificationsAllowed",notificationManager.areNotificationsEnabled()&&(Build.VERSION.SDK_INT<26||notificationManager.getNotificationChannel("qtools_battery_tracking")?.importance!=NotificationManager.IMPORTANCE_NONE))
-            .put("error",if(error==null)JSONObject.NULL else "Tracking interrupted. Waiting for a valid battery reading.")
+            .put("error",if(error==null&&pendingGap==null)JSONObject.NULL else "Tracking interrupted. Waiting for a valid battery reading.")
     }
     fun history(plugged:Boolean,selected:String?):JSONObject{
         maintenance()

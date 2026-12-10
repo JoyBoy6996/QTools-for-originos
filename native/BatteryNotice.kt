@@ -64,7 +64,10 @@ internal object BatteryNotice {
                 }else{lines.add("Deep sleep: —");lines.add("Awake: —")}
             }
             val gaps=session.optInt("gapCount",0)
-            if(gaps>0){lines.add("Tracking gaps: "+gaps);num(session,"gapMs")?.let{lines.add("Unrecorded time: "+time(it))}}
+            if(gaps>0){
+                if(total!=null&&!plugged)lines.add("Recorded duration: "+time(total))
+                lines.add("Tracking gaps: "+gaps);num(session,"gapMs")?.let{lines.add("Unrecorded time: "+time(it))}
+            }
             if(session.optString("state")=="active")lines.add("Current QTools session")
         }
         return Text(title,lines.joinToString("\n").ifEmpty{"Waiting for battery samples"},num(raw,"wall")?.takeIf{it>0}?.toLong())
