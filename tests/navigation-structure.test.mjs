@@ -298,4 +298,8 @@ assert.ok(fileManagerUI.includes('installerMessage(install.message)')&&fileManag
 assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quick.map')&&design.includes('!fileMenu?<Glyph name="next"'));
 console.log('PASS: File Manager dock, breadcrumbs, compact menu, mandatory delete consent, activity-scoped job polling and installer details');
 
-assert.ok(fileManagerUI.includes('stickyHeaderIndices=')&&fileManagerUI.includes('await pollTask.current')&&!fileManagerUI.includes('poll.current=true'));
+assert.ok(fileManagerUI.includes('await pollTask.current')&&!fileManagerUI.includes('poll.current=true'));
+// Directory changes must not change sticky-header indices or issue native scroll commands during layout.
+assert.ok(fileManagerUI.includes('{directoryToolbar}<FlatList')&&!fileManagerUI.includes('stickyHeaderIndices=')&&!fileManagerUI.includes('scrollToEnd('));
+assert.ok(fileManagerUI.includes("key={(prefs.grid?'grid':'list')+':'+currentPath}")&&fileManagerUI.includes('if(r.kind===\'folder\'){browse(r.path);return;}'));
+console.log('PASS: directory toolbar stays outside the list and each directory has a fresh list identity');
