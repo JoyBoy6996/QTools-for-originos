@@ -17,6 +17,23 @@ internal object BatteryMath {
     }
     /** An interactive heartbeat should arrive every 30s. A missing >120s
      * heartbeat is an unknown interval, not uninterrupted screen time. */
+    fun gapReason(a:Sample,b:Sample):String{
+        val dt=b.elapsed-a.elapsed;val awake=b.uptime-a.uptime
+        return when{
+            dt<=0||awake<0||awake>dt+20->"Clock discontinuity"
+            kotlin.math.abs((b.wall-a.wall)-dt)>60000L->"Wall clock changed"
+            a.on&&dt-awake>1000->"Screen transition not observed"
+            a.on&&dt>120000L->"Delayed interactive sample"
+            else->"Invalid interval"
+        }
+    }
+    /** Short same-boot recovery is plausible, not proof of uninterrupted discharge. */
+    fun canResume(boot:Int,priorBoot:Int,elapsed:Long,wall:Long,level:Int?,plugged:Boolean,s:Sample):Boolean{
+        val dt=s.elapsed-elapsed
+        return boot>=0&&boot==priorBoot&&elapsed>=0&&dt in 0L..120000L&&
+            wall>0&&kotlin.math.abs(s.wall-wall-dt)<=2000L&&s.plugged==plugged&&
+            level!=null&&s.level!=null&&(if(plugged)s.level>=level else s.level<=level)
+    }
     fun recordedDelta(a:Sample,b:Sample):Delta?{
         val dt=b.elapsed-a.elapsed
         if(kotlin.math.abs((b.wall-a.wall)-dt)>60000L||a.on&&dt>120000L)return null

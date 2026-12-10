@@ -47,6 +47,23 @@ class BatteryMathTest{
         assertNull(boundary.second.usedPct);assertNull(boundary.second.dischargeMah);assertNull(boundary.second.energyWh)
         assertEquals(30000L,boundary.second.onMs)
     }
+    @Test fun recoveryRequiresShortSameBootMatchingState(){
+        val next=s(110000,100000,66,2000.0,-2.0)
+        assertTrue(BatteryMath.canResume(5,5,100000,100000,66,false,next))
+        assertFalse(BatteryMath.canResume(5,4,100000,100000,66,false,next))
+        assertFalse(BatteryMath.canResume(-1,-1,100000,100000,66,false,next))
+        assertFalse(BatteryMath.canResume(5,5,100000,100000,65,false,next))
+        assertFalse(BatteryMath.canResume(5,5,100000,100000,66,true,next))
+        assertFalse(BatteryMath.canResume(5,5,100000,100000,66,false,next.copy(elapsed=300000,wall=300000)))
+        assertFalse(BatteryMath.canResume(5,5,100000,100000,66,false,next.copy(wall=500000)))
+        assertFalse(BatteryMath.canResume(5,5,100000,100000,null,false,next))
+    }
+    @Test fun interruptionReasons(){
+        val a=s(0,0,70,2000.0,-2.0,on=true)
+        assertEquals("Delayed interactive sample",BatteryMath.gapReason(a,s(130000,130000,69,1990.0,-2.0,on=true)))
+        assertEquals("Screen transition not observed",BatteryMath.gapReason(a,s(30000,1000,69,1990.0,-2.0)))
+        assertEquals("Wall clock changed",BatteryMath.gapReason(a,s(30000,30000,69,1990.0,-2.0).copy(wall=200000)))
+    }
     @Test fun capacity(){
         assertNull(BatteryMath.capacity(null,80,1200.0,4800.0))
         assertEquals(6000.0,BatteryMath.capacity(20,80,1200.0,4800.0)!!,0.001)

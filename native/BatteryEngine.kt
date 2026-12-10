@@ -36,6 +36,8 @@ internal class BatteryEngine private constructor(private val context:Context){
     private var id:String?=null
     private var previous:BatteryMath.Sample?=null
     private var started=0L
+    private var pendingGap:String?=null
+    private val bootCount by lazy{try{android.provider.Settings.Global.getInt(context.contentResolver,"boot_count",-1)}catch(_:Exception){-1}}
     private var lastPrune=0L
     private var error:String?=null
     private var lastNotice=Long.MIN_VALUE
@@ -55,8 +57,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         try{work();error=null}catch(e:Exception){
             error=e.message?.take(180)?:"Battery tracking failed"
             handler.removeCallbacks(chargingTick)
-            val old=id;id=null;previous=null
-            if(old!=null)try{finishSession(old,false)}catch(_:Exception){}
+            pendingGap="Battery sample or storage failure"
             // Leave the receiver registered: a later real event can recover without waking the device.
             if(registered&&requested()&&lastRaw?.optBoolean("interactive")==true)handler.postDelayed(chargingTick,30000)
             publishNotice(force=true)
@@ -78,7 +79,8 @@ internal class BatteryEngine private constructor(private val context:Context){
             try{if(id!=null&&previous!=null)capture(true)}finally{
                 registered=false;handler.removeCallbacks(chargingTick)
                 try{context.unregisterReceiver(receiver)}catch(_:Exception){}
-                id?.let{finishSession(it,false,mode=="off")};id=null;previous=null
+                id?.let{if(mode=="off")finishSession(it,false,true)else store.pause(it,"Service stopped")};id=null;previous=null;pendingGap=null
+                if(mode=="off")store.abandonRecovery()
                 lastText=null;noticeRaw=null
             }
         }
@@ -101,7 +103,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         val requestedMode=raw.optString("mode",mode);require(requestedMode in setOf("off","efficient","continuous","manual"))
         val next=BatteryMath.monitoringMode(requestedMode)
         check(prefs.edit().putString("mode",next).remove("referenceMah").remove("notification").remove("overlay").commit()){"Cannot save battery preferences"}
-        safely{maintenance();reconcile();if(requested()&&registered&&id==null)capture(true);publishNotice(force=true)}
+        safely{maintenance();reconcile();if(next=="off")store.abandonRecovery();if(requested()&&registered&&(id==null||pendingGap!=null))capture(true);publishNotice(force=true)}
         check(error==null){error?:"Cannot start battery tracking"}
     }
     private fun parse(j:JSONObject):BatteryMath.Sample?{
@@ -117,14 +119,15 @@ internal class BatteryEngine private constructor(private val context:Context){
         BatteryMath.refreshDelay(s.on,registered)?.let{handler.postDelayed(chargingTick,it)}
     }
     private fun beginSession(s:BatteryMath.Sample):String{
-        val key=store.begin(s)
+        val key=store.begin(s,bootCount)
         if(!s.plugged&&(lastUsageBaseline==Long.MIN_VALUE||s.elapsed-lastUsageBaseline>=60_000))try{
             lastUsageBaseline=s.elapsed
             usagePending.add(key)
             if(!usageCollector.collect{data->post{
                 usagePending.remove(key)
                 try{
-                    if(store.session(key)?.optString("state")=="active"){
+                    val row=store.session(key)
+                    if(row!=null&&row.optString("state")=="active"&&row.optInt("gapCount")==0&&pendingGap==null){
                         if(data!=null&&SessionUsageMath.baseline(data,s.wall))store.saveUsage(key,"baseline",data)
                         else store.saveUsage(key,"result",SessionUsageMath.unavailable("No valid starting snapshot"))
                     }
@@ -142,7 +145,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     private fun requestUsage(key:String,final:Boolean):Boolean{
         val session=store.session(key)?:return false
-        if(session.optInt("plugged")!=0)return false
+        if(session.optInt("plugged")!=0||session.optInt("gapCount")>0||pendingGap!=null)return false
         if(final&&session.optLong("onMs")+session.optLong("offMs")<60_000){store.saveUsage(key,"baseline",null);return false}
         val baseline=store.usage(key,"baseline")?:return false
         if(!final){
@@ -157,7 +160,7 @@ internal class BatteryEngine private constructor(private val context:Context){
             try{
                 val current=store.session(key)?:return@post
                 val state=current.optString("state")
-                if((final&&state in setOf("completed","stopped"))||(!final&&state=="active"&&id==key)){
+                if(current.optInt("gapCount")==0&&((final&&state in setOf("completed","stopped"))||(!final&&state=="active"&&id==key&&pendingGap==null))){
                     val result=if(data==null)SessionUsageMath.unavailable("Connect Domain or Shizuku for battery accounting")
                         else SessionUsageMath.compare(baseline,data,current,final)
                     // Retain a previously valid partial snapshot if final accounting failed.
@@ -176,21 +179,26 @@ internal class BatteryEngine private constructor(private val context:Context){
         val raw=BatteryReadings.read(context);lastRaw=raw
         val s=parse(raw)?:error("Battery state unavailable")
         val old=previous
-        if(old==null||id==null){id=beginSession(s);started=s.elapsed;previous=s;schedule(s)}
+        if(old==null||id==null){
+            val resumed=store.resume(s,bootCount)
+            if(resumed!=null){id=resumed.first;started=resumed.second}
+            else{id=beginSession(s);started=s.elapsed}
+            previous=s;pendingGap=null;schedule(s)
+        }
         else if(old.plugged!=s.plugged){
             // Close the old interval at the measured transition, without power integration.
-            val boundary=BatteryMath.plugBoundary(old,s)
+            val boundary=if(pendingGap==null)BatteryMath.plugBoundary(old,s)else null
             if(boundary!=null)store.advance(id!!,boundary.first,boundary.second,s.elapsed-started)
-            finishSession(id!!,boundary!=null);id=beginSession(s);started=s.elapsed;previous=s;schedule(s)
+            finishSession(id!!,boundary!=null);id=beginSession(s);started=s.elapsed;previous=s;pendingGap=null;schedule(s)
         }else{
             val changed=old.level!=s.level||old.on!=s.on
             val elapsed=s.elapsed-old.elapsed
-            if(changed||force||elapsed>=30000&&s.on){
+            if(changed||force||pendingGap!=null||elapsed>=30000&&s.on){
                 if(elapsed>0){
-                    val d=BatteryMath.recordedDelta(old,s)
-                    if(d==null){finishSession(id!!,false);id=beginSession(s);started=s.elapsed}
+                    val d=if(pendingGap==null)BatteryMath.recordedDelta(old,s)else null
+                    if(d==null)store.gap(id!!,s,s.elapsed-started,elapsed,pendingGap?:BatteryMath.gapReason(old,s))
                     else store.advance(id!!,s,d,s.elapsed-started)
-                    previous=s
+                    previous=s;pendingGap=null
                 }
                 schedule(s)
             }
@@ -201,14 +209,14 @@ internal class BatteryEngine private constructor(private val context:Context){
     private fun publishNotice(raw:JSONObject?=null,force:Boolean=false){
         // Never let notification failures interrupt battery history.
         try{
-            val rich=registered&&mode=="continuous"&&service&&id!=null
+            val rich=registered&&mode=="continuous"&&service&&id!=null&&pendingGap==null
             if(!rich)notificationManager.cancel(BatteryNotice.LIVE)
             if(!service&&!rich){noticeSignature=null;lastNotice=Long.MIN_VALUE;lastText=null;return}
             val now=android.os.SystemClock.elapsedRealtime()
             if(!force&&lastNotice!=Long.MIN_VALUE&&now-lastNotice<30000)return
             val sample=if(rich)raw?:lastRaw else null
             val row=if(rich)id?.let{store.session(it)}else null
-            val eta=if(sample!=null&&row?.optInt("plugged")==1&&sample.optString("batteryStatus")=="Charging")id?.let{store.chargeEta(it,sample.optInt("batteryPercent",-1))}else null
+            val eta=if(sample!=null&&row?.optInt("plugged")==1&&row.optInt("gapCount")==0&&sample.optString("batteryStatus")=="Charging")id?.let{store.chargeEta(it,sample.optInt("batteryPercent",-1))}else null
             val text=sample?.let{BatteryNotice.describe(it,row,eta)}?:if(error!=null)BatteryNotice.Text("Battery monitoring","Tracking interrupted · waiting for a valid reading")else null
             val signature=service.toString()+":"+text?.title+":"+text?.body
             if(signature==noticeSignature&&!force)return

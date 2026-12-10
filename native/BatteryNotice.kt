@@ -43,7 +43,7 @@ internal object BatteryNotice {
             val end=num(session,"endPct")
             if(plugged){
                 if(start!=null&&end!=null&&end>=start)lines.add("Charged: +"+format(end-start)+"%")
-                if(total!=null)lines.add("Connected time: "+time(total))
+                if(total!=null)lines.add((if(session.optInt("gapCount")>0)"Recorded connected time: "else "Connected time: ")+time(total))
                 if(eta!=null&&eta>0)lines.add("Estimated time to full: ~"+kotlin.math.ceil(eta/60000.0).toLong()+" min")
             }else{
                 val covered=num(session,"pctCoverageMs")
@@ -63,6 +63,8 @@ internal object BatteryNotice {
                     lines.add("Awake: "+time(off-sleep)+" ("+format((off-sleep)*100/off)+"%)")
                 }else{lines.add("Deep sleep: —");lines.add("Awake: —")}
             }
+            val gaps=session.optInt("gapCount",0)
+            if(gaps>0){lines.add("Tracking gaps: "+gaps);num(session,"gapMs")?.let{lines.add("Unrecorded time: "+time(it))}}
             if(session.optString("state")=="active")lines.add("Current QTools session")
         }
         return Text(title,lines.joinToString("\n").ifEmpty{"Waiting for battery samples"},num(raw,"wall")?.takeIf{it>0}?.toLong())

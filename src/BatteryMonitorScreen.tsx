@@ -11,7 +11,7 @@ const native=NativeModules.QToolsBatteryMonitor;
 type Page='home'|'history'|'session';
 const pct=(x:unknown)=>finite(x)?x+'%':'—';
 const stamp=(x:number)=>new Date(x).toLocaleString();
-const status=(s:BatterySession)=>s.state==='active'?'Recording':s.state==='interrupted'?'Incomplete · tracking gap':s.state==='stopped'?'Stopped':s.state==='imported'?'Imported':'Completed';
+const status=(s:BatterySession)=>(s.state==='active'?'Recording':s.state==='interrupted'?'Incomplete · tracking gap':s.state==='stopped'?'Stopped':s.state==='imported'?'Imported':'Completed')+((s.gapCount??0)>0?' · '+s.gapCount+' '+(s.gapCount===1?'gap':'gaps'):'');
 function Summary({body}:{body:string}){
  const {p}=useUI();
  return <View>{body.split('\n').filter(line=>line&&line!=='Current QTools session').map((line,i)=>{
@@ -131,7 +131,7 @@ export function BatteryMonitorPage(){
    return <ScrollView contentContainerStyle={{...padding,gap:16}}>
     {s?<><Surface style={{padding:20,gap:12}}><Copy muted>{charging?'Charging session':'Discharge session'}</Copy><Copy style={{fontSize:32,color:p.accent,fontWeight:'500',fontVariant:['tabular-nums']}}>{pct(s.startPct)} → {pct(s.endPct)}</Copy><Copy muted style={{fontSize:12}}>{stamp(s.startWall)} · {status(s)}</Copy><Divider/><Summary body={s.summary??'Session statistics unavailable'}/></Surface>
      {!charging?<AppUsage key={s.id} session={s}/>:null}
-     {s.state==='interrupted'?<Copy muted>Only recorded intervals are included. Unobserved time is not estimated.</Copy>:null}
+     {s.state==='interrupted'||(s.gapCount??0)>0?<View style={{gap:4}}><Copy muted>Only recorded intervals are included. Unobserved time is not estimated.</Copy>{s.gapReason?<Copy muted style={{fontSize:12}}>Last interruption: {s.gapReason}</Copy>:null}{!charging&&(s.gapCount??0)>0?<Copy muted style={{fontSize:12}}>App usage, if available, covers only a saved snapshot before the interruption.</Copy>:null}</View>:null}
      <Copy muted style={{fontSize:12}}>Drain is an observed battery-level rate, not a precise power measurement. Screen time is device interactive time.</Copy>
     </>:<Copy muted>{error||(history?'Session no longer available':'Loading session…')}</Copy>}
    </ScrollView>;
