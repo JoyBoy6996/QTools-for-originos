@@ -120,7 +120,10 @@ assert.ok(gameModeUI.includes('FPS override cannot unlock higher in-game FPS.')&
 assert.ok(monster.includes('Linking.openURL(MONSTER_URL)')&&monster.includes('clearInterval')&&!monster.includes('native.apply'));
 console.log('PASS: game mode and isolated monster prank routes');
 
-assert.ok(screens.includes("const tabs=['Home','Tools','FPS','Settings','About']")&&!screens.includes("nav.navigate('About')"));
+const floating=read('src/FloatingNav.tsx');
+assert.ok(floating.includes("const tabs=['Home','Tools','FPS','Settings']")&&screens.includes("nav.navigate('About')")&&app.includes('<Stack.Screen name="About"'));
+assert.ok(floating.includes('useNativeDriver:true')&&floating.includes('onPanResponderRelease')&&floating.includes('a.reduce'));
+assert.ok(screens.includes('<FloatingNav selected={tab}')&&screens.includes('<QuickAccess nav={nav}')&&screens.includes('quickShortcuts(prefs.quickAccess)'));
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
 assert.ok(screens.includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
@@ -187,7 +190,8 @@ assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('tit
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
-assert.ok(homeDashboard.includes('title="Access"')&&homeDashboard.indexOf('title="Access"')<homeDashboard.indexOf('title="Hardware"'));
+assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.indexOf('title="Access Domain"')<homeDashboard.indexOf('title="Hardware"'));
+assert.ok(!homeDashboard.includes('Battery temp')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes('accessibilityLabel={privilege.status}'));
 assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
 assert.ok(rootDashboard.includes("providerReady?'Active':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
 assert.ok(screens.includes('function useHomePrivilege()')&&screens.includes('providerStatus?.connected===true&&providerStatus?.authorized===true'));
@@ -265,7 +269,7 @@ assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absol
 
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
-assert.ok(screens.includes("cards.slice().sort(")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+assert.ok(screens.includes("const groups=[{name:'Monitoring'")&&screens.includes("matches=cards.filter")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 
 const hatchPanelRefined=read('src/HatchZipPanel.tsx');
 assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes('chooseDestination')&&hatchPanelRefined.includes('autoPlan.current!==planKey'));

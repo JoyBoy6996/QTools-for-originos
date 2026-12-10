@@ -312,7 +312,16 @@ internal class QToolsRuntime private constructor(private val context: android.co
         val mode = input.optString("mode", "AMOLED")
         val accent = input.optString("accent", "Monochrome")
         require(mode in setOf("AMOLED","Dark","Light","System") && accent in setOf("Monochrome","Ice","Mint","Violet","Amber","Rose"))
-        val clean = JSONObject().put("mode",mode).put("accent",accent).put("haptics",input.optBoolean("haptics",true)).toString()
+        val allowed = setOf("Games","BatteryMonitor","RamMonitor","Shell","MonsterMode","NetworkLock","FileManager","AppManager","RefreshRate","GameMode","ApkEditor","FPS")
+        val shortcuts = linkedSetOf<String>()
+        val supplied = input.optJSONArray("quickAccess")
+        if (supplied == null) shortcuts.addAll(listOf("Games","BatteryMonitor","RamMonitor","Shell"))
+        else for (i in 0 until minOf(supplied.length(), 64)) {
+            val id = supplied.opt(i)
+            if (id is String && id in allowed) shortcuts.add(id)
+            if (shortcuts.size == 4) break
+        }
+        val clean = JSONObject().put("mode",mode).put("accent",accent).put("haptics",input.optBoolean("haptics",true)).put("quickAccess",JSONArray(shortcuts.toList())).toString()
         check(uiPrefs.edit().putString("appearance",clean).commit()) { "Unable to save appearance" }
         clean
     }

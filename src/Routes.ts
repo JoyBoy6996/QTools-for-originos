@@ -3,5 +3,5 @@ export type GraphKind=import('./ReportModel').ReportKind;
 export type Routes={
   Root:undefined; AppManager:undefined; AppDetails:{pkg:string}; AppHistory:undefined; ApkInstall:undefined; Shell:undefined; NetworkLock:undefined; RefreshRate:undefined; GameMode:undefined; MonsterMode:undefined; RamMonitor:undefined; BatteryMonitor:undefined; ApkEditor:undefined; ApkSetEditor:undefined; FileManager:undefined; Hardware:{group:HardwareGroup}; Games:undefined; Session:{id:string};
   ReportDetails:{id:string}; Compare:{id:string}; Graph:{id:string;kind:GraphKind;cursor?:number|null;window?:import('./ReportModel').Window}; Overlay:undefined;
-  Appearance:undefined; Permissions:undefined; PrivilegeProvider:undefined; Diagnostics:undefined;
+  Appearance:undefined; Permissions:undefined; PrivilegeProvider:undefined; Diagnostics:undefined; About:undefined;
 };
