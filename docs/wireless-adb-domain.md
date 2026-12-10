@@ -1,6 +1,6 @@
 # Independent Domain activation — Wireless ADB
 
-Status: planned; no pairing or activation implementation yet.
+Status: first integrated implementation on feature/wireless-adb; compilation, protocol interoperability and on-device verification pending. User confirmed the pre-existing Domain survives manual debugging shutdown on OriginOS. This does not establish automatic shutdown or pairing retention.
 
 ## Scope and constraints
 
@@ -34,3 +34,9 @@ Status: planned; no pairing or activation implementation yet.
 5. Preserve Shizuku fallback until feature parity and device tests are demonstrated.
 
 Manufacturer-specific settings deep links and shell process survival are not guaranteed; use a safe fallback and truthful status.
+
+## Transport implementation notes
+
+LibADB Android 3.1.1 is fetched at pinned source commit c849886ebc6d48e7b46d967e78a6bb65c90c3b74 (Apache-2.0 option; upstream license files packaged). The generated source patch removes cached TLS identities, bounds local socket/stream waits, fixes the open acknowledgement race, and makes pairing cancellation close its socket. The app connects only to IPv4 loopback after local-interface discovery, or a connection port explicitly confirmed by the user in Android Settings. This library has not undergone an independent security audit. ADB credentials are stored encrypted with an Android Keystore AES-GCM wrapping key. ADB pairing and daemon keys are separate. No daemon key is put in a shell command, environment or persistent file accessible to shell; the fixed raw exec helper transfers it through stdin to the existing launcher. ADB Shell and legacy manual FPS timestamp capture remain Shizuku-only during this activation migration. Settings deep-link behavior, FGS notification direct reply, pairing retention and the effect of settings writes on OEM debugging UI must be checked on the device. Manual port fallback uses the connection port (distinct from the pairing port). Pairing reset removes only the app's local identity; revoke the host in Android Settings to remove its authorization there.
+
+Security boundary: the upstream TLS implementation authenticates the host to adbd but does not pin the adbd server certificate. QTools requires TLS, restricts the target to loopback, prefers the system-reported port where readable, and verifies UID and Domain authentication. When the system port cannot be read, the app refuses to send the daemon key based on mDNS alone and requires the user to confirm the actual connection port from Settings. This reduces local endpoint spoofing risk but is not a cryptographic server-certificate pin. This is a development build; independent transport review and real-device validation are required before a production release.

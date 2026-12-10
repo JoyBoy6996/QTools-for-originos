@@ -22,6 +22,7 @@ PKG=android/app/src/main/java/com/qtools
 mkdir -p "$PKG" android/app/src/main/aidl/com/qtools
 for f in "$ROOT"/native/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "$PKG/$(basename "$f")"; done
 for f in "$ROOT"/native/*.aidl; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/main/aidl/com/qtools/$(basename "$f")"; done
+bash "$ROOT/scripts/prepare-wireless-adb.sh" "$ROOT" "$PWD"
 python3 - <<'PY'
 from pathlib import Path
 p=Path('android/app/src/main/java/com/qtools/MainApplication.kt')
@@ -37,10 +38,10 @@ s=s.replace(needle,needle+'\n  override fun onCreate(savedInstanceState: android
 p.write_text(s)
 p=Path('android/build.gradle')
 with p.open('a') as out:
-    out.write('\nallprojects { repositories { maven { url "https://jitpack.io"; content { includeGroup "com.github.MuntashirAkon" } } } }\n')
+    out.write('\nallprojects { repositories { maven { url "https://jitpack.io"; content { includeGroup "com.github.MuntashirAkon"; includeGroup "com.github.MuntashirAkon.spake2-java" } } } }\n')
 p=Path('android/app/build.gradle')
 s=p.read_text()
-s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"\n    implementation "io.github.reandroid:ARSCLib:1.4.0"\n    implementation "com.github.MuntashirAkon:apksig-android:4.4.0"',1)
+s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"\n    implementation "io.github.reandroid:ARSCLib:1.4.0"\n    implementation "com.github.MuntashirAkon:apksig-android:4.4.0"\n    implementation "org.bouncycastle:bcprov-jdk15to18:1.81"\n    implementation "org.bouncycastle:bcpkix-jdk15to18:1.81"\n    implementation "com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1"\n    implementation "org.conscrypt:conscrypt-android:2.5.3"',1)
 s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
 s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
@@ -51,7 +52,7 @@ s = s.replace('versionName "1.0"', 'versionName "0.1.70-beta"', 1)
 p.write_text(s)
 rules=Path('android/app/proguard-rules.pro')
 with rules.open('a') as out:
-    out.write('\n-keep class com.qtools.QToolsDaemonMain { public static void main(java.lang.String[]); }\n-keep class com.qtools.DaemonActivationService { public <init>(android.content.Context); }\n')
+    out.write('\n-keep class com.qtools.QToolsDaemonMain { public static void main(java.lang.String[]); }\n-keep class com.qtools.DaemonActivationService { public <init>(android.content.Context); }\n-keep class com.qtools.QToolsAdbLauncher { public static void main(java.lang.String[]); }\n-keep class org.conscrypt.** { *; }\n')
 p=Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon').replace(
     '<application',
@@ -120,7 +121,8 @@ battery_service = '''        <service android:name="com.qtools.BatteryMonitorSer
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled battery and screen activity history tracking" />
         </service>
 '''
+wireless_service = '''        <service android:name="com.qtools.WirelessAdbPairingService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">\n            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated temporary local Wireless Debugging pairing" />\n        </service>\n'''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
-p.write_text(s.replace(closing_tag, provider + overlay + battery_service + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + overlay + battery_service + wireless_service + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
 PY

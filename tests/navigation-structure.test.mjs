@@ -303,3 +303,16 @@ assert.ok(fileManagerUI.includes('await pollTask.current')&&!fileManagerUI.inclu
 assert.ok(fileManagerUI.includes('{directoryToolbar}<FlatList')&&!fileManagerUI.includes('stickyHeaderIndices=')&&!fileManagerUI.includes('scrollToEnd('));
 assert.ok(fileManagerUI.includes("key={(prefs.grid?'grid':'list')+':'+currentPath}")&&fileManagerUI.includes('if(r.kind===\'folder\'){browse(r.path);return;}'));
 console.log('PASS: directory toolbar stays outside the list and each directory has a fresh list identity');
+
+const wirelessService=read('native/WirelessAdbPairingService.kt'),wirelessTransport=read('native/WirelessAdbTransport.kt'),wirelessCredentials=read('native/WirelessAdbCredentials.kt'),wirelessLauncher=read('native/QToolsAdbLauncher.kt'),wirelessPolicy=read('native/WirelessAdbPolicy.kt');
+assert.ok(providerUI.indexOf('title="QTools Domain"')<providerUI.indexOf('title="Wireless ADB"')&&providerUI.indexOf('title="Wireless ADB"')<providerUI.indexOf('title="Shizuku"'));
+assert.ok(providerUI.includes("await wireless.beginPairing()")&&providerUI.includes('openedStep.current===1')&&providerUI.includes('bridge.startWirelessDaemon(true,portValue())'));
+assert.ok(wirelessService.includes('RemoteInput.Builder(CODE)')&&wirelessService.includes('SERVICE_TYPE_TLS_PAIRING')&&wirelessService.includes('START_NOT_STICKY')&&wirelessService.includes('stopForeground(STOP_FOREGROUND_REMOVE)'));
+assert.ok(wirelessService.includes('WirelessAdbTransport.exclusive')&&wirelessService.includes('client.start()')&&wirelessService.indexOf('client.start()')<wirelessService.indexOf('WirelessAdbCredentials.save(this,identity)'));
+assert.ok(wirelessTransport.includes('WirelessAdbPolicy.LOOPBACK')&&wirelessTransport.includes('SERVICE_TYPE_TLS_CONNECT')&&wirelessTransport.includes('uid=="2000"'));
+assert.ok(wirelessCredentials.includes('AndroidKeyStore')&&wirelessCredentials.includes('AES/GCM/NoPadding')&&wirelessCredentials.includes('noBackupFilesDir'));
+assert.ok(wirelessLauncher.includes('readFully(key)')&&wirelessLauncher.includes('child.outputStream.use')&&wirelessLauncher.includes('DaemonRecovery.stopAll()'));
+assert.ok(module.includes('WirelessAdbTransport.connected(context,wirelessPort)')&&module.includes('cleanupComplete')&&module.includes('val verified=awaitDaemon()'));
+assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover","--cleanup"))'));
+assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingService" android:exported="false"')&&read('scripts/prepare-wireless-adb.sh').includes('c849886ebc6d48e7b46d967e78a6bb65c90c3b74'));
+console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity, fixed launch/recovery and Shizuku fallback');
