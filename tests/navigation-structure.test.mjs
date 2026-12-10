@@ -191,9 +191,9 @@ assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)'
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
 assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.indexOf('title="Access Domain"')<homeDashboard.indexOf('title="Hardware"'));
-assert.ok(!homeDashboard.includes('Battery temp')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes('accessibilityLabel={privilege.status}'));
+assert.ok(!homeDashboard.includes('Battery temp')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes("accessibilityLabel={'Access Domain, '+privilege.status}"));
 assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
-assert.ok(rootDashboard.includes("providerReady?'Active':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
+assert.ok(rootDashboard.includes("providerReady?'Active':providerStatus==='Checking'?'Checking':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
 assert.ok(screens.includes('function useHomePrivilege()')&&screens.includes('providerStatus?.connected===true&&providerStatus?.authorized===true'));
 assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPolicy.backgroundAlpha(style.opacity)')&&overlayView.includes('paint.alpha = 255')&&!overlayView.includes('config.opacity == 0'));
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));

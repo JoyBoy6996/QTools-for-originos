@@ -56,12 +56,12 @@ function useSessions(enabled:boolean,revision?:string,recording=false){
   },[enabled,revision,recording,load]);
   return {rows,more,busy,error,load};
 }
-export const SessionRow=React.memo(function SessionRow({item,label,onOpen}:{item:Session;label:string;onOpen:(id:string)=>void}){
+export const SessionRow=React.memo(function SessionRow({item,label,onOpen,showDate=true}:{item:Session;label:string;onOpen:(id:string)=>void;showDate?:boolean}){
   const {p,tap}=useUI();
   return <Pressable accessibilityRole="button" accessibilityLabel={label+', '+fmt(item.average)+' average FPS'} onPress={()=>{tap();onOpen(item.id);}} style={({pressed})=>({flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12,minHeight:66,opacity:pressed ? .6 : 1})}>
     <GameIcon pkg={item.packageName} label={label}/>
     <View style={{flex:1,gap:4}}><Copy style={{fontWeight:'600'}}>{label}</Copy>
-      <Copy muted style={{fontSize:12}}>{new Date(item.startedAt).toLocaleDateString()} · {new Date(item.startedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</Copy>
+      <Copy muted style={{fontSize:12}}>{showDate?new Date(item.startedAt).toLocaleDateString()+' · ':''}{new Date(item.startedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</Copy>
       <Copy muted style={{fontSize:12}}>{duration(item.recordingElapsedMs??item.observedMs)}{item.historyStatus==='interrupted'?' · Interrupted':''}</Copy>
     </View>
     <View style={{alignItems:'flex-end'}}><Copy style={{color:p.accent,fontSize:21,fontWeight:'600',fontVariant:['tabular-nums']}}>{fmt(item.average)}</Copy><Copy muted style={{fontSize:12}}>Avg FPS</Copy></View>
@@ -73,7 +73,7 @@ export function SessionList({header,enabled,onOpen,scrollEnabled=true,docked=fal
   const h=useSessions(enabled,snapshot.recording?.id,Boolean(snapshot.recording?.active));
   return <FlatList data={h.rows} keyExtractor={item=>item.id} contentContainerStyle={{padding:20,paddingBottom:docked?110:24}} scrollEnabled={scrollEnabled}
     ListHeaderComponent={header} ItemSeparatorComponent={Divider}
-    renderItem={({item,index})=><>{index===0||new Date(h.rows[index-1].startedAt).toDateString()!==new Date(item.startedAt).toDateString()?<Copy muted style={{fontSize:12,marginTop:10,marginBottom:4}}>{new Date(item.startedAt).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}</Copy>:null}<SessionRow item={item} label={sessionLabel(item,labels)} onOpen={onOpen}/></>}
+    renderItem={({item,index})=><>{index===0||new Date(h.rows[index-1].startedAt).toDateString()!==new Date(item.startedAt).toDateString()?<Copy muted style={{fontSize:12,marginTop:10,marginBottom:4}}>{new Date(item.startedAt).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}</Copy>:null}<SessionRow item={item} label={sessionLabel(item,labels)} onOpen={onOpen} showDate={false}/></>}
     ListEmptyComponent={h.busy?<Loading text="Loading sessions…"/>:h.error?null:<Surface><Glyph name="FPS" size={32}/><Copy style={{fontWeight:'600'}}>No recordings yet</Copy><Copy muted>Start the monitor, then tap the floating FPS widget to record.</Copy></Surface>}
     ListFooterComponent={<View style={{gap:10,paddingVertical:10}}><ErrorText text={h.error}/>{h.more?<Action title={h.busy?'Loading…':'Load more sessions'} disabled={h.busy} onPress={()=>void h.load(false)}/>:h.error?<Action title="Retry" onPress={()=>void h.load()}/>:null}</View>}
     refreshing={h.busy&&h.rows.length>0} onRefresh={()=>void h.load()} keyboardShouldPersistTaps="handled"/>;

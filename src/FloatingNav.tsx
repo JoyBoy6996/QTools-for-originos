@@ -13,16 +13,16 @@ export function FloatingNav({selected,onSelect}:{selected:Tab;onSelect:(tab:Tab)
  useEffect(()=>{if(!dragging.current)snap(tabs.indexOf(selected));},[selected,cell,reduce]);
  useEffect(()=>()=>x.stopAnimation(),[x]);
  const pan=useRef(PanResponder.create({
-  onMoveShouldSetPanResponderCapture:(_,g)=>latest.current.cell>0&&Math.abs(g.dx)>8&&Math.abs(g.dx)>Math.abs(g.dy),
+  onMoveShouldSetPanResponderCapture:(_,g)=>latest.current.cell>0&&g.numberActiveTouches===1&&Math.abs(g.dx)>8&&Math.abs(g.dx)>Math.abs(g.dy),
   onPanResponderGrant:(_,g)=>{dragging.current=true;x.stopAnimation();x.setValue(clamp(start.current+g.dx/latest.current.cell)*latest.current.cell);},
-  onPanResponderMove:(_,g)=>{if(dragging.current&&latest.current.cell>0)x.setValue(clamp(start.current+g.dx/latest.current.cell)*latest.current.cell);},
-  onPanResponderRelease:(_,g)=>{if(!dragging.current)return;dragging.current=false;const a=latest.current,index=a.cell>0?Math.round(clamp(start.current+g.dx/a.cell)):tabs.indexOf(a.selected);snap(index);a.onSelect(tabs[index]);},
+  onPanResponderMove:(_,g)=>{if(g.numberActiveTouches>1){dragging.current=false;snap(tabs.indexOf(latest.current.selected));return;}if(dragging.current&&latest.current.cell>0)x.setValue(clamp(start.current+g.dx/latest.current.cell)*latest.current.cell);},
+  onPanResponderRelease:(_,g)=>{if(!dragging.current)return;dragging.current=false;const a=latest.current,index=a.cell>0?Math.round(clamp(start.current+g.dx/a.cell)):tabs.indexOf(a.selected);if(tabs[index]===a.selected)snap(index);else a.onSelect(tabs[index]);},
   onPanResponderTerminate:()=>{dragging.current=false;snap(tabs.indexOf(latest.current.selected));},
   onPanResponderTerminationRequest:()=>true,
  })).current;
- return <View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom:8}}>
+ return <View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom:8,zIndex:10}}>
   <View style={{backgroundColor:p.light?'rgba(255,255,255,0.92)':p.bg==='#000000'?'rgba(20,20,20,0.86)':'rgba(34,34,34,0.90)',borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:999,padding:5}}>
-   <View onLayout={e=>setWidth(e.nativeEvent.layout.width)} style={{flexDirection:'row',alignItems:'stretch'}} {...pan.panHandlers}>
+   <View onLayout={e=>{const next=e.nativeEvent.layout.width;if(next!==width){dragging.current=false;setWidth(next);}}} style={{flexDirection:'row',alignItems:'stretch'}} {...pan.panHandlers}>
     {cell>0?<Animated.View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,width:cell,transform:[{translateX:x}],backgroundColor:p.light?'rgba(0,0,0,0.08)':'rgba(255,255,255,0.13)',borderRadius:999}}/>:null}
     {tabs.map((tab,i)=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:selected===tab}} onTouchStart={()=>{start.current=i;}} onPress={()=>{if(!dragging.current)onSelect(tab);}} style={{flex:1,minHeight:58,minWidth:0,alignItems:'center',justifyContent:'center',gap:3,paddingVertical:6}}><Glyph name={tab} size={24} color={selected===tab?p.accent:p.muted}/><Copy style={{fontSize:12,lineHeight:16,fontWeight:selected===tab?'600':'500',color:selected===tab?p.accent:p.muted}}>{tab}</Copy></Pressable>)}
    </View>
