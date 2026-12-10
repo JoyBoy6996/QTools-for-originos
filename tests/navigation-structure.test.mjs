@@ -316,3 +316,9 @@ assert.ok(module.includes('WirelessAdbTransport.connected(context,wirelessPort)'
 assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover","--cleanup"))'));
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingService" android:exported="false"')&&read('scripts/prepare-wireless-adb.sh').includes('c849886ebc6d48e7b46d967e78a6bb65c90c3b74'));
 console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity, fixed launch/recovery and Shizuku fallback');
+
+const wirelessModule=read('native/WirelessAdbModule.kt');
+assert.ok(wirelessModule.includes('if(step==1)listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))'));
+assert.ok(wirelessService.includes('val developer=Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)')&&wirelessService.includes('val candidates=listOf(developer,Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))')&&wirelessService.includes('settingsIntent(this,step)'));
+assert.ok(providerUI.includes('title="Open Developer Options"')&&providerUI.includes('if(!next.developer){await wireless.openSettings(1)')&&providerUI.includes('if(adb.developer&&openedStep.current===1)void openStep(2)'));
+console.log('PASS: Developer Options direct settings action, About phone fallback and existing step transition');

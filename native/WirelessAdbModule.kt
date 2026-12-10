@@ -32,7 +32,7 @@ class WirelessAdbModule(private val react:ReactApplicationContext):ReactContextB
         try{
             val activity=checkNotNull(currentActivity){"Open QTools first"}
             require(step==1||step==2)
-            val intents=if(step==1)listOf(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))
+            val intents=if(step==1)listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))
                 else listOf(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"),Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),Intent(Settings.ACTION_SETTINGS))
             var opened=false
             for(intent in intents)try{activity.startActivity(intent);opened=true;break}catch(_:Exception){}

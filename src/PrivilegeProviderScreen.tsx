@@ -170,8 +170,8 @@ export function PrivilegeProviderPage(){
   <Modal transparent visible={setup!==null} animationType={reduce?'none':'fade'} onRequestClose={()=>void cancelSetup()}>
    {setup?<ModalFrame><Surface style={{gap:12}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="wifi" size={25} color={p.accent}/><Copy style={{fontSize:20,fontWeight:'600',flex:1}}>Wireless ADB setup</Copy></View>
-    <Row title="1. Enable Developer Options" subtitle={adb?.developer?'Enabled · complete':'Tap Build number or Software version seven times.'} tail={<Glyph name={adb?.developer?'check':'Settings'} color={adb?.developer?p.good:p.accent}/>}/>
-    {!adb?.developer?<Action primary title="Open device settings" disabled={setupBusy} onPress={()=>void openStep(1)}/>:null}
+    <Row title="1. Enable Developer Options" subtitle={adb?.developer?'Enabled · complete':'Turn on Developer Options. If unavailable, unlock them from About phone.'} tail={<Glyph name={adb?.developer?'check':'Settings'} color={adb?.developer?p.good:p.accent}/>}/>
+    {!adb?.developer?<Action primary title="Open Developer Options" disabled={setupBusy} onPress={()=>void openStep(1)}/>:null}
     <Divider/><Row title="2. Enable Wireless Debugging" subtitle={!adb?.developer?'Complete Step 1 first':adb.debugging?'Enabled · complete':'Connect to Wi-Fi and enable Wireless Debugging.'} tail={<Glyph name={adb?.debugging&&adb.developer?'check':adb?.developer?'wifi':'shield'} color={adb?.debugging&&adb.developer?p.good:p.muted}/>}/>
     {adb?.developer&&(!adb.debugging||setup==='pair')?<Action primary title="Open Wireless Debugging" disabled={setupBusy} onPress={()=>void openStep(2)}/>:null}
     {adb?.developer&&adb.debugging?setup==='pair'?<Copy muted>Open Android’s “Pair device with pairing code” dialog. Enter the six digits in the QTools notification. {adb.message}</Copy>:<Action primary title={setup==='activate'?'Start Domain':'Recover Domain'} disabled={setupBusy||!!busy} onPress={()=>{const mode=setup;setSetup(null);void action(mode==='activate'?'wirelessStart':'wirelessRecover');}}/>:null}

@@ -47,8 +47,12 @@ class WirelessAdbPairingService:Service(){
             .put("developer",WirelessAdbTransport.developer(c)).put("debugging",WirelessAdbTransport.debugging(c))
             .put("saved",WirelessAdbCredentials.saved(c)).put("running",running).put("phase",phase)
             .put("message",message).put("pairPort",port).put("notifications",notifications(c))
-        internal fun settingsIntent(step:Int)=if(step==1)Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
-            else Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        internal fun settingsIntent(c:Context,step:Int):Intent {
+            val developer=Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            if(step!=1)return developer
+            val candidates=listOf(developer,Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))
+            return candidates.firstOrNull{it.resolveActivity(c.packageManager)!=null}?:developer
+        }
     }
     private val main=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadExecutor()
@@ -98,7 +102,7 @@ class WirelessAdbPairingService:Service(){
         if(!running||phase=="pairing")return
         try{
             if(!WirelessAdbTransport.developer(this)){
-                stopDiscovery();port=0;phase="developer";message="Enable Developer Options (tap Build number or Software version seven times).";publish();return
+                stopDiscovery();port=0;phase="developer";message="Enable Developer Options. If unavailable, tap Build number or Software version seven times in About phone.";publish();return
             }
             if(!WirelessAdbTransport.debugging(this)){
                 stopDiscovery();port=0;phase="debugging";message="Enable Wireless Debugging in Developer Options.";publish();return
@@ -158,7 +162,7 @@ class WirelessAdbPairingService:Service(){
     }
     private fun notification():Notification{
         val step=if(phase=="developer")1 else 2
-        val settings=PendingIntent.getActivity(this,11,settingsIntent(step),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val settings=PendingIntent.getActivity(this,11,settingsIntent(this,step),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val title=when(phase){"developer"->"Step 1 · Developer Options";"debugging"->"Step 2 · Wireless Debugging";"code"->"Pairing service found";"pairing"->"Pairing QTools";else->"Wireless ADB setup"}
         val b=Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title).setContentText(message.ifBlank{"Preparing pairing…"}).setStyle(Notification.BigTextStyle().bigText(message))
