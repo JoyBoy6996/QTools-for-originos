@@ -50,3 +50,7 @@ assert.deepEqual(appStateRows({fg:{mah:0,ms:0},bg:{mah:2,ms:3000}}).map(r=>[r.ma
 assert.equal(appStateRows({fg:{mah:2,ms:1000},inconsistent:true})[0].mah,null);
 assert.equal(appStateRows()[0].ms,null);
 assert.equal(appStateDuration(312200),'5m 12s');assert.equal(appStateDuration(null),'—');assert.equal(appStateMah(0),'0 mAh');assert.equal(appStateMah(undefined),'—');
+
+assert.deepEqual(appStateRows().map(r=>[r.mah,r.ms]),[[null,null],[null,null],[null,null],[null,null]]);
+assert.deepEqual(appStateRows({fg:{mah:NaN,ms:-1},bg:{mah:-1,ms:Infinity}}).slice(0,2).map(r=>[r.mah,r.ms]),[[null,null],[null,null]]);
+assert.deepEqual(appStateRows({fg:{ms:10},bg:{mah:2}}).slice(0,2).map(r=>[r.mah,r.ms]),[[null,10],[2,null]]);

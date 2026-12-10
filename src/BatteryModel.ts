@@ -102,8 +102,8 @@ export function etaLabel(ms:unknown){return finite(ms)&&ms>0?'~'+Math.ceil(ms/60
 export function appStateRows(states?:AppProcessStates){
  const labels=[['fg','Foreground'],['bg','Background'],['fgs','Foreground service'],['cached','Cached']] as const;
  return labels.map(([key,label])=>{
-  const row=states?.[key];
-  return {key,label,mah:!states?.inconsistent&&finite(row?.mah)&&row.mah>=0?row.mah:null,ms:finite(row?.ms)&&row.ms>=0?row.ms:null};
+  const mah=states?.[key]?.mah,ms=states?.[key]?.ms;
+  return {key,label,mah:!states?.inconsistent&&finite(mah)&&mah>=0?mah:null,ms:finite(ms)&&ms>=0?ms:null};
  });
 }
 export function appStateDuration(ms:number|null){
