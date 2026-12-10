@@ -9,7 +9,7 @@ import {useToolVisible,errorText} from './ToolCommon';
 import {visiblePolling} from './VisiblePolling';
 import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
-const wireless=NativeModules.QToolsWirelessAdb;
+const wireless: {status:()=>Promise<string>;beginPairing:()=>Promise<boolean>;cancelPairing:()=>Promise<boolean>;openSettings:(step:number)=>Promise<boolean>;resetPairing:()=>Promise<boolean>}=NativeModules.QToolsWirelessAdb;
 type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
 type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;saved:boolean;running:boolean;phase:string;message:string;pairPort:number;notifications:boolean};
 type Operation='start'|'wirelessStart'|'wirelessRecover'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop'|'resetPairing';
@@ -153,7 +153,7 @@ export function PrivilegeProviderPage(){
   <Surface style={{gap:10}}>
    <Row title="Wireless ADB" icon="wifi" subtitle={adbStatus}/>
    {adb?.supported?<><Divider/><Row title="Developer Options" tail={<Copy style={{color:adb.developer?p.good:p.muted,fontSize:13}}>{adb.developer?'Enabled':'Disabled'}</Copy>}/><Row title="Wireless Debugging" tail={<Copy style={{color:adb.debugging?p.good:p.muted,fontSize:13}}>{adb.debugging?'Enabled':'Disabled'}</Copy>}/>
-   <Action title={adb.running?'Cancel pairing':adb.saved?'Manage pairing':'Pair device'} disabled={!!busy||setupBusy||q.running||!!setup} onPress={()=>adb.running?void wireless.cancelPairing().then(()=>refreshWireless()).catch(e=>setError(errorText(e))):adb.saved?manage():void beginSetup('pair')}/>
+   <Action title={adb.running?'Cancel pairing':adb.saved?'Manage pairing':'Pair device'} disabled={!!busy||setupBusy||q.running||!!setup} onPress={()=>adb.running?void wireless.cancelPairing().then(()=>refreshWireless()).catch((e:unknown)=>setError(errorText(e))):adb.saved?manage():void beginSetup('pair')}/>
    {adb.message&&adb.phase!=='idle'?<Copy muted style={{fontSize:12}}>{adb.message}</Copy>:null}
    {!adb.notifications?<Action title="Notification settings" onPress={()=>void Linking.openSettings().catch(e=>setError(errorText(e)))}/>:null}
    <Row title={showPort?'Hide manual connection port':'Manual connection port'} subtitle="Confirm the Settings port if Android hides the verified port" onPress={()=>setShowPort(v=>!v)}/>
