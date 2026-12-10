@@ -30,6 +30,42 @@ class BatterySessionUsageTest{
         assertEquals(1,result.getInt("unmatched"));assertEquals(2.0,result.getDouble("total"),0.0)
         assertEquals("unavailable",SessionUsageMath.compare(a,b.put("provider","shizuku"),session(),true).getString("status"))
     }
+    private fun state(mah:Double,ms:Long?=null)=JSONObject().put("mah",mah).apply{if(ms!=null)put("ms",ms)}
+    private fun breakdown(fg:Double,bg:Double,fgs:Double,cached:Double,ms:Long)=JSONObject().put("states",JSONObject()
+        .put("fg",state(fg,ms)).put("bg",state(bg,ms)).put("fgs",state(fgs)).put("cached",state(cached)))
+    @Test fun processStateDeltasPreserveResidual(){
+        val a=breakdown(10.0,3.0,1.0,2.0,1000)
+        val b=breakdown(16.0,5.0,2.0,3.0,61000)
+        val d=SessionUsageMath.stateDelta(a,b,14.0,120000)
+        assertEquals(6.0,d.getJSONObject("fg").getDouble("mah"),0.0)
+        assertEquals(2.0,d.getJSONObject("bg").getDouble("mah"),0.0)
+        assertEquals(60000L,d.getJSONObject("fg").getLong("ms"))
+        assertEquals(4.0,d.getDouble("otherMah"),0.0)
+        assertFalse(d.getJSONObject("fgs").has("ms"))
+    }
+    @Test fun missingAndRevisedStatesAreNotZero(){
+        val a=breakdown(10.0,3.0,1.0,2.0,1000)
+        val b=breakdown(9.0,5.0,2.0,3.0,500)
+        b.getJSONObject("states").remove("cached")
+        val d=SessionUsageMath.stateDelta(a,b,14.0,120000)
+        assertFalse(d.has("fg"));assertFalse(d.has("cached"));assertFalse(d.has("otherMah"))
+        assertEquals(2.0,d.getJSONObject("bg").getDouble("mah"),0.0)
+        assertEquals(0,SessionUsageMath.stateDelta(JSONObject(),b,14.0,120000).length())
+    }
+    @Test fun inconsistentEnergyDoesNotHideValidTime(){
+        val a=breakdown(10.0,3.0,1.0,2.0,1000)
+        val b=breakdown(16.0,5.0,2.0,3.0,61000)
+        val d=SessionUsageMath.stateDelta(a,b,4.0,120000)
+        assertTrue(d.getBoolean("inconsistent"));assertFalse(d.has("otherMah"))
+        assertFalse(d.getJSONObject("fg").has("mah"));assertEquals(60000L,d.getJSONObject("fg").getLong("ms"))
+        assertFalse(d.has("fgs"))
+    }
+    @Test fun stateDurationCannotExceedAccountingInterval(){
+        val a=breakdown(10.0,3.0,1.0,2.0,1000)
+        val b=breakdown(16.0,5.0,2.0,3.0,900000)
+        val d=SessionUsageMath.stateDelta(a,b,14.0,120000)
+        assertFalse(d.getJSONObject("fg").has("ms"));assertEquals(6.0,d.getJSONObject("fg").getDouble("mah"),0.0)
+    }
     @Test fun invalidEpochAndTiming(){
         val a=snap(2000,10000,mapOf("u0a1" to 1.0))
         val b=snap(903000,910000,mapOf("u0a1" to 2.0))

@@ -44,3 +44,9 @@ assert.equal(drainLabel(drainReading(0,0,true,0,true,3400)),'Learning');
 assert.equal(drainLabel(drainReading(810000,0,false,40,false,3400)),'Insufficient data');
 assert.equal(etaLabel(1910000),'~32 min');
 assert.equal(shortDuration(200),'<1s');
+
+import {appStateRows,appStateDuration,appStateMah} from '../src/BatteryModel.ts';
+assert.deepEqual(appStateRows({fg:{mah:0,ms:0},bg:{mah:2,ms:3000}}).map(r=>[r.mah,r.ms]),[[0,0],[2,3000],[null,null],[null,null]]);
+assert.equal(appStateRows({fg:{mah:2,ms:1000},inconsistent:true})[0].mah,null);
+assert.equal(appStateRows()[0].ms,null);
+assert.equal(appStateDuration(312200),'5m 12s');assert.equal(appStateDuration(null),'—');assert.equal(appStateMah(0),'0 mAh');assert.equal(appStateMah(undefined),'—');

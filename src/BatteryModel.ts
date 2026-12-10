@@ -4,7 +4,10 @@ export type BatteryOptions={mode:BatteryMode;overlay?:boolean;referenceMah?:numb
 export type LiveBattery={batteryPercent?:number|null;batteryMa?:number|null;batteryVoltage?:number|null;batteryC?:number|null;batteryPowerW?:number|null;batteryChargeMah?:number|null;batteryCycles?:number|null;batteryTechnology?:string|null;batteryHealth?:string|null;batteryStatus?:string|null;plugged?:number|null;interactive?:boolean;sampledAt?:number;wall?:number};
 export type BatterySnapshot={live:LiveBattery;options:BatteryOptions;tracking:boolean;service:boolean;notice?:{title:string;body:string}|null;notificationsAllowed?:boolean;error?:string|null;deviceModel?:string;device?:string;brand?:string};
 export type BatterySession={id:string;plugged:number;startWall:number;endWall:number;startPct:number|null;endPct:number|null;startMah:number|null;endMah:number|null;onMs:number;offMs:number;sleepMs:number;onPct:number;offPct:number;pctCoverageMs:number;chargeMah:number;chargeCoverageMs:number;onChargeMah?:number;offChargeMah?:number;onChargeMs?:number;offChargeMs?:number;energyWh:number;powerMs:number;peakW:number|null;tempMax:number|null;state:string;estimate:number|null;summary?:string;canRefreshUsage?:boolean;appUsage?:SessionAppUsage};
-export type SessionAppUsage={status:"ready"|"unavailable";reason?:string;rows?:{uid:string;label:string;packageName?:string;mah:number;share:number}[];from?:number;to?:number;final?:boolean;revised?:number;unmatched?:number;total?:number};
+export type AppProcessState={mah?:number;ms?:number};
+export type AppProcessStates=Partial<Record<'fg'|'bg'|'fgs'|'cached',AppProcessState>>&{otherMah?:number;inconsistent?:boolean};
+export type SessionAppRow={uid:string;label:string;packageName?:string;mah:number;share:number;states?:AppProcessStates};
+export type SessionAppUsage={status:"ready"|"unavailable";reason?:string;rows?:SessionAppRow[];from?:number;to?:number;final?:boolean;revised?:number;unmatched?:number;total?:number};
 export type BatteryPoint={elapsed:number;wall:number;level:number|null;watts:number|null;temp:number|null;screenOn:number;segment?:string};
 export type BatteryHistory={sessions:BatterySession[];selected:BatterySession|null;points:BatteryPoint[];pointLimit:number};
 export type BatteryEstimate={startWall:number;estimate:number};
@@ -95,3 +98,20 @@ export function sessionDrain(s:BatterySession,reference?:number){
 }
 export function etaLabel(ms:unknown){return finite(ms)&&ms>0?'~'+Math.ceil(ms/60000)+' min':'Learning';}
 
+
+export function appStateRows(states?:AppProcessStates){
+ const labels=[['fg','Foreground'],['bg','Background'],['fgs','Foreground service'],['cached','Cached']] as const;
+ return labels.map(([key,label])=>{
+  const row=states?.[key];
+  return {key,label,mah:!states?.inconsistent&&finite(row?.mah)&&row.mah>=0?row.mah:null,ms:finite(row?.ms)&&row.ms>=0?row.ms:null};
+ });
+}
+export function appStateDuration(ms:number|null){
+ if(!finite(ms)||ms<0)return '—';
+ if(ms>0&&ms<1000)return '<1s';
+ const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);
+ return (h?h+'h ':'')+(m||h?m+'m ':'')+s%60+'s';
+}
+export function appStateMah(mah:number|null|undefined){
+ return finite(mah)&&mah>=0?Number(mah.toPrecision(3))+' mAh':'—';
+}

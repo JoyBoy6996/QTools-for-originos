@@ -27,6 +27,20 @@ internal object BatteryUsageReader{
         }
         return total.takeIf{it<=3660L*86400000L}
     }
+    private val processState=Regex("(?:^|\\s)(fg|bg|fgs|cached):\\s*($NUM)(?=\\s|$)(?:\\s+\\(([^()]*)\\))?")
+    private fun states(header:String):JSONObject{
+        val out=JSONObject();val seen=HashSet<String>()
+        if(header.endsWith("[line clipped]"))return out
+        for(m in processState.findAll(header)){
+            val key=m.groupValues[1]
+            if(!seen.add(key)){out.remove(key);continue}
+            val value=valid(m.groupValues[2])?:continue
+            val item=JSONObject().put("mah",value)
+            millis(m.groupValues[3])?.let{item.put("ms",it)}
+            out.put(key,item)
+        }
+        return out
+    }
     private class Selection{
         private var accounting=false
         private var done=false
@@ -39,7 +53,7 @@ internal object BatteryUsageReader{
                 if(s=="Global"){global=true;return s}
                 if(s.startsWith("(")){if(global){global=false;return "(screen state subset)"};return null}
                 val uid=uidPattern.matchEntire(raw)
-                if(uid!=null){global=false;return "UID "+uid.groupValues[1]+": "+uid.groupValues[2]}
+                if(uid!=null){global=false;return if(s.endsWith("[line clipped]"))"UID "+uid.groupValues[1]+": "+uid.groupValues[2] else s}
                 if(s.startsWith("UID ",true))return "UID invalid"
                 val cap=capacity.matchEntire(s)
                 if(cap!=null)return "Capacity: "+cap.groupValues[1]+", Computed drain: "+cap.groupValues[2]+", actual drain: "+cap.groupValues[3]
@@ -71,10 +85,14 @@ internal object BatteryUsageReader{
                 val m=uidPattern.matchEntire(line)
                 if(m!=null){
                     global=false
-                    val id=m.groupValues[1];val mah=valid(m.groupValues[2])?:continue
+                    val id=m.groupValues[1];val mah=valid(m.groupValues[2])
+                    if(mah==null){omitted++;continue}
                     if(!seen.add(id)){duplicates++;continue}
                     if(rows.length()>=500){omitted++;continue}
-                    rows.put(JSONObject().put("uid",id).put("mah",mah));continue
+                    val row=JSONObject().put("uid",id).put("mah",mah)
+                    val breakdown=states(s.substringAfter(':').trim())
+                    if(breakdown.length()>0)row.put("states",breakdown)
+                    rows.put(row);continue
                 }
                 if(s.startsWith("UID ",true)){omitted++;continue}
                 if(s.startsWith("(")){global=false;continue}

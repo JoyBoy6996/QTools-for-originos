@@ -24,6 +24,38 @@ internal object SessionUsageMath {
     }
     fun baseline(s:JSONObject,boundary:Long)=valid(s)&&s.getJSONObject("summary").optBoolean("onBattery")&&
         s.optLong("readStartedAt")>=boundary&&s.optLong("readAt")-boundary in 0..MAX_BOUNDARY_MS
+    private val stateKeys=listOf("fg","bg","fgs","cached")
+    /** Missing and revised estimates are unknown; never normalize states to the total. */
+    internal fun stateDelta(old:JSONObject,next:JSONObject,total:Double,batteryMs:Long):JSONObject{
+        val a=old.optJSONObject("states")?:return JSONObject()
+        val b=next.optJSONObject("states")?:return JSONObject()
+        val out=JSONObject()
+        var sum=0.0;var count=0
+        for(key in stateKeys){
+            val x=a.optJSONObject(key)?:continue
+            val y=b.optJSONObject(key)?:continue
+            val item=JSONObject()
+            val v=x.optDouble("mah",Double.NaN);val w=y.optDouble("mah",Double.NaN)
+            val d=w-v
+            if(v.isFinite()&&w.isFinite()&&v>=0&&w>=0&&d.isFinite()&&d>=0){
+                item.put("mah",d);sum+=d;count++
+            }
+            val t=x.optLong("ms",-1);val u=y.optLong("ms",-1)
+            if(t>=0&&u>=t&&u-t<=batteryMs)item.put("ms",u-t)
+            if(item.length()>0)out.put(key,item)
+        }
+        if(sum>total+1e-9){
+            for(key in stateKeys){
+                val item=out.optJSONObject(key)?:continue
+                item.remove("mah")
+                if(item.length()==0)out.remove(key)
+            }
+            out.put("inconsistent",true)
+        }else if(count==stateKeys.size&&total>=sum){
+            out.put("otherMah",total-sum)
+        }
+        return out
+    }
     fun compare(a:JSONObject,b:JSONObject,session:JSONObject,final:Boolean):JSONObject{
         if(!baseline(a,session.optLong("startWall"))||!valid(b))return unavailable("Complete accounting snapshots unavailable")
         val x=a.getJSONObject("summary");val y=b.getJSONObject("summary")
@@ -53,8 +85,11 @@ internal object SessionUsageMath {
             if(!d.isFinite()||d<0){revised++;continue}
             if(d==0.0)continue
             total+=d
-            result.add(JSONObject().put("uid",uid).put("mah",d).put("label",next.optString("label","UID "+uid))
-                .put("packageName",next.optString("packageName","")))
+            val row=JSONObject().put("uid",uid).put("mah",d).put("label",next.optString("label","UID "+uid))
+                .put("packageName",next.optString("packageName",""))
+            val states=stateDelta(old,next,d,batteryDelta)
+            if(states.length()>0)row.put("states",states)
+            result.add(row)
         }
         val sorted=JSONArray()
         for(r in result.sortedByDescending{it.getDouble("mah")})sorted.put(r.put("share",100*r.getDouble("mah")/total))

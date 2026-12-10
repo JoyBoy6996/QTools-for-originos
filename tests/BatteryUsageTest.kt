@@ -81,5 +81,29 @@ Other data
         assertFalse(parse(prefix+"UID u0a123: invalid\nUID u0a124: 2\n\n").getBoolean("complete"))
         assertFalse(parse(prefix+"UID u0a123: 1\nUID u0a123: 2\n\n").getBoolean("complete"))
     }
+    @Test fun processStatesSurviveStreamingSelection(){
+        val raw="Estimated power use (mAh):\n"+
+            "UID u0a123: 90 fg: 32.0 (5m 12s 200ms) bg: 4.1 (8m 34s) fgs: 0.00146 (20ms) cached: 3.2\n"+
+            "  cpu=12 cpu:fg=99 cpu:bg=88\n"+
+            "  (on battery, screen on) cpu=11 cpu:fg=10\n"+
+            "UID 1000: 12 bg: 12\n"+
+            "UID u0a124: 4 fg: 1 (0ms) fg: 2 (1s) bg: 0\n\n"
+        val rows=BatteryUsageReader.parseStream(java.io.StringReader(raw)).getJSONArray("rows")
+        val s=rows.getJSONObject(0).getJSONObject("states")
+        assertEquals(32.0,s.getJSONObject("fg").getDouble("mah"),0.0)
+        assertEquals(312200L,s.getJSONObject("fg").getLong("ms"))
+        assertEquals(514000L,s.getJSONObject("bg").getLong("ms"))
+        assertEquals(0.00146,s.getJSONObject("fgs").getDouble("mah"),0.0)
+        assertFalse(s.getJSONObject("cached").has("ms"))
+        val system=rows.getJSONObject(1).getJSONObject("states")
+        assertFalse(system.has("fg"));assertFalse(system.getJSONObject("bg").has("ms"))
+        val dup=rows.getJSONObject(2).getJSONObject("states")
+        assertFalse(dup.has("fg"));assertEquals(0.0,dup.getJSONObject("bg").getDouble("mah"),0.0)
+    }
+    @Test fun clippedHeaderDoesNotInventStateFields(){
+        val raw="Estimated power use (mAh):\nUID u0a123: 9 fg: 2 "+"x".repeat(5000)+"\n\n"
+        val row=BatteryUsageReader.parseStream(java.io.StringReader(raw)).getJSONArray("rows").getJSONObject(0)
+        assertEquals(9.0,row.getDouble("mah"),0.0);assertFalse(row.has("states"))
+    }
     @Test fun noSection(){assertFalse(BatteryUsageReader.parse("Permission Denial").getBoolean("available"))}
 }

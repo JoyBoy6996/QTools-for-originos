@@ -5,7 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useUI,Copy,Action,Divider,Glyph,ThemedSwitch,Surface} from './Design';
 import {GameIcon} from './GameIcon';
 import {visiblePolling} from './VisiblePolling';
-import {BatterySnapshot,BatteryHistory,BatterySession,finite,shortDuration} from './BatteryModel';
+import {BatterySnapshot,BatteryHistory,BatterySession,SessionAppRow,appStateRows,appStateDuration,appStateMah,finite,shortDuration} from './BatteryModel';
 
 const native=NativeModules.QToolsBatteryMonitor;
 type Page='home'|'history'|'session';
@@ -28,10 +28,26 @@ function LinkRow({label,subtitle,icon,onPress}:{label:string;subtitle:string;ico
    <Glyph name={icon} color={p.muted} size={20}/><View style={{flex:1,gap:4}}><Copy>{label}</Copy><Copy muted style={{fontSize:12}}>{subtitle}</Copy></View><Glyph name="next" size={16} color={p.muted}/>
  </Pressable>;
 }
+function AppStateDetail({row}:{row:SessionAppRow}){
+ const {p}=useUI(),states=appStateRows(row.states);
+ const hasData=states.some(s=>s.mah!==null||s.ms!==null);
+ return <View style={{paddingBottom:14,paddingTop:4,gap:8}}>
+  {hasData?<><View style={{flexDirection:'row',gap:8}}><Copy muted style={{flex:1,fontSize:12}}>Process state</Copy><Copy muted style={{width:76,textAlign:'right',fontSize:12}}>Battery</Copy><Copy muted style={{width:80,textAlign:'right',fontSize:12}}>Time</Copy></View>
+   {states.map(s=><View key={s.key} style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:32}}>
+    <Copy style={{flex:1,fontSize:13}}>{s.label}</Copy>
+    <Copy style={{width:76,textAlign:'right',fontSize:12,fontVariant:['tabular-nums']}}>{appStateMah(s.mah)}</Copy>
+    <Copy style={{width:80,textAlign:'right',fontSize:12,fontVariant:['tabular-nums']}}>{appStateDuration(s.ms)}</Copy>
+   </View>)}
+   {finite(row.states?.otherMah)&&!row.states?.inconsistent?<View style={{flexDirection:'row',gap:8,alignItems:'center',minHeight:32}}><Copy muted style={{flex:1,fontSize:13}}>Other / unattributed</Copy><Copy style={{width:76,textAlign:'right',fontSize:12,fontVariant:['tabular-nums']}}>{appStateMah(row.states?.otherMah)}</Copy><Copy muted style={{width:80,textAlign:'right'}}>—</Copy></View>:null}
+  </>:<Copy muted>Process-state breakdown unavailable for this session.</Copy>}
+  {row.states?.inconsistent?<Copy muted style={{fontSize:12}}>Android revised its estimates; the battery breakdown does not reconcile with the app total.</Copy>:null}
+  <Copy muted style={{fontSize:12}}>Android process-state estimates. Missing values are shown as —. Foreground time is not necessarily screen viewing time.</Copy>
+ </View>;
+}
 function AppUsage({session}:{session:BatterySession}){
- const {p}=useUI(),[expanded,setExpanded]=useState(false),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ const {p}=useUI(),[expanded,setExpanded]=useState(false),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[openUid,setOpenUid]=useState<string|null>(null);
  const data=session.appUsage,rows=data?.rows??[];
- useEffect(()=>{setExpanded(false);setMessage('');},[session.id]);
+ useEffect(()=>{setExpanded(false);setOpenUid(null);setMessage('');},[session.id]);
  useEffect(()=>{if(data?.to||data?.reason)setMessage('');},[data?.to,data?.reason]);
  async function refresh(){
   if(busy)return;setBusy(true);setMessage('');
@@ -43,10 +59,11 @@ function AppUsage({session}:{session:BatterySession}){
   {data?.status==='ready'?<>
    <Copy muted style={{fontSize:12}}>{data.final?'Session boundary snapshots':'Partial session snapshot'} · {stamp(data.from??0)} – {stamp(data.to??0)}</Copy>
    <Surface style={{paddingHorizontal:16,paddingVertical:4}}>
-    {rows.length===0?<Copy muted style={{paddingVertical:12}}>No positive matched estimates yet.</Copy>:rows.slice(0,expanded?500:8).map((r,i)=><View key={r.uid} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:62,paddingVertical:10,borderTopWidth:i?StyleSheet.hairlineWidth:0,borderColor:p.line}}>
+    {rows.length===0?<Copy muted style={{paddingVertical:12}}>No positive matched estimates yet.</Copy>:rows.slice(0,expanded?500:8).map((r,i)=><View key={r.uid} style={{borderTopWidth:i?StyleSheet.hairlineWidth:0,borderColor:p.line}}><Pressable accessibilityRole="button" accessibilityLabel={r.label+' process-state breakdown'} accessibilityState={{expanded:openUid===r.uid}} onPress={()=>setOpenUid(v=>v===r.uid?null:r.uid)} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:62,paddingVertical:10}}>
      {r.packageName?<GameIcon pkg={r.packageName} label={r.label} size={36}/>:<View style={{width:36,height:36,borderRadius:9,backgroundColor:p.raised,alignItems:'center',justifyContent:'center'}}><Glyph name="battery" color={p.muted} size={18}/></View>}
      <View style={{flex:1,gap:6}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{flex:1}}><Copy>{r.label}</Copy></View><Copy style={{fontVariant:['tabular-nums']}}>{r.share.toFixed(1)}%</Copy></View><View style={{height:4,backgroundColor:p.line,borderRadius:2}}><View style={{height:4,borderRadius:2,backgroundColor:p.accent,width:`${Math.max(0,Math.min(100,r.share))}%`}}/></View><Copy muted style={{fontSize:12}}>{Number(r.mah.toPrecision(3))} mAh</Copy></View>
-    </View>)}
+     <View style={{transform:[{rotate:openUid===r.uid?'90deg':'0deg'}]}}><Glyph name="next" size={16} color={p.muted}/></View>
+    </Pressable>{openUid===r.uid?<AppStateDetail row={r}/>:null}</View>)}
     {rows.length>8?<Action title={expanded?'Show less':'View all apps'} onPress={()=>setExpanded(v=>!v)}/>:null}
    </Surface>
    <Copy muted style={{fontSize:12}}>Share of positive matched UID estimates, not battery percentage. {data.revised??0} recalculated and {data.unmatched??0} unmatched entries excluded. Values may not equal device discharge.</Copy>
