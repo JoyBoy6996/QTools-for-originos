@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {INTERNAL,quickAccess,categories,defaults,preferences,parentPath,validName,visibleRows,progress,isImage,isText,isApkSet,activeJob} from '../src/FileManagerModel.ts';
+import {INTERNAL,quickAccess,categories,defaults,preferences,parentPath,validName,visibleRows,progress,isImage,isText,isApkSet,activeJob,breadcrumbs,directoryParent,displayFileName,installerMessage} from '../src/FileManagerModel.ts';
 assert.deepEqual(quickAccess.map(x=>x.name),['Internal','Data','OBB','Temp','System','Root']);
 assert.deepEqual(quickAccess.map(x=>x.path),[INTERNAL,INTERNAL+'/Android/data',INTERNAL+'/Android/obb','/data/local/tmp','/system','/']);
 assert.deepEqual(categories,['Images','Videos','APKs','Archives']);
@@ -19,3 +19,21 @@ assert.equal(preferences({sort:'unknown',hidden:1}).sort,'name');
 assert.equal(preferences({sort:'date',hidden:true}).hidden,true);
 assert.equal(preferences({bookmarks:[{name:'bad',path:'relative'}]}).bookmarks.length,0);
 console.log('PASS: File Manager shortcuts, preferences, filtering, selection safety and progress');
+
+assert.equal(directoryParent(INTERNAL),null);
+assert.equal(directoryParent(INTERNAL+'/'),null);
+assert.equal(directoryParent(INTERNAL+'/Download'),INTERNAL);
+assert.equal(directoryParent(INTERNAL+'/Android/data'),INTERNAL+'/Android');
+assert.equal(directoryParent('/'),INTERNAL);
+assert.equal(directoryParent('/data/local/tmp'),INTERNAL);
+assert.deepEqual(breadcrumbs(INTERNAL+'/Download/game').map(x=>x.path),[INTERNAL,INTERNAL+'/Download',INTERNAL+'/Download/game']);
+assert.deepEqual(breadcrumbs('/data/local/tmp/qtools-files').map(x=>x.path),['/data/local/tmp','/data/local/tmp/qtools-files']);
+assert.deepEqual(breadcrumbs('/system/bin').map(x=>x.path),['/','/system','/system/bin']);
+assert.equal(preferences({}).compact,true);
+assert.equal(preferences({compact:false,extensions:false}).extensions,false);
+assert.equal(displayFileName({name:'test.apk',kind:'file'},false),'test');
+assert.equal(displayFileName({name:'.hidden',kind:'file'},false),'.hidden');
+assert.equal(displayFileName({name:'folder.ext',kind:'folder'},false),'folder.ext');
+assert.equal(displayFileName({name:'test.apk',kind:'file'},true),'test.apk');
+assert.match(installerMessage('INSTALL_FAILED_ABORTED: User rejected permissions'),/declined or cancelled/);
+assert.equal(installerMessage('Other error'),'Other error');

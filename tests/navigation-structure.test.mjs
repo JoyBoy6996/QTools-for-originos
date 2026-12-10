@@ -249,7 +249,7 @@ console.log('PASS: persistent native monitoring and upgraded APK compatibility w
 
 const fileManagerUI=read('src/FileManagerScreen.tsx'),fileManagerBridge=read('native/FileManagerModule.kt'),fileManagerEngine=read('native/DaemonFiles.kt'),fileManagerPolicy=read('native/FileManagerPolicy.kt');
 assert.ok(app.includes('name="FileManager"')&&screens.includes("nav.navigate('FileManager')")&&read('native/QToolsPackage.kt').includes('FileManagerModule(context)'));
-assert.ok(fileManagerUI.includes("['Storage','HatchZip','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('Quick access')&&fileManagerUI.includes('Open in APK Editor'));
+assert.ok(fileManagerUI.includes("['Storage','HatchZip','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('quickAccess.map')&&fileManagerUI.includes('Open in APK Editor'));
 assert.ok(fileManagerBridge.includes('DaemonClient(react)')&&!fileManagerBridge.includes('ToolsAccess')&&!fileManagerBridge.includes('Shizuku.')&&fileManagerEngine.includes('Executors.newSingleThreadExecutor()'));
 assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(fileEngine){validate();fileEngine.dispatch')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
 console.log('PASS: tenth tool route, daemon-only operations, separate job worker and restricted filesystem scope');
@@ -285,6 +285,17 @@ assert.ok(module.includes('promise.resolve(action())')&&app.includes('(updated:b
 assert.ok(fpsPage.includes("onPress={()=>nav.navigate('Overlay')}")&&!fpsPage.includes('<OverlayControls')&&!fpsPage.includes('overlayOpen'));
 assert.ok(screens.includes("useVisible('Overlay')")&&screens.includes('<OverlayControls onDrag={setDragging}/>'));
 assert.ok(screens.includes("card.tag==='BETA'?(p.light?'#B91C1C':'#EF5350')"));
-assert.ok(floating.includes('DOCK_BOTTOM_GAP=20')&&floating.includes('bottom:DOCK_BOTTOM_GAP')&&floating.includes('DOCK_CONTENT_PADDING=122'));
+assert.ok(floating.includes('DOCK_BOTTOM_GAP=20')&&floating.includes('bottom=DOCK_BOTTOM_GAP')&&floating.includes('DOCK_CONTENT_PADDING=122'));
 assert.ok(history.includes('paddingBottom:docked?DOCK_CONTENT_PADDING:24')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
 console.log('PASS: red beta labels, raised dock clearance, dedicated overlay customization');
+
+assert.ok(fileManagerUI.includes('<FloatingDock items={tabs}')&&fileManagerUI.includes('bottom={insets.bottom+DOCK_BOTTOM_GAP}'));
+assert.ok(fileManagerUI.includes('directoryParent(currentPath)')&&fileManagerUI.includes('breadcrumbs(currentPath)')&&fileManagerUI.includes('Go to parent folder'));
+assert.ok(!fileManagerUI.includes('>Quick access<')&&!fileManagerUI.includes('>Parent folder<')&&!fileManagerUI.includes('title="HatchZip" onPress={()=>setTab'));
+assert.ok(fileManagerUI.includes("style:'destructive',onPress:()=>queue('delete'")&&fileManagerUI.includes("{consent:true}")&&fileManagerUI.includes("'file-menu'"));
+assert.ok(fileManagerUI.includes('if(!needsPolling)return')&&fileManagerUI.includes('jobs.some(activeJob)||pendingInstall')&&fileManagerUI.includes('loop.dispose()'));
+assert.ok(fileManagerUI.includes('installerMessage(install.message)')&&fileManagerUI.includes('View error details'));
+assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quick.map')&&design.includes('!fileMenu?<Glyph name="next"'));
+console.log('PASS: File Manager dock, breadcrumbs, compact menu, mandatory delete consent, activity-scoped job polling and installer details');
+
+assert.ok(fileManagerUI.includes('stickyHeaderIndices=')&&fileManagerUI.includes('await pollTask.current')&&!fileManagerUI.includes('poll.current=true'));

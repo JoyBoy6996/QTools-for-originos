@@ -8,8 +8,8 @@ import {qualityDefaults,qualityPreferences,QualityPreferences} from './QualityMo
 type Palette=ReturnType<typeof palette>;
 const native=NativeModules.QTools;
 type DialogAction={text:string;style?:'cancel'|'destructive'|'default';icon?:string;onPress?:()=>void};
-type DialogRequest={title:string;message:string;actions:DialogAction[];layout:'confirm'|'menu'};
-type ShowDialog=(title:string,message?:string,actions?:DialogAction[],layout?:'confirm'|'menu')=>void;
+type DialogRequest={title:string;message:string;actions:DialogAction[];layout:'confirm'|'menu'|'file-menu'};
+type ShowDialog=(title:string,message?:string,actions?:DialogAction[],layout?:'confirm'|'menu'|'file-menu')=>void;
 type ThemeState={showDialog:ShowDialog;quality:QualityPreferences;saveQuality:(patch:Partial<QualityPreferences>|((current:QualityPreferences)=>Partial<QualityPreferences>))=>void;p:Palette;prefs:Preferences;ready:boolean;reduce:boolean;error:string;save:(patch:Partial<Preferences>)=>void;tap:()=>void};
 const ThemeContext=createContext<ThemeState|null>(null);
 export function useUI(){const value=useContext(ThemeContext);if(!value)throw Error('Missing theme');return value;}
@@ -74,6 +74,7 @@ const paths:Record<string,string>={
  compare:'M4 5 H10 V19 H4 Z M14 5 H20 V19 H14 Z',
  share:'M6 12 L18 5 M6 12 L18 19 M4 12 A2 2 0 1 0 8 12 A2 2 0 1 0 4 12 M16 5 A2 2 0 1 0 20 5 A2 2 0 1 0 16 5 M16 19 A2 2 0 1 0 20 19 A2 2 0 1 0 16 19',
  download:'M12 3 V15 M7 10 L12 15 L17 10 M4 16 V21 H20 V16',
+ copy:'M8 8 H21 V21 H8 Z M16 8 V3 H3 V16 H8',
  trash:'M3 6 H21 M9 6 V3 H15 V6 M5 6 L6 21 H18 L19 6 M10 10 V17 M14 10 V17',
  note:'M4 20 L5 15 L16 4 L20 8 L9 19 Z M14 6 L18 10',
  menu:'M5 12 H5.1 M12 12 H12.1 M19 12 H19.1',
@@ -103,7 +104,10 @@ const styles=StyleSheet.create({row:{minHeight:52,flexDirection:'row',alignItems
 /** A shared app-owned dialog. Android permission and file-picker screens remain system-owned. */
 function ThemedDialog({request,onClose}:{request:DialogRequest;onClose:(action?:DialogAction)=>void}){
  const {p,tap,reduce}=useUI(),inset=useSafeAreaInsets(),screen=useWindowDimensions();
- const menu=request.layout==='menu',cancel=request.actions.find(a=>a.style==='cancel'),options=request.actions.filter(a=>a.style!=='cancel');
+ const menu=request.layout==='menu'||request.layout==='file-menu',cancel=request.actions.find(a=>a.style==='cancel'),options=request.actions.filter(a=>a.style!=='cancel');
+ const fileMenu=request.layout==='file-menu',quickOrder=['Copy','Move','Rename','Delete'];
+ const quick=fileMenu?options.filter(a=>quickOrder.includes(a.text)).sort((a,b)=>quickOrder.indexOf(a.text)-quickOrder.indexOf(b.text)):[],remaining=fileMenu?options.filter(a=>!quick.includes(a)):options;
+ const red=p.light?'#B91C1C':'#EF5350';
  const choose=(action?:DialogAction)=>{tap();onClose(action);};
  const dismiss=()=>onClose(cancel);
  return <Modal transparent visible animationType={reduce?'none':'fade'} onRequestClose={dismiss} statusBarTranslucent>
@@ -114,8 +118,9 @@ function ThemedDialog({request,onClose}:{request:DialogRequest;onClose:(action?:
      <Copy style={{fontSize:20,fontWeight:'600'}}>{request.title}</Copy>
      <ScrollView bounces={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0,flexShrink:1}} contentContainerStyle={{gap:10}}>
       {request.message?<Copy muted style={{fontSize:14,lineHeight:21}}>{request.message}</Copy>:null}
-      {menu?<View style={{gap:4}}>{options.map((a,i)=><Pressable key={i} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({minHeight:52,flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:12,paddingVertical:10,borderRadius:14,backgroundColor:p.raised,opacity:pressed ? .72 : 1})}>
-       {a.icon?<Glyph name={a.icon} size={20} color={a.style==='destructive'?p.danger:p.accent}/>:null}<Copy style={{flex:1,fontWeight:'600',color:a.style==='destructive'?p.danger:p.ink}}>{a.text}</Copy><Glyph name="next" size={16} color={a.style==='destructive'?p.danger:p.muted}/>
+      {fileMenu&&quick.length?<View style={{flexDirection:'row',gap:6}}>{quick.map(a=><Pressable key={a.text} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({flex:1,minWidth:0,minHeight:62,alignItems:'center',justifyContent:'center',gap:4,paddingVertical:8,borderRadius:10,backgroundColor:p.raised,opacity:pressed ? .72 : 1})}>{a.icon?<Glyph name={a.icon} color={a.style==='destructive'?red:p.accent}/>:null}<Copy style={{fontSize:12,fontWeight:'600',textAlign:'center',color:a.style==='destructive'?red:p.ink}}>{a.text}</Copy></Pressable>)}</View>:null}
+      {menu?<View style={{gap:4}}>{remaining.map((a,i)=><Pressable key={i} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({minHeight:fileMenu?48:52,flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:12,paddingVertical:fileMenu?6:10,borderRadius:14,backgroundColor:fileMenu?'transparent':p.raised,opacity:pressed ? .72 : 1})}>
+       {a.icon?<Glyph name={a.icon} size={20} color={a.style==='destructive'?p.danger:p.accent}/>:null}<Copy style={{flex:1,fontWeight:'600',color:a.style==='destructive'?p.danger:p.ink}}>{a.text}</Copy>{!fileMenu?<Glyph name="next" size={16} color={a.style==='destructive'?p.danger:p.muted}/>:null}
       </Pressable>)}</View>:null}
      </ScrollView>
      {menu?<Action title={cancel?.text??'Cancel'} onPress={()=>choose(cancel)}/>:<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
