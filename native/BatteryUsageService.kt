@@ -13,7 +13,7 @@ internal object BatteryUsageReader{
     private val component=Regex("^\\s*([a-z][a-z0-9_]+):\\s*($NUM)\\s+apps:\\s*($NUM)(?:\\s|$).*")
     private val capacity=Regex("^Capacity:\\s*($NUM),\\s*Computed drain:\\s*($NUM),\\s*actual drain:\\s*($NUM)(?:\\s|$).*",RegexOption.IGNORE_CASE)
     private val time=Regex("(\\d+)(ms|d|h|m|s)")
-    private val summaryPrefixes=listOf("Statistics since last charge:","Time on battery:","Time on battery screen off:","Time on battery screen doze:","Battery time remaining:","Estimated screen on time:","Start clock time:","Screen on:","Discharge:","Screen off discharge:","Screen on discharge:","Screen doze discharge:","Amount discharged (lower bound):","Amount discharged (upper bound):","Amount discharged while screen on:","Amount discharged while screen off:","Amount discharged while screen doze:")
+    private val summaryPrefixes=listOf("Statistics since last charge:","System starts:","Time on battery:","Time on battery screen off:","Time on battery screen doze:","Battery time remaining:","Estimated screen on time:","Start clock time:","Screen on:","Discharge:","Screen off discharge:","Screen on discharge:","Screen doze discharge:","Amount discharged (lower bound):","Amount discharged (upper bound):","Amount discharged while screen on:","Amount discharged while screen off:","Amount discharged while screen doze:")
     private fun valid(s:String?)=s?.toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..1000000.0}
     private fun millis(s:String):Long?{
         val value=s.trim().removePrefix("+")
@@ -56,14 +56,14 @@ internal object BatteryUsageReader{
 
     fun parse(raw:String):JSONObject{
         val rows=JSONArray();val parts=JSONArray();val seen=HashSet<String>();val stats=JSONObject()
-        var section=false;var global=false;var found=false;var omitted=0
+        var section=false;var global=false;var found=false;var omitted=0;var duplicates=0;var terminated=false
         fun number(k:String,v:String?){valid(v)?.let{stats.put(k,it)}}
         fun duration(k:String,v:String){millis(v)?.let{stats.put(k,it)}}
         for(line in raw.lineSequence()){
             val s=line.trim()
             if(s.equals("Estimated power use (mAh):",true)){section=true;found=true;continue}
             if(section){
-                if(s.isEmpty())break
+                if(s.isEmpty()){terminated=true;break}
                 if(s=="Global"){global=true;continue}
                 val c=capacity.matchEntire(s)
                 if(c!=null){number("accountingCapacityMah",c.groupValues[1]);number("computedMah",c.groupValues[2]);number("actualMah",c.groupValues[3]);continue}
@@ -71,7 +71,7 @@ internal object BatteryUsageReader{
                 if(m!=null){
                     global=false
                     val id=m.groupValues[1];val mah=valid(m.groupValues[2])?:continue
-                    if(!seen.add(id))continue
+                    if(!seen.add(id)){duplicates++;continue}
                     if(rows.length()>=500){omitted++;continue}
                     rows.put(JSONObject().put("uid",id).put("mah",mah));continue
                 }
@@ -94,6 +94,10 @@ internal object BatteryUsageReader{
                 s.startsWith("Screen on:")->duration("screenOnMs",s.substringAfter(':').substringBefore('('))
                 s.startsWith("Battery time remaining:")->duration("remainingMs",s.substringAfter(':'))
                 s.startsWith("Estimated screen on time:")->duration("osProjectedOnMs",s.substringAfter(':'))
+                s.startsWith("System starts:")->{
+                    val m=Regex("^System starts: (\\d+), currently on battery: (true|false)$").matchEntire(s)
+                    if(m!=null){number("systemStarts",m.groupValues[1]);stats.put("onBattery",m.groupValues[2]=="true")}
+                }
                 s.startsWith("Start clock time:")->stats.put("startClock",s.substringAfter(':').trim().take(40))
                 s.startsWith("Discharge:")->number("dischargeMah",s.substringAfter(':').trim().substringBefore(' '))
                 s.startsWith("Screen off discharge:")->number("offMah",s.substringAfter(':').trim().substringBefore(' '))
@@ -104,13 +108,14 @@ internal object BatteryUsageReader{
                 s.startsWith("Amount discharged while screen off:")->number("offPct",s.substringAfter(':').trim())
             }
         }
-        return JSONObject().put("rows",rows).put("components",parts).put("summary",stats).put("period","Android statistics since last charge").put("available",found&&rows.length()>0).put("omitted",omitted)
+        return JSONObject().put("rows",rows).put("components",parts).put("summary",stats).put("period","Android statistics since last charge").put("available",found&&rows.length()>0).put("omitted",omitted).put("complete",terminated&&duplicates==0&&omitted==0)
     }
     fun read():String=DumpRunner(25000,512000).use{
+        val started=System.currentTimeMillis();val elapsed=android.os.SystemClock.elapsedRealtime()
         val selected=it.select(listOf("/system/bin/dumpsys","-t","20","batterystats","--charged"),Selection()::extract)
         val result=parse(selected)
         check(result.optBoolean("available")||result.getJSONObject("summary").has("batteryMs")){"Android battery accounting unavailable; refresh after checking Domain access"}
-        result.put("readAt",System.currentTimeMillis()).toString()
+        result.put("readStartedAt",started).put("readStartedElapsed",elapsed).put("readElapsed",android.os.SystemClock.elapsedRealtime()).put("readAt",System.currentTimeMillis()).toString()
     }
 }
 class BatteryUsageService(private val context:Context):IBatteryUsageService.Stub(){

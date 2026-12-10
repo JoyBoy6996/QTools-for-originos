@@ -24,6 +24,9 @@ internal class BatteryEngine private constructor(private val context:Context){
     private val handler=Handler(thread.looper)
     private val prefs=context.getSharedPreferences("qtools_battery",Context.MODE_PRIVATE)
     private val store by lazy{BatteryStore(context).also{it.recover()}}
+    private val usageCollector by lazy{BatterySessionUsage(context)}
+    private val usagePending=HashSet<String>()
+    private var lastUsageRequest=Long.MIN_VALUE
     private var lastRaw:JSONObject?=null
     private var lastText:BatteryNotice.Text?=null
     private var noticeRaw:JSONObject?=null
@@ -52,7 +55,7 @@ internal class BatteryEngine private constructor(private val context:Context){
             error=e.message?.take(180)?:"Battery tracking failed"
             handler.removeCallbacks(chargingTick)
             val old=id;id=null;previous=null
-            if(old!=null)try{store.finish(old,false)}catch(_:Exception){}
+            if(old!=null)try{finishSession(old,false)}catch(_:Exception){}
             // Leave the receiver registered: a later real event can recover without waking the device.
             if(registered&&requested()&&lastRaw?.optBoolean("interactive")==true)handler.postDelayed(chargingTick,30000)
             publishNotice(force=true)
@@ -74,7 +77,7 @@ internal class BatteryEngine private constructor(private val context:Context){
             try{if(id!=null&&previous!=null)capture(true)}finally{
                 registered=false;handler.removeCallbacks(chargingTick)
                 try{context.unregisterReceiver(receiver)}catch(_:Exception){}
-                id?.let{store.finish(it,false,mode=="off")};id=null;previous=null
+                id?.let{finishSession(it,false,mode=="off")};id=null;previous=null
                 lastText=null;noticeRaw=null
             }
         }
@@ -112,23 +115,77 @@ internal class BatteryEngine private constructor(private val context:Context){
         // Handler delays use uptime, and never wake a sleeping device.
         BatteryMath.refreshDelay(s.on,registered)?.let{handler.postDelayed(chargingTick,it)}
     }
+    private fun beginSession(s:BatteryMath.Sample):String{
+        val key=store.begin(s)
+        if(!s.plugged)try{
+            usagePending.add(key)
+            if(!usageCollector.collect{data->post{
+                usagePending.remove(key)
+                try{
+                    if(store.session(key)?.optString("state")=="active"){
+                        if(data!=null&&SessionUsageMath.baseline(data,s.wall))store.saveUsage(key,"baseline",data)
+                        else store.saveUsage(key,"result",SessionUsageMath.unavailable("No valid starting snapshot"))
+                    }
+                }catch(_:Exception){}
+            }}){usagePending.remove(key)}
+        }catch(_:Exception){usagePending.remove(key)}
+        return key
+    }
+    private fun finishSession(key:String,complete:Boolean,stopped:Boolean=false){
+        store.finish(key,complete,stopped)
+        try{
+            if(complete||stopped)requestUsage(key,true)
+            else store.saveUsage(key,"result",store.usage(key,"result")?:SessionUsageMath.unavailable("Tracking interrupted"),true)
+        }catch(_:Exception){}
+    }
+    private fun requestUsage(key:String,final:Boolean):Boolean{
+        val session=store.session(key)?:return false
+        if(session.optInt("plugged")!=0)return false
+        val baseline=store.usage(key,"baseline")?:return false
+        if(!final){
+            if(session.optString("state")!="active"||id!=key||usagePending.contains(key))return false
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(lastUsageRequest!=Long.MIN_VALUE&&now-lastUsageRequest<60_000)return false
+            lastUsageRequest=now
+            usagePending.add(key)
+        }
+        val queued=usageCollector.collect{data->post{
+            if(!final)usagePending.remove(key)
+            try{
+                val current=store.session(key)?:return@post
+                val state=current.optString("state")
+                if((final&&state in setOf("completed","stopped"))||(!final&&state=="active"&&id==key)){
+                    val result=if(data==null)SessionUsageMath.unavailable("Connect Domain or Shizuku for battery accounting")
+                        else SessionUsageMath.compare(baseline,data,current,final)
+                    // Retain a previously valid partial snapshot if final accounting failed.
+                    val prior=store.usage(key,"result")
+                    if(result.optString("status")=="ready"||prior?.optString("status")!="ready")store.saveUsage(key,"result",result,final)
+                    else if(final)store.saveUsage(key,"baseline",null)
+                }
+            }catch(_:Exception){}
+        }}
+        if(!queued&&!final)usagePending.remove(key)
+        if(!queued&&final)store.saveUsage(key,"baseline",null)
+        return queued
+    }
+    fun refreshSessionUsage(key:String):Boolean=requestUsage(key,false)
     private fun capture(force:Boolean){
         val raw=BatteryReadings.read(context);lastRaw=raw
         val s=parse(raw)?:error("Battery state unavailable")
         val old=previous
-        if(old==null||id==null){id=store.begin(s);started=s.elapsed;previous=s;schedule(s)}
+        if(old==null||id==null){id=beginSession(s);started=s.elapsed;previous=s;schedule(s)}
         else if(old.plugged!=s.plugged){
             // Close the old interval at the measured transition, without power integration.
             val boundary=BatteryMath.plugBoundary(old,s)
             if(boundary!=null)store.advance(id!!,boundary.first,boundary.second,s.elapsed-started)
-            store.finish(id!!,boundary!=null);id=store.begin(s);started=s.elapsed;previous=s;schedule(s)
+            finishSession(id!!,boundary!=null);id=beginSession(s);started=s.elapsed;previous=s;schedule(s)
         }else{
             val changed=old.level!=s.level||old.on!=s.on
             val elapsed=s.elapsed-old.elapsed
             if(changed||force||elapsed>=30000&&s.on){
                 if(elapsed>0){
                     val d=BatteryMath.recordedDelta(old,s)
-                    if(d==null){store.finish(id!!,false);id=store.begin(s);started=s.elapsed}
+                    if(d==null){finishSession(id!!,false);id=beginSession(s);started=s.elapsed}
                     else store.advance(id!!,s,d,s.elapsed-started)
                     previous=s
                 }

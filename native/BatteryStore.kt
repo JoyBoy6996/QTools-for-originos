@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Private incremental database, accessed exclusively on BatteryEngine's serial handler. */
-internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_history.db",null,2) {
+internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_history.db",null,3) {
     override fun onConfigure(db:SQLiteDatabase){db.setForeignKeyConstraintsEnabled(true)}
     override fun onCreate(db:SQLiteDatabase){
         db.execSQL("CREATE TABLE sessions(id TEXT PRIMARY KEY,plugged INTEGER NOT NULL,startWall INTEGER NOT NULL,endWall INTEGER NOT NULL,startPct INTEGER,endPct INTEGER,startMah REAL,endMah REAL,onMs INTEGER NOT NULL DEFAULT 0,offMs INTEGER NOT NULL DEFAULT 0,sleepMs INTEGER NOT NULL DEFAULT 0,onPct REAL NOT NULL DEFAULT 0,offPct REAL NOT NULL DEFAULT 0,pctCoverageMs INTEGER NOT NULL DEFAULT 0,chargeMah REAL NOT NULL DEFAULT 0,chargeCoverageMs INTEGER NOT NULL DEFAULT 0,energyWh REAL NOT NULL DEFAULT 0,powerMs INTEGER NOT NULL DEFAULT 0,peakW REAL,tempMax REAL,state TEXT NOT NULL,estimate REAL)")
@@ -18,11 +18,34 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         db.execSQL("CREATE INDEX battery_points_session ON points(session,seq)")
         db.execSQL("CREATE INDEX battery_session_wall ON sessions(startWall)")
         db.execSQL("CREATE INDEX battery_points_wall ON points(wall)")
+        createUsage(db)
     }
     override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int){
-        check(oldVersion==1&&newVersion==2){"Unsupported battery history migration"}
+        check(oldVersion in 1..2&&newVersion==3){"Unsupported battery history migration"}
+        if(oldVersion==1){
         for(column in listOf("onMs INTEGER","offMs INTEGER","sleepMs INTEGER","usedPct REAL","chargeDelta REAL","energyWh REAL","powerMs INTEGER"))db.execSQL("ALTER TABLE points ADD COLUMN "+column)
         db.execSQL("CREATE INDEX IF NOT EXISTS battery_points_wall ON points(wall)")
+        }
+        createUsage(db)
+    }
+    private fun createUsage(db:SQLiteDatabase){
+        db.execSQL("CREATE TABLE session_usage(session TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,baseline TEXT,result TEXT)")
+    }
+    fun usage(id:String,key:String):JSONObject?{
+        require(key=="baseline"||key=="result")
+        return readableDatabase.rawQuery("SELECT "+key+" FROM session_usage WHERE session=?",arrayOf(id)).use{if(it.moveToFirst()&&!it.isNull(0))JSONObject(it.getString(0))else null}
+    }
+    fun saveUsage(id:String,key:String,data:JSONObject?,discardBaseline:Boolean=false){
+        require(key=="baseline"||key=="result")
+        val encoded=data?.toString();require(encoded==null||encoded.length<=256000)
+        val db=writableDatabase;db.beginTransaction()
+        try{
+            if(session(id)!=null){
+                db.execSQL("INSERT OR IGNORE INTO session_usage(session) VALUES(?)",arrayOf(id))
+                db.update("session_usage",ContentValues().apply{put(key,encoded);if(discardBaseline)putNull("baseline")},"session=?",arrayOf(id))
+            }
+            db.setTransactionSuccessful()
+        }finally{db.endTransaction()}
     }
     fun recover(){writableDatabase.execSQL("UPDATE sessions SET state='interrupted' WHERE state='active'")}
     private fun ContentValues.number(key:String,value:Double?){if(value==null)putNull(key)else put(key,value)}
@@ -81,7 +104,10 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
         val db=readableDatabase;val a=JSONArray()
         if(selected==null)db.rawQuery("SELECT id,plugged,startWall,endWall,startPct,endPct,onMs,offMs,state FROM sessions WHERE plugged=? ORDER BY startWall DESC LIMIT 2000",arrayOf(if(plugged)"1"else "0")).use{while(it.moveToNext())a.put(row(it))}
         val item=selected?.let{session(it)}?.takeIf{it.optInt("plugged")==if(plugged)1 else 0}
-        if(item!=null)item.put("summary",BatteryNotice.sessionSummary(item))
+        if(item!=null){
+            item.put("summary",BatteryNotice.sessionSummary(item))
+            if(!plugged){val key=item.getString("id");val result=usage(key,"result");if(result!=null)item.put("appUsage",result);item.put("canRefreshUsage",item.optString("state")=="active"&&usage(key,"baseline")!=null)}
+        }
         return JSONObject().put("sessions",a).put("selected",item?:JSONObject.NULL).put("points",JSONArray()).put("pointLimit",0)
     }
     fun period(cutoff:Long,now:Long):JSONObject{
