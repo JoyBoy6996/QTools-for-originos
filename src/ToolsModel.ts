@@ -73,17 +73,17 @@ export const emptyConsole:ConsoleBuffer={lines:[],bytes:0,next:0,truncated:false
 export function utf8Length(s:string):number{
  let bytes=0;for(const c of s){const code=c.codePointAt(0)!;bytes+=code<0x80?1:code<0x800?2:code<0x10000?3:4;}return bytes;
 }
-export function appendConsole(old:ConsoleBuffer,items:{kind:ConsoleLine['kind'];text:string}[],limit=1048576):ConsoleBuffer{
+export function appendConsole(old:ConsoleBuffer,items:{kind:ConsoleLine['kind'];text:string}[],limit=262144):ConsoleBuffer{
  const lines=[...old.lines];let bytes=old.bytes,next=old.next,truncated=old.truncated;
  for(const item of items){
   if(!item.text)continue;
   const n=utf8Length(item.text),last=lines[lines.length-1];
-  if(last&&last.kind===item.kind&&item.kind!=='command'&&item.kind!=='status'&&last.text.length+item.text.length<=8192){
+  if(last&&last.kind===item.kind&&item.kind!=='command'&&item.kind!=='status'&&last.text.length+item.text.length<=2048){
    lines[lines.length-1]={...last,text:last.text+item.text,bytes:last.bytes+n};
   }else lines.push({key:++next,...item,bytes:n});
   bytes+=n;
  }
- while(lines.length&&(bytes>limit||lines.length>1200)){bytes-=lines.shift()!.bytes;truncated=true;}
+ while(lines.length&&(bytes>limit||lines.length>320)){bytes-=lines.shift()!.bytes;truncated=true;}
  return {lines,bytes,next,truncated};
 }
 export function shellStatus(result:ShellResult):string{
@@ -96,7 +96,7 @@ export function potentiallyMutating(command:string):boolean{
 export const library:Record<string,[string,string][]>={
  Device:[['Shell identity','id'],['Device model','getprop ro.product.model'],['Android version','getprop ro.build.version.release'],['Kernel','uname -a'],['Uptime','uptime']],
  Display:[['Resolution','wm size'],['Density','wm density']],
- Battery:[['Battery information','dumpsys battery'],['Thermal information','dumpsys thermalservice']],
+ Battery:[['Battery information','dumpsys battery'],['Thermal information','dumpsys thermalservice'],['Save battery statistics to Download','dumpsys -t 20 batterystats --charged > /sdcard/Download/QTools-batterystats-$(date +%Y%m%d-%H%M%S).txt 2>&1']],
  Apps:[['Installed packages','pm list packages'],['User packages','pm list packages -3'],['Disabled packages','pm list packages -d']],
  Storage:[['Filesystem usage','df -h']],Network:[['Interfaces','ip addr'],['Routes','ip route']]
 };

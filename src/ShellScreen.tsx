@@ -57,7 +57,7 @@ export function ShellPage(){
   if(!focused.current||g!==generation.current||!active.current)return;
   const current=active.current;
   void tools.readShell(current.id,current.cursor).then((raw:string)=>{
-   if(processResult(JSON.parse(raw),g))timer.current=setTimeout(()=>read(g),180);
+   if(processResult(JSON.parse(raw),g))timer.current=setTimeout(()=>read(g),350);
   }).catch((e:unknown)=>{if(g===generation.current){append([{kind:'status',text:'\n[Connection lost: '+errorText(e)+']\n'}]);active.current=null;locked.current=false;setBusy(false);setStatus('');setUid(undefined);tools.releaseShell();}});
  },[append,processResult]);
  const run=useCallback(async(cmd:string)=>{
@@ -87,16 +87,16 @@ export function ShellPage(){
  const copy=()=>void tools.copyText(transcript()).then(()=>notify('Console copied')).catch((e:unknown)=>setError(errorText(e)));
  const exportLog=()=>void (async()=>{try{if(await ensureFolder())notify('Saved · '+await tools.exportToolText('Shell Logs',transcript()));}catch(e){setError(errorText(e));}})();
  const clear=()=>setBuffer(emptyConsole);
- const options=()=>showDialog('Shell actions','',[{text:'Command history',icon:'note',onPress:()=>openPanel('history')},{text:'Favourites',icon:'bookmark',onPress:()=>openPanel('favorites')},{text:'Copy console',onPress:copy},{text:'Export TXT',icon:'download',onPress:exportLog},{text:'Clear console',icon:'trash',onPress:clear},{text:'Clear command history',style:'destructive',onPress:()=>showDialog('Clear command history?','Favourites and console output remain unchanged.',[{text:'Cancel',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>savePrefs({history:[]})}])},{text:'Cancel',style:'cancel'}],'menu');
+ const options=()=>showDialog('Shell actions','',[{text:'Command history',icon:'note',onPress:()=>openPanel('history')},{text:'Favourites',icon:'bookmark',onPress:()=>openPanel('favorites')},{text:'Copy console',onPress:copy},{text:'Export retained console TXT',icon:'download',onPress:exportLog},{text:'Save battery statistics to Download',onPress:()=>fill('dumpsys -t 20 batterystats --charged > /sdcard/Download/QTools-batterystats-$(date +%Y%m%d-%H%M%S).txt 2>&1')},{text:'Clear console',icon:'trash',onPress:clear},{text:'Clear command history',style:'destructive',onPress:()=>showDialog('Clear command history?','Favourites and console output remain unchanged.',[{text:'Cancel',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>savePrefs({history:[]})}])},{text:'Cancel',style:'cancel'}],'menu');
  return <View style={{flex:1,paddingHorizontal:12,paddingTop:8,paddingBottom:keyboardVisible?4:inset.bottom+8,gap:6}}>
   {!keyboardVisible||uid!==2000?<ToolConnection uid={uid} shizukuOnly onRefresh={()=>void connect()}/>:null}
   {!keyboardVisible?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy muted style={{fontSize:12}}>QTools Shell · Non-PTY</Copy><View style={{flexDirection:'row',gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Favourites" onPress={()=>openPanel('favorites')} style={{padding:9}}><Glyph name="bookmark" size={20}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Shell actions" onPress={options} style={{padding:9}}><Glyph name="menu" size={20}/></Pressable></View></View>:null}
   <View style={{flex:1,minHeight:48,borderRadius:12,backgroundColor:p.light?p.surface:'#0D0D0D',borderColor:p.line,borderWidth:1,overflow:'hidden'}}>
-   {buffer.truncated?<Copy muted style={{fontSize:12,padding:8}}>Earlier output truncated · 1 MiB limit</Copy>:null}
-   <FlatList ref={list} data={buffer.lines} keyExtractor={v=>String(v.key)} contentContainerStyle={{padding:12,flexGrow:1}} keyboardShouldPersistTaps="handled" initialNumToRender={12}
+   {buffer.truncated?<Copy muted style={{fontSize:12,padding:8}}>Earlier output truncated · 256 KiB / 320 chunks</Copy>:null}
+   <FlatList ref={list} data={buffer.lines} keyExtractor={v=>String(v.key)} contentContainerStyle={{padding:12,flexGrow:1}} keyboardShouldPersistTaps="handled" initialNumToRender={8} maxToRenderPerBatch={4} windowSize={5} updateCellsBatchingPeriod={80}
     onScroll={e=>{const n=e.nativeEvent;nearEnd.current=n.contentSize.height-n.layoutMeasurement.height-n.contentOffset.y<60;}} scrollEventThrottle={100}
     onContentSizeChange={()=>{if(nearEnd.current&&buffer.lines.length)list.current?.scrollToEnd({animated:false});}}
-    renderItem={({item})=><Text selectable style={{fontFamily:'monospace',fontSize:fixedFont,color:item.kind==='command'?p.accent:item.kind==='stderr'?p.danger:item.kind==='status'?(/Exit 0\b/.test(item.text)?p.good:/Exit [1-9]\d*|failed|timed out|incomplete/i.test(item.text)?p.danger:p.muted):p.ink,lineHeight:18,includeFontPadding:false}}>{item.kind==='command'||item.kind==='status'?item.text.replace(/^\n+|\n+$/g,''):item.text}</Text>}
+    renderItem={({item})=><Text style={{fontFamily:'monospace',fontSize:fixedFont,color:item.kind==='command'?p.accent:item.kind==='stderr'?p.danger:item.kind==='status'?(/Exit 0\b/.test(item.text)?p.good:/Exit [1-9]\d*|failed|timed out|incomplete/i.test(item.text)?p.danger:p.muted):p.ink,lineHeight:18,includeFontPadding:false}}>{item.kind==='command'||item.kind==='status'?item.text.replace(/^\n+|\n+$/g,''):item.text}</Text>}
     ListEmptyComponent={<Copy muted style={{fontSize:13}}>Enter a command below. Use the diagnostic library to get started.</Copy>}/>
   </View>
   {status?<Copy muted style={{fontSize:12}}>{status}</Copy>:null}<ErrorText text={error||q.connectionError}/>{message?<Copy style={{color:p.good,fontSize:12}}>{message}</Copy>:null}

@@ -6,7 +6,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {DesignProvider,useUI,Loading} from './Design';
 import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
-import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage} from './Screens';
+import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage,AboutPage} from './Screens';
 import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScreen';
 import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './AppManager';
 import {ShellPage} from './ShellScreen';
@@ -15,6 +15,7 @@ import {RefreshRatePage} from './RefreshRateScreen';
 import {GameModePage} from './GameModeScreen';
 import {MonsterModePage} from './MonsterModeScreen';
 import {RamMonitorPage} from './RamMonitorScreen';
+import {BatteryMonitorPage} from './BatteryMonitorScreen';
 import {FileManagerPage} from './FileManagerScreen';
 import {ApkEditorPage} from './ApkEditorScreen';
 import {ApkSetEditorPage} from './ApkSetScreen';
@@ -26,6 +27,8 @@ function Navigator(){
  const {p,ready,reduce,showDialog}=useUI();
  const checking=useRef(false),pending=useRef(false),recoverySeen=useRef(false),recoveryReading=useRef(false);
  const checkNetworkRecovery=useCallback(async()=>{if(recoveryReading.current||!navigationRef.isReady())return;recoveryReading.current=true;try{const state=JSON.parse(await NativeModules.QToolsNetworkLock.status());if(state.busy)return;if(!state.recovery){recoverySeen.current=false;return;}if(navigationRef.getCurrentRoute()?.name==='NetworkLock'||recoverySeen.current)return;recoverySeen.current=true;showDialog('Assistant recovery required','A previous Network Lock request may have left your assistant configuration changed. Open Network Lock to review and restore it. No network settings will be changed.',[{text:'Later',style:'cancel'},{text:'Open recovery',onPress:()=>{if(navigationRef.isReady())navigationRef.navigate('NetworkLock');}}]);}catch{}finally{recoveryReading.current=false;}},[showDialog]);
+ const openBattery=useCallback(async()=>{if(!navigationRef.isReady())return;try{if(await NativeModules.QToolsBatteryMonitor.consumeOpenBattery()&&navigationRef.isReady()&&navigationRef.getCurrentRoute()?.name!=='BatteryMonitor')navigationRef.navigate('BatteryMonitor');}catch{}},[]);
+ useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openBattery',()=>void openBattery());const sub=AppState.addEventListener('change',state=>{if(state==='active')void openBattery();});return()=>{event.remove();sub.remove();};},[openBattery]);
  const openCompleted=useCallback(async function drain(){if(!navigationRef.isReady())return;if(checking.current){pending.current=true;return;}checking.current=true;try{const id=await NativeModules.QTools.consumeCompletedSession();if(typeof id==='string'&&id&&navigationRef.isReady()){const route=navigationRef.getCurrentRoute();if(route?.name!=='Session'||(route.params as {id?:string}|undefined)?.id!==id)navigationRef.navigate('Session',{id});}}catch{}finally{checking.current=false;if(pending.current){pending.current=false;void drain();}}},[]);
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
  useEffect(()=>{if(!ready)return;let alive=true;void Promise.resolve().then(()=>NativeModules.QTools.consumeUpgradeNotice()).then((updated:boolean)=>{if(alive&&updated&&AppState.currentState==='active')ToastAndroid.show('QTools updated',ToastAndroid.SHORT);}).catch(()=>{});return()=>{alive=false;};},[ready]);
@@ -33,7 +36,7 @@ function Navigator(){
  const base=p.light?DefaultTheme:DarkTheme;
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>
- <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>{void openCompleted();void checkNetworkRecovery();}}>
+ <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>{void openCompleted();void openBattery();void checkNetworkRecovery();}}>
  <Stack.Navigator screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600'}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
@@ -47,6 +50,7 @@ function Navigator(){
  <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor"}}/>
  <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>
+  <Stack.Screen name="BatteryMonitor" component={BatteryMonitorPage} options={{title:"Battery Monitor"}}/>
   <Stack.Screen name="ApkEditor" component={ApkEditorPage} options={{title:"APK Editor"}}/>
   <Stack.Screen name="FileManager" component={FileManagerPage} options={{title:"File Manager"}}/>
   <Stack.Screen name="ApkSetEditor" component={ApkSetEditorPage} options={{title:"Split APK Editor"}}/>
@@ -60,6 +64,7 @@ function Navigator(){
  <Stack.Screen name="Permissions" component={PermissionsPage}/>
  <Stack.Screen name="PrivilegeProvider" component={PrivilegeProviderPage} options={{title:'Access'}}/>
  <Stack.Screen name="Diagnostics" component={DiagnosticsPage} options={{title:'Advanced diagnostics'}}/>
+ <Stack.Screen name="About" component={AboutPage} options={{title:'About QTools'}}/>
  </Stack.Navigator>
  </NavigationContainer></>;
 }

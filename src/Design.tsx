@@ -8,8 +8,8 @@ import {qualityDefaults,qualityPreferences,QualityPreferences} from './QualityMo
 type Palette=ReturnType<typeof palette>;
 const native=NativeModules.QTools;
 type DialogAction={text:string;style?:'cancel'|'destructive'|'default';icon?:string;onPress?:()=>void};
-type DialogRequest={title:string;message:string;actions:DialogAction[];layout:'confirm'|'menu'};
-type ShowDialog=(title:string,message?:string,actions?:DialogAction[],layout?:'confirm'|'menu')=>void;
+type DialogRequest={title:string;message:string;actions:DialogAction[];layout:'confirm'|'menu'|'file-menu'};
+type ShowDialog=(title:string,message?:string,actions?:DialogAction[],layout?:'confirm'|'menu'|'file-menu')=>void;
 type ThemeState={showDialog:ShowDialog;quality:QualityPreferences;saveQuality:(patch:Partial<QualityPreferences>|((current:QualityPreferences)=>Partial<QualityPreferences>))=>void;p:Palette;prefs:Preferences;ready:boolean;reduce:boolean;error:string;save:(patch:Partial<Preferences>)=>void;tap:()=>void};
 const ThemeContext=createContext<ThemeState|null>(null);
 export function useUI(){const value=useContext(ThemeContext);if(!value)throw Error('Missing theme');return value;}
@@ -37,6 +37,8 @@ export function DesignProvider({children}:{children:React.ReactNode}){
  return <ThemeContext.Provider value={{p,prefs,quality,saveQuality,ready,reduce,error,save,tap,showDialog}}>{children}{dialog?<ThemedDialog request={dialog} onClose={action=>closeDialog(dialog,action)}/>:null}</ThemeContext.Provider>;
 }
 const paths:Record<string,string>={
+ clock:'M12 8v4l3 2 M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
+ refresh:'M20 7v5h-5 M20 12a8 8 0 1 0-2 6 M20 12l-3-3',
  more:'M12 5 H12.1 M12 12 H12.1 M12 19 H12.1',
  About:'M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M12 11 V17 M12 7 H12.1',
  code:'M8 6 L2 12 L8 18 M16 6 L22 12 L16 18 M14 3 L10 21',
@@ -44,6 +46,7 @@ const paths:Record<string,string>={
  send:'M22 2 L9 15 M22 2 L15 22 L9 15 L2 9 Z',
  heart:'M12 21 L3 12 Q-1 5 5 3 Q9 1 12 6 Q15 1 19 3 Q25 5 21 12 Z',
  flame:'M12 22 C5 22 3 17 6 12 C7 15 9 15 9 11 C9 7 13 5 13 2 C19 7 21 12 20 16 C19 20 16 22 12 22 Z M12 22 C8 19 10 16 13 13 C13 17 17 18 12 22',
+ leaf:'M20 4 C5 4 2 10 6 17 C12 22 20 14 20 4 Z M5 20 L16 9',balance:'M12 3 V20 M5 20 H19 M3 7 H21 M6 7 L2 15 H10 Z M18 7 L14 15 H22 Z',
  zap:'M13 2 L4 14 H11 L10 22 L20 10 H13 Z',
  Home:'M3 10 L12 3 L21 10 V21 H15 V14 H9 V21 H3 Z',
  Tools:'M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z',
@@ -71,6 +74,7 @@ const paths:Record<string,string>={
  compare:'M4 5 H10 V19 H4 Z M14 5 H20 V19 H14 Z',
  share:'M6 12 L18 5 M6 12 L18 19 M4 12 A2 2 0 1 0 8 12 A2 2 0 1 0 4 12 M16 5 A2 2 0 1 0 20 5 A2 2 0 1 0 16 5 M16 19 A2 2 0 1 0 20 19 A2 2 0 1 0 16 19',
  download:'M12 3 V15 M7 10 L12 15 L17 10 M4 16 V21 H20 V16',
+ copy:'M8 8 H21 V21 H8 Z M16 8 V3 H3 V16 H8',
  trash:'M3 6 H21 M9 6 V3 H15 V6 M5 6 L6 21 H18 L19 6 M10 10 V17 M14 10 V17',
  note:'M4 20 L5 15 L16 4 L20 8 L9 19 Z M14 6 L18 10',
  menu:'M5 12 H5.1 M12 12 H12.1 M19 12 H19.1',
@@ -82,7 +86,7 @@ export function Copy({children,muted=false,style}:{children:React.ReactNode;mute
 export function Section({children}:{children:React.ReactNode}){return <Copy style={{fontSize:18,fontWeight:'600',marginTop:8}}>{children}</Copy>;}
 export function Surface({children,style}:{children:React.ReactNode;style?:StyleProp<ViewStyle>}){const {p}=useUI();return <View style={[{backgroundColor:p.surface,borderRadius:16,padding:16,gap:12,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line},style]}>{children}</View>;}
 export function Action({title,onPress,disabled=false,primary=false,icon}:{title:string;onPress:()=>void;disabled?:boolean;primary?:boolean;icon?:string}){const {p,tap}=useUI();return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>({minHeight:48,justifyContent:'center',alignItems:'center',flexDirection:'row',gap:8,paddingHorizontal:16,paddingVertical:12,borderRadius:10,backgroundColor:primary?p.accent:p.raised,opacity:disabled ? .45 : pressed ? .75 : 1})}>{icon?<Glyph name={icon} color={primary?p.onAccent:p.muted}/>:null}<Copy style={{fontWeight:'600',color:primary?p.onAccent:p.ink,flexShrink:1,textAlign:'center'}}>{title}</Copy></Pressable>;}
-export function Row({title,subtitle,icon,onPress,tail,disabled=false}:{title:string;subtitle?:string;icon?:string;onPress?:()=>void;tail?:React.ReactNode;disabled?:boolean}){const {p,tap}=useUI();const content=<>{icon?<Glyph name={icon}/>:null}<View style={{flex:1,minWidth:0,gap:4}}><Copy style={{fontWeight:'500'}}>{title}</Copy>{subtitle?<Copy muted style={{fontSize:13,lineHeight:18}}>{subtitle}</Copy>:null}</View>{tail}{onPress?<Glyph name="next" size={18} color={p.muted}/>:null}</>;return onPress?<Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>[styles.row,{opacity:disabled ? .45 : pressed ? .65 : 1}]}>{content}</Pressable>:<View style={styles.row}>{content}</View>;}
+export function Row({title,subtitle,icon,onPress,tail,disabled=false,accessibilityLabel}:{title:string;subtitle?:string;icon?:string;onPress?:()=>void;tail?:React.ReactNode;disabled?:boolean;accessibilityLabel?:string}){const {p,tap}=useUI();const content=<>{icon?<Glyph name={icon}/>:null}<View style={{flex:1,minWidth:0,gap:4}}><Copy style={{fontWeight:'500'}}>{title}</Copy>{subtitle?<Copy muted style={{fontSize:13,lineHeight:18}}>{subtitle}</Copy>:null}</View>{tail}{onPress?<Glyph name="next" size={18} color={p.muted}/>:null}</>;return onPress?<Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>[styles.row,{opacity:disabled ? .45 : pressed ? .65 : 1}]}>{content}</Pressable>:<View style={styles.row}>{content}</View>;}
 /** Compact context for a tool, without repeating the navigation title. */
 export function ScreenContext({icon,children}:{icon:string;children:React.ReactNode}){
  const {p}=useUI();return <View style={{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:4}}><View style={{width:36,height:36,borderRadius:10,backgroundColor:p.raised,alignItems:'center',justifyContent:'center'}}><Glyph name={icon} size={18}/></View><Copy muted style={{flex:1,fontSize:13,lineHeight:20}}>{children}</Copy></View>;
@@ -100,7 +104,10 @@ const styles=StyleSheet.create({row:{minHeight:52,flexDirection:'row',alignItems
 /** A shared app-owned dialog. Android permission and file-picker screens remain system-owned. */
 function ThemedDialog({request,onClose}:{request:DialogRequest;onClose:(action?:DialogAction)=>void}){
  const {p,tap,reduce}=useUI(),inset=useSafeAreaInsets(),screen=useWindowDimensions();
- const menu=request.layout==='menu',cancel=request.actions.find(a=>a.style==='cancel'),options=request.actions.filter(a=>a.style!=='cancel');
+ const menu=request.layout==='menu'||request.layout==='file-menu',cancel=request.actions.find(a=>a.style==='cancel'),options=request.actions.filter(a=>a.style!=='cancel');
+ const fileMenu=request.layout==='file-menu',quickOrder=['Copy','Move','Rename','Delete'];
+ const quick=fileMenu?options.filter(a=>quickOrder.includes(a.text)).sort((a,b)=>quickOrder.indexOf(a.text)-quickOrder.indexOf(b.text)):[],remaining=fileMenu?options.filter(a=>!quick.includes(a)):options;
+ const red=p.light?'#B91C1C':'#EF5350';
  const choose=(action?:DialogAction)=>{tap();onClose(action);};
  const dismiss=()=>onClose(cancel);
  return <Modal transparent visible animationType={reduce?'none':'fade'} onRequestClose={dismiss} statusBarTranslucent>
@@ -111,8 +118,9 @@ function ThemedDialog({request,onClose}:{request:DialogRequest;onClose:(action?:
      <Copy style={{fontSize:20,fontWeight:'600'}}>{request.title}</Copy>
      <ScrollView bounces={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0,flexShrink:1}} contentContainerStyle={{gap:10}}>
       {request.message?<Copy muted style={{fontSize:14,lineHeight:21}}>{request.message}</Copy>:null}
-      {menu?<View style={{gap:4}}>{options.map((a,i)=><Pressable key={i} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({minHeight:52,flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:12,paddingVertical:10,borderRadius:14,backgroundColor:p.raised,opacity:pressed ? .72 : 1})}>
-       {a.icon?<Glyph name={a.icon} size={20} color={a.style==='destructive'?p.danger:p.accent}/>:null}<Copy style={{flex:1,fontWeight:'600',color:a.style==='destructive'?p.danger:p.ink}}>{a.text}</Copy><Glyph name="next" size={16} color={a.style==='destructive'?p.danger:p.muted}/>
+      {fileMenu&&quick.length?<View style={{flexDirection:'row',gap:6}}>{quick.map(a=><Pressable key={a.text} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({flex:1,minWidth:0,minHeight:62,alignItems:'center',justifyContent:'center',gap:4,paddingVertical:8,borderRadius:10,backgroundColor:p.raised,opacity:pressed ? .72 : 1})}>{a.icon?<Glyph name={a.icon} color={a.style==='destructive'?red:p.accent}/>:null}<Copy style={{fontSize:12,fontWeight:'600',textAlign:'center',color:a.style==='destructive'?red:p.ink}}>{a.text}</Copy></Pressable>)}</View>:null}
+      {menu?<View style={{gap:4}}>{remaining.map((a,i)=><Pressable key={i} accessibilityRole="button" onPress={()=>choose(a)} style={({pressed})=>({minHeight:fileMenu?48:52,flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:12,paddingVertical:fileMenu?6:10,borderRadius:14,backgroundColor:fileMenu?'transparent':p.raised,opacity:pressed ? .72 : 1})}>
+       {a.icon?<Glyph name={a.icon} size={20} color={a.style==='destructive'?p.danger:p.accent}/>:null}<Copy style={{flex:1,fontWeight:'600',color:a.style==='destructive'?p.danger:p.ink}}>{a.text}</Copy>{!fileMenu?<Glyph name="next" size={16} color={a.style==='destructive'?p.danger:p.muted}/>:null}
       </Pressable>)}</View>:null}
      </ScrollView>
      {menu?<Action title={cancel?.text??'Cancel'} onPress={()=>choose(cancel)}/>:<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>

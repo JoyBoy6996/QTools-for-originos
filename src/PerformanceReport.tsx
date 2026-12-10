@@ -116,7 +116,7 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  {!validThreshold?<ErrorText text="Enter CPU/GPU 40–150°C and battery 20–80°C; defaults used until valid."/>:null}
  </Fold>
  <Fold title="Battery & power" subtitle="Device-wide energy and discharge">
- <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Net drain',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'-'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'-'],['FPS/W',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Power coverage',finite(t?.powerCoverageMs)?fmt(100*(t?.powerCoverageMs??0)/total)+'%':'-']]}/>
+ <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Net drain',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'-'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'-'],['Frames/J (estimated)',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Power coverage',finite(t?.powerCoverageMs)?fmt(100*(t?.powerCoverageMs??0)/total)+'%':'-']]}/>
  
  <Copy muted style={{fontSize:12}}>Signed battery power is voltage × current; negative means discharge. Energy integrates adjacent valid readings only, excluding gaps and sign crossings. FPS/W requires at least 80% measured FPS and discharge coverage; it is a device-wide approximation.</Copy>
  </Fold>

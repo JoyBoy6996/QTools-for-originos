@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {modes,accents,defaults,preferences,palette,appendLive,percent,numberText,duration} from '../src/UIModel.ts';
+import {modes,accents,defaults,preferences,palette,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
@@ -34,3 +34,8 @@ assert.equal(duration(648575000),'7d 12h 9m 35s');assert.equal(duration(66000),'
 console.log('PASS: '+combos+' theme/accent/system combinations, text contrast, validated preferences, bounded live series and formats');
 
 const {accessMessage}=await import('../src/UIModel.ts');assert.equal(accessMessage('QTools Daemon disconnected'),'QTools Domain disconnected');assert.equal(accessMessage('Privilege provider changed'),'Access changed');
+
+assert.deepEqual(quickShortcuts(undefined),defaultShortcuts);
+assert.deepEqual(quickShortcuts([]),[]);
+assert.deepEqual(quickShortcuts(['FPS','Games','FPS','bogus','Shell','RamMonitor','BatteryMonitor']),['FPS','Games','Shell','RamMonitor']);
+assert.deepEqual(preferences({quickAccess:['Shell','FPS']}).quickAccess,['Shell','FPS']);

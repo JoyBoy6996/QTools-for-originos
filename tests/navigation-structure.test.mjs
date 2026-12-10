@@ -120,7 +120,10 @@ assert.ok(gameModeUI.includes('FPS override cannot unlock higher in-game FPS.')&
 assert.ok(monster.includes('Linking.openURL(MONSTER_URL)')&&monster.includes('clearInterval')&&!monster.includes('native.apply'));
 console.log('PASS: game mode and isolated monster prank routes');
 
-assert.ok(screens.includes("const tabs=['Home','Tools','FPS','Settings','About']")&&!screens.includes("nav.navigate('About')"));
+const floating=read('src/FloatingNav.tsx');
+assert.ok(floating.includes("const tabs=['Home','Tools','FPS','Settings']")&&screens.includes("nav.navigate('About')")&&app.includes('<Stack.Screen name="About"'));
+assert.ok(floating.includes('useNativeDriver:true')&&floating.includes('onPanResponderRelease')&&floating.includes('a.reduce'));
+assert.ok(screens.includes('<FloatingNav selected={tab}')&&screens.includes('<QuickAccess nav={nav}')&&screens.includes('quickShortcuts(prefs.quickAccess)'));
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
 assert.ok(screens.includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
@@ -131,7 +134,7 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('0.1.69-beta'));
+assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('0.1.70-beta'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');
@@ -187,9 +190,10 @@ assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('tit
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
-assert.ok(homeDashboard.includes('title="Access"')&&homeDashboard.indexOf('title="Access"')<homeDashboard.indexOf('title="Hardware"'));
+assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.indexOf('title="Access Domain"')<homeDashboard.indexOf('title="Hardware"'));
+assert.ok(!homeDashboard.includes('Battery temp')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes("accessibilityLabel={'Access Domain, '+privilege.status}"));
 assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
-assert.ok(rootDashboard.includes("providerReady?'Active':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
+assert.ok(rootDashboard.includes("providerReady?'Active':providerStatus==='Checking'?'Checking':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
 assert.ok(screens.includes('function useHomePrivilege()')&&screens.includes('providerStatus?.connected===true&&providerStatus?.authorized===true'));
 assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPolicy.backgroundAlpha(style.opacity)')&&overlayView.includes('paint.alpha = 255')&&!overlayView.includes('config.opacity == 0'));
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
@@ -245,7 +249,7 @@ console.log('PASS: persistent native monitoring and upgraded APK compatibility w
 
 const fileManagerUI=read('src/FileManagerScreen.tsx'),fileManagerBridge=read('native/FileManagerModule.kt'),fileManagerEngine=read('native/DaemonFiles.kt'),fileManagerPolicy=read('native/FileManagerPolicy.kt');
 assert.ok(app.includes('name="FileManager"')&&screens.includes("nav.navigate('FileManager')")&&read('native/QToolsPackage.kt').includes('FileManagerModule(context)'));
-assert.ok(fileManagerUI.includes("['Storage','HatchZip','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('Quick access')&&fileManagerUI.includes('Open in APK Editor'));
+assert.ok(fileManagerUI.includes("['Storage','HatchZip','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('quickAccess.map')&&fileManagerUI.includes('Open in APK Editor'));
 assert.ok(fileManagerBridge.includes('DaemonClient(react)')&&!fileManagerBridge.includes('ToolsAccess')&&!fileManagerBridge.includes('Shizuku.')&&fileManagerEngine.includes('Executors.newSingleThreadExecutor()'));
 assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(fileEngine){validate();fileEngine.dispatch')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
 console.log('PASS: tenth tool route, daemon-only operations, separate job worker and restricted filesystem scope');
@@ -265,7 +269,7 @@ assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absol
 
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
-assert.ok(screens.includes("cards.slice().sort(")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+assert.ok(screens.includes("const groups=[{name:'Monitoring'")&&screens.includes("matches=cards.filter")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 
 const hatchPanelRefined=read('src/HatchZipPanel.tsx');
 assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes('chooseDestination')&&hatchPanelRefined.includes('autoPlan.current!==planKey'));
@@ -276,3 +280,26 @@ assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_v
 assert.ok(module.includes('fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint<Boolean>(promise)'));
 assert.ok(module.includes('private fun <T : Any> submitCheckpoint(promise: Promise, action: () -> T)'));
 assert.ok(module.includes('promise.resolve(action())')&&app.includes('(updated:boolean)'));
+
+// Keep overlay controls on their own route and reserve space for the lifted dock.
+assert.ok(fpsPage.includes("onPress={()=>nav.navigate('Overlay')}")&&!fpsPage.includes('<OverlayControls')&&!fpsPage.includes('overlayOpen'));
+assert.ok(screens.includes("useVisible('Overlay')")&&screens.includes('<OverlayControls onDrag={setDragging}/>'));
+assert.ok(screens.includes("card.tag==='BETA'?(p.light?'#B91C1C':'#EF5350')"));
+assert.ok(floating.includes('DOCK_BOTTOM_GAP=20')&&floating.includes('bottom=DOCK_BOTTOM_GAP')&&floating.includes('DOCK_CONTENT_PADDING=122'));
+assert.ok(history.includes('paddingBottom:docked?DOCK_CONTENT_PADDING:24')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
+console.log('PASS: red beta labels, raised dock clearance, dedicated overlay customization');
+
+assert.ok(fileManagerUI.includes('<FloatingDock items={tabs}')&&fileManagerUI.includes('bottom={insets.bottom+DOCK_BOTTOM_GAP}'));
+assert.ok(fileManagerUI.includes('directoryParent(currentPath)')&&fileManagerUI.includes('breadcrumbs(currentPath)')&&fileManagerUI.includes('Go to parent folder'));
+assert.ok(!fileManagerUI.includes('>Quick access<')&&!fileManagerUI.includes('>Parent folder<')&&!fileManagerUI.includes('title="HatchZip" onPress={()=>setTab'));
+assert.ok(fileManagerUI.includes("style:'destructive',onPress:()=>queue('delete'")&&fileManagerUI.includes("{consent:true}")&&fileManagerUI.includes("'file-menu'"));
+assert.ok(fileManagerUI.includes('if(!needsPolling)return')&&fileManagerUI.includes('jobs.some(activeJob)||pendingInstall')&&fileManagerUI.includes('loop.dispose()'));
+assert.ok(fileManagerUI.includes('installerMessage(install.message)')&&fileManagerUI.includes('View error details'));
+assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quick.map')&&design.includes('!fileMenu?<Glyph name="next"'));
+console.log('PASS: File Manager dock, breadcrumbs, compact menu, mandatory delete consent, activity-scoped job polling and installer details');
+
+assert.ok(fileManagerUI.includes('await pollTask.current')&&!fileManagerUI.includes('poll.current=true'));
+// Directory changes must not change sticky-header indices or issue native scroll commands during layout.
+assert.ok(fileManagerUI.includes('{directoryToolbar}<FlatList')&&!fileManagerUI.includes('stickyHeaderIndices=')&&!fileManagerUI.includes('scrollToEnd('));
+assert.ok(fileManagerUI.includes("key={(prefs.grid?'grid':'list')+':'+currentPath}")&&fileManagerUI.includes('if(r.kind===\'folder\'){browse(r.path);return;}'));
+console.log('PASS: directory toolbar stays outside the list and each directory has a fresh list identity');
