@@ -47,7 +47,10 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
             db.setTransactionSuccessful()
         }finally{db.endTransaction()}
     }
-    fun recover(){writableDatabase.execSQL("UPDATE sessions SET state='interrupted' WHERE state='active'")}
+    fun recover(){val db=writableDatabase;db.beginTransaction();try{
+        db.execSQL("UPDATE session_usage SET baseline=NULL WHERE session IN (SELECT id FROM sessions WHERE state='active')")
+        db.execSQL("UPDATE sessions SET state='interrupted' WHERE state='active'");db.setTransactionSuccessful()
+    }finally{db.endTransaction()}}
     private fun ContentValues.number(key:String,value:Double?){if(value==null)putNull(key)else put(key,value)}
     private fun ContentValues.level(key:String,value:Int?){if(value==null)putNull(key)else put(key,value)}
     private fun append(db:SQLiteDatabase,id:String,s:BatteryMath.Sample,elapsed:Long,d:BatteryMath.Delta?=null){

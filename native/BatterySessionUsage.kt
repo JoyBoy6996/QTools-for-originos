@@ -80,6 +80,7 @@ internal class BatterySessionUsage(private val context:Context){
                     val data=JSONObject(raw).put("provider",if(daemon)"domain"else "shizuku")
                     check(SessionUsageMath.valid(data))
                     resolve(data)
+                    data.remove("components");data.remove("period")
                     result=data
                 }catch(_:Exception){}finally{try{access.idleAfter(0)}catch(_:Exception){};done(result)}
             }

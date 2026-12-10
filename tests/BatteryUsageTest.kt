@@ -70,5 +70,16 @@ Other data
         assertEquals(1,rows.length())
         assertEquals("u0a124",rows.getJSONObject(0).getString("uid"))
     }
+    @Test fun completeAccountingRequiresRealTerminator(){
+        val prefix="Statistics since last charge:\nSystem starts: 0, currently on battery: true\nStart clock time: 2026-01-01-00-00-00\nEstimated power use (mAh):\nCapacity: 3331, Computed drain: 10, actual drain: 10\n"
+        fun parse(s:String)=BatteryUsageReader.parseStream(java.io.StringReader(s))
+        val complete=parse(prefix+"UID u0a123: 2\n\nOther data")
+        assertTrue(complete.getBoolean("complete"))
+        assertTrue(complete.getJSONObject("summary").getBoolean("onBattery"))
+        assertEquals(0,complete.getJSONObject("summary").getInt("systemStarts"))
+        assertFalse(parse(prefix+"UID u0a123: 2\n").getBoolean("complete"))
+        assertFalse(parse(prefix+"UID u0a123: invalid\nUID u0a124: 2\n\n").getBoolean("complete"))
+        assertFalse(parse(prefix+"UID u0a123: 1\nUID u0a123: 2\n\n").getBoolean("complete"))
+    }
     @Test fun noSection(){assertFalse(BatteryUsageReader.parse("Permission Denial").getBoolean("available"))}
 }

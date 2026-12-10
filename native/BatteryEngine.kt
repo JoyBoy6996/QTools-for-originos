@@ -27,6 +27,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     private val usageCollector by lazy{BatterySessionUsage(context)}
     private val usagePending=HashSet<String>()
     private var lastUsageRequest=Long.MIN_VALUE
+    private var lastUsageBaseline=Long.MIN_VALUE
     private var lastRaw:JSONObject?=null
     private var lastText:BatteryNotice.Text?=null
     private var noticeRaw:JSONObject?=null
@@ -117,7 +118,8 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     private fun beginSession(s:BatteryMath.Sample):String{
         val key=store.begin(s)
-        if(!s.plugged)try{
+        if(!s.plugged&&(lastUsageBaseline==Long.MIN_VALUE||s.elapsed-lastUsageBaseline>=60_000))try{
+            lastUsageBaseline=s.elapsed
             usagePending.add(key)
             if(!usageCollector.collect{data->post{
                 usagePending.remove(key)
@@ -141,6 +143,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     private fun requestUsage(key:String,final:Boolean):Boolean{
         val session=store.session(key)?:return false
         if(session.optInt("plugged")!=0)return false
+        if(final&&session.optLong("onMs")+session.optLong("offMs")<60_000){store.saveUsage(key,"baseline",null);return false}
         val baseline=store.usage(key,"baseline")?:return false
         if(!final){
             if(session.optString("state")!="active"||id!=key||usagePending.contains(key))return false

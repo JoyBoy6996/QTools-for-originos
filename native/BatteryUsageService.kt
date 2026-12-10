@@ -40,6 +40,7 @@ internal object BatteryUsageReader{
                 if(s.startsWith("(")){if(global){global=false;return "(screen state subset)"};return null}
                 val uid=uidPattern.matchEntire(raw)
                 if(uid!=null){global=false;return "UID "+uid.groupValues[1]+": "+uid.groupValues[2]}
+                if(s.startsWith("UID ",true))return "UID invalid"
                 val cap=capacity.matchEntire(s)
                 if(cap!=null)return "Capacity: "+cap.groupValues[1]+", Computed drain: "+cap.groupValues[2]+", actual drain: "+cap.groupValues[3]
                 if(global){
@@ -59,7 +60,7 @@ internal object BatteryUsageReader{
         var section=false;var global=false;var found=false;var omitted=0;var duplicates=0;var terminated=false
         fun number(k:String,v:String?){valid(v)?.let{stats.put(k,it)}}
         fun duration(k:String,v:String){millis(v)?.let{stats.put(k,it)}}
-        for(line in raw.lineSequence()){
+        for(line in raw.removeSuffix("\n").lineSequence()){
             val s=line.trim()
             if(s.equals("Estimated power use (mAh):",true)){section=true;found=true;continue}
             if(section){
@@ -75,6 +76,7 @@ internal object BatteryUsageReader{
                     if(rows.length()>=500){omitted++;continue}
                     rows.put(JSONObject().put("uid",id).put("mah",mah));continue
                 }
+                if(s.startsWith("UID ",true)){omitted++;continue}
                 if(s.startsWith("(")){global=false;continue}
                 if(global){
                     val p=component.matchEntire(line)?:continue

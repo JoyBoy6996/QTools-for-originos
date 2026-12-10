@@ -41,7 +41,7 @@ function AppUsage({session}:{session:BatterySession}){
  return <View style={{gap:12}}>
   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><Copy style={{fontSize:16,fontWeight:'500'}}>App battery usage</Copy><Copy muted style={{fontSize:12}}>Estimated</Copy></View>
   {data?.status==='ready'?<>
-   <Copy muted style={{fontSize:12}}>{data.final?'Session boundary snapshots':'Partial session snapshot'} · {stamp(data.from??0)} – {new Date(data.to??0).toLocaleTimeString()}</Copy>
+   <Copy muted style={{fontSize:12}}>{data.final?'Session boundary snapshots':'Partial session snapshot'} · {stamp(data.from??0)} – {stamp(data.to??0)}</Copy>
    <Surface style={{paddingHorizontal:16,paddingVertical:4}}>
     {rows.length===0?<Copy muted style={{paddingVertical:12}}>No positive matched estimates yet.</Copy>:rows.slice(0,expanded?500:8).map((r,i)=><View key={r.uid} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:62,paddingVertical:10,borderTopWidth:i?StyleSheet.hairlineWidth:0,borderColor:p.line}}>
      {r.packageName?<GameIcon pkg={r.packageName} label={r.label} size={36}/>:<View style={{width:36,height:36,borderRadius:9,backgroundColor:p.raised,alignItems:'center',justifyContent:'center'}}><Glyph name="battery" color={p.muted} size={18}/></View>}

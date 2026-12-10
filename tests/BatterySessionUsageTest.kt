@@ -21,6 +21,15 @@ class BatterySessionUsageTest{
         assertEquals(25.0,r.getDouble("total"),0.0)
         assertEquals(64.0,r.getJSONArray("rows").getJSONObject(0).getDouble("share"),0.0)
     }
+    @Test fun identityChangeAndProviderSwitch(){
+        val a=snap(2000,10000,mapOf("u0a1" to 1.0,"1000" to 3.0))
+        val b=snap(903000,910000,mapOf("u0a1" to 4.0,"1000" to 5.0))
+        a.getJSONArray("rows").getJSONObject(0).put("identity","old")
+        b.getJSONArray("rows").getJSONObject(0).put("identity","new")
+        val result=SessionUsageMath.compare(a,b,session(),true)
+        assertEquals(1,result.getInt("unmatched"));assertEquals(2.0,result.getDouble("total"),0.0)
+        assertEquals("unavailable",SessionUsageMath.compare(a,b.put("provider","shizuku"),session(),true).getString("status"))
+    }
     @Test fun invalidEpochAndTiming(){
         val a=snap(2000,10000,mapOf("u0a1" to 1.0))
         val b=snap(903000,910000,mapOf("u0a1" to 2.0))
