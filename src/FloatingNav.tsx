@@ -3,6 +3,9 @@ import {Animated,Easing,PanResponder,Pressable,StyleSheet,View} from 'react-nati
 import {Copy,Glyph,useUI} from './Design';
 export const tabs=['Home','Tools','FPS','Settings'] as const;
 export type Tab=typeof tabs[number];
+// The dock sits inside RootPage's safe area; keep scroll content clear of its raised position.
+export const DOCK_BOTTOM_GAP=20;
+export const DOCK_CONTENT_PADDING=122;
 const clamp=(v:number)=>Math.max(0,Math.min(tabs.length-1,v));
 export function FloatingNav({selected,onSelect}:{selected:Tab;onSelect:(tab:Tab)=>void}){
  const {p,reduce}=useUI();
@@ -20,7 +23,7 @@ export function FloatingNav({selected,onSelect}:{selected:Tab;onSelect:(tab:Tab)
   onPanResponderTerminate:()=>{dragging.current=false;snap(tabs.indexOf(latest.current.selected));},
   onPanResponderTerminationRequest:()=>true,
  })).current;
- return <View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom:8,zIndex:10}}>
+ return <View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom:DOCK_BOTTOM_GAP,zIndex:10}}>
   <View style={{backgroundColor:p.light?'rgba(255,255,255,0.92)':p.bg==='#000000'?'rgba(20,20,20,0.86)':'rgba(34,34,34,0.90)',borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:999,padding:5}}>
    <View onLayout={e=>{const next=e.nativeEvent.layout.width;if(next!==width){dragging.current=false;setWidth(next);}}} style={{flexDirection:'row',alignItems:'stretch'}} {...pan.panHandlers}>
     {cell>0?<Animated.View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,width:cell,transform:[{translateX:x}],backgroundColor:p.light?'rgba(0,0,0,0.08)':'rgba(255,255,255,0.13)',borderRadius:999}}/>:null}

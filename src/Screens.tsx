@@ -95,7 +95,7 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
  const {snapshot:s,running,busy,live}=q;
  const rec=s.recording?.active===true;
  useEffect(()=>{bridge.setScreenAwake(Boolean(enabled&&running&&quality.keepAwake));return()=>bridge.setScreenAwake(false);},[enabled,running,quality.keepAwake]);
- const [notice,setNotice]=useState(''),[overlayOpen,setOverlayOpen]=useState(false),[overlayDragging,setOverlayDragging]=useState(false);
+ const [notice,setNotice]=useState('');
  const starting=useRef(false),[preflight,setPreflight]=useState(false);
  const stateLabel:Record<string,string>={stopped:'Ready',monitoring:'Live',idle:'Idle',warming:'Warming up',waiting_game:'Waiting for app',searching:'Finding surface',paused:'Paused',unavailable:'No FPS data',disconnected:'Disconnected',error:'Error'};
  async function start(){if(starting.current)return;starting.current=true;setPreflight(true);setNotice('');try{
@@ -117,12 +117,11 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
      <Action primary title={busy||preflight?'Working…':running?'Stop monitoring':'Start FPS monitor'} disabled={busy||preflight||q.overlayBusy||q.gamesBusy} icon={running?'stop':'play'} onPress={()=>running?stop():void start()}/>
      {running?<Copy muted style={{fontSize:12}}>Tap the FPS overlay to record or stop recording.</Copy>:null}
    </Surface>
-   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, background opacity and colour" onPress={()=>{setOverlayOpen(v=>!v);setOverlayDragging(false);}}/></Surface>
-   {overlayOpen&&enabled?<OverlayControls onDrag={setOverlayDragging}/>:null}
+   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, background opacity and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
    <ErrorText text={notice||s.error||s.overlayError||s.historyError||q.actionError||q.overlayError}/>
    <Section>Sessions</Section><Copy muted style={{fontSize:13}}>Recordings are saved locally on this device</Copy>
  </View>;
- return <SessionList header={header} enabled={enabled} onOpen={openSession} scrollEnabled={!overlayDragging} docked/>;
+ return <SessionList header={header} enabled={enabled} onOpen={openSession} docked/>;
 }
 function Tools({nav}:{nav:Nav}){
  const {p,tap}=useUI(),{included,connection}=useQ(),[query,setQuery]=useState('');
@@ -132,7 +131,7 @@ function Tools({nav}:{nav:Nav}){
  const matches=cards.filter(c=>(c.name+' '+c.subtitle+' '+(c.tag??'')).toLowerCase().includes(query.trim().toLowerCase()));
  return <PageScroll docked><View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:12,paddingHorizontal:12}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View>
  <Copy muted style={{fontSize:12}}>{query?matches.length+' matching tools':cards.length+' utilities · Rootless'} · {connection?.provider==='daemon'?'Domain selected':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy>
- {groups.map(group=>{const items=group.names.flatMap(name=>matches.filter(c=>c.name===name));return items.length?<React.Fragment key={group.name}><Section>{group.name}</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(card=><Pressable key={card.name} accessibilityRole="button" accessibilityLabel={card.name+(card.tag?', '+card.tag:'')} onPress={()=>{tap();card.open();}} style={({pressed})=>({width:'48%',minHeight:116,backgroundColor:p.surface,borderRadius:12,padding:12,gap:6,opacity:pressed ? .7 : 1})}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Glyph name={card.icon} color={p.accent} size={26}/><Glyph name="next" size={16}/></View><Copy style={{fontWeight:'600',fontSize:14}}>{card.name}</Copy><Copy muted style={{fontSize:12}}>{card.subtitle}</Copy>{card.tag?<Copy style={{fontSize:11,fontWeight:'600',color:card.tag==='EXCLUSIVE'?p.warning:p.muted}}>{card.tag}</Copy>:null}</Pressable>)}</View></React.Fragment>:null;})}
+ {groups.map(group=>{const items=group.names.flatMap(name=>matches.filter(c=>c.name===name));return items.length?<React.Fragment key={group.name}><Section>{group.name}</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(card=><Pressable key={card.name} accessibilityRole="button" accessibilityLabel={card.name+(card.tag?', '+card.tag:'')} onPress={()=>{tap();card.open();}} style={({pressed})=>({width:'48%',minHeight:116,backgroundColor:p.surface,borderRadius:12,padding:12,gap:6,opacity:pressed ? .7 : 1})}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Glyph name={card.icon} color={p.accent} size={26}/><Glyph name="next" size={16}/></View><Copy style={{fontWeight:'600',fontSize:14}}>{card.name}</Copy><Copy muted style={{fontSize:12}}>{card.subtitle}</Copy>{card.tag?<Copy style={{fontSize:11,fontWeight:'600',color:card.tag==='EXCLUSIVE'?p.warning:card.tag==='BETA'?(p.light?'#B91C1C':'#EF5350'):p.muted}}>{card.tag}</Copy>:null}</Pressable>)}</View></React.Fragment>:null;})}
  {!matches.length?<Surface><Copy>No matching tools</Copy><Action title="Clear search" onPress={()=>setQuery('')}/></Surface>:null}</PageScroll>;
 }
 export function GamesPage(){

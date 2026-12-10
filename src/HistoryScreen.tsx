@@ -6,6 +6,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
 import {useUI,Copy,Section,Surface,Row,Divider,Action,Loading,ErrorText,Glyph,ScreenContext} from './Design';
 import {duration} from './UIModel';
+import {DOCK_CONTENT_PADDING} from './FloatingNav';
 import {useQ} from './Controller';
 import {GameIcon} from './GameIcon';
 import {sessionLabel} from './QualityModel';
@@ -71,7 +72,7 @@ export const SessionRow=React.memo(function SessionRow({item,label,onOpen,showDa
 export function SessionList({header,enabled,onOpen,scrollEnabled=true,docked=false}:{header:React.ReactElement;enabled:boolean;onOpen:(id:string)=>void;scrollEnabled?:boolean;docked?:boolean}){
   const {labels,snapshot}=useQ();
   const h=useSessions(enabled,snapshot.recording?.id,Boolean(snapshot.recording?.active));
-  return <FlatList data={h.rows} keyExtractor={item=>item.id} contentContainerStyle={{padding:20,paddingBottom:docked?110:24}} scrollEnabled={scrollEnabled}
+  return <FlatList data={h.rows} keyExtractor={item=>item.id} contentContainerStyle={{padding:20,paddingBottom:docked?DOCK_CONTENT_PADDING:24}} scrollEnabled={scrollEnabled}
     ListHeaderComponent={header} ItemSeparatorComponent={Divider}
     renderItem={({item,index})=><>{index===0||new Date(h.rows[index-1].startedAt).toDateString()!==new Date(item.startedAt).toDateString()?<Copy muted style={{fontSize:12,marginTop:10,marginBottom:4}}>{new Date(item.startedAt).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}</Copy>:null}<SessionRow item={item} label={sessionLabel(item,labels)} onOpen={onOpen} showDate={false}/></>}
     ListEmptyComponent={h.busy?<Loading text="Loading sessions…"/>:h.error?null:<Surface><Glyph name="FPS" size={32}/><Copy style={{fontWeight:'600'}}>No recordings yet</Copy><Copy muted>Start the monitor, then tap the floating FPS widget to record.</Copy></Surface>}
@@ -88,7 +89,7 @@ function useSession(id:string){
   useEffect(()=>{const sub=DeviceEventEmitter.addListener('qtools.historyRenamed',(entry:Session)=>{if(entry.id===id)setItem(old=>old?{...old,customName:entry.customName}:old);});return()=>sub.remove();},[id]);
   return {item,error,busy,retry:()=>retry(n=>n+1)};
 }
-export function PageScroll({children,scrollEnabled=true,refreshControl,docked=false}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>;docked?:boolean}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:16,paddingBottom:28+inset.bottom+(docked?82:0)}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
+export function PageScroll({children,scrollEnabled=true,refreshControl,docked=false}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>;docked?:boolean}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:16,paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
 export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Session'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const {labels}=useQ(),h=useSession(route.params.id),[deleting,setDeleting]=useState(false),[error,setError]=useState('');

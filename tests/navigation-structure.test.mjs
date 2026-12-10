@@ -280,3 +280,11 @@ assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_v
 assert.ok(module.includes('fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint<Boolean>(promise)'));
 assert.ok(module.includes('private fun <T : Any> submitCheckpoint(promise: Promise, action: () -> T)'));
 assert.ok(module.includes('promise.resolve(action())')&&app.includes('(updated:boolean)'));
+
+// Keep overlay controls on their own route and reserve space for the lifted dock.
+assert.ok(fpsPage.includes("onPress={()=>nav.navigate('Overlay')}")&&!fpsPage.includes('<OverlayControls')&&!fpsPage.includes('overlayOpen'));
+assert.ok(screens.includes("useVisible('Overlay')")&&screens.includes('<OverlayControls onDrag={setDragging}/>'));
+assert.ok(screens.includes("card.tag==='BETA'?(p.light?'#B91C1C':'#EF5350')"));
+assert.ok(floating.includes('DOCK_BOTTOM_GAP=20')&&floating.includes('bottom:DOCK_BOTTOM_GAP')&&floating.includes('DOCK_CONTENT_PADDING=122'));
+assert.ok(history.includes('paddingBottom:docked?DOCK_CONTENT_PADDING:24')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
+console.log('PASS: red beta labels, raised dock clearance, dedicated overlay customization');
