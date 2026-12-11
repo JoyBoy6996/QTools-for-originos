@@ -1,0 +1,193 @@
+package com.qtools.originos
+
+import android.os.Process
+import android.os.SystemClock
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** Single shell worker; heartbeat is a short lease, not a privileged write endpoint. */
+internal class FrameEngineController(private val owner:Int):AutoCloseable {
+    private data class Desired(val config:FrameEngineConfig,val interactive:Boolean,val until:Long)
+    private data class Target(val pkg:String,val pid:Int,val started:Long)
+    private data class Active(val profile:FrameEnginePolicy.Profile,val target:Target)
+    private val runner=DumpRunner(1800,8192)
+    private val settings=FrameEngineSettings()
+    private val worker=Executors.newSingleThreadScheduledExecutor{r->Thread(r,"qtools-frame-engine").apply{isDaemon=true}}
+    @Volatile private var desired=Desired(FrameEngineConfig(),false,0)
+    @Volatile private var closed=false
+    @Volatile private var status=JSONObject().put("state","idle").put("settled",false).toString()
+    private var journal:FrameEngineJournal?=null
+    private var active:Active?=null
+    private var heat=false
+    private var temp:Int?=null
+    private var tempAt=0L
+    private var nextAttempt=0L
+    private var failed:Active?=null
+    private var failures=0
+    private var lastConfig:FrameEngineConfig?=null
+    private var readbackAt=0L
+    private var readback=JSONObject()
+    init{
+        check(Process.myUid()==2000)
+        worker.scheduleWithFixedDelay({tick()},0,900,TimeUnit.MILLISECONDS)
+    }
+    fun heartbeat(raw:String,interactive:Boolean):String{
+        check(!closed)
+        val cfg=FrameEngineConfig.parse(raw)
+        desired=Desired(cfg,interactive,SystemClock.elapsedRealtime()+20000)
+        return status
+    }
+    private fun now()=SystemClock.elapsedRealtime()
+    private fun leased(d:Desired)=!closed&&now()<d.until
+    private fun cmd(vararg a:String)=runner.run(a.toList()).trim()
+    private fun activeUser()=cmd("/system/bin/am","get-current-user")=="0"
+    private fun foreground():String?{
+        val rows=runner.select(listOf("/system/bin/dumpsys","-t","1","activity","activities")){line->
+            line.takeIf{it.contains("topResumedActivity")||it.contains("mResumedActivity")||it.contains("ResumedActivity")}
+        }
+        val pkg=ForegroundParser.packageName(rows)?:return null
+        val top=rows.lineSequence().filter{it.contains("topResumedActivity")}.toList()
+        val candidates=if(top.isNotEmpty())top else rows.lineSequence().filter{it.contains("ResumedActivity")}.toList()
+        // Fail closed for secondary users/displays and ambiguous resumed records.
+        val match=candidates.filter{it.contains(" u0 "+pkg+"/")&&!Regex("""\bd[1-9][0-9]*\b""").containsMatchIn(it)}
+        return pkg.takeIf{match.isNotEmpty()&&candidates.all{it.contains(" u0 "+pkg+"/")}}
+    }
+    private fun eligiblePackage(pkg:String):Boolean{
+        if(!FrameEnginePolicy.validPackage(pkg)||pkg=="com.qtools"+".originos")return false
+        val third=cmd("/system/bin/pm","list","packages","-3","-e","--user","0",pkg)
+        return third.lineSequence().any{it=="package:"+pkg}
+    }
+    private fun identity(pkg:String):Target?{
+        val pid=cmd("/system/bin/pidof",pkg).toIntOrNull()?.takeIf{it>1}?:return null
+        return try{
+            val name=File("/proc/$pid/cmdline").inputStream().use{it.readNBytes(512)}
+                .takeWhile{it!=0.toByte()}.toByteArray().toString(Charsets.UTF_8)
+            if(name!=pkg)return null
+            val stat=DaemonRecoveryPolicy.parseStat(File("/proc/$pid/stat").readText())
+            if(stat.state=='Z'||stat.started<=0)null else Target(pkg,pid,stat.started)
+        }catch(_:Exception){null}
+    }
+    private fun stillEligible(d:Desired,t:Target):Boolean{
+        val live=desired
+        return leased(live)&&live.config==d.config&&live.interactive&&activeUser()&&
+            foreground()==t.pkg&&identity(t.pkg)==t
+    }
+    private fun temperature():Int?{
+        val direct=runCatching{File("/sys/class/power_supply/battery/temp").readText().trim().toInt()}.getOrNull()
+        val value=direct?:runCatching{Regex("""(?m)^\s*temperature:\s*(-?\d+)\s*$""")
+            .find(cmd("/system/bin/dumpsys","-t","1","battery"))?.groupValues?.get(1)?.toIntOrNull()}.getOrNull()
+        return value?.takeIf{it in -200..800}
+    }
+    private fun publish(state:String,message:String="",settled:Boolean=false,target:Target?=active?.target){
+        status=JSONObject().put("state",state).put("message",message.take(300)).put("settled",settled)
+            .put("package",target?.pkg?:JSONObject.NULL).put("pid",target?.pid?:JSONObject.NULL)
+            .put("temperature",temp?:JSONObject.NULL).put("thermalPaused",heat)
+            .put("transport",settings.lastTransport).put("requests",readback)
+            .put("outputVerified",false).toString()
+    }
+    private fun cleanup():FrameEngineTransaction.Recovery{
+        active=null;readback=JSONObject();readbackAt=0
+        return journal?.let{FrameEngineTransaction.recover(settings,it)}?:FrameEngineTransaction.Recovery.NONE
+    }
+    private fun release(){journal?.close();journal=null}
+    private fun recoverAndRelease(state:String){
+        val r=cleanup()
+        if(r==FrameEngineTransaction.Recovery.PENDING){publish("recovery","Settings restoration pending");return}
+        release();publish(state,if(r==FrameEngineTransaction.Recovery.EXTERNAL_CHANGE)"External changes preserved" else "",true)
+    }
+    private fun tick(){
+        try{step()}
+        catch(e:Exception){fault(e.message?:e.javaClass.simpleName)}
+        catch(e:LinkageError){fault("Platform API unavailable")}
+    }
+    private fun fault(message:String){
+        val r=cleanup()
+        nextAttempt=now()+10000
+        publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "error",message)
+    }
+    private fun step(){
+        val d=desired
+        if(journal==null){
+            // A fresh service must also recover after process death, even when disabled.
+            if(d.until==0L){publish("idle",settled=true);return}
+            if(now()<nextAttempt)return
+            try{journal=FrameEngineJournal(owner)}
+            catch(e:Exception){nextAttempt=now()+3000;publish("waiting",e.message?:"Journal lock unavailable");return}
+            val r=cleanup()
+            if(r==FrameEngineTransaction.Recovery.PENDING){publish("recovery","Previous request recovery pending");return}
+        }
+        if(!leased(d)||!d.config.enabled){
+            recoverAndRelease(if(d.config.enabled)"lease_expired" else "stopped");return
+        }
+        if(lastConfig!=d.config){failed=null;failures=0;nextAttempt=0;lastConfig=d.config}
+        if(!activeUser()||!d.interactive){
+            val r=cleanup()
+            publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "waiting","Screen locked, off, or owner inactive")
+            return
+        }
+        if(active==null&&journal!!.load()!=null){
+            if(cleanup()==FrameEngineTransaction.Recovery.PENDING){publish("recovery","Restoration pending");return}
+        }
+        if(now()-tempAt>=5000||tempAt==0L){temp=temperature();tempAt=now()}
+        heat=d.config.thermal.paused(heat,temp)
+        if(heat){
+            val r=cleanup()
+            publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "thermal","Thermal protection paused requests")
+            return
+        }
+        val pkg=foreground()
+        val profile=d.config.profiles.firstOrNull{it.pkg==pkg&&(it.fg||it.sr)}
+        val target=profile?.let{identity(it.pkg)}
+        val next=if(profile!=null&&target!=null)Active(profile,target) else null
+        if(active!=null&&active!=next){
+            val r=cleanup()
+            if(r==FrameEngineTransaction.Recovery.PENDING){publish("recovery","Restoration pending");return}
+        }
+        if(next==null){failed=null;failures=0;nextAttempt=0;publish("waiting","No configured foreground application");return}
+        if(failed!=next){failed=next;failures=0;nextAttempt=0}
+        if(active==null){
+            if(failures>=3){publish("conflict","Request rejected or changed repeatedly; switch app or restart",target=target);return}
+            if(now()<nextAttempt)return
+            if(!eligiblePackage(next.target.pkg)){publish("waiting","Application is not an enabled user app",target=target);return}
+            try{
+                val result=FrameEngineTransaction.apply(next.profile,next.target.pid,settings,journal!!){stillEligible(d,next.target)}
+                if(!result.requested){
+                    failures++;nextAttempt=now()+5000
+                    publish(if(result.recovery==FrameEngineTransaction.Recovery.PENDING)"recovery" else "retry",result.error?:"Request not retained",target=target)
+                    return
+                }
+                active=next;readbackAt=0L
+            }catch(e:Exception){failures++;nextAttempt=now()+5000;publish("retry",e.message?:"Request rejected",target=target);return}
+        }
+        // Never manufacture FPS from the ratio. Readback is request-level verification.
+        if(readbackAt==0L||now()-readbackAt>=if(settings.lastTransport=="cli")5000L else 1000L){
+            val snapshot=journal!!.load()?:error("Active request has no journal")
+            val values=JSONObject()
+            var changed=false;var external=false
+            for(e in snapshot.entries){
+                val actual=settings.read(e.key);values.put(e.key.setting,actual?:JSONObject.NULL)
+                if(actual!=e.requested){changed=true;if(actual!=e.before)external=true}
+            }
+            readback=values;readbackAt=now()
+            if(changed){
+                val r=cleanup()
+                failures=if(external)3 else failures+1;nextAttempt=now()+5000
+                publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else if(external)"conflict" else "retry",
+                    if(external)"Vendor changed settings; not overriding" else "Vendor reset request",target=target)
+                return
+            }
+        }
+        publish("requested","Stored requests verified; display output unverified")
+    }
+    override fun close(){
+        closed=true
+        worker.shutdownNow()
+        // Only the worker may touch settings/journal. If it is stuck, leave the
+        // journal intact for the next authorized provider to recover.
+        if(runCatching{worker.awaitTermination(4,TimeUnit.SECONDS)}.getOrDefault(false)){
+            try{cleanup()}finally{release();settings.close();runner.close()}
+        }
+    }
+}
