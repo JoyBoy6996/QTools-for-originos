@@ -2,6 +2,9 @@ package com.qtools.originos
 
 import android.os.Process
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
+import android.system.ErrnoException
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
@@ -70,6 +73,12 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         val third=cmd("/system/bin/pm","list","packages","-3","-e","--user","0",pkg)
         return third.lineSequence().any{it=="package:"+pkg}
     }
+    // Signal zero is a non-mutating kernel existence probe. EPERM and any
+    // other uncertain result mean the PID is not safe to reclaim.
+    private fun pidAbsent(pid:Int):Boolean=try{
+        Os.kill(pid,0);false
+    }catch(e:ErrnoException){e.errno==OsConstants.ESRCH}
+    catch(_:Exception){false}
     private fun identity(pkg:String):Target?{
         val pid=runCatching{cmd("/system/bin/pidof",pkg).toIntOrNull()}.getOrNull()?.takeIf{it>1}?:return null
         return try{
@@ -174,7 +183,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             if(now()<nextAttempt)return
             if(!eligiblePackage(next.target.pkg)){idleProbeAt=now()+3000;publish("waiting","Application is not an enabled user app",target=target);return}
             try{
-                val result=FrameEngineTransaction.apply(next.profile,next.target.pid,settings,journal!!){stillEligible(d,next.target)}
+                val result=FrameEngineTransaction.apply(next.profile,next.target.pid,settings,journal!!,::pidAbsent){stillEligible(d,next.target)}
                 if(!result.requested){
                     lastFailure=result.error?:"Request not retained";failures++;nextAttempt=now()+5000
                     publish(if(result.recovery==FrameEngineTransaction.Recovery.PENDING)"recovery" else "retry",result.error?:"Request not retained",target=target)

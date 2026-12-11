@@ -43,9 +43,21 @@ internal object FrameEnginePolicy {
         }
         return out
     }
+    const val GPU_OFF="x_0_0_0_-1_-1_-1"
+    /** Only recognize the exact process-bound request format we issue.
+     * A recycled PID or uncertain process lookup must never be reclaimed.
+     */
+    fun staleGpuPid(value:String?,fi:String?,pidAbsent:(Int)->Boolean):Int?{
+        if(!inactive(Key.FI,fi)||value==null)return null
+        val m=Regex("([A-Za-z][A-Za-z0-9_.]{1,254})_0_([1-9][0-9]{0,9})_1_30_([0-9]{2})_([0-9]{2,3})").matchEntire(value)?:return null
+        val (pkg,rawPid,src,dst)=m.destructured
+        val pid=rawPid.toIntOrNull()?.takeIf{it>1}?:return null
+        if(!validPackage(pkg)||Ratio(src.toInt(),dst.toInt()) !in ratios)return null
+        return pid.takeIf{pidAbsent(it)}
+    }
     fun inactive(key:Key,value:String?):Boolean = value==null||when(key){
         Key.FI->Regex("0:-1:[0-9]+:0:0").matches(value)
-        Key.GPU->value=="x_0_0_0_-1_-1_-1"||
+        Key.GPU->value==GPU_OFF||
             Regex("[A-Za-z][A-Za-z0-9_.]{1,254}_0_[0-9]+_0_-1_-1_-1").matches(value)
         Key.SR,Key.VSR->value=="0"
     }

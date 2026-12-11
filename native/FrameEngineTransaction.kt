@@ -46,22 +46,36 @@ internal object FrameEngineTransaction {
     }
     /** Readback verifies stored requests only, never actual panel output. */
     fun apply(profile:FrameEnginePolicy.Profile,pid:Int,settings:Settings,journal:Journal,
-        stillEligible:()->Boolean):Result {
+        pidAbsent:(Int)->Boolean={false},stillEligible:()->Boolean):Result {
         check(journal.load()==null){"Recover previous Frame Engine session first"}
         val requests=FrameEnginePolicy.request(profile,pid)
         check(stillEligible()){"Foreground process changed"}
+        val observed=requests.keys.associateWith{settings.read(it)}
+        val stalePid=if(FrameEnginePolicy.Key.GPU in requests)
+            FrameEnginePolicy.staleGpuPid(observed[FrameEnginePolicy.Key.GPU],observed[FrameEnginePolicy.Key.FI],pidAbsent)
+            else null
         val entries=requests.map{(key,value)->
-            val before=settings.read(key)
-            check(FrameEnginePolicy.inactive(key,before)){"Existing vendor request: "+key.setting}
-            Entry(key,before,value)
+            val before=observed[key]
+            // Do not resurrect an orphaned GPU request during rollback or Stop.
+            val baseline=if(key==FrameEnginePolicy.Key.GPU&&stalePid!=null)FrameEnginePolicy.GPU_OFF else before
+            check(FrameEnginePolicy.inactive(key,baseline)){"Existing vendor request: "+key.setting+" = "+(before?:"absent")}
+            Entry(key,baseline,value)
         }
         val snapshot=Snapshot(entries)
         journal.save(snapshot) // Must be durable before first mutation.
         check(journal.load()==snapshot){"Journal verification failed"}
         return try{
+            if(stalePid!=null){
+                check(pidAbsent(stalePid)&&settings.read(FrameEnginePolicy.Key.FI)==observed[FrameEnginePolicy.Key.FI]&&
+                    settings.read(FrameEnginePolicy.Key.GPU)==observed[FrameEnginePolicy.Key.GPU]){"Stale GPU request changed before recovery"}
+            }
             for(e in entries){
                 check(stillEligible()){"Foreground process changed"}
-                check(settings.read(e.key)==e.before){"Vendor setting changed before write"}
+                check(settings.read(e.key)==observed[e.key]){"Vendor setting changed before write: "+e.key.setting}
+                if(e.key==FrameEnginePolicy.Key.GPU&&stalePid!=null){
+                    check(pidAbsent(stalePid)){"Previous GPU PID is no longer absent"}
+                    check(settings.read(FrameEnginePolicy.Key.FI)==requests[FrameEnginePolicy.Key.FI]){"FI ownership changed during stale GPU recovery"}
+                }
                 settings.write(e.key,e.requested)
                 check(settings.read(e.key)==e.requested){"Request not retained: "+e.key.setting}
             }

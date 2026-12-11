@@ -62,4 +62,36 @@ class FrameEngineTransactionTest {
         val result=FrameEngineTransaction.apply(profile,23463,s,s){s.writes==0}
         assertFalse(result.requested);assertNull(s.values[fi]);assertNull(s.saved)
     }
+    private val orphan="com.noodlecake.altosadventure_0_4126_1_30_60_120"
+    @Test fun orphanedAltoGpuRequestDoesNotBlockNewSessionOrReturnOnStop(){
+        val s=Fake();s.values[fi]="0:-1:0:0:0";s.values[gpu]=orphan
+        val result=FrameEngineTransaction.apply(profile,23463,s,s,{it==4126}){true}
+        assertTrue(result.requested)
+        assertEquals("com.noodlecake.altosadventure_0_23463_1_30_60_120",s.values[gpu])
+        assertEquals(FrameEnginePolicy.GPU_OFF,s.saved!!.entries.single{it.key==gpu}.before)
+        assertEquals(FrameEngineTransaction.Recovery.RESTORED,FrameEngineTransaction.recover(s,s))
+        assertEquals(FrameEnginePolicy.GPU_OFF,s.values[gpu]);assertEquals("0:-1:0:0:0",s.values[fi])
+    }
+    @Test fun liveOrUnknownPidIsNotReclaimed(){
+        val s=Fake();s.values[fi]="0:-1:0:0:0";s.values[gpu]=orphan
+        assertTrue(runCatching{FrameEngineTransaction.apply(profile,23463,s,s,{false}){true}}.isFailure)
+        assertEquals(orphan,s.values[gpu]);assertEquals(0,s.writes);assertNull(s.saved)
+    }
+    @Test fun activeFiPreventsStaleGpuTakeover(){
+        val s=Fake();s.values[fi]="1:106:123:72:144";s.values[gpu]=orphan
+        assertTrue(runCatching{FrameEngineTransaction.apply(profile,23463,s,s,{true}){true}}.isFailure)
+        assertEquals(orphan,s.values[gpu]);assertEquals(0,s.writes)
+    }
+    @Test fun pidReappearingDuringRecoveryAborts(){
+        val s=Fake();s.values[fi]="0:-1:0:0:0";s.values[gpu]=orphan
+        var probes=0
+        val r=FrameEngineTransaction.apply(profile,23463,s,s,{++probes<3}){true}
+        assertFalse(r.requested);assertEquals(orphan,s.values[gpu])
+        assertEquals("0:-1:0:0:0",s.values[fi]);assertNull(s.saved)
+    }
+    @Test fun unrecognizedGpuFormatNeverReclaimed(){
+        val s=Fake();s.values[fi]="0:-1:0:0:0";s.values[gpu]="vendor_unknown"
+        assertTrue(runCatching{FrameEngineTransaction.apply(profile,23463,s,s,{true}){true}}.isFailure)
+        assertEquals("vendor_unknown",s.values[gpu]);assertEquals(0,s.writes)
+    }
 }
