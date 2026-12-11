@@ -3,7 +3,7 @@ import {StatusBar,View,AppState,DeviceEventEmitter,NativeModules,ToastAndroid} f
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NavigationContainer,DefaultTheme,DarkTheme,createNavigationContainerRef} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {DesignProvider,useUI,Loading} from './Design';
+import {DesignProvider,useUI,Loading,Copy} from './Design';
 import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
 import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage,AboutPage} from './Screens';
@@ -49,7 +49,7 @@ function Navigator(){
  <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock"}}/>
  <Stack.Screen name="RefreshRate" component={RefreshRatePage} options={{title:"Force Refresh Rate"}}/>
  <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor"}}/>
- <Stack.Screen name="FrameEngine" component={FrameEnginePage} options={{title:"Frame Engine"}}/>
+ <Stack.Screen name="FrameEngine" component={FrameEnginePage} options={{title:"Frame Interpolation & Super Resolution",headerTitle:()=> <Copy style={{fontSize:15,fontWeight:'600',flexShrink:1}}>Frame Interpolation &amp; Super Resolution</Copy>}}/>
  <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>
   <Stack.Screen name="BatteryMonitor" component={BatteryMonitorPage} options={{title:"Battery Monitor"}}/>

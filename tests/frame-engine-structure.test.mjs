@@ -21,8 +21,16 @@ const groupsLine=toolsScreen.split('\n').find(line=>line.includes('const groups=
 assert.ok(cardsLine&&groupsLine,'Tools registry missing');
 const names=Array.from(cardsLine.matchAll(/\{name:'([^']+)',icon:/g),m=>m[1]);
 const grouped=Array.from(groupsLine.matchAll(/names:\[([^\]]+)\]/g),m=>m[1]).flatMap(s=>Array.from(s.matchAll(/'([^']+)'/g),m=>m[1]));
-assert.ok(names.includes('Frame Engine'),'Frame Engine card missing');
+assert.ok(names.includes('Frame Interpolation & Super Resolution'),'FI & SR card missing');
 assert.equal(new Set(names).size,names.length,'Duplicate tool card');
 assert.equal(new Set(grouped).size,grouped.length,'Duplicate tool category entry');
 assert.deepEqual([...grouped].sort(),[...names].sort(),'Tool cards must all appear exactly once in visible categories');
 console.log('PASS: every Tools card is visible in exactly one category, including Frame Engine');
+
+assert.ok(cardsLine.includes("name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements'"));
+assert.ok(read('src/Design.tsx').includes("layers:'M12 3"));
+assert.ok(app.includes('title:"Frame Interpolation & Super Resolution"'));
+assert.ok(service.includes('QTools · Frame Interpolation & Super Resolution'));
+assert.ok(!screen.includes('SolCube documented preset'));
+assert.ok(toolsScreen.includes("id==='FrameEngine'?'FI & SR'"));
+console.log('PASS: renamed graphics tool, layers icon, wrapping card title and compact shortcut');

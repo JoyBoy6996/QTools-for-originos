@@ -45,13 +45,13 @@ export function FrameEnginePage(){
  const changed=JSON.stringify(draft)!==JSON.stringify(snap.config);
  const setEnabled=(enabled:boolean)=>{
   if(!enabled){void save({...draft,enabled:false},true);return;}
-  showDialog('Enable Frame Engine?','Experimental native graphics requests may be ignored, affect battery life, heat or visual stability. QTools measures app-layer FPS, not final interpolated output. The selected privilege provider must be authorized.',[
+  showDialog('Enable Frame Interpolation & Super Resolution?','Experimental native graphics requests may be ignored, affect battery life, heat or visual stability. QTools measures app-layer FPS, not final interpolated output. The selected privilege provider must be authorized.',[
    {text:'Cancel',style:'cancel'},{text:'Enable',onPress:()=>void save({...draft,enabled:true})}
   ]);
  };
  const setThermal=(enabled:boolean)=>{
   if(enabled){config({thermal:true});return;}
-  showDialog('Disable thermal protection?','Graphics enhancement may increase heat and power consumption. Android and firmware protections remain unchanged, but Frame Engine will no longer pause based on battery temperature.',[
+  showDialog('Disable thermal protection?','Graphics enhancement may increase heat and power consumption. Android and firmware protections remain unchanged, but Frame Interpolation & Super Resolution will no longer pause based on battery temperature.',[
    {text:'Cancel',style:'cancel'},{text:'Disable',style:'destructive',onPress:()=>config({thermal:false})}
   ]);
  };
@@ -61,9 +61,9 @@ export function FrameEnginePage(){
  };
  const state=snap.status;
  return <PageScroll>
-  <ScreenContext icon="display">Experimental OriginOS frame generation and super resolution for manually selected user apps and games.</ScreenContext>
+  <ScreenContext icon="layers">Experimental OriginOS frame interpolation and super resolution for manually selected user apps and games.</ScreenContext>
   <Surface style={{gap:10}}>
-   <Row title="Frame Engine" subtitle={snap.config.enabled?'Enabled · follows foreground profile':'Disabled'} tail={<ThemedSwitch accessibilityLabel="Frame Engine" value={snap.config.enabled} disabled={busy} onValueChange={setEnabled}/>}/>
+   <Row title="Frame Interpolation & Super Resolution" subtitle={snap.config.enabled?'Enabled · follows foreground profile':'Disabled'} tail={<ThemedSwitch accessibilityLabel="Frame Interpolation & Super Resolution" value={snap.config.enabled} disabled={busy} onValueChange={setEnabled}/>}/>
    <Divider/><Copy style={{color:state.state==='requested'?p.good:state.state==='error'||state.state==='conflict'||state.state==='recovery'?p.warning:p.muted,fontWeight:'600'}}>{state.state.replace(/_/g,' ')}</Copy>
    <Copy muted>{state.message||'No active request'}</Copy>
    <Copy muted>Provider: {snap.provider==='daemon'?'QTools Domain':'Shizuku'}{snap.pending?' · recovery tracked':''}</Copy>
@@ -75,10 +75,10 @@ export function FrameEnginePage(){
    <Row title={label(a.pkg)} subtitle={a.pkg} onPress={()=>setExpanded(expanded===a.pkg?null:a.pkg)} tail={<GameIcon pkg={a.pkg} label={label(a.pkg)} size={36}/>}/>
    <Copy muted>{a.fg?a.source+' → '+a.target+' FPS request':'FG off'} · {a.sr?'SR on':'SR off'}</Copy>
    {expanded===a.pkg?<><Divider/>
-    <Row title="Frame Generation" tail={<ThemedSwitch accessibilityLabel={'Frame Generation '+label(a.pkg)} value={a.fg} disabled={busy} onValueChange={fg=>patch(a.pkg,{fg})}/>}/>
+    <Row title="Frame Interpolation" tail={<ThemedSwitch accessibilityLabel={'Frame Interpolation '+label(a.pkg)} value={a.fg} disabled={busy} onValueChange={fg=>patch(a.pkg,{fg})}/>}/>
     {a.fg?<><Copy muted>Source → target FPS</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
      {ratios.map(([source,target])=><Chip key={source+':'+target} title={source+' → '+target} active={a.source===source&&a.target===target} onPress={()=>{if(!busy)patch(a.pkg,{source,target,backend:'SOLCUBE'});}}/>)}
-    </View><Copy muted>{a.backend==='NATIVE_106'?'Observed BGMI native request':known(a)?'SolCube documented preset; output unverified':'Experimental ratio; hardware support unverified'}</Copy>
+    </View><Copy muted>{a.backend==='NATIVE_106'?'Observed BGMI native request':known(a)?'Device preset; output unverified':'Experimental ratio; hardware support unverified'}</Copy>
     {a.pkg==='com.pubg.imobile'&&a.source===72&&a.target===144?<Row title="Native mode 106" subtitle="Observed on I2405 · experimental" tail={<ThemedSwitch accessibilityLabel="Native mode 106" value={a.backend==='NATIVE_106'} disabled={busy} onValueChange={v=>patch(a.pkg,{backend:v?'NATIVE_106':'SOLCUBE'})}/>}/>:null}</>:null}
     <Divider/><Row title="Super Resolution" subtitle="Global vendor switch follows this foreground app" tail={<ThemedSwitch accessibilityLabel={'Super Resolution '+label(a.pkg)} value={a.sr} disabled={busy} onValueChange={sr=>patch(a.pkg,{sr})}/>}/>
     <Action title="Remove profile" disabled={busy} onPress={()=>{config({profiles:draft.profiles.filter(x=>x.pkg!==a.pkg)});setExpanded(null);}}/>

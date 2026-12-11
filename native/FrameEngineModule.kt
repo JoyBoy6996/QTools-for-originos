@@ -24,7 +24,7 @@ class FrameEngineModule(private val react:ReactApplicationContext):ReactContextB
         try{worker.execute{try{p.resolve(work())}catch(e:Exception){p.reject("FRAME_ENGINE",e)}}}
         catch(e:Exception){p.reject("FRAME_ENGINE",e)}
     }
-    private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Frame Engine in the foreground"}}
+    private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Frame Interpolation & Super Resolution in the foreground"}}
     private fun homePackages():Set<String>{
         @Suppress("DEPRECATION")
         return react.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0)
@@ -44,14 +44,14 @@ class FrameEngineModule(private val react:ReactApplicationContext):ReactContextB
     @ReactMethod fun save(raw:String,p:Promise)=submit(p){
         foreground()
         val cfg=FrameEngineConfig.parse(raw)
-        check(!cfg.enabled||Build.VERSION.SDK_INT>=31){"Frame Engine requires Android 12 or newer"}
+        check(!cfg.enabled||Build.VERSION.SDK_INT>=31){"Frame Interpolation & Super Resolution requires Android 12 or newer"}
         val homes=homePackages()
         for(profile in cfg.profiles){
             @Suppress("DEPRECATION")
             val info=react.packageManager.getApplicationInfo(profile.pkg,0)
             check(eligible(info,homes)){"Not an enabled user app: "+profile.pkg}
         }
-        check(!cfg.enabled||cfg.profiles.any{it.fg||it.sr}){"Add an application and enable FG or SR first"}
+        check(!cfg.enabled||cfg.profiles.any{it.fg||it.sr}){"Add an application and enable FI or SR first"}
         foreground();FrameEngineRuntime.save(react,cfg)
         FrameEngineRuntime.ensure(react);FrameEngineRuntime.state(react)
     }

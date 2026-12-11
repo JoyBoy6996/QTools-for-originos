@@ -51,7 +51,7 @@ class FrameEngineMonitorService:Service(){
             }else kick()
             return START_STICKY
         }catch(e:Exception){
-            FrameEngineRuntime.waiting(e.message?:"Frame Engine service unavailable")
+            FrameEngineRuntime.waiting(e.message?:"Frame Interpolation & Super Resolution service unavailable")
             stopSelfResult(startId);return START_NOT_STICKY
         }
     }
@@ -62,12 +62,12 @@ class FrameEngineMonitorService:Service(){
     }
     private fun notice(message:String):Notification{
         val mgr=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if(Build.VERSION.SDK_INT>=26)mgr.createNotificationChannel(NotificationChannel(CHANNEL,"Frame Engine",NotificationManager.IMPORTANCE_LOW))
+        if(Build.VERSION.SDK_INT>=26)mgr.createNotificationChannel(NotificationChannel(CHANNEL,"Frame Interpolation & Super Resolution",NotificationManager.IMPORTANCE_LOW))
         val stop=PendingIntent.getService(this,71,Intent(this,FrameEngineMonitorService::class.java).setAction("stop"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open=packageManager.getLaunchIntentForPackage(packageName)?.let{PendingIntent.getActivity(this,72,it,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)}
         val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
-        b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("QTools · Frame Engine").setContentText(message.take(100))
+        b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("QTools · Frame Interpolation & Super Resolution").setContentText(message.take(100))
             .setOngoing(true).setOnlyAlertOnce(true).addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause,"Stop",stop).build())
         if(open!=null)b.setContentIntent(open)
         return b.build()
@@ -79,7 +79,7 @@ class FrameEngineMonitorService:Service(){
     }
     private fun heartbeat(daemon:Boolean,cfg:FrameEngineConfig,interactive:Boolean):String=
         if(daemon)DaemonClient(this).call("frame.heartbeat",JSONObject().put("config",cfg.json().toString()).put("interactive",interactive),7000)
-        else access.get().let{check(!destroyed){"Frame Engine stopped"};it.heartbeat(cfg.json().toString(),interactive)}
+        else access.get().let{check(!destroyed){"Frame Interpolation & Super Resolution stopped"};it.heartbeat(cfg.json().toString(),interactive)}
     private fun tick(){
         if(destroyed)return
         try{

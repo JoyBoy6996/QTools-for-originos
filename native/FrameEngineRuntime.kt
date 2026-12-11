@@ -16,7 +16,7 @@ internal object FrameEngineRuntime {
     @Synchronized fun save(c:Context,cfg:FrameEngineConfig){
         check(Process.myUid()/100000==0){"Only Android owner profile is supported"}
         check(prefs(c).edit().putString("config",cfg.json().toString())
-            .putBoolean("pending",cfg.enabled||pending(c)).commit()){"Could not save Frame Engine configuration"}
+            .putBoolean("pending",cfg.enabled||pending(c)).commit()){"Could not save Frame Interpolation & Super Resolution configuration"}
     }
     @Synchronized fun stop(c:Context){save(c,config(c).copy(enabled=false))}
     @Synchronized fun settled(c:Context){
@@ -32,11 +32,11 @@ internal object FrameEngineRuntime {
     }
     fun ensure(c:Context){
         if(!config(c).enabled&&!pending(c))return
-        if(Build.VERSION.SDK_INT<31){waiting("Frame Engine requires Android 12 or newer");return}
+        if(Build.VERSION.SDK_INT<31){waiting("Frame Interpolation & Super Resolution requires Android 12 or newer");return}
         try{
             val i=Intent(c,FrameEngineMonitorService::class.java)
             if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i) else c.startService(i)
-        }catch(e:Exception){waiting("Open Frame Engine to resume: "+(e.message?:e.javaClass.simpleName))}
+        }catch(e:Exception){waiting("Open Frame Interpolation & Super Resolution to resume: "+(e.message?:e.javaClass.simpleName))}
     }
     @Synchronized fun onBoot(c:Context){
         val cfg=config(c)
