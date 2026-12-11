@@ -9,15 +9,16 @@ import java.util.concurrent.TimeUnit
 
 /** Single shell worker; heartbeat is a short lease, not a privileged write endpoint. */
 internal class FrameEngineController(private val owner:Int):AutoCloseable {
-    private data class Desired(val config:FrameEngineConfig,val interactive:Boolean,val until:Long)
+    private data class Desired(val config:FrameEngineConfig,val interactive:Boolean,val until:Long,val epoch:Long)
     private data class Target(val pkg:String,val pid:Int,val started:Long)
     private data class Active(val profile:FrameEnginePolicy.Profile,val target:Target)
     private val runner=DumpRunner(1800,8192)
     private val settings=FrameEngineSettings()
     private val worker=Executors.newSingleThreadScheduledExecutor{r->Thread(r,"qtools-frame-engine").apply{isDaemon=true}}
-    @Volatile private var desired=Desired(FrameEngineConfig(),false,0)
+    @Volatile private var desired=Desired(FrameEngineConfig(),false,0,0)
     @Volatile private var closed=false
-    @Volatile private var status=JSONObject().put("state","idle").put("settled",false).toString()
+    @Volatile private var published=0L to JSONObject().put("state","idle").put("settled",false).toString()
+    private var runningEpoch=0L
     private var journal:FrameEngineJournal?=null
     private var active:Active?=null
     private var heat=false
@@ -33,11 +34,14 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         check(Process.myUid()==2000)
         worker.scheduleWithFixedDelay({tick()},0,900,TimeUnit.MILLISECONDS)
     }
-    fun heartbeat(raw:String,interactive:Boolean):String{
+    @Synchronized fun heartbeat(raw:String,interactive:Boolean):String{
         check(!closed)
         val cfg=FrameEngineConfig.parse(raw)
-        desired=Desired(cfg,interactive,SystemClock.elapsedRealtime()+20000)
-        return status
+        val old=desired
+        val epoch=if(old.config==cfg&&old.interactive==interactive&&now()<old.until)old.epoch else old.epoch+1
+        desired=Desired(cfg,interactive,now()+20000,epoch)
+        val reply=published
+        return if(reply.first==epoch)reply.second else JSONObject().put("state","waiting").put("message","Applying configuration").put("settled",false).toString()
     }
     private fun now()=SystemClock.elapsedRealtime()
     private fun leased(d:Desired)=!closed&&now()<d.until
@@ -47,8 +51,8 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         val rows=runner.select(listOf("/system/bin/dumpsys","-t","1","activity","activities")){line->
             line.takeIf{it.contains("topResumedActivity")||it.contains("mResumedActivity")||it.contains("ResumedActivity")}
         }
-        val pkg=ForegroundParser.packageName(rows)?:return null
         val top=rows.lineSequence().filter{it.contains("topResumedActivity")}.toList()
+        val pkg=ForegroundParser.packageName(if(top.isNotEmpty())top.joinToString("\n") else rows)?:return null
         val candidates=if(top.isNotEmpty())top else rows.lineSequence().filter{it.contains("ResumedActivity")}.toList()
         // Fail closed for secondary users/displays and ambiguous resumed records.
         val match=candidates.filter{it.contains(" u0 "+pkg+"/")&&!Regex("""\bd[1-9][0-9]*\b""").containsMatchIn(it)}
@@ -60,9 +64,9 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         return third.lineSequence().any{it=="package:"+pkg}
     }
     private fun identity(pkg:String):Target?{
-        val pid=cmd("/system/bin/pidof",pkg).toIntOrNull()?.takeIf{it>1}?:return null
+        val pid=runCatching{cmd("/system/bin/pidof",pkg).toIntOrNull()}.getOrNull()?.takeIf{it>1}?:return null
         return try{
-            val name=File("/proc/$pid/cmdline").inputStream().use{it.readNBytes(512)}
+            val name=File("/proc/$pid/cmdline").inputStream().use{input->val b=ByteArray(512);val n=input.read(b);b.copyOf(n.coerceAtLeast(0))}
                 .takeWhile{it!=0.toByte()}.toByteArray().toString(Charsets.UTF_8)
             if(name!=pkg)return null
             val stat=DaemonRecoveryPolicy.parseStat(File("/proc/$pid/stat").readText())
@@ -71,7 +75,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     }
     private fun stillEligible(d:Desired,t:Target):Boolean{
         val live=desired
-        return leased(live)&&live.config==d.config&&live.interactive&&activeUser()&&
+        return leased(live)&&live.epoch==d.epoch&&live.config==d.config&&live.interactive&&activeUser()&&
             foreground()==t.pkg&&identity(t.pkg)==t
     }
     private fun temperature():Int?{
@@ -81,7 +85,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         return value?.takeIf{it in -200..800}
     }
     private fun publish(state:String,message:String="",settled:Boolean=false,target:Target?=active?.target){
-        status=JSONObject().put("state",state).put("message",message.take(300)).put("settled",settled)
+        published=runningEpoch to JSONObject().put("state",state).put("message",message.take(300)).put("settled",settled)
             .put("package",target?.pkg?:JSONObject.NULL).put("pid",target?.pid?:JSONObject.NULL)
             .put("temperature",temp?:JSONObject.NULL).put("thermalPaused",heat)
             .put("transport",settings.lastTransport).put("requests",readback)
@@ -98,7 +102,8 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         release();publish(state,if(r==FrameEngineTransaction.Recovery.EXTERNAL_CHANGE)"External changes preserved" else "",true)
     }
     private fun tick(){
-        try{step()}
+        val d=desired;runningEpoch=d.epoch
+        try{step(d)}
         catch(e:Exception){fault(e.message?:e.javaClass.simpleName)}
         catch(e:LinkageError){fault("Platform API unavailable")}
     }
@@ -107,11 +112,11 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         nextAttempt=now()+10000
         publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "error",message)
     }
-    private fun step(){
-        val d=desired
+    private fun step(d:Desired){
         if(journal==null){
             // A fresh service must also recover after process death, even when disabled.
             if(d.until==0L){publish("idle",settled=true);return}
+            if(!leased(d)){publish("lease_expired",settled=true);return}
             if(now()<nextAttempt)return
             try{journal=FrameEngineJournal(owner)}
             catch(e:Exception){nextAttempt=now()+3000;publish("waiting",e.message?:"Journal lock unavailable");return}

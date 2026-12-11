@@ -1,0 +1,122 @@
+package com.qtools.originos
+
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** User-enabled FGS renews the selected shell engine lease, also while UI is closed. */
+class FrameEngineMonitorService:Service(){
+    private val main=Handler(Looper.getMainLooper())
+    private val worker=Executors.newSingleThreadScheduledExecutor()
+    private val access by lazy{ToolsAccess(this,FrameEngineService::class.java,"frame_engine_v1"){IFrameEngineService.Stub.asInterface(it)}}
+    private var started=false
+    @Volatile private var destroyed=false
+    private var selected:Boolean?=null
+    private var lastNotice=""
+    private var registered=false
+    private val screenReceiver=object:BroadcastReceiver(){
+        override fun onReceive(context:Context,intent:Intent){kick()}
+    }
+    override fun onBind(intent:Intent?):IBinder?=null
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
+        try{
+            if(intent?.action=="stop")FrameEngineRuntime.stop(this)
+            if(!started){
+                val notification=notice("Waiting for authorized graphics access")
+                if(Build.VERSION.SDK_INT>=34)startForeground(NOTICE,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                else startForeground(NOTICE,notification)
+                started=true
+                val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_USER_PRESENT)}
+                if(Build.VERSION.SDK_INT>=33)registerReceiver(screenReceiver,filter,Context.RECEIVER_NOT_EXPORTED)
+                else @Suppress("DEPRECATION") registerReceiver(screenReceiver,filter)
+                registered=true
+                worker.scheduleWithFixedDelay({tick()},0,4,TimeUnit.SECONDS)
+            }else kick()
+            return START_STICKY
+        }catch(e:Exception){
+            FrameEngineRuntime.waiting(e.message?:"Frame Engine service unavailable")
+            stopSelfResult(startId);return START_NOT_STICKY
+        }
+    }
+    private fun kick(){if(started&&!destroyed)runCatching{worker.execute{tick()}}}
+    private fun notice(message:String):Notification{
+        val mgr=getSystemService(NotificationManager::class.java)
+        if(Build.VERSION.SDK_INT>=26)mgr.createNotificationChannel(NotificationChannel(CHANNEL,"Frame Engine",NotificationManager.IMPORTANCE_LOW))
+        val stop=PendingIntent.getService(this,71,Intent(this,FrameEngineMonitorService::class.java).setAction("stop"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open=packageManager.getLaunchIntentForPackage(packageName)?.let{PendingIntent.getActivity(this,72,it,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)}
+        val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
+        b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("QTools · Frame Engine").setContentText(message.take(100))
+            .setOngoing(true).setOnlyAlertOnce(true).addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause,"Stop",stop).build())
+        if(open!=null)b.setContentIntent(open)
+        return b.build()
+    }
+    private fun updateNotice(message:String){
+        if(message==lastNotice)return
+        lastNotice=message
+        main.post{if(!destroyed&&started)runCatching{getSystemService(NotificationManager::class.java).notify(NOTICE,notice(message))}}
+    }
+    private fun heartbeat(daemon:Boolean,cfg:FrameEngineConfig,interactive:Boolean):String=
+        if(daemon)DaemonClient(this).call("frame.heartbeat",JSONObject().put("config",cfg.json().toString()).put("interactive",interactive),7000)
+        else access.get().heartbeat(cfg.json().toString(),interactive)
+    private fun tick(){
+        if(destroyed)return
+        try{
+            val cfg=FrameEngineRuntime.config(this)
+            if(!cfg.enabled&&!FrameEngineRuntime.pending(this)){
+                main.post{if(!FrameEngineRuntime.config(this).enabled&&!FrameEngineRuntime.pending(this))stopSelf()}
+                return
+            }
+            val daemon=DaemonProvider.selected(this)
+            val previous=selected
+            if(previous!=null&&previous!=daemon){
+                // Do not silently fall back. Ask the former provider to stop;
+                // the shared lock/lease protects against an unreachable former provider.
+                runCatching{heartbeat(previous,cfg.copy(enabled=false),false)}
+                if(!previous)access.disconnect()
+            }
+            selected=daemon
+            val interactive=getSystemService(PowerManager::class.java).isInteractive&&
+                !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            val raw=heartbeat(daemon,cfg,interactive)
+            val s=JSONObject(raw)
+            FrameEngineRuntime.publish(raw)
+            updateNotice(s.optString("message").ifBlank{s.optString("state")})
+            if(!cfg.enabled&&s.optBoolean("settled")&&s.optString("state")=="stopped"){
+                FrameEngineRuntime.settled(this)
+                main.post{if(!FrameEngineRuntime.config(this).enabled&&!FrameEngineRuntime.pending(this))stopSelf()}
+            }
+        }catch(e:Exception){
+            FrameEngineRuntime.waiting(e.message?:"Waiting for selected provider")
+            updateNotice("Waiting for selected privilege provider")
+        }catch(_:LinkageError){
+            FrameEngineRuntime.waiting("Platform API unavailable")
+            updateNotice("Platform API unavailable")
+        }
+    }
+    override fun onDestroy(){
+        destroyed=true
+        if(registered)runCatching{unregisterReceiver(screenReceiver)}
+        worker.shutdownNow()
+        // The shell lease handles lost clients; do not wait on Binder on the main thread.
+        if(selected==false)access.close()
+        super.onDestroy()
+    }
+    private companion object{const val CHANNEL="qtools_frame_engine";const val NOTICE=4731}
+}

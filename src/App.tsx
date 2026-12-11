@@ -13,6 +13,7 @@ import {ShellPage} from './ShellScreen';
 import {NetworkLockPage} from './NetworkLockScreen';
 import {RefreshRatePage} from './RefreshRateScreen';
 import {GameModePage} from './GameModeScreen';
+import {FrameEnginePage} from './FrameEngineScreen';
 import {MonsterModePage} from './MonsterModeScreen';
 import {RamMonitorPage} from './RamMonitorScreen';
 import {BatteryMonitorPage} from './BatteryMonitorScreen';
@@ -48,6 +49,7 @@ function Navigator(){
  <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock"}}/>
  <Stack.Screen name="RefreshRate" component={RefreshRatePage} options={{title:"Force Refresh Rate"}}/>
  <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor"}}/>
+ <Stack.Screen name="FrameEngine" component={FrameEnginePage} options={{title:"Frame Engine"}}/>
  <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>
   <Stack.Screen name="BatteryMonitor" component={BatteryMonitorPage} options={{title:"Battery Monitor"}}/>

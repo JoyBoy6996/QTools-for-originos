@@ -29,7 +29,7 @@ internal class FrameEngineJournal(private val owner:Int):FrameEngineTransaction.
         check(Process.myUid()==2000&&owner in 10000..99999){"Owner shell required"}
         try{Os.mkdir(dir.path,448)}catch(e:android.system.ErrnoException){if(e.errno!=OsConstants.EEXIST)throw e}
         val stat=Os.lstat(dir.path)
-        check(OsConstants.S_ISDIR(stat.st_mode)&&stat.st_uid==2000&&stat.st_mode and 511==448){"Unsafe Frame Engine journal directory"}
+        check(OsConstants.S_ISDIR(stat.st_mode)&&stat.st_uid==2000&&(stat.st_mode and 511)==448){"Unsafe Frame Engine journal directory"}
         validateFile(lockPath)
         channel=FileChannel.open(lockPath.toPath(),StandardOpenOption.CREATE,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)
         try{
@@ -55,7 +55,11 @@ internal class FrameEngineJournal(private val owner:Int):FrameEngineTransaction.
     }
     override fun load():FrameEngineTransaction.Snapshot?{
         validateFiles()
-        val bytes=try{file.openRead().use{it.readNBytes(8193)}}catch(_:FileNotFoundException){
+        val bytes=try{file.openRead().use{input->
+            val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(1024)
+            while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=8192){"Journal too large"};out.write(buffer,0,n)}
+            out.toByteArray()
+        }}catch(_:FileNotFoundException){
             // Do not turn permission/corruption errors into an absent record.
             check(!Files.exists(path.toPath(),LinkOption.NOFOLLOW_LINKS)&&
                 !Files.exists(File(path.path+".bak").toPath(),LinkOption.NOFOLLOW_LINKS)){"Journal unreadable"}

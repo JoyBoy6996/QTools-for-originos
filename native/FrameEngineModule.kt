@@ -1,0 +1,53 @@
+package com.qtools.originos
+
+import android.content.pm.ApplicationInfo
+import com.facebook.react.bridge.LifecycleEventListener
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.common.LifecycleState
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+class FrameEngineModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react),LifecycleEventListener{
+    override fun getName()="QToolsFrameEngine"
+    private val worker=Executors.newSingleThreadExecutor()
+    override fun initialize(){super.initialize();react.addLifecycleEventListener(this)}
+    override fun onHostResume(){runCatching{FrameEngineRuntime.ensure(react)}}
+    override fun onHostPause(){}
+    override fun onHostDestroy(){}
+    private fun submit(p:Promise,work:()->String){
+        try{worker.execute{try{p.resolve(work())}catch(e:Exception){p.reject("FRAME_ENGINE",e)}}}
+        catch(e:Exception){p.reject("FRAME_ENGINE",e)}
+    }
+    private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Frame Engine in the foreground"}}
+    private fun eligible(info:ApplicationInfo)=info.enabled&&info.packageName!=react.packageName&&
+        info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)==0
+    @ReactMethod fun installedApps(p:Promise)=submit(p){
+        @Suppress("DEPRECATION")
+        val apps=react.packageManager.getInstalledApplications(0)
+        JSONArray(apps.filter(::eligible).map{
+            JSONObject().put("packageName",it.packageName).put("label",runCatching{it.loadLabel(react.packageManager).toString()}.getOrDefault(it.packageName))
+        }.sortedBy{it.getString("label").lowercase()}).toString()
+    }
+    @ReactMethod fun status(p:Promise)=submit(p){FrameEngineRuntime.state(react)}
+    @ReactMethod fun save(raw:String,p:Promise)=submit(p){
+        foreground()
+        val cfg=FrameEngineConfig.parse(raw)
+        for(profile in cfg.profiles){
+            @Suppress("DEPRECATION")
+            val info=react.packageManager.getApplicationInfo(profile.pkg,0)
+            check(eligible(info)){"Not an enabled user app: "+profile.pkg}
+        }
+        check(!cfg.enabled||cfg.profiles.any{it.fg||it.sr}){"Add an application and enable FG or SR first"}
+        foreground();FrameEngineRuntime.save(react,cfg)
+        FrameEngineRuntime.ensure(react);FrameEngineRuntime.state(react)
+    }
+    @ReactMethod fun stop(p:Promise)=submit(p){
+        // Emergency stop does not depend on the application inventory.
+        FrameEngineRuntime.stop(react);FrameEngineRuntime.ensure(react);FrameEngineRuntime.state(react)
+    }
+    override fun invalidate(){react.removeLifecycleEventListener(this);worker.shutdown();super.invalidate()}
+}
