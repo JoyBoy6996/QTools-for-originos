@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const app=read('src/App.tsx'),screen=read('src/FrameEngineScreen.tsx'),settings=read('native/FrameEngineSettings.kt'),engine=read('native/FrameEngineController.kt'),journal=read('native/FrameEngineJournal.kt'),service=read('native/FrameEngineMonitorService.kt'),bootstrap=read('scripts/bootstrap.sh'),wire=read('native/DaemonWire.kt'),server=read('native/QToolsDaemonMain.kt'),module=read('native/FrameEngineModule.kt');
+assert.ok(app.includes('<Stack.Screen name="FrameEngine"')&&read('src/Screens.tsx').includes("nav.navigate('FrameEngine')"));
+assert.ok(settings.includes('insert!!.invoke')&&settings.includes('"content","insert"')===false&&settings.includes('"/system/bin/content","insert"'));
+assert.ok(!settings.includes('"/system/bin/settings","put"')&&!settings.includes('"/system/bin/content","update"'));
+assert.ok(engine.includes('now()+20000')&&engine.includes('stoppedEpoch')&&engine.includes('lastRequest'));
+assert.ok(journal.includes('channel.tryLock()')&&journal.includes('AtomicFile')&&journal.includes('LinkOption.NOFOLLOW_LINKS'));
+assert.ok(service.includes('FrameEngineRuntime.settled')&&service.includes('isKeyguardLocked')&&service.includes('heartbeat(previous,cfg.copy(enabled=false),false)'));
+assert.ok(wire.includes('"frame.heartbeat"')&&server.includes('engine.heartbeat(a.getString("config"),a.getBoolean("interactive"))'));
+assert.ok(bootstrap.includes('FrameEngineMonitorService')&&bootstrap.includes('FrameEngineBootReceiver'));
+assert.ok(module.includes('ApplicationInfo.FLAG_SYSTEM')&&module.includes('Intent.CATEGORY_HOME'));
+assert.ok(screen.includes('Last verified request (historical)')&&screen.includes('actual')===false||screen.includes('Actual generated frames'));
+console.log('PASS: Frame Engine fixed INSERT path, scoped user app picker, provider lease, boot, durable recovery and historical request UI');

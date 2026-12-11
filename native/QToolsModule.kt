@@ -179,7 +179,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
     }
     private val lifecycle=object:LifecycleEventListener{
-        override fun onHostResume(){applyAwake(awakeRequested)}
+        override fun onHostResume(){applyAwake(awakeRequested);runCatching{FrameEngineRuntime.ensure(context)}}
         override fun onHostPause(){applyAwake(false)}
         override fun onHostDestroy(){applyAwake(false);awakeRequested=false}
     }

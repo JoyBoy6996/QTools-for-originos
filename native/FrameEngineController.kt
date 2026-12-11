@@ -30,6 +30,9 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     private var lastConfig:FrameEngineConfig?=null
     private var readbackAt=0L
     private var readback=JSONObject()
+    private var lastRequest=JSONObject()
+    private var stoppedEpoch=-1L
+    private var idleProbeAt=0L
     init{
         check(Process.myUid()==2000)
         worker.scheduleWithFixedDelay({tick()},0,900,TimeUnit.MILLISECONDS)
@@ -88,7 +91,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         published=runningEpoch to JSONObject().put("state",state).put("message",message.take(300)).put("settled",settled)
             .put("package",target?.pkg?:JSONObject.NULL).put("pid",target?.pid?:JSONObject.NULL)
             .put("temperature",temp?:JSONObject.NULL).put("thermalPaused",heat)
-            .put("transport",settings.lastTransport).put("requests",readback)
+            .put("transport",settings.lastWriteTransport).put("requests",readback).put("lastRequest",lastRequest)
             .put("outputVerified",false).toString()
     }
     private fun cleanup():FrameEngineTransaction.Recovery{
@@ -99,7 +102,8 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     private fun recoverAndRelease(state:String){
         val r=cleanup()
         if(r==FrameEngineTransaction.Recovery.PENDING){publish("recovery","Settings restoration pending");return}
-        release();publish(state,if(r==FrameEngineTransaction.Recovery.EXTERNAL_CHANGE)"External changes preserved" else "",true)
+        release();if(state=="stopped")stoppedEpoch=runningEpoch
+        publish(state,if(r==FrameEngineTransaction.Recovery.EXTERNAL_CHANGE)"External changes preserved" else "",true)
     }
     private fun tick(){
         val d=desired;runningEpoch=d.epoch
@@ -117,6 +121,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             // A fresh service must also recover after process death, even when disabled.
             if(d.until==0L){publish("idle",settled=true);return}
             if(!leased(d)){publish("lease_expired",settled=true);return}
+            if(!d.config.enabled&&stoppedEpoch==d.epoch)return
             if(now()<nextAttempt)return
             try{journal=FrameEngineJournal(owner)}
             catch(e:Exception){nextAttempt=now()+3000;publish("waiting",e.message?:"Journal lock unavailable");return}
@@ -126,8 +131,8 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         if(!leased(d)||!d.config.enabled){
             recoverAndRelease(if(d.config.enabled)"lease_expired" else "stopped");return
         }
-        if(lastConfig!=d.config){failed=null;failures=0;nextAttempt=0;lastConfig=d.config}
-        if(!activeUser()||!d.interactive){
+        if(lastConfig!=d.config){failed=null;failures=0;nextAttempt=0;idleProbeAt=0;lastConfig=d.config}
+        if(!d.interactive||!activeUser()){
             val r=cleanup()
             publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "waiting","Screen locked, off, or owner inactive")
             return
@@ -142,6 +147,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "thermal","Thermal protection paused requests")
             return
         }
+        if(active==null&&now()<idleProbeAt)return
         val pkg=foreground()
         val profile=d.config.profiles.firstOrNull{it.pkg==pkg&&(it.fg||it.sr)}
         val target=profile?.let{identity(it.pkg)}
@@ -150,7 +156,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             val r=cleanup()
             if(r==FrameEngineTransaction.Recovery.PENDING){publish("recovery","Restoration pending");return}
         }
-        if(next==null){failed=null;failures=0;nextAttempt=0;publish("waiting","No configured foreground application");return}
+        if(next==null){failed=null;failures=0;nextAttempt=0;idleProbeAt=now()+2000;publish("waiting","No configured foreground application");return}
         if(failed!=next){failed=next;failures=0;nextAttempt=0}
         if(active==null){
             if(failures>=3){publish("conflict","Request rejected or changed repeatedly; switch app or restart",target=target);return}
@@ -167,7 +173,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             }catch(e:Exception){failures++;nextAttempt=now()+5000;publish("retry",e.message?:"Request rejected",target=target);return}
         }
         // Never manufacture FPS from the ratio. Readback is request-level verification.
-        if(readbackAt==0L||now()-readbackAt>=if(settings.lastTransport=="cli")5000L else 1000L){
+        if(readbackAt==0L||now()-readbackAt>=(if(settings.lastTransport=="cli")5000L else 1000L)){
             val snapshot=journal!!.load()?:error("Active request has no journal")
             val values=JSONObject()
             var changed=false;var external=false
@@ -183,8 +189,12 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
                     if(external)"Vendor changed settings; not overriding" else "Vendor reset request",target=target)
                 return
             }
+            lastRequest=JSONObject().put("package",next.target.pkg).put("pid",next.target.pid)
+                .put("at",System.currentTimeMillis()).put("requests",values)
         }
-        publish("requested","Stored requests verified; display output unverified")
+        val description=(if(next.profile.fg)"${next.profile.ratio.source}→${next.profile.ratio.target} FPS request" else "")+
+            (if(next.profile.sr)(if(next.profile.fg)" + SR" else "SR request") else "")
+        publish("requested",next.target.pkg+" · "+description+" · output unverified")
     }
     override fun close(){
         closed=true

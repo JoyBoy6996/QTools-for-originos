@@ -32,6 +32,7 @@ internal object FrameEngineRuntime {
     }
     fun ensure(c:Context){
         if(!config(c).enabled&&!pending(c))return
+        if(Build.VERSION.SDK_INT<31){waiting("Frame Engine requires Android 12 or newer");return}
         try{
             val i=Intent(c,FrameEngineMonitorService::class.java)
             if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i) else c.startService(i)

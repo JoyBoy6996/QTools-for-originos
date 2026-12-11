@@ -27,7 +27,8 @@ class FrameEngineMonitorService:Service(){
     private val access by lazy{ToolsAccess(this,FrameEngineService::class.java,"frame_engine_v1"){IFrameEngineService.Stub.asInterface(it)}}
     private var started=false
     @Volatile private var destroyed=false
-    private var selected:Boolean?=null
+    @Volatile private var selected:Boolean?=null
+    private val kickPending=java.util.concurrent.atomic.AtomicBoolean(false)
     private var lastNotice=""
     private var registered=false
     private val screenReceiver=object:BroadcastReceiver(){
@@ -54,7 +55,11 @@ class FrameEngineMonitorService:Service(){
             stopSelfResult(startId);return START_NOT_STICKY
         }
     }
-    private fun kick(){if(started&&!destroyed)runCatching{worker.execute{tick()}}}
+    private fun kick(){
+        if(!started||destroyed||!kickPending.compareAndSet(false,true))return
+        try{worker.execute{try{tick()}finally{kickPending.set(false)}}}
+        catch(_:Exception){kickPending.set(false)}
+    }
     private fun notice(message:String):Notification{
         val mgr=getSystemService(NotificationManager::class.java)
         if(Build.VERSION.SDK_INT>=26)mgr.createNotificationChannel(NotificationChannel(CHANNEL,"Frame Engine",NotificationManager.IMPORTANCE_LOW))
@@ -74,7 +79,7 @@ class FrameEngineMonitorService:Service(){
     }
     private fun heartbeat(daemon:Boolean,cfg:FrameEngineConfig,interactive:Boolean):String=
         if(daemon)DaemonClient(this).call("frame.heartbeat",JSONObject().put("config",cfg.json().toString()).put("interactive",interactive),7000)
-        else access.get().heartbeat(cfg.json().toString(),interactive)
+        else access.get().let{check(!destroyed){"Frame Engine stopped"};it.heartbeat(cfg.json().toString(),interactive)}
     private fun tick(){
         if(destroyed)return
         try{
@@ -94,6 +99,7 @@ class FrameEngineMonitorService:Service(){
             selected=daemon
             val interactive=getSystemService(PowerManager::class.java).isInteractive&&
                 !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            check(!destroyed&&DaemonProvider.selected(this)==daemon){"Provider changed"}
             val raw=heartbeat(daemon,cfg,interactive)
             val s=JSONObject(raw)
             FrameEngineRuntime.publish(raw)

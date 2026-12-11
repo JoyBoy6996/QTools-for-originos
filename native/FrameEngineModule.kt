@@ -1,6 +1,8 @@
 package com.qtools.originos
 
 import android.content.pm.ApplicationInfo
+import android.content.Intent
+import android.os.Build
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -23,12 +25,18 @@ class FrameEngineModule(private val react:ReactApplicationContext):ReactContextB
         catch(e:Exception){p.reject("FRAME_ENGINE",e)}
     }
     private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Frame Engine in the foreground"}}
-    private fun eligible(info:ApplicationInfo)=info.enabled&&info.packageName!=react.packageName&&
-        info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)==0
+    private fun homePackages():Set<String>{
+        @Suppress("DEPRECATION")
+        return react.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0)
+            .map{it.activityInfo.packageName}.toSet()
+    }
+    private fun eligible(info:ApplicationInfo,homes:Set<String>)=info.enabled&&info.packageName!=react.packageName&&
+        info.packageName !in homes&&(info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0
     @ReactMethod fun installedApps(p:Promise)=submit(p){
         @Suppress("DEPRECATION")
         val apps=react.packageManager.getInstalledApplications(0)
-        JSONArray(apps.filter(::eligible).map{
+        val homes=homePackages()
+        JSONArray(apps.filter{eligible(it,homes)}.map{
             JSONObject().put("packageName",it.packageName).put("label",runCatching{it.loadLabel(react.packageManager).toString()}.getOrDefault(it.packageName))
         }.sortedBy{it.getString("label").lowercase()}).toString()
     }
@@ -36,10 +44,12 @@ class FrameEngineModule(private val react:ReactApplicationContext):ReactContextB
     @ReactMethod fun save(raw:String,p:Promise)=submit(p){
         foreground()
         val cfg=FrameEngineConfig.parse(raw)
+        check(!cfg.enabled||Build.VERSION.SDK_INT>=31){"Frame Engine requires Android 12 or newer"}
+        val homes=homePackages()
         for(profile in cfg.profiles){
             @Suppress("DEPRECATION")
             val info=react.packageManager.getApplicationInfo(profile.pkg,0)
-            check(eligible(info)){"Not an enabled user app: "+profile.pkg}
+            check(eligible(info,homes)){"Not an enabled user app: "+profile.pkg}
         }
         check(!cfg.enabled||cfg.profiles.any{it.fg||it.sr}){"Add an application and enable FG or SR first"}
         foreground();FrameEngineRuntime.save(react,cfg)

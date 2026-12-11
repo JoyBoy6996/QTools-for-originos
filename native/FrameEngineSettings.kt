@@ -25,6 +25,8 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
     private var attempted=false
     var lastTransport="uninitialized"
         private set
+    var lastWriteTransport="uninitialized"
+        private set
 
     private fun guard(){
         check(Process.myUid()==2000){"Authorized shell UID required"}
@@ -82,6 +84,7 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
         lastTransport="cli"
         // The four vendor keys have structured values; literal "null" is
         // not a valid request or baseline. The CLI uses it for absence.
+        check(raw.isNotBlank()){"Empty settings readback"}
         return if(raw=="null")null else raw
     }
     @Synchronized override fun write(key:FrameEnginePolicy.Key,value:String?){
@@ -90,21 +93,29 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
             // Restore an absent row using the provider CLI; transaction checks readback.
             command("/system/bin/content","delete","--user","0","--uri","content://settings/"+key.table,
                 "--where","name='"+key.setting+"'")
-            lastTransport="cli"
+            lastWriteTransport="cli"
             return
         }
+        val before=read(key)
+        if(before==value)return
         if(connect()){
             try{
                 val cv=ContentValues().apply{put("name",key.setting);put("value",value)}
                 insert!!.invoke(provider,attribution,Uri.parse("content://settings/"+key.table),cv,null)
-                lastTransport="binder"
-                return
+                lastWriteTransport="binder"
+                if(read(key)==value)return
+                // Binder can silently reject a write. Only try CLI if the
+                // original value is still present; never fight an external edit.
             }catch(_:Exception){release()}
             catch(_:LinkageError){release()}
+            val actual=read(key)
+            if(actual==value)return
+            check(actual==before){"Vendor changed value during Binder write"}
         }
+        check(read(key)==before){"Vendor setting changed before fallback"}
         command("/system/bin/content","insert","--user","0","--uri","content://settings/"+key.table,
             "--bind","name:s:"+key.setting,"--bind","value:s:"+value.replace(":","\\:"))
-        lastTransport="cli"
+        lastWriteTransport="cli"
     }
     @Synchronized override fun close(){release();runner.close()}
 }

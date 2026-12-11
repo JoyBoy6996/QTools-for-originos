@@ -1,6 +1,6 @@
 # Frame Engine — experimental foundation
 
-Development branch: frame-res. This commit is the first native foundation, not an exposed tool or a release. No existing FPS sampling, privilege provider, or Android UI is changed.
+Development branch: frame-res. Experimental tool implementation is wired on frame-res. Android CI and physical tests are still required; no actual enhancement is claimed. Existing FPS sampling is unchanged.
 
 ## Decisions
 - Manually added user apps/games, per-app FG/SR and FPS presets; system apps excluded.
@@ -16,13 +16,16 @@ Reference: [SolCube SysSettings.java](https://github.com/HerrKaizer/SolCube/blob
 Device I2405, Android/OriginOS 17, firmware PD2453EF_EX_A_17.2.11.5.W30, SM8735: settings put and content update silently failed; content insert changed and restored animation scale. Alto's Adventure mode 3 60→120 FI/GPU readback matched 10/10 samples; BGMI mode 106 72→144 FI matched 30/30. Original values restored in both tests. Native BGMI FG+SR uses SR=1; SolCube SR uses SR=2, VSR=1 and is not yet manually tested. QTools reports app-layer FPS, not necessarily generated display frames. Actual interpolation and SR remain unverified; arbitrary non-game apps have not yet been tested.
 
 ## Foundation
-FrameEngineSettings implements provider GET/INSERT with shell attribution and the verified content insert fallback; restoring an absent row uses content delete. Fixed key enum only. Reflection signatures and Binder access need device testing. Every mutation in FrameEngineTransaction is checked by readback, with a journal interface written before changes. Recovery preserves external modifications and keeps the journal when restoration fails. It is best-effort compare-before-write, not an atomic provider CAS. No persistent retry or service is active yet.
+FrameEngineSettings implements provider GET/INSERT with shell attribution and the verified content insert fallback; restoring an absent row uses content delete. Fixed key enum only. Reflection signatures and Binder access need device testing. Every mutation in FrameEngineTransaction is checked by readback, with a journal interface written before changes. Recovery preserves external modifications and keeps the journal when restoration fails. It is best-effort compare-before-write, not an atomic provider CAS. The shell controller now uses a durable owner-bound journal and a shared file lock in a mode-0700 shell-owned directory. Cleanup is attempted on app switches, lock, heat, stop, lease expiry and normal provider teardown. A killed shell process may leave a journal for the next authorized session. Do not delete that journal while a request may remain.
 
-## Next implementation milestones
-1. Durable journal adapter in trusted storage; validate records, owner/user and provider lease, recover before new operations.
-2. Shared foreground controller with installed enabled non-system app validation, PID start-time checks, bounded retry, screen lock handling, battery fallback and independent FG/SR transitions. No competing providers; no forced writes over native active requests.
-3. Typed Shizuku and authenticated daemon operations, persistent lifecycle, explicit stop, reboot and provider recovery, no generic settings endpoint.
-4. React Native tool entry, manual picker, profiles, diagnostic readbacks, clear experimental labeling and live request versus measured FPS distinction.
-5. Run Android CI, then device tests for direct Binder route, fallback, SR, ordinary apps, thermal pause, kill/reboot/provider switch, cleanup and physical panel output.
+## Runtime and device acceptance
 
-Do not install this commit expecting a visible Frame Engine screen.
+- Add apps manually; the picker excludes system apps, updated system apps, home launchers and QTools. The shell rechecks third-party enabled package status and exact process name/start time.
+- One app foreground profile at a time. Screen lock/off pauses requests. The owner profile is required; ambiguous foreground/PID data fail closed.
+- App foreground service uses a 20-second shell lease, normally renewed every four seconds. Selected provider only; shared lock prevents competing controllers. Boot receiver restores desired state and waits for authorization (does not auto-grant or auto-start a daemon). Android/OEM background restrictions may require opening QTools after reboot.
+- Bounded retries after a reset, no override of an externally changed active value. No automatic modification of vendor allowlists, refresh rate or game render caps. SR follows the selected foreground app but the switches are global; no per-surface guarantee.
+- Thermal protection is optional; the default 45°C pause and 42°C resume are not validated hardware safety limits. Adjustable pause 38–45°C, resume 30°C to below pause. Sensor failure pauses when protection is enabled.
+- Status and historical request readbacks are not measured output FPS. Normal app foreground polling and Binder readbacks are approximately one second plus command duration; idle targets and CLI fallback use slower polling. No promised CPU/battery overhead.
+- Android 12+ required. First build keeps the existing beta version and signing scheme. Upgrade/restart the selected daemon from the new APK before enabling Frame Engine. No production signing requested.
+
+Device acceptance checklist: confirm UI, add apps, configure presets, start/stop with Shizuku, repeat with QTools Domain, confirm provider handoff and lock/lease, test foreground switching and unconfigured apps, actual 60→120 physical output, native BGMI mode 106, non-game apps, SR, combined features, experimental ratios, thermal threshold behavior, screen lock, disable, reboot recovery after authorization, interrupted service/force-stop and restoration of absent settings. Record observed values and visual evidence separately. Do not infer enhancement from readback alone.
