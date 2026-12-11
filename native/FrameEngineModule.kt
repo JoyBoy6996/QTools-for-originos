@@ -51,8 +51,29 @@ class FrameEngineModule(private val react:ReactApplicationContext):ReactContextB
             val info=react.packageManager.getApplicationInfo(profile.pkg,0)
             check(eligible(info,homes)){"Not an enabled user app: "+profile.pkg}
         }
-        check(!cfg.enabled||cfg.profiles.any{it.fg||it.sr}){"Add an application and enable FI or SR first"}
         foreground();FrameEngineRuntime.save(react,cfg)
+        FrameEngineRuntime.ensure(react);FrameEngineRuntime.state(react)
+    }
+    /** Patch the latest persisted config, not a stale screen snapshot. */
+    @ReactMethod fun edit(raw:String,p:Promise)=submit(p){
+        foreground()
+        require(raw.length<=4096)
+        val action=JSONObject(raw)
+        FrameEngineRuntime.edit(react){old->
+            val next=FrameEngineEdit.apply(old,action)
+            check(!next.enabled||Build.VERSION.SDK_INT>=31){"FI & SR requires Android 12 or newer"}
+            val changed=next.profiles.filter{it !in old.profiles}
+            if(changed.isNotEmpty()){
+                val homes=homePackages()
+                for(profile in changed){
+                    @Suppress("DEPRECATION")
+                    val info=react.packageManager.getApplicationInfo(profile.pkg,0)
+                    check(eligible(info,homes)){"Not an enabled user app: "+profile.pkg}
+                }
+            }
+            foreground()
+            next
+        }
         FrameEngineRuntime.ensure(react);FrameEngineRuntime.state(react)
     }
     @ReactMethod fun stop(p:Promise)=submit(p){

@@ -34,3 +34,11 @@ assert.ok(service.includes('QTools · Frame Interpolation & Super Resolution'));
 assert.ok(!screen.includes('SolCube documented preset'));
 assert.ok(toolsScreen.includes("id==='FrameEngine'?'FI & SR'"));
 console.log('PASS: renamed graphics tool, layers icon, wrapping card title and compact shortcut');
+
+for(const route of ['FrameProfile','FrameThermal','FrameDiagnostics'])assert.ok(app.includes('<Stack.Screen name="'+route+'"'));
+assert.ok(screen.includes('native.edit(JSON.stringify(action))')&&screen.includes('Changes saved automatically'));
+assert.ok(!screen.includes('Save profiles and preferences')&&!screen.includes('SolCube')&&!screen.includes('SOLCUBE'));
+assert.ok(screen.includes('Device presets')&&screen.includes('Experimental presets')&&screen.includes('Copy diagnostics'));
+assert.ok(module.includes('FrameEngineRuntime.edit(react)')&&!module.includes('cfg.profiles.any{it.fg||it.sr}'));
+assert.ok(read('native/FrameEngineEdit.kt').includes('old.copy(profiles=old.profiles.filterNot'));
+console.log('PASS: separate profile, thermal and diagnostics routes, native partial autosave, live removal and hidden backend names');

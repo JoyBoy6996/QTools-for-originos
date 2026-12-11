@@ -1,116 +1,199 @@
 import React,{useCallback,useRef,useState} from 'react';
-import {AppState,NativeModules,View} from 'react-native';
+import {AppState,NativeModules,Pressable,View,Text,ToastAndroid} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI,ScreenContext} from './Design';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {GameIcon} from './GameIcon';
-import {Chip,errorText,useToolVisible} from './ToolCommon';
+import {errorText,useToolVisible,ToolIcon} from './ToolCommon';
 import {ToolAppPicker,type PickApp} from './ToolAppPicker';
+import type {Routes} from './Routes';
 
 const native=NativeModules.QToolsFrameEngine;
-const ratios=[[30,60],[30,90],[30,120],[45,90],[60,90],[60,120],[72,144]] as const;
-type Profile={pkg:string;fg:boolean;sr:boolean;source:number;target:number;backend:'SOLCUBE'|'NATIVE_106'};
+const devicePresets=[[45,90],[60,120]] as const;
+const experimentalPresets=[[30,60],[30,90],[30,120],[60,90],[72,144]] as const;
+type Profile={pkg:string;fg:boolean;sr:boolean;source:number;target:number};
 type Config={enabled:boolean;boot:boolean;thermal:boolean;hot:number;cool:number;profiles:Profile[]};
 type Status={state:string;message?:string;settled?:boolean;package?:string|null;pid?:number|null;temperature?:number|null;thermalPaused?:boolean;transport?:string;requests?:Record<string,string|null>;outputVerified?:boolean;repairs?:number;lastFailure?:string;lastRequest?:{package?:string;pid?:number;at?:number;requests?:Record<string,string|null>}};
 type Snapshot={config:Config;pending:boolean;provider:'daemon'|'shizuku';status:Status};
-const known=(p:Profile)=>p.source===45&&p.target===90||p.source===60&&p.target===120;
-export function FrameEnginePage(){
- useToolVisible('FrameEngine');const {p,showDialog}=useUI();
- const [snap,setSnap]=useState<Snapshot|null>(null),[draft,setDraft]=useState<Config|null>(null),[apps,setApps]=useState<PickApp[]>([]),[picker,setPicker]=useState(false),[expanded,setExpanded]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+type Edit={op:'enabled'|'boot'|'thermal'|'hot'|'cool';value:boolean|number}|{op:'add'|'remove';pkg:string}|{op:'fi'|'sr';pkg:string;value:boolean}|{op:'preset';pkg:string;source:number;target:number};
+
+const temperature=(v:number|null|undefined)=>v==null?'Unavailable':(v/10).toFixed(1)+'°C';
+const provider=(s:Snapshot)=>s.provider==='daemon'?'QTools Domain':'Shizuku';
+const summary=(a:Profile)=>(a.fg?a.source+' → '+a.target+' FPS':'FI off')+' · SR '+(a.sr?'on':'off');
+function statusLabel(s:Snapshot){
+ if(!s.config.enabled)return s.pending?'Restoring settings':'Disabled';
+ switch(s.status.state){
+  case 'requested':return 'Request active';
+  case 'thermal':return 'Thermal pause';
+  case 'conflict':case 'error':return 'Request error';
+  case 'recovery':return 'Restoring settings';
+  case 'retry':return 'Recovering request';
+  default:return 'Enabled · waiting';
+ }
+}
+function useFrame(inventory=false){
+ useToolVisible('FrameEngine');
+ const [snap,setSnap]=useState<Snapshot|null>(null),[apps,setApps]=useState<PickApp[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const active=useRef(false),loading=useRef(false),working=useRef(false),generation=useRef(0),inventoryReady=useRef(false);
- const refresh=useCallback(async(initial=false)=>{
-  if(!active.current||working.current||loading.current)return;loading.current=true;const g=generation.current;
-  try{const s=JSON.parse(await native.status()) as Snapshot;if(!active.current||g!==generation.current)return;setSnap(s);
-   setDraft(old=>initial||old===null?s.config:{...old,enabled:s.config.enabled});
-   if(initial||!inventoryReady.current){const a=JSON.parse(await native.installedApps()) as PickApp[];if(active.current&&g===generation.current){setApps(a);inventoryReady.current=true;}}
+ const refresh=useCallback(async()=>{
+  if(!active.current||working.current||loading.current)return;
+  loading.current=true;const g=generation.current;
+  try{
+   const s=JSON.parse(await native.status()) as Snapshot;
+   if(!active.current||g!==generation.current)return;
+   setSnap(s);
+   if(inventory&&!inventoryReady.current){
+    const a=JSON.parse(await native.installedApps()) as PickApp[];
+    if(active.current&&g===generation.current){setApps(a);inventoryReady.current=true;}
+   }
   }catch(e){if(active.current&&g===generation.current)setError(errorText(e));}
   finally{loading.current=false;}
- },[]);
+ },[inventory]);
  useFocusEffect(useCallback(()=>{
-  active.current=true;generation.current++;inventoryReady.current=false;void refresh(true);
+  active.current=true;generation.current++;inventoryReady.current=false;void refresh();
   const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh();},1500);
-  const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});
+  const sub=AppState.addEventListener('change',state=>{if(state==='active'){inventoryReady.current=false;void refresh();}});
   return()=>{active.current=false;generation.current++;clearInterval(timer);sub.remove();};
  },[refresh]));
- const save=async(cfg:Config,stop=false)=>{
-  if(working.current)return;working.current=true;generation.current++;setBusy(true);setError('');
-  try{const next=JSON.parse(await (stop?native.stop():native.save(JSON.stringify(cfg)))) as Snapshot;
-   setSnap(next);setDraft(next.config);
-  }catch(e){setError(errorText(e));}finally{working.current=false;setBusy(false);}
+ const edit=async(action:Edit):Promise<boolean>=>{
+  if(working.current||!active.current)return false;
+  working.current=true;generation.current++;setBusy(true);setError('');
+  try{
+   const raw=action.op==='enabled'&&action.value===false?await native.stop():await native.edit(JSON.stringify(action));
+   const next=JSON.parse(raw) as Snapshot;
+   if(active.current)setSnap(next);
+   return true;
+  }catch(e){if(active.current)setError(errorText(e));return false;}
+  finally{working.current=false;if(active.current){setBusy(false);void refresh();}}
  };
- if(!draft||!snap)return <PageScroll>{error?<><ErrorText text={error}/><Action title="Retry" onPress={()=>void refresh(true)}/></>:<Loading/>}</PageScroll>;
- const label=(pkg:string)=>apps.find(a=>a.packageName===pkg)?.label??pkg;
- const patch=(pkg:string,change:Partial<Profile>)=>setDraft(old=>old?{...old,profiles:old.profiles.map(x=>x.pkg===pkg?{...x,...change}:x)}:old);
- const config=(change:Partial<Config>)=>setDraft(old=>old?{...old,...change}:old);
- const changed=JSON.stringify(draft)!==JSON.stringify(snap.config);
- const setEnabled=(enabled:boolean)=>{
-  if(!enabled){void save({...draft,enabled:false},true);return;}
-  showDialog('Enable Frame Interpolation & Super Resolution?','Experimental native graphics requests may be ignored, affect battery life, heat or visual stability. QTools measures app-layer FPS, not final interpolated output. The selected privilege provider must be authorized.',[
-   {text:'Cancel',style:'cancel'},{text:'Enable',onPress:()=>void save({...draft,enabled:true})}
+ return {snap,apps,busy,error,refresh,edit,label:(pkg:string)=>apps.find(a=>a.packageName===pkg)?.label??pkg};
+}
+type FrameState=ReturnType<typeof useFrame>;
+function Waiting({f}:{f:FrameState}){
+ return <PageScroll>{f.error?<><ErrorText text={f.error}/><Action title="Retry" onPress={()=>void f.refresh()}/></>:<Loading/>}</PageScroll>;
+}
+function Saved({busy}:{busy:boolean}){
+ return <Copy muted style={{fontSize:12,textAlign:'center'}}>{busy?'Saving changes…':'Changes saved automatically'}</Copy>;
+}
+function Remove({f,pkg,after}:{f:FrameState;pkg:string;after?:()=>void}){
+ const {showDialog}=useUI();
+ const confirm=()=>showDialog('Remove application?','Its FI and SR requests will be restored automatically. Other profiles and the master switch stay unchanged.',[
+  {text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:async()=>{if(await f.edit({op:'remove',pkg}))after?.();}}
+ ]);
+ return <ToolIcon icon="trash" label={'Remove '+f.label(pkg)} danger disabled={f.busy} onPress={confirm}/>;
+}
+
+export function FrameEnginePage({navigation}:NativeStackScreenProps<Routes,'FrameEngine'>){
+ const f=useFrame(true),{p,showDialog}=useUI(),[picker,setPicker]=useState(false);
+ if(!f.snap)return <Waiting f={f}/>;
+ const s=f.snap,c=s.config;
+ const enable=(value:boolean)=>{
+  if(!value){void f.edit({op:'enabled',value:false});return;}
+  showDialog('Enable native graphics enhancements?','Experimental requests may be ignored or increase heat and power use. QTools measures app-layer FPS, not final interpolated output. Authorized shell access is required.',[
+   {text:'Cancel',style:'cancel'},{text:'Enable',onPress:()=>void f.edit({op:'enabled',value:true})}
   ]);
  };
- const setThermal=(enabled:boolean)=>{
-  if(enabled){config({thermal:true});return;}
-  showDialog('Disable thermal protection?','Graphics enhancement may increase heat and power consumption. Android and firmware protections remain unchanged, but Frame Interpolation & Super Resolution will no longer pause based on battery temperature.',[
-   {text:'Cancel',style:'cancel'},{text:'Disable',style:'destructive',onPress:()=>config({thermal:false})}
-  ]);
- };
- const editTemp=(key:'hot'|'cool',delta:number)=>{
-  if(key==='hot'){const hot=Math.max(380,Math.min(450,draft.hot+delta));config({hot,cool:Math.min(draft.cool,hot-10)});}
-  else config({cool:Math.max(300,Math.min(draft.hot-10,draft.cool+delta))});
- };
- const state=snap.status;
  return <PageScroll>
-  <ScreenContext icon="layers">Experimental OriginOS frame interpolation and super resolution for manually selected user apps and games.</ScreenContext>
-  <Surface style={{gap:10}}>
-   <Row title="Frame Interpolation & Super Resolution" subtitle={snap.config.enabled?'Enabled · follows foreground profile':'Disabled'} tail={<ThemedSwitch accessibilityLabel="Frame Interpolation & Super Resolution" value={snap.config.enabled} disabled={busy} onValueChange={setEnabled}/>}/>
-   <Divider/><Copy style={{color:state.state==='requested'?p.good:state.state==='error'||state.state==='conflict'||state.state==='recovery'?p.warning:p.muted,fontWeight:'600'}}>{state.state.replace(/_/g,' ')}</Copy>
-   <Copy muted>{state.message||'No active request'}</Copy>
-   <Copy muted>Provider: {snap.provider==='daemon'?'QTools Domain':'Shizuku'}{snap.pending?' · recovery tracked':''}</Copy>
-   {snap.config.enabled||snap.pending?<Action title="Stop / restore settings" disabled={busy} onPress={()=>void save({...draft,enabled:false},true)}/>:null}
+  <Surface style={{gap:12}}>
+   <Row title="Frame Interpolation & Super Resolution" tail={<ThemedSwitch accessibilityLabel="Frame Interpolation & Super Resolution" value={c.enabled} disabled={f.busy} onValueChange={enable}/>}/>
+   <View style={{flexDirection:'row',alignItems:'center',gap:7}}><View style={{height:7,width:7,borderRadius:4,backgroundColor:s.status.state==='requested'&&c.enabled?p.good:s.status.state==='conflict'||s.status.state==='error'?p.warning:p.muted}}/><Copy style={{fontSize:13,fontWeight:'600'}}>{statusLabel(s)}</Copy></View>
+   <Divider/><View style={{flexDirection:'row',gap:14}}><View style={{flex:1,gap:4}}><Copy muted style={{fontSize:12}}>Access</Copy><Copy>{provider(s)}</Copy></View><View style={{flex:1,gap:4}}><Copy muted style={{fontSize:12}}>Battery temperature</Copy><Copy>{temperature(s.status.temperature)}</Copy></View></View>
+   {!c.enabled&&s.pending?<Action title="Retry restoration" disabled={f.busy} onPress={()=>void f.edit({op:'enabled',value:false})}/>:null}
   </Surface>
-  <Section>Application profiles</Section>
-  {draft.profiles.length===0?<Surface><Copy muted>No applications added. Select an installed user app or game.</Copy></Surface>:null}
-  {draft.profiles.map(a=><Surface key={a.pkg} style={{gap:10}}>
-   <Row title={label(a.pkg)} subtitle={a.pkg} onPress={()=>setExpanded(expanded===a.pkg?null:a.pkg)} tail={<GameIcon pkg={a.pkg} label={label(a.pkg)} size={36}/>}/>
-   <Copy muted>{a.fg?a.source+' → '+a.target+' FPS request':'FG off'} · {a.sr?'SR on':'SR off'}</Copy>
-   {expanded===a.pkg?<><Divider/>
-    <Row title="Frame Interpolation" tail={<ThemedSwitch accessibilityLabel={'Frame Interpolation '+label(a.pkg)} value={a.fg} disabled={busy} onValueChange={fg=>patch(a.pkg,{fg})}/>}/>
-    {a.fg?<><Copy muted>Source → target FPS</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
-     {ratios.map(([source,target])=><Chip key={source+':'+target} title={source+' → '+target} active={a.source===source&&a.target===target} onPress={()=>{if(!busy)patch(a.pkg,{source,target,backend:'SOLCUBE'});}}/>)}
-    </View><Copy muted>{a.backend==='NATIVE_106'?'Observed BGMI native request':known(a)?'Device preset; output unverified':'Experimental ratio; hardware support unverified'}</Copy>
-    {a.pkg==='com.pubg.imobile'&&a.source===72&&a.target===144?<Row title="Native mode 106" subtitle="Observed on I2405 · experimental" tail={<ThemedSwitch accessibilityLabel="Native mode 106" value={a.backend==='NATIVE_106'} disabled={busy} onValueChange={v=>patch(a.pkg,{backend:v?'NATIVE_106':'SOLCUBE'})}/>}/>:null}</>:null}
-    <Divider/><Row title="Super Resolution" subtitle="Global vendor switch follows this foreground app" tail={<ThemedSwitch accessibilityLabel={'Super Resolution '+label(a.pkg)} value={a.sr} disabled={busy} onValueChange={sr=>patch(a.pkg,{sr})}/>}/>
-    <Action title="Remove profile" disabled={busy} onPress={()=>{config({profiles:draft.profiles.filter(x=>x.pkg!==a.pkg)});setExpanded(null);}}/>
-   </>:null}
-  </Surface>)}
-  <Action title="Add application" icon="plus" disabled={busy||draft.profiles.length>=100} onPress={()=>setPicker(true)}/>
-  <ToolAppPicker visible={picker} apps={apps.filter(a=>!draft.profiles.some(x=>x.pkg===a.packageName))} onClose={()=>setPicker(false)} onPick={a=>{config({profiles:[...draft.profiles,{pkg:a.packageName,fg:true,sr:false,source:60,target:120,backend:'SOLCUBE'}]});setExpanded(a.packageName);setPicker(false);}}/>
+  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Section>Applications</Section><Copy muted>{c.profiles.length} added</Copy></View>
+  <Surface style={{gap:8}}>
+   {c.profiles.length===0?<Copy muted>No applications added. Select an installed user app or game.</Copy>:c.profiles.map((a,i)=><React.Fragment key={a.pkg}>
+    {i>0?<Divider/>:null}<View style={{flexDirection:'row',alignItems:'center',gap:10}}>
+     <GameIcon pkg={a.pkg} label={f.label(a.pkg)} size={44}/>
+     <View style={{flex:1,minWidth:0}}><Row title={f.label(a.pkg)} subtitle={summary(a)} onPress={()=>navigation.navigate('FrameProfile',{pkg:a.pkg})}/></View>
+     <Remove f={f} pkg={a.pkg}/>
+    </View>
+   </React.Fragment>)}
+  </Surface>
+  <Action title="Add application" icon="plus" disabled={f.busy||c.profiles.length>=100} onPress={()=>setPicker(true)}/>
+  <ToolAppPicker visible={picker} apps={f.apps.filter(a=>!c.profiles.some(x=>x.pkg===a.packageName))} onClose={()=>setPicker(false)} onPick={a=>{setPicker(false);void f.edit({op:'add',pkg:a.packageName}).then(ok=>{if(ok)navigation.navigate('FrameProfile',{pkg:a.packageName});});}}/>
   <Section>Preferences</Section>
-  <Surface style={{gap:8}}>
-   <Row title="Thermal protection" subtitle="Battery temperature; pauses both effects" tail={<ThemedSwitch accessibilityLabel="Thermal protection" value={draft.thermal} disabled={busy} onValueChange={setThermal}/>}/>
-   {draft.thermal?<>{(['hot','cool'] as const).map(key=><View key={key} style={{gap:6}}>
-    <Copy muted>{key==='hot'?'Pause':'Resume'} at {(draft[key]/10).toFixed(1)}°C</Copy>
-    <View style={{flexDirection:'row',gap:8}}><Action title="−1°C" disabled={busy} onPress={()=>editTemp(key,-10)}/><Action title="+1°C" disabled={busy} onPress={()=>editTemp(key,10)}/></View>
-   </View>)}</>:null}
-   <Divider/><Row title="Resume after reboot" subtitle="Waits for the selected privilege provider" tail={<ThemedSwitch accessibilityLabel="Resume after reboot" value={draft.boot} disabled={busy} onValueChange={boot=>config({boot})}/>}/>
+  <Surface>
+   <Row title="Thermal protection" icon="thermal" subtitle={c.thermal?'Pause '+c.hot/10+'°C · Resume '+c.cool/10+'°C':'Disabled'} onPress={()=>navigation.navigate('FrameThermal')}/>
+   <Divider/><Row title="Resume after reboot" icon="refresh" subtitle="Waits for authorized access" tail={<ThemedSwitch accessibilityLabel="Resume after reboot" value={c.boot} disabled={f.busy} onValueChange={value=>void f.edit({op:'boot',value})}/>}/>
+   <Divider/><Row title="Diagnostics" icon="FPS" subtitle="Engine status and requests" onPress={()=>navigation.navigate('FrameDiagnostics')}/>
   </Surface>
-  <Action title={changed?'Save profiles and preferences':'Saved'} primary disabled={!changed||busy} onPress={()=>void save(draft)}/>
-  <ErrorText text={error}/>
-  <Section>Diagnostics</Section>
-  <Surface style={{gap:8}}>
-   <Row title="Foreground app" subtitle={state.package?label(state.package):'—'}/>
-   <Row title="Process ID" subtitle={state.pid==null?'—':String(state.pid)}/>
-   <Row title="Battery temperature" subtitle={state.temperature==null?'Unavailable':(state.temperature/10).toFixed(1)+'°C'}/>
-   <Row title="Settings transport" subtitle={state.transport??'Not connected'}/>
-   {Object.entries(state.requests??{}).map(([key,value])=><View key={key} style={{gap:3}}><Copy muted>{key}</Copy><Copy>{value??'Absent'}</Copy></View>)}
-   <Row title="Vendor reset recoveries" subtitle={String(state.repairs??0)}/>
-   {state.lastFailure?<><Divider/><Copy style={{fontWeight:"600"}}>Last request failure</Copy><Copy>{state.lastFailure}</Copy></>:null}
-   {state.lastRequest?.package?<><Divider/><Copy style={{fontWeight:'600'}}>Last verified request (historical)</Copy>
-    <Copy muted>{label(state.lastRequest.package)} · PID {state.lastRequest.pid??'—'} · {state.lastRequest.at?new Date(state.lastRequest.at).toLocaleTimeString():'—'}</Copy>
-    {Object.entries(state.lastRequest.requests??{}).map(([key,value])=><View key={key} style={{gap:3}}><Copy muted>{key}</Copy><Copy>{value??'Absent'}</Copy></View>)}
-   </>:null}
-   <Divider/><Copy muted>Readback confirms only stored vendor requests. Actual generated frames and super-resolution output are unverified. QTools FPS remains app-layer FPS.</Copy>
+  <ErrorText text={f.error}/><Saved busy={f.busy}/>
+  <Copy muted style={{textAlign:'center',fontSize:12}}>Experimental · Native OriginOS enhancements</Copy>
+ </PageScroll>;
+}
+function Presets({f,a,items}:{f:FrameState;a:Profile;items:readonly (readonly [number,number])[]}){
+ const {p,tap}=useUI();
+ return <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(([source,target])=>{
+  const selected=a.source===source&&a.target===target;
+  return <Pressable key={source+':'+target} accessibilityRole="radio" accessibilityState={{checked:selected,disabled:f.busy}} disabled={f.busy} onPress={()=>{tap();void f.edit({op:'preset',pkg:a.pkg,source,target});}} style={{width:'48%',minHeight:48,alignItems:'center',justifyContent:'center',borderRadius:10,backgroundColor:selected?p.accent:p.raised,borderWidth:1,borderColor:selected?p.accent:p.line,opacity:f.busy ? .65 : 1}}><Copy style={{fontWeight:'600',color:selected?p.onAccent:p.ink}}>{source} → {target} FPS</Copy></Pressable>;
+ })}</View>;
+}
+export function FrameProfilePage({route,navigation}:NativeStackScreenProps<Routes,'FrameProfile'>){
+ const f=useFrame(true),{p,showDialog}=useUI();
+ if(!f.snap)return <Waiting f={f}/>;
+ const a=f.snap.config.profiles.find(x=>x.pkg===route.params.pkg);
+ if(!a)return <PageScroll><Copy muted>This profile has been removed.</Copy><Action title="Back to applications" onPress={()=>navigation.goBack()}/></PageScroll>;
+ return <PageScroll>
+  <View style={{alignItems:'center',padding:12,gap:8}}><GameIcon pkg={a.pkg} label={f.label(a.pkg)} size={72}/><Copy style={{fontSize:21,fontWeight:'600',textAlign:'center'}}>{f.label(a.pkg)}</Copy><Copy muted style={{textAlign:'center',fontSize:12}}>{a.pkg}</Copy></View>
+  <Surface>
+   <Row title="Frame Interpolation" subtitle="Native frame interpolation" tail={<ThemedSwitch accessibilityLabel="Frame Interpolation" value={a.fg} disabled={f.busy} onValueChange={value=>void f.edit({op:'fi',pkg:a.pkg,value})}/>}/>
+   {a.fg?<><Divider/><Section>Device presets</Section><Presets f={f} a={a} items={devicePresets}/><Section>Experimental presets</Section><Presets f={f} a={a} items={experimentalPresets}/><Copy muted style={{fontSize:12}}>Requested output: {a.target} FPS. Presets are not guaranteed by device or firmware.</Copy></>:null}
   </Surface>
+  <Surface><Row title="Super Resolution" subtitle="Native image enhancement" tail={<ThemedSwitch accessibilityLabel="Super Resolution" value={a.sr} disabled={f.busy} onValueChange={value=>void f.edit({op:'sr',pkg:a.pkg,value})}/>}/></Surface>
+  <Pressable accessibilityRole="button" disabled={f.busy} onPress={()=>showDialog('Remove application?','The profile and its enhancements will be removed. Other profiles remain enabled.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:async()=>{if(await f.edit({op:'remove',pkg:a.pkg}))navigation.goBack();}}])} style={{minHeight:48,backgroundColor:p.surface,borderRadius:12,justifyContent:'center',alignItems:'center',opacity:f.busy ? .5 : 1}}><Copy style={{color:p.danger,fontWeight:'600'}}>Remove application</Copy></Pressable>
+  <ErrorText text={f.error}/><Saved busy={f.busy}/>
+ </PageScroll>;
+}
+/** Accessible tap-to-adjust stepped temperature track. A single tap commits once. */
+function TempTrack({label,value,min,max,busy,onChange}:{label:string;value:number;min:number;max:number;busy:boolean;onChange:(v:number)=>void}){
+ const {p,tap}=useUI(),width=useRef(1);
+ const update=(v:number)=>{const n=Math.max(min,Math.min(max,Math.round(v/10)*10));if(!busy&&n!==value){tap();onChange(n);}};
+ const fraction=max===min?1:Math.max(0,Math.min(1,(value-min)/(max-min)));
+ return <View style={{gap:8}}>
+  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy>{label}</Copy><Copy style={{fontSize:18,fontWeight:'600'}}>{value/10}°C</Copy></View>
+  <Pressable accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{min:min/10,max:max/10,now:value/10,text:value/10+' degrees Celsius'}} accessibilityState={{disabled:busy}} accessibilityActions={[{name:'increment'},{name:'decrement'}]} onAccessibilityAction={e=>update(value+(e.nativeEvent.actionName==='increment'?10:-10))} disabled={busy} onLayout={e=>{width.current=Math.max(1,e.nativeEvent.layout.width);}} onPress={e=>update(min+(max-min)*e.nativeEvent.locationX/width.current)} style={{minHeight:48,justifyContent:'center'}}>
+   <View pointerEvents="none" style={{height:6,borderRadius:3,backgroundColor:p.line}}><View style={{width:(fraction*100)+'%' as `${number}%`,height:6,borderRadius:3,backgroundColor:p.accent}}/><View style={{position:'absolute',left:(fraction*100)+'%' as `${number}%`,marginLeft:-9,top:-6,width:18,height:18,borderRadius:9,backgroundColor:p.accent}}/></View>
+  </Pressable>
+  <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><ToolIcon icon="down" label={'Decrease '+label} disabled={busy||value<=min} onPress={()=>update(value-10)}/><Copy muted style={{fontSize:12}}>{min/10}–{max/10}°C</Copy><ToolIcon icon="up" label={'Increase '+label} disabled={busy||value>=max} onPress={()=>update(value+10)}/></View>
+ </View>;
+}
+export function FrameThermalPage(){
+ const f=useFrame(),{showDialog}=useUI();
+ if(!f.snap)return <Waiting f={f}/>;
+ const c=f.snap.config;
+ const toggle=(value:boolean)=>{
+  if(value){void f.edit({op:'thermal',value});return;}
+  showDialog('Disable thermal protection?','FI & SR will no longer pause based on battery temperature. Android and firmware protections are unchanged.',[{text:'Cancel',style:'cancel'},{text:'Disable',style:'destructive',onPress:()=>void f.edit({op:'thermal',value:false})}]);
+ };
+ return <PageScroll><Surface>
+  <Row title="Thermal protection" subtitle="Automatic enhancement control" tail={<ThemedSwitch accessibilityLabel="Thermal protection" value={c.thermal} disabled={f.busy} onValueChange={toggle}/>}/>
+  <Divider/><Copy muted>Current battery temperature</Copy><Copy style={{fontSize:26,fontWeight:'600'}}>{temperature(f.snap.status.temperature)}</Copy>
+  {c.thermal?<><Divider/><TempTrack label="Pause temperature" value={c.hot} min={380} max={450} busy={f.busy} onChange={value=>void f.edit({op:'hot',value})}/><TempTrack label="Resume temperature" value={c.cool} min={300} max={c.hot-10} busy={f.busy} onChange={value=>void f.edit({op:'cool',value})}/><Copy muted>FI and SR pause at {c.hot/10}°C and resume at {c.cool/10}°C. Unavailable temperature also pauses requests.</Copy></>:<Copy muted>Temperature-based pausing is disabled.</Copy>}
+ </Surface><ErrorText text={f.error}/><Saved busy={f.busy}/></PageScroll>;
+}
+function Values({values}:{values:Record<string,string|null>}){
+ const {p}=useUI();
+ return <>{Object.entries(values).map(([key,value],i)=><React.Fragment key={key}>{i>0?<Divider/>:null}<Copy muted style={{fontSize:12}}>{key}</Copy><Text selectable style={{fontSize:13,color:p.ink}}>{value??'Absent'}</Text></React.Fragment>)}</>;
+}
+export function FrameDiagnosticsPage(){
+ const f=useFrame(true),{p}=useUI(),[copyError,setCopyError]=useState('');
+ if(!f.snap)return <Waiting f={f}/>;
+ const s=f.snap,state=s.status,a=s.config.profiles.find(x=>x.pkg===state.package);
+ const copy=async()=>{try{setCopyError('');await NativeModules.QToolsUtilities.copyText(JSON.stringify({provider:provider(s),enabled:s.config.enabled,pending:s.pending,status:state},null,2));ToastAndroid.show('Diagnostics copied',ToastAndroid.SHORT);}catch(e){setCopyError(errorText(e));}};
+ return <PageScroll>
+  <Surface>
+   <Row title="Engine status" tail={<Copy style={{color:state.state==='requested'?p.good:p.muted,fontSize:13}}>{statusLabel(s)}</Copy>}/>
+   <Divider/><Row title="Application" subtitle={state.package?f.label(state.package):'—'}/><Row title="Process ID" subtitle={state.pid==null?'—':String(state.pid)}/>
+   <Row title="Access" subtitle={provider(s)}/><Row title="Settings transport" subtitle={state.transport??'Not connected'}/>
+   <Row title="Frame Interpolation" subtitle={a?.fg?a.source+' → '+a.target+' FPS request':'—'}/><Row title="Super Resolution" subtitle={a?.sr?'Configured':'—'}/>
+   <Row title="Battery temperature" subtitle={temperature(state.temperature)}/><Row title="Automatic recoveries" subtitle={String(state.repairs??0)}/>
+   {state.message?<Copy muted>{state.message}</Copy>:null}{state.lastFailure?<><Divider/><Copy style={{fontWeight:'600'}}>Last request failure</Copy><Copy>{state.lastFailure}</Copy></>:null}
+  </Surface>
+  <Section>Vendor requests</Section><Surface>{Object.keys(state.requests??{}).length?<Values values={state.requests??{}}/>:<Copy muted>No active request readbacks.</Copy>}</Surface>
+  {state.lastRequest?.package?<><Section>Last verified request (historical)</Section><Surface><Copy muted>{f.label(state.lastRequest.package)} · PID {state.lastRequest.pid??'—'} · {state.lastRequest.at?new Date(state.lastRequest.at).toLocaleTimeString():'—'}</Copy><Values values={state.lastRequest.requests??{}}/></Surface></>:null}
+  <Action title="Copy diagnostics" icon="copy" onPress={()=>void copy()}/><ErrorText text={copyError||f.error}/>
+  <Copy muted>Readback confirms stored vendor requests only. Actual generated frames and super-resolution output are unverified. QTools FPS remains app-layer FPS.</Copy>
  </PageScroll>;
 }

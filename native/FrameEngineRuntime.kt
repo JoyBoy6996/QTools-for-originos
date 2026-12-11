@@ -18,6 +18,9 @@ internal object FrameEngineRuntime {
         check(prefs(c).edit().putString("config",cfg.json().toString())
             .putBoolean("pending",cfg.enabled||pending(c)).commit()){"Could not save Frame Interpolation & Super Resolution configuration"}
     }
+    @Synchronized fun edit(c:Context,transform:(FrameEngineConfig)->FrameEngineConfig){
+        save(c,transform(config(c)))
+    }
     @Synchronized fun stop(c:Context){save(c,config(c).copy(enabled=false))}
     @Synchronized fun settled(c:Context){
         if(!config(c).enabled)check(prefs(c).edit().putBoolean("pending",false).commit()){"Could not clear recovery marker"}
