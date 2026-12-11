@@ -48,10 +48,17 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
         val values=raw.optJSONObject("values")?:return
         for(k in listOf("ramTotal","storageTotal","batteryCycles","batteryFullMah","batteryDesignMah","batteryHealthPercent","ramType","storageTechnology","storageModel"))if(!metadata.has(k)&&!values.isNull(k))metadata.put(k,values.get(k))
         val sources=raw.optJSONObject("sources")?:JSONObject()
-        val m=linkedMapOf<String,Double>();val provenance=linkedMapOf<String,String>()
+        val times=raw.optJSONObject("fieldSampledAt")
+        val buckets=TreeMap<Long,MutableMap<String,Double>>()
+        val provenance=mutableMapOf<String,String>()
         fun add(key:String,value:Double?,source:String){
             val period=period(key)
-            if(value!=null&&value.isFinite()&&kotlin.math.abs(value)<=9e15&&at-(lastQueued[key]?:Long.MIN_VALUE/2)>=period*0.85){m[key]=value;provenance[key]=source.take(100);lastQueued[key]=at}
+            val sampled=times?.optLong(key,at)?:at
+            if(sampled<start||sampled>at)return
+            if(value!=null&&value.isFinite()&&kotlin.math.abs(value)<=9e15&&sampled-(lastQueued[key]?:Long.MIN_VALUE/2)>=period*0.85){
+                buckets.getOrPut(sampled){linkedMapOf()}[key]=value
+                provenance[key]=source.take(100);lastQueued[key]=sampled
+            }
         }
         for(key in listOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","batteryPercent","batteryC","batteryMa","batteryVoltage","batteryPowerW","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")){
             add(key,values.optDouble(key,Double.NaN).takeIf { it.isFinite() },sources.optString(key,"Unknown"))
@@ -69,10 +76,11 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
                 add("core"+n+"Limit",core.optDouble("scalingMaxMHz",Double.NaN),"Scaling policy maximum")
             }
         }
-        if(m.isEmpty())return
-        val s=Sample(at-start,m,provenance)
-        if(s.at<=watermark)accept(s)
-        else if(pending.size<32)pending.addLast(s) else dropped++
+        for((sampled,valuesAt) in buckets){
+            val s=Sample(sampled-start,valuesAt,provenance.filterKeys{it in valuesAt})
+            if(s.at<=watermark)accept(s)
+            else if(pending.size<32)pending.addLast(s) else dropped++
+        }
     }
     @Synchronized fun advance(recordId:String,elapsed:Long,terminal:Boolean,foreground:String=""){
         if(id==recordId&&active&&foreground.isNotBlank()&&foreground!=lastApp){

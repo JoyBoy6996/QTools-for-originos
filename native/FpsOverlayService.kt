@@ -77,6 +77,11 @@ class FpsOverlayService : Service() {
     private var startX = 0
     private var startY = 0
     private val prefs by lazy { getSharedPreferences("qtools_overlay", MODE_PRIVATE) }
+    private val checkpointRender=Runnable{if(!stopping&&token!=0L)safeRender()}
+    private val checkpointObserver:()->Unit={
+        handler.removeCallbacks(checkpointRender)
+        handler.post(checkpointRender)
+    }
     private val tick = object : Runnable {
         override fun run() {
             if (!stopping) {
@@ -92,6 +97,7 @@ class FpsOverlayService : Service() {
         // only when the user has granted permission and the overlay is needed.
         notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "QTools monitoring", NotificationManager.IMPORTANCE_LOW))
+        OverlayRuntime.subscribe(checkpointObserver)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -150,6 +156,7 @@ class FpsOverlayService : Service() {
             terminate(true)
             return START_NOT_STICKY
         }
+        handler.removeCallbacks(checkpointRender)
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
@@ -401,6 +408,7 @@ class FpsOverlayService : Service() {
     private fun terminate(stopMonitor: Boolean) {
         if (stopping) return
         stopping = true
+        handler.removeCallbacks(checkpointRender)
         handler.removeCallbacks(tick)
         cancelMenu()
         removeWidget()
@@ -415,6 +423,8 @@ class FpsOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        OverlayRuntime.unsubscribe(checkpointObserver)
+        handler.removeCallbacks(checkpointRender)
         handler.removeCallbacks(tick)
         cancelMenu()
         removeWidget()

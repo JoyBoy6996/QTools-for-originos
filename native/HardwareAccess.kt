@@ -17,7 +17,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
     private val direct=HardwareProbe(SystemClock::elapsedRealtime,"Direct")
     private val main=Handler(Looper.getMainLooper())
     private val args=Shizuku.UserServiceArgs(ComponentName(context.packageName,HardwareService::class.java.name))
-        .tag("qtools_hardware").processNameSuffix("hardware").daemon(false).version(2)
+        .tag("qtools_hardware").processNameSuffix("hardware").daemon(false).version(3)
     @Volatile private var remote:IHardwareService?=null
     @Volatile private var state="Not connected"
     @Volatile private var closed=false
@@ -110,25 +110,40 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
     }
     private var batchRetryAt=0L
     private var batchProvider:Boolean?=null
+    private var batchLegacy=false
+    private var legacyCursor=0
+    private val directRetryAt=mutableMapOf<String,Long>()
     // Only the metrics worker calls this method.
     fun recordingSnapshots(groups:List<String>):List<JSONObject?> {
         val shellGroups=groups.filter{it in setOf("processor","memory","storage","battery")}
         val daemon=DaemonProvider.selected(context)
-        if(batchProvider!=daemon){batchProvider=daemon;batchRetryAt=0L}
+        if(batchProvider!=daemon){batchProvider=daemon;batchRetryAt=0L;batchLegacy=false;legacyCursor=0;directRetryAt.clear()}
         val now=SystemClock.elapsedRealtime()
         var batch:JSONObject?=null
         if(shellGroups.isNotEmpty()&&now>=batchRetryAt){
             try{
                 if(daemon){
                     main.post{release()}
-                    batch=JSONObject(DaemonClient(context).call("hardware.batch",JSONObject().put("groups",JSONArray(shellGroups)),4000))
+                    val client=DaemonClient(context)
+                    if(batchLegacy){
+                        // Explicitly unsupported batch protocol: one legacy request per
+                        // cycle, never fan out after a timeout or disconnected daemon.
+                        val order=listOf("processor","battery","memory","storage")
+                        val group=(0 until order.size).map{order[(legacyCursor+it)%order.size]}
+                            .first{it in shellGroups}
+                        legacyCursor=(order.indexOf(group)+1)%order.size
+                        batch=JSONObject().put(group,JSONObject(client.call("hardware",JSONObject().put("group",group).put("skipGpu",false),4000)))
+                    }else batch=JSONObject(client.call("hardware.batch",JSONObject().put("groups",JSONArray(shellGroups)),4000))
                 }else if(authorized()){
                     touch()
                     remote?.takeIf{it.asBinder().isBinderAlive}?.let{batch=JSONObject(it.snapshotBatch(shellGroups.toTypedArray()))}
                 }
-            }catch(_:Exception){batchRetryAt=SystemClock.elapsedRealtime()+30000}
+            }catch(e:Exception){
+                if(daemon&&!batchLegacy&&e.message=="Unsupported protocol or operation")batchLegacy=true
+                else batchRetryAt=SystemClock.elapsedRealtime()+30000
+            }
         }
-        return groups.map{group->try{snapshot(group,batch?.optJSONObject(group))}catch(_:Exception){null}}
+        return groups.map{group->try{snapshot(group,batch?.optJSONObject(group),true)}catch(_:Exception){null}}
     }
     private fun missingRecordingFields(group:String,values:JSONObject):Boolean {
         val fields=when(group){
@@ -139,20 +154,23 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
             else->emptyList()
         }
         val cores=values.optJSONArray("cores")
-        return fields.any{values.isNull(it)}||(group=="processor"&&(cores==null||(0 until cores.length()).any{i->
+        return fields.any{values.isNull(it)}||(group=="processor"&&(cores==null||cores.length()==0||(0 until cores.length()).any{i->
             val c=cores.getJSONObject(i);c.opt("online")!=false&&(c.isNull("mhz")||c.isNull("usage")||c.isNull("scalingMaxMHz"))
         }))
     }
-    fun snapshot(group:String,recordingShell:JSONObject?=null):JSONObject {
+    fun snapshot(group:String,recordingShell:JSONObject?=null,recording:Boolean=false):JSONObject {
         require(group in setOf("processor","memory","storage","battery","display","network"))
         val now=SystemClock.elapsedRealtime()
         val interval=when(group){"processor"->2000L;"storage"->5000L;else->1000L}
         val cached=publicCache[group]
         val publicMetrics=if(cached==null||now-cached.first>=interval){
-            api.snapshot(false,group=="battery",group=="network",group).also { publicCache[group]=now to it }
+            api.snapshot(false,group=="battery",group=="network",group).also { publicCache[group]=SystemClock.elapsedRealtime() to it }
         }else cached.second
         val result=recordingShell?:direct.collect(group)
         val values=result.getJSONObject("values");val sources=result.getJSONObject("sources");val statuses=result.getJSONObject("status")
+        val times=result.optJSONObject("fieldSampledAt")?:JSONObject().also{result.put("fieldSampledAt",it)}
+        PerformanceSampleTimes.fillMissing(times,values,result.optLong("sampledAt",SystemClock.elapsedRealtime()))
+        val publicAt=publicCache[group]?.first?:now
         val fields=when(group) {
             "processor" -> listOf("soc","device","os")
             "memory" -> listOf("ramUsed","ramTotal","ramLow","ramThreshold")
@@ -163,14 +181,27 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         }
         for(key in fields){
             val item=publicMetrics.opt(key)
-            if(item!=null&&item!=JSONObject.NULL){values.put(key,item);sources.put(key,"Android API");statuses.remove(key)}
+            if(item!=null&&item!=JSONObject.NULL){
+                values.put(key,item);sources.put(key,"Android API");statuses.remove(key)
+                if(item is Number)times.put(key,publicAt)
+            }
             else if(values.isNull(key)){values.put(key,JSONObject.NULL);if(!statuses.has(key))statuses.put(key,"Not exposed or unreadable")}
         }
         // Keep direct-only vendor readings rather than fabricating missing metrics.
-        if(recordingShell!=null){
-            if(missingRecordingFields(group,values))merge(result,direct.collect(group))
-            return result.put("shell",if(DaemonProvider.selected(context))"QTools Daemon connected" else "Connected")
-                .put("sampledAt",recordingShell.optLong("sampledAt",SystemClock.elapsedRealtime()))
+        if(recording){
+            if(recordingShell!=null&&missingRecordingFields(group,values)&&now>=(directRetryAt[group]?:0L)){
+                val before=PerformanceSampleTimes.presentKeys(values)
+                val local=direct.collect(group)
+                merge(result,local)
+                val useful=PerformanceSampleTimes.mergeNew(times,before,values,local,local.optLong("sampledAt",SystemClock.elapsedRealtime()))
+                // Unsupported optional sensors do not force another full duplicate probe
+                // every second. Retry periodically, or continue if it supplies useful data.
+                directRetryAt[group]=if(useful)0L else SystemClock.elapsedRealtime()+5000L
+            }
+            val message=if(group in setOf("display","network"))"Direct readings sufficient"
+                else if(recordingShell==null)"Direct readings; privileged sample unavailable"
+                else if(DaemonProvider.selected(context))"QTools Daemon connected" else "Connected"
+            return result.put("shell",message).put("sampledAt",SystemClock.elapsedRealtime())
         }
         val cores=values.optJSONArray("cores")
         val missingCore=cores!=null&&(0 until cores.length()).any { i-> val c=cores.getJSONObject(i);c.opt("online")!=false&&(c.isNull("mhz")||c.isNull("usage")||c.isNull("maxMHz")||c.isNull("scalingMaxMHz")) }

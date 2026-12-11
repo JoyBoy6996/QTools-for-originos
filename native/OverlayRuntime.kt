@@ -12,21 +12,26 @@ internal object OverlayRuntime {
     @Volatile var reading: Reading? = null
         private set
     private var sequence = 0L
+    @Volatile private var observer:(()->Unit)?=null
+    @Synchronized fun subscribe(callback:()->Unit){observer=callback}
+    @Synchronized fun unsubscribe(callback:()->Unit){if(observer===callback)observer=null}
+    private fun changed(){try{observer?.invoke()}catch(_:Exception){/* UI cannot invalidate a monitor checkpoint. */}}
 
     @Synchronized fun begin(json: String, stop: (Long) -> Unit, record: (Long, Int) -> Unit): Long {
         val token = maxOf(++sequence, SystemClock.elapsedRealtimeNanos())
         sequence = token
         reading = Reading(token, json, SystemClock.elapsedRealtime(), stop, record)
+        changed()
         return token
     }
 
     @Synchronized fun publish(token: Long, json: String) {
         val old = reading ?: return
-        if (old.token == token) reading = old.copy(json = json, receivedMs = SystemClock.elapsedRealtime())
+        if (old.token == token){reading = old.copy(json = json, receivedMs = SystemClock.elapsedRealtime());changed()}
     }
 
     @Synchronized fun clear(token: Long) {
-        if (reading?.token == token) reading = null
+        if (reading?.token == token){reading = null;changed()}
     }
 
     fun requestStop(token: Long) {

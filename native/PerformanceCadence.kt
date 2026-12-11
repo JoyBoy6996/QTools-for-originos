@@ -4,6 +4,9 @@ package com.qtools.originos
 internal object PerformanceCadence {
     const val OVERLAY_MS=1000L
     const val CHECKPOINT_MS=1000L
+    const val FOREGROUND_MS=750L
+    const val FOREGROUND_DUMP_MS=1500L
+    const val FOREGROUND_FALLBACK_BUDGET_MS=300L
     // Retain the existing recovery bound; detailed FPS pages are incremental.
     const val HISTORY_MS=5000L
     const val NETWORK_MAX_GAP_MS=12000L

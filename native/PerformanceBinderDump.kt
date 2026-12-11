@@ -6,6 +6,7 @@ import android.os.Process
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Bounded, fixed-scope read-only Binder dumps. A wedged or incompatible route
  * is retired for the service lifetime; the caller retains the existing CLI.
@@ -28,12 +29,15 @@ internal class PerformanceBinderDump(private val service:String):AutoCloseable {
         return found
     }
     @Synchronized fun read(args:Array<out String>,valid:(String)->Boolean):String? {
-        if(retired)return null
+        if(retired||Thread.currentThread().isInterrupted)return null
         require(if(service=="activity")args.contentEquals(arrayOf("activities")) else
             args.contentEquals(arrayOf("--list"))||(args.size==2&&args[0]=="--latency"))
         try{
             val pipe=ParcelFileDescriptor.createPipe()
             val input=pipe[0];val output=pipe[1]
+            // Once the writer starts, only it may close its FD. Closing it from
+            // the caller during a timed-out Binder transaction risks FD reuse.
+            val writerClaim=AtomicBoolean(false)
             try{
                 val deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(1200)
                 val reading=reader.submit<String>{
@@ -50,18 +54,32 @@ internal class PerformanceBinderDump(private val service:String):AutoCloseable {
                     }
                 }
                 val writing=writer.submit {
-                    try{binder().dump(output.fileDescriptor,Array(args.size){args[it]})}
-                    finally{runCatching{output.close()}}
+                    if(writerClaim.compareAndSet(false,true)){
+                        try{binder().dump(output.fileDescriptor,Array(args.size){args[it]})}
+                        finally{runCatching{output.close()}}
+                    }
                 }
+                val wait=PerformanceDeadlineWait(deadline)
                 try{
-                    val raw=reading.get((deadline-System.nanoTime()).coerceAtLeast(1),TimeUnit.NANOSECONDS)
-                    writing.get((deadline-System.nanoTime()).coerceAtLeast(1),TimeUnit.NANOSECONDS)
+                    val raw=wait.await(reading)
+                    wait.await(writing)
+                    // A normal stop drains the in-flight operation before reuse.
+                    // Cancellation is not evidence of an incompatible Binder.
+                    if(wait.interrupted||Thread.currentThread().isInterrupted)return null
                     check(valid(raw)){"Unexpected Binder dump format"}
                     successes.incrementAndGet()
                     return raw
-                }finally{reading.cancel(true);writing.cancel(true)}
-            }finally{runCatching{input.close()};runCatching{output.close()}}
-        }catch(e:Exception){if(e is InterruptedException)Thread.currentThread().interrupt()}
+                }finally{
+                    reading.cancel(true);writing.cancel(true)
+                    wait.restoreInterrupt()
+                }
+            }finally{
+                runCatching{input.close()}
+                // If the writer was rejected or cancelled before starting, reclaim it.
+                if(writerClaim.compareAndSet(false,true))runCatching{output.close()}
+            }
+        }catch(e:InterruptedException){Thread.currentThread().interrupt();return null}
+        catch(_:Exception){}
         catch(_:LinkageError){}
         failures.incrementAndGet()
         close()

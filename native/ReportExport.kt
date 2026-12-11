@@ -26,6 +26,9 @@ internal object ReportExport {
                     fun row(vararg v:Any?){w.appendLine(v.joinToString(","){csv(it)})}
                     row("record_type","metric","start_ms","end_ms","average","minimum","maximum","count","value")
                     for(key in listOf("id","packageName","startedAt","updatedAt","recordingElapsedMs","observedMs","historyStatus","customName","note","average","minimum","maximum","minimumKind","low","frames","detailVersion","detailThrough","detailStoredThrough","detailLimitMs"))row("summary",key,null,null,null,null,null,null,item.opt(key))
+                    val transport=item.optJSONObject("transportDiagnostics")
+                    if(transport!=null)for(key in transport.keys())row("monitor_diagnostics",key,null,null,null,null,null,null,transport.opt(key))
+                    if(item.has("previousHistoryWriteMs"))row("monitor_diagnostics","previousHistoryWriteMs",null,null,null,null,null,null,item.opt("previousHistoryWriteMs"))
                     val stats=item.optJSONObject("frameStatistics")
                     if(stats!=null)for(k in stats.keys())row("frame_statistics",k,null,null,null,null,null,null,stats.opt(k))
                     val sampled=item.optJSONObject("sampleStatistics")

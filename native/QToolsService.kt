@@ -6,6 +6,7 @@ import org.json.JSONArray
 
 class QToolsService : IQToolsService.Stub() {
     private val runner = DumpRunner()
+    private val foregroundRunner=DumpRunner(PerformanceCadence.FOREGROUND_DUMP_MS,262144)
     private val surfaceBinder=PerformanceBinderDump("SurfaceFlinger")
     private val activityBinder=PerformanceBinderDump("activity")
     private val cliReads=java.util.concurrent.atomic.AtomicLong()
@@ -14,7 +15,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("cliReads",cliReads.get())
     @Volatile private var cpuStartMs = 0L
     @Volatile private var cpuEndMs: Long? = null
-    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, foregroundIntervalMs = 1250, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
+    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, foregroundIntervalMs = PerformanceCadence.FOREGROUND_MS, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
         val started = monitor.start(packageName)
@@ -38,11 +39,15 @@ class QToolsService : IQToolsService.Stub() {
     }
 
     private fun foregroundPackage(): String? {
+        val start=android.os.SystemClock.elapsedRealtime()
         val raw=activityBinder.read(arrayOf("activities"),PerformanceDumpPolicy::foreground)
             ?:run{
                 if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                // A slow failed direct probe must not be followed by another long
+                // probe in the same freshness window. Retry CLI next scheduled cycle.
+                if(android.os.SystemClock.elapsedRealtime()-start>PerformanceCadence.FOREGROUND_FALLBACK_BUDGET_MS)return null
                 cliReads.incrementAndGet()
-                runner.select(listOf("/system/bin/dumpsys","-t","3","activity","activities")){line->
+                foregroundRunner.select(listOf("/system/bin/dumpsys","-t","1","activity","activities")){line->
                     line.takeIf{it.contains("ResumedActivity")}
                 }
             }
@@ -121,7 +126,7 @@ class QToolsService : IQToolsService.Stub() {
         return runner.run(listOf("/system/bin/dumpsys", "-t", "3", "SurfaceFlinger") + args)
     }
 
-    internal fun closeForDaemon(){monitor.close();surfaceBinder.close();activityBinder.close();runner.close()}
+    internal fun closeForDaemon(){monitor.close();surfaceBinder.close();activityBinder.close();foregroundRunner.close();runner.close()}
     override fun destroy() {
         closeForDaemon()
         kotlin.system.exitProcess(0)

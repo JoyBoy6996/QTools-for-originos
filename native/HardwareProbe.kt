@@ -76,9 +76,15 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
                 else -> "Not exposed or unreadable"
             })
         }
-        fun json()=JSONObject().put("values",values).put("sources",sources).put("status",status)
+        val times=JSONObject()
+        fun json():JSONObject {
+            val at=clock()
+            PerformanceSampleTimes.fillMissing(times,values,at)
+            return JSONObject().put("values",values).put("sources",sources).put("status",status)
+                .put("fieldSampledAt",times).put("sampledAt",at)
+        }
     }
-    @Synchronized fun collect(group:String, fallbackThermals:List<HardwareMath.Thermal> = emptyList(), skipGpuUsage:Boolean=false): JSONObject {
+    @Synchronized fun collect(group:String, fallbackThermals:List<HardwareMath.Thermal> = emptyList(), skipGpuUsage:Boolean=false,fallbackAt:Long=0L): JSONObject {
         val r=Result()
         when(group) {
             "processor" -> processor(r,skipGpuUsage)
@@ -87,7 +93,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
             "display","network" -> Unit
             else -> error("Unknown hardware group")
         }
-        if(group=="processor" || group=="battery") thermals(r,fallbackThermals,group)
+        if(group=="processor" || group=="battery") thermals(r,fallbackThermals,group,fallbackAt)
         return r.json()
     }
     private fun processor(r:Result,skipGpuUsage:Boolean) {
@@ -108,6 +114,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
             lastCpu=counters;lastCpuAt=now
         }
         r.put("cpuUsage",cpuUsage["cpu"],listOf(countersPath),waiting=lastCpu.containsKey("cpu")&&cpuUsage["cpu"]==null,label="$source · /proc/stat")
+        if(cpuUsage["cpu"]!=null)r.times.put("cpuUsage",lastCpuAt)
         r.put("cpuCores",ids.size,label=if(present.isNotEmpty()||possible.isNotEmpty()||discovered.isNotEmpty()) "$source · CPU topology" else "$source · available processors")
         val cores=JSONArray()
         // Cache policy reads within one sample; shared policies must not be counted as separate physical clocks.
@@ -132,6 +139,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
                 .put("policy",policy?:JSONObject.NULL)
                 .put("source",chosen?.first?.let { "$source · "+if(it.endsWith("cpuinfo_cur_freq")) "hardware-reported" else "scaling driver" }?:JSONObject.NULL)
                 .put("status",if(isOnline==false) "Offline" else if(chosen!=null) "Live" else if(options.any { (deniedUntil[it]?:-1L)>now }) "Permission denied" else "Not exposed or unreadable")
+            if(!core.isNull("usage"))r.times.put("core"+id+"Usage",lastCpuAt)
             cores.put(core)
         }
         r.put("cores",cores)
@@ -152,7 +160,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
             r.put("gpuUsage",util?.second,listOf(pct,busy),label=util?.first?.let { "$source · "+it.substringAfterLast('/') })
         }
     }
-    private fun thermals(r:Result,fallback:List<HardwareMath.Thermal>,group:String) {
+    private fun thermals(r:Result,fallback:List<HardwareMath.Thermal>,group:String,fallbackAt:Long) {
         val now=clock()
         val old=lastThermal
         val sensors=if(old!=null&&now-old.at<1900) old.value else {
@@ -175,7 +183,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
         val all=JSONArray(sensors.toString())
         for(t in fallback) {
             val kind=when(t.type){0->"CPU";1->"GPU";2->"Battery";3->"Skin";else->"Other"}
-            all.put(JSONObject().put("name",t.name).put("kind",kind).put("c",t.c).put("source","Shizuku · thermal HAL"))
+            all.put(JSONObject().put("name",t.name).put("kind",kind).put("c",t.c).put("source","Shizuku · thermal HAL").put("sampledAt",fallbackAt.takeIf{it>0}?:now))
         }
         r.put("thermalSensors",all)
         fun maxTemp(kind:String)= (0 until all.length()).map { all.getJSONObject(it) }.filter { it.optString("kind")==kind }.maxByOrNull { it.optDouble("c") }
@@ -183,6 +191,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
             val v=maxTemp(kind)
             val paths=names("/sys/class/thermal").filter { it.matches(Regex("thermal_zone\\d+")) }.take(128).flatMap { listOf("/sys/class/thermal/$it/type","/sys/class/thermal/$it/temp") }
             r.put(key,v?.optDouble("c"),paths,label=v?.optString("source")?.let { "$it · hottest named $kind sensor" })
+            if(v!=null)r.times.put(key,v.optLong("sampledAt",lastThermal?.at?:now))
         }
     }
     private fun memory(r:Result,group:String) {

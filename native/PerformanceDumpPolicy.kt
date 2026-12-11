@@ -4,6 +4,7 @@ package com.qtools.originos
 internal object PerformanceDumpPolicy {
     private val errors=Regex("(?im)^\\s*(Permission Denial|Permission denied|SecurityException|Error:|Exception:|Can't find service)")
     fun latency(raw:String):Boolean {
+        if(errors.containsMatchIn(raw))return false
         val lines=raw.lineSequence().iterator()
         if(!lines.hasNext()||(lines.next().trim().toLongOrNull()?:0L)<=0L)return false
         while(lines.hasNext()){
@@ -12,7 +13,8 @@ internal object PerformanceDumpPolicy {
         }
         return false
     }
-    fun layerList(raw:String):Boolean=raw.isNotBlank()&&!errors.containsMatchIn(raw)
+    fun layerList(raw:String):Boolean=raw.isNotBlank()&&!errors.containsMatchIn(raw)&&
+        !raw.startsWith("Usage:",true)&&!raw.startsWith("Unknown option",true)
     // A locked screen or task transition can legitimately have no resumed app.
     fun foreground(raw:String):Boolean=!errors.containsMatchIn(raw)&&
         (raw.contains("ACTIVITY MANAGER ACTIVITIES",true)||raw.lineSequence().any{

@@ -132,7 +132,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qtools")
-        .version(15)
+        .version(16)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed && pending==null && OverlayRuntime.reading==null) return
@@ -358,6 +358,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     // Only the metrics worker touches this cache; Home reuses recent processor samples.
     private var processorSample:JSONObject?=null
     private var batterySample:JSONObject?=null
+    private val recordingHardwareCache=mutableMapOf<String,JSONObject>()
     private fun readHardware(group:String):JSONObject=hardware.snapshot(group).also{if(group=="processor")processorSample=it else if(group=="battery")batterySample=it}
     private val telemetry = SessionTelemetry(recordingCadence=true)
     private var telemetryTask: ScheduledFuture<*>? = null
@@ -392,6 +393,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                     for((group,raw) in groups.zip(results)){
                         if(telemetry.currentId()!=id)break
                         if(raw==null){telemetry.fail(id);continue}
+                        recordingHardwareCache[group]=raw
                         if(group=="processor")processorSample=raw
                         if(group=="battery")batterySample=raw
                         val sample=if(group=="battery")JSONObject(raw.toString()).also{
@@ -412,8 +414,15 @@ internal class QToolsRuntime private constructor(private val context: android.co
     fun hardwareDetails(group: String, promise: Promise) {
         try { metricsWorker.execute {
             try {
-                val cached=if(group=="battery")batterySample?.takeIf{SystemClock.elapsedRealtime()-it.optLong("sampledAt",-10000L) in 0L..1000L}else null
-                promise.resolve((cached?:readHardware(group)).toString())
+                val now=SystemClock.elapsedRealtime()
+                val active=telemetry.currentId()!=null
+                val cached=if(active)recordingHardwareCache[group]?.takeIf{
+                    now-it.optLong("sampledAt",-10000L) in 0L..((PerformanceCadence.groups[group]?:1000L)+1000L)
+                }else if(group=="battery")batterySample?.takeIf{now-it.optLong("sampledAt",-10000L) in 0L..1000L}else null
+                // Keep explicit dashboard requests usable; do not retry a failed
+                // privileged batch through the dashboard while recording.
+                val reading=cached?:if(active)hardware.snapshot(group,recording=true)else readHardware(group)
+                promise.resolve(reading.toString())
             }
             catch(error:Exception) { promise.reject("HARDWARE",error) }
         } } catch(error:Exception) { promise.reject("CLOSED",error) }
@@ -799,7 +808,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         lastRecordingId = ""
         checkpointTask?.cancel(false)
         monitorRemote = remote
-        rememberRecovery(remote,started,true)
+        rememberRecovery(remote,true)
         val token = OverlayRuntime.begin(overlaySnapshot(), { requestedToken ->
             // Explicit notification stop must invalidate the recovery marker before queued IPC.
             if(OverlayRuntime.reading?.token==requestedToken)recoveryPrefs.edit().clear().commit()
@@ -882,7 +891,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 check(JSONObject(raw).optString("monitorId")==previousId){"Daemon monitor session changed"}
             }
             checkpoint.record(raw)
-            rememberRecovery(remote,checkpoint.current(),false)
+            rememberRecovery(remote,false)
             OverlayRuntime.publish(overlayToken, overlaySnapshot())
             persistCheckpoint()
             if (!checkpoint.isActive()) endCheckpointPolling()
@@ -918,10 +927,10 @@ internal class QToolsRuntime private constructor(private val context: android.co
         recoveryPrefs.edit().clear().commit()
         lastRecoveryWrite=0L
     }
-    private fun rememberRecovery(remote:IQToolsService,raw:String,force:Boolean){
+    private fun rememberRecovery(remote:IQToolsService,force:Boolean){
         val now=SystemClock.elapsedRealtime()
         if(!force&&now-lastRecoveryWrite<4000)return
-        val id=JSONObject(raw).optString("monitorId")
+        val id=checkpoint.readOnlyJson().optString("monitorId")
         if(remote is DaemonFpsProxy&&checkpoint.isActive()&&MonitorRecovery.validId(id)){
             if(recoveryPrefs.edit().putString("id",id).putLong("elapsed",now).commit())lastRecoveryWrite=now
         }else if(force)clearRecovery()

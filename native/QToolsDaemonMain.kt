@@ -63,6 +63,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var expiry:ScheduledFuture<*>?=null
     private var fps:QToolsService?=null
     private var hardware:HardwareService?=null
+    private val hardwareLane=PerformanceSingleFlight()
     private var game:GameModeEngine?=null
     private var frame:FrameEngineController?=null
     private val packageContext=DaemonPackageContext(owner,apk)
@@ -162,6 +163,20 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             val value=if(op.startsWith("file.")){
                 synchronized(lock){validate();renewExpiry()}
                 synchronized(fileEngine){validate();fileEngine.dispatch(op,request.getJSONObject("args"))}
+            }else if(op=="hardware"||op=="hardware.batch"){
+                // Capture the service under the authenticated control lock, then release
+                // that lock before probing sysfs. Only one hardware request can run.
+                val service=synchronized(lock){validate();renewExpiry();hardware()}
+                hardwareLane.run {
+                    validate()
+                    val args=request.getJSONObject("args")
+                    if(op=="hardware")service.snapshot(args.getString("group"),args.getBoolean("skipGpu"))
+                    else{
+                        val groups=args.getJSONArray("groups")
+                        require(groups.length() in 1..4)
+                        service.snapshotBatch(Array(groups.length()){groups.getString(it)})
+                    }
+                }
             }else if(op=="battery.usage"){
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==0)
@@ -224,12 +239,6 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
-        "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
-        "hardware.batch"->{
-            val groups=a.getJSONArray("groups")
-            require(groups.length() in 1..4)
-            hardware().snapshotBatch(Array(groups.length()){groups.getString(it)})
-        }
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
         "fps.auto"->{
             val arr=a.getJSONArray("packages");require(arr.length() in 1..500)
