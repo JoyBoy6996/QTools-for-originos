@@ -42,3 +42,6 @@ assert.ok(screen.includes('Device presets')&&screen.includes('Experimental prese
 assert.ok(module.includes('FrameEngineRuntime.edit(react)')&&!module.includes('cfg.profiles.any{it.fg||it.sr}'));
 assert.ok(read('native/FrameEngineEdit.kt').includes('old.copy(profiles=old.profiles.filterNot'));
 console.log('PASS: separate profile, thermal and diagnostics routes, native partial autosave, live removal and hidden backend names');
+
+assert.ok(screen.includes('setBusy(working.current)')&&screen.includes('active.current&&g===generation.current'));
+assert.ok(screen.includes('Enabled · no active profiles'));
