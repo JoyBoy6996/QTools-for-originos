@@ -66,6 +66,22 @@ class BatterySessionUsageTest{
         val d=SessionUsageMath.stateDelta(a,b,14.0,120000)
         assertFalse(d.getJSONObject("fg").has("ms"));assertEquals(6.0,d.getJSONObject("fg").getDouble("mah"),0.0)
     }
+    @Test fun recoveredAndPartialAccounting(){
+        val a=snap(2000,10000,mapOf("u0a1" to 1.0))
+        val b=snap(903000,910000,mapOf("u0a1" to 2.0))
+        val interrupted=session().put("gapCount",2)
+        assertEquals("ready",SessionUsageMath.compare(a,b,interrupted,true).getString("status"))
+        val late=snap(102000,110000,mapOf("u0a1" to 1.5))
+        val partial=SessionUsageMath.compare(late,b,interrupted,true)
+        assertEquals("ready",partial.getString("status"))
+        assertFalse(partial.getBoolean("final"))
+        assertEquals(102000L,partial.getLong("from"))
+        assertFalse(SessionUsageMath.partialBaseline(late,session().put("startWall",103000)))
+        val reset=b.put("provider","shizuku")
+        val rejected=SessionUsageMath.compare(late,reset,interrupted,false)
+        assertTrue(SessionUsageMath.shouldRebase(late,reset,interrupted,rejected))
+        assertFalse(SessionUsageMath.shouldRebase(late,snap(103000,111000,mapOf("u0a1" to 2.0)),interrupted,rejected))
+    }
     @Test fun invalidEpochAndTiming(){
         val a=snap(2000,10000,mapOf("u0a1" to 1.0))
         val b=snap(903000,910000,mapOf("u0a1" to 2.0))

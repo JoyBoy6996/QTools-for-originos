@@ -24,6 +24,12 @@ internal object SessionUsageMath {
     }
     fun baseline(s:JSONObject,boundary:Long)=valid(s)&&s.getJSONObject("summary").optBoolean("onBattery")&&
         s.optLong("readStartedAt")>=boundary&&s.optLong("readAt")-boundary in 0..MAX_BOUNDARY_MS
+    fun partialBaseline(s:JSONObject,session:JSONObject)=valid(s)&&
+        s.getJSONObject("summary").optBoolean("onBattery")&&
+        session.optLong("startWall",-1)>0&&s.optLong("readStartedAt")>=session.optLong("startWall")
+    fun shouldRebase(a:JSONObject,b:JSONObject,session:JSONObject,result:JSONObject):Boolean=
+        result.optString("status")!="ready"&&partialBaseline(b,session)&&
+        b.optLong("readAt")-a.optLong("readAt")>=60_000
     private val stateKeys=listOf("fg","bg","fgs","cached")
     /** Missing and revised estimates are unknown; never normalize states to the total. */
     internal fun stateDelta(old:JSONObject,next:JSONObject,total:Double,batteryMs:Long):JSONObject{
@@ -57,7 +63,7 @@ internal object SessionUsageMath {
         return out
     }
     fun compare(a:JSONObject,b:JSONObject,session:JSONObject,final:Boolean):JSONObject{
-        if(!baseline(a,session.optLong("startWall"))||!valid(b))return unavailable("Complete accounting snapshots unavailable")
+        if(!partialBaseline(a,session)||!valid(b))return unavailable("Complete accounting snapshots unavailable")
         val x=a.getJSONObject("summary");val y=b.getJSONObject("summary")
         if(x.optString("startClock")!=y.optString("startClock")||x.optLong("systemStarts")!=y.optLong("systemStarts")||
             x.optDouble("accountingCapacityMah")!=y.optDouble("accountingCapacityMah")||a.optString("provider")!=b.optString("provider"))
@@ -94,7 +100,7 @@ internal object SessionUsageMath {
         val sorted=JSONArray()
         for(r in result.sortedByDescending{it.getDouble("mah")})sorted.put(r.put("share",100*r.getDouble("mah")/total))
         return JSONObject().put("status","ready").put("rows",sorted).put("from",from).put("to",to)
-            .put("final",final).put("revised",revised).put("unmatched",unmatched).put("total",total)
+            .put("final",final&&baseline(a,session.optLong("startWall"))).put("revised",revised).put("unmatched",unmatched).put("total",total)
     }
 }
 

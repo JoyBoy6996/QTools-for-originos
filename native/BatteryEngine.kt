@@ -27,7 +27,7 @@ internal class BatteryEngine private constructor(private val context:Context){
     private val usageCollector by lazy{BatterySessionUsage(context)}
     private val usagePending=HashSet<String>()
     private var lastUsageRequest=Long.MIN_VALUE
-    private var lastUsageBaseline=Long.MIN_VALUE
+    private var lastAutomaticUsage=Long.MIN_VALUE
     private var lastRaw:JSONObject?=null
     private var lastText:BatteryNotice.Text?=null
     private var noticeRaw:JSONObject?=null
@@ -120,20 +120,6 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     private fun beginSession(s:BatteryMath.Sample):String{
         val key=store.begin(s,bootCount)
-        if(!s.plugged&&(lastUsageBaseline==Long.MIN_VALUE||s.elapsed-lastUsageBaseline>=60_000))try{
-            lastUsageBaseline=s.elapsed
-            usagePending.add(key)
-            if(!usageCollector.collect{data->post{
-                usagePending.remove(key)
-                try{
-                    val row=store.session(key)
-                    if(row!=null&&row.optString("state")=="active"&&row.optInt("gapCount")==0&&pendingGap==null){
-                        if(data!=null&&SessionUsageMath.baseline(data,s.wall))store.saveUsage(key,"baseline",data)
-                        else store.saveUsage(key,"result",SessionUsageMath.unavailable("No valid starting snapshot"))
-                    }
-                }catch(_:Exception){}
-            }}){usagePending.remove(key)}
-        }catch(_:Exception){usagePending.remove(key)}
         return key
     }
     private fun finishSession(key:String,complete:Boolean,stopped:Boolean=false){
@@ -145,9 +131,10 @@ internal class BatteryEngine private constructor(private val context:Context){
     }
     private fun requestUsage(key:String,final:Boolean):Boolean{
         val session=store.session(key)?:return false
-        if(session.optInt("plugged")!=0||session.optInt("gapCount")>0||pendingGap!=null)return false
+        if(session.optInt("plugged")!=0||pendingGap!=null)return false
         if(final&&session.optLong("onMs")+session.optLong("offMs")<60_000){store.saveUsage(key,"baseline",null);return false}
-        val baseline=store.usage(key,"baseline")?:return false
+        val baseline=store.usage(key,"baseline")
+        if(final&&baseline==null)return false
         if(!final){
             if(session.optString("state")!="active"||id!=key||usagePending.contains(key))return false
             val now=android.os.SystemClock.elapsedRealtime()
@@ -160,9 +147,17 @@ internal class BatteryEngine private constructor(private val context:Context){
             try{
                 val current=store.session(key)?:return@post
                 val state=current.optString("state")
-                if(current.optInt("gapCount")==0&&((final&&state in setOf("completed","stopped"))||(!final&&state=="active"&&id==key&&pendingGap==null))){
+                if((final&&state in setOf("completed","stopped"))||(!final&&state=="active"&&id==key&&pendingGap==null)){
                     val result=if(data==null)SessionUsageMath.unavailable("Connect Domain or Shizuku for battery accounting")
-                        else SessionUsageMath.compare(baseline,data,current,final)
+                        else if(baseline==null){
+                            if(SessionUsageMath.partialBaseline(data,current))store.saveUsage(key,"baseline",data)
+                            SessionUsageMath.unavailable("Collecting app usage from the first available snapshot")
+                        }else{
+                            val compared=SessionUsageMath.compare(baseline,data,current,final)
+                            if(!final&&SessionUsageMath.shouldRebase(baseline,data,current,compared))
+                                store.saveUsage(key,"baseline",data)
+                            compared
+                        }
                     // Retain a previously valid partial snapshot if final accounting failed.
                     val prior=store.usage(key,"result")
                     if(result.optString("status")=="ready"||prior?.optString("status")!="ready")store.saveUsage(key,"result",result,final)
@@ -184,12 +179,13 @@ internal class BatteryEngine private constructor(private val context:Context){
             if(resumed!=null){id=resumed.first;started=resumed.second}
             else{id=beginSession(s);started=s.elapsed}
             previous=s;pendingGap=null;schedule(s)
+            lastAutomaticUsage=Long.MIN_VALUE;lastUsageRequest=Long.MIN_VALUE
         }
         else if(old.plugged!=s.plugged){
             // Close the old interval at the measured transition, without power integration.
             val boundary=if(pendingGap==null)BatteryMath.plugBoundary(old,s)else null
             if(boundary!=null)store.advance(id!!,boundary.first,boundary.second,s.elapsed-started)
-            finishSession(id!!,boundary!=null);id=beginSession(s);started=s.elapsed;previous=s;pendingGap=null;schedule(s)
+            finishSession(id!!,boundary!=null);id=beginSession(s);started=s.elapsed;previous=s;pendingGap=null;schedule(s);lastAutomaticUsage=Long.MIN_VALUE;lastUsageRequest=Long.MIN_VALUE
         }else{
             val changed=old.level!=s.level||old.on!=s.on
             val elapsed=s.elapsed-old.elapsed
@@ -202,6 +198,11 @@ internal class BatteryEngine private constructor(private val context:Context){
                 }
                 schedule(s)
             }
+        }
+        // Opportunistic checkpoints on existing events only; never wake the device.
+        if(!s.plugged&&(lastAutomaticUsage==Long.MIN_VALUE||(s.on&&s.elapsed-lastAutomaticUsage>=300_000))){
+            lastAutomaticUsage=s.elapsed
+            id?.let{requestUsage(it,false)}
         }
         maintenance()
         publishNotice(raw,old==null||old.plugged!=s.plugged||old.level!=s.level||old.on!=s.on)

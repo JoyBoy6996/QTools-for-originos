@@ -67,7 +67,7 @@ function AppUsage({session}:{session:BatterySession}){
     {rows.length>8?<Action title={expanded?'Show less':'View all apps'} onPress={()=>setExpanded(v=>!v)}/>:null}
    </Surface>
    <Copy muted style={{fontSize:12}}>Share of positive matched UID estimates, not battery percentage. {data.revised??0} recalculated and {data.unmatched??0} unmatched entries excluded. Values may not equal device discharge.</Copy>
-  </>:<Copy muted>{data?.reason||(session.state==='active'?'App usage requires a valid starting snapshot.':'No app usage recorded for this session.')}</Copy>}
+  </>:<Copy muted>{data?.reason||(session.state==='active'?'Refresh app usage to collect an accounting snapshot.':'No app usage recorded for this session.')}</Copy>}
   {session.canRefreshUsage?<Action title="Refresh app usage" disabled={busy} onPress={()=>void refresh()}/>:null}
   {message?<Copy muted style={{fontSize:12}}>{message}</Copy>:null}
  </View>;
@@ -131,7 +131,7 @@ export function BatteryMonitorPage(){
    return <ScrollView contentContainerStyle={{...padding,gap:16}}>
     {s?<><Surface style={{padding:20,gap:12}}><Copy muted>{charging?'Charging session':'Discharge session'}</Copy><Copy style={{fontSize:32,color:p.accent,fontWeight:'500',fontVariant:['tabular-nums']}}>{pct(s.startPct)} → {pct(s.endPct)}</Copy><Copy muted style={{fontSize:12}}>{stamp(s.startWall)} · {status(s)}</Copy><Divider/><Summary body={s.summary??'Session statistics unavailable'}/></Surface>
      {!charging?<AppUsage key={s.id} session={s}/>:null}
-     {s.state==='interrupted'||(s.gapCount??0)>0?<View style={{gap:4}}><Copy muted>Only recorded intervals are included. Unobserved time is not estimated.</Copy>{s.gapReason?<Copy muted style={{fontSize:12}}>Last interruption: {s.gapReason}</Copy>:null}{!charging&&(s.gapCount??0)>0?<Copy muted style={{fontSize:12}}>App usage, if available, covers only a saved snapshot before the interruption.</Copy>:null}</View>:null}
+     {s.state==='interrupted'||(s.gapCount??0)>0?<View style={{gap:4}}><Copy muted>Only recorded intervals are included. Unobserved time is not estimated.</Copy>{s.gapReason?<Copy muted style={{fontSize:12}}>Last interruption: {s.gapReason}</Copy>:null}{!charging&&(s.gapCount??0)>0?<Copy muted style={{fontSize:12}}>App usage uses Android accounting snapshots for the displayed time range; it may include tracking gaps.</Copy>:null}</View>:null}
      <Copy muted style={{fontSize:12}}>Drain is an observed battery-level rate, not a precise power measurement. Screen time is device interactive time.</Copy>
     </>:<Copy muted>{error||(history?'Session no longer available':'Loading session…')}</Copy>}
    </ScrollView>;
