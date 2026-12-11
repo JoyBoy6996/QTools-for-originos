@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor]
+    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res]
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -37,6 +37,7 @@ jobs:
           node --experimental-strip-types tests/graph-model.test.mjs
           node --experimental-strip-types tests/ui-model.test.mjs
           node tests/navigation-structure.test.mjs
+          node tests/frame-engine-structure.test.mjs
           node --experimental-strip-types tests/hardware-model.test.mjs
           node --experimental-strip-types tests/report-model.test.mjs
           node --experimental-strip-types tests/detailed-report.test.mjs

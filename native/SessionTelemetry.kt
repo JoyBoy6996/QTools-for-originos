@@ -4,7 +4,7 @@ import org.json.JSONArray
 import java.util.TreeMap
 
 /** Only samples at/before a confirmed recording watermark become persistent. */
-internal class SessionTelemetry(private val capacity:Int=240){
+internal class SessionTelemetry(private val capacity:Int=240,private val recordingCadence:Boolean=false){
     private data class Bucket(var n:Long=0,var sum:Double=0.0,var min:Double=Double.POSITIVE_INFINITY,var max:Double=Double.NEGATIVE_INFINITY,var firstAt:Long=Long.MAX_VALUE,var lastAt:Long=-1){
         fun add(v:Double,at:Long){n++;sum+=v;min=minOf(min,v);max=maxOf(max,v);firstAt=minOf(firstAt,at);lastAt=maxOf(lastAt,at)}
         fun merge(v:Bucket){n+=v.n;sum+=v.sum;min=minOf(min,v.min);max=maxOf(max,v.max);firstAt=minOf(firstAt,v.firstAt);lastAt=maxOf(lastAt,v.lastAt)}
@@ -41,17 +41,24 @@ internal class SessionTelemetry(private val capacity:Int=240){
         metadata=JSONObject(meta.toString());events=JSONArray();lastApp="";rxTotal=0.0;txTotal=0.0;rxPairs=0;txPairs=0
     }
     @Synchronized fun updateMetadata(recordId:String,meta:JSONObject){if(id==recordId&&active)for(k in meta.keys())metadata.put(k,meta.get(k))}
-    private fun period(key:String):Long=when { key=="thermalHeadroom"->10000L; key.endsWith("Temperature")||key=="batteryC"||key=="thermalStatus"->2000L;key.endsWith("Usage")||key.startsWith("battery")->1000L;key in setOf("ramUsed","ramAvailable","swapUsed","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")->2000L;else->500L }
+    private fun period(key:String):Long=if(recordingCadence)PerformanceCadence.period(key) else when { key=="thermalHeadroom"->10000L; key.endsWith("Temperature")||key=="batteryC"||key=="thermalStatus"->2000L;key.endsWith("Usage")||key.startsWith("battery")->1000L;key in setOf("ramUsed","ramAvailable","swapUsed","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")->2000L;else->500L }
     @Synchronized fun fail(recordId:String){if(id==recordId&&active)failures++}
     @Synchronized fun sample(recordId:String,at:Long,raw:JSONObject){
         if(!active||recordId!=id||at<start)return
         val values=raw.optJSONObject("values")?:return
         for(k in listOf("ramTotal","storageTotal","batteryCycles","batteryFullMah","batteryDesignMah","batteryHealthPercent","ramType","storageTechnology","storageModel"))if(!metadata.has(k)&&!values.isNull(k))metadata.put(k,values.get(k))
         val sources=raw.optJSONObject("sources")?:JSONObject()
-        val m=linkedMapOf<String,Double>();val provenance=linkedMapOf<String,String>()
+        val times=raw.optJSONObject("fieldSampledAt")
+        val buckets=TreeMap<Long,MutableMap<String,Double>>()
+        val provenance=mutableMapOf<String,String>()
         fun add(key:String,value:Double?,source:String){
             val period=period(key)
-            if(value!=null&&value.isFinite()&&kotlin.math.abs(value)<=9e15&&at-(lastQueued[key]?:Long.MIN_VALUE/2)>=period*0.85){m[key]=value;provenance[key]=source.take(100);lastQueued[key]=at}
+            val sampled=times?.optLong(key,at)?:at
+            if(sampled<start||sampled>at)return
+            if(value!=null&&value.isFinite()&&kotlin.math.abs(value)<=9e15&&sampled-(lastQueued[key]?:Long.MIN_VALUE/2)>=period*0.85){
+                buckets.getOrPut(sampled){linkedMapOf()}[key]=value
+                provenance[key]=source.take(100);lastQueued[key]=sampled
+            }
         }
         for(key in listOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","batteryPercent","batteryC","batteryMa","batteryVoltage","batteryPowerW","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")){
             add(key,values.optDouble(key,Double.NaN).takeIf { it.isFinite() },sources.optString(key,"Unknown"))
@@ -69,10 +76,11 @@ internal class SessionTelemetry(private val capacity:Int=240){
                 add("core"+n+"Limit",core.optDouble("scalingMaxMHz",Double.NaN),"Scaling policy maximum")
             }
         }
-        if(m.isEmpty())return
-        val s=Sample(at-start,m,provenance)
-        if(s.at<=watermark)accept(s)
-        else if(pending.size<32)pending.addLast(s) else dropped++
+        for((sampled,valuesAt) in buckets){
+            val s=Sample(sampled-start,valuesAt,provenance.filterKeys{it in valuesAt})
+            if(s.at<=watermark)accept(s)
+            else if(pending.size<32)pending.addLast(s) else dropped++
+        }
     }
     @Synchronized fun advance(recordId:String,elapsed:Long,terminal:Boolean,foreground:String=""){
         if(id==recordId&&active&&foreground.isNotBlank()&&foreground!=lastApp){
@@ -106,7 +114,7 @@ internal class SessionTelemetry(private val capacity:Int=240){
             val t=tracks.getOrPut(key){Track()}
             if(s.at<=t.lastAt)continue
             val dt=s.at-t.lastAt
-            if((key=="rxBytes"||key=="txBytes")&&t.last!=null&&dt in 1..5000&&value>=t.last!!){
+            if((key=="rxBytes"||key=="txBytes")&&t.last!=null&&dt in 1..(if(recordingCadence)PerformanceCadence.NETWORK_MAX_GAP_MS else 5000L)&&value>=t.last!!){
                 if(key=="rxBytes"){rxTotal+=value-t.last!!;rxPairs++}else{txTotal+=value-t.last!!;txPairs++}
             }
             if(t.lastAt>=0&&dt in 1..(period(key)*2)){
@@ -120,7 +128,7 @@ internal class SessionTelemetry(private val capacity:Int=240){
             s.sources[key]?.let { if(t.sources.size<8)t.sources.add(it) }
             if(key=="batteryPowerW"){
                 val old=previousPower
-                if(old!=null&&s.at-old.first in 1..2500){
+                if(old!=null&&s.at-old.first in 1..(if(recordingCadence)PerformanceCadence.POWER_MAX_GAP_MS else 2500L)){
                     val delta=s.at-old.first
                     powerTime+=delta
                     if(old.second<0&&value<0){energy+=-(old.second+value)/2*delta/3600000;dischargeTime+=delta}

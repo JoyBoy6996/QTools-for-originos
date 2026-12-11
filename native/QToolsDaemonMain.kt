@@ -63,7 +63,9 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var expiry:ScheduledFuture<*>?=null
     private var fps:QToolsService?=null
     private var hardware:HardwareService?=null
+    private val hardwareLane=PerformanceSingleFlight()
     private var game:GameModeEngine?=null
+    private var frame:FrameEngineController?=null
     private val packageContext=DaemonPackageContext(owner,apk)
     private var packageEngine:PackageService?=null
     private var databaseUpload:DaemonDatabaseUpload?=null
@@ -125,6 +127,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{fps?.closeForDaemon()}catch(_:Exception){}
         try{hardware?.closeForDaemon()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
+        try{frame?.close()}catch(_:Exception){}
         try{packageEngine?.closeForDaemon()}catch(_:Exception){}
         try{packageContext.close()}catch(_:Exception){}
         databaseUpload=null
@@ -160,6 +163,20 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             val value=if(op.startsWith("file.")){
                 synchronized(lock){validate();renewExpiry()}
                 synchronized(fileEngine){validate();fileEngine.dispatch(op,request.getJSONObject("args"))}
+            }else if(op=="hardware"||op=="hardware.batch"){
+                // Capture the service under the authenticated control lock, then release
+                // that lock before probing sysfs. Only one hardware request can run.
+                val service=synchronized(lock){validate();renewExpiry();hardware()}
+                hardwareLane.run {
+                    validate()
+                    val args=request.getJSONObject("args")
+                    if(op=="hardware")service.snapshot(args.getString("group"),args.getBoolean("skipGpu"))
+                    else{
+                        val groups=args.getJSONArray("groups")
+                        require(groups.length() in 1..4)
+                        service.snapshotBatch(Array(groups.length()){groups.getString(it)})
+                    }
+                }
             }else if(op=="battery.usage"){
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==0)
@@ -218,11 +235,10 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
-            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor"))).toString()
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine"))).toString()
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
-        "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
         "fps.auto"->{
             val arr=a.getJSONArray("packages");require(arr.length() in 1..500)
@@ -239,6 +255,11 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         "fps.segments"->{val after=a.getInt("after");val before=a.getInt("before");require(after>=-1&&before>=after&&before.toLong()-after<=64);fps().completedSegments(after,before)}
         "fps.layers"->{check(!monitoring);fps().layers()}
         "fps.timeStats"->{check(!monitoring);fps().timeStats(a.getString("pkg"))}
+        "frame.heartbeat"->{
+            require(a.length()==2)
+            val engine=frame?:FrameEngineController(owner).also{frame=it}
+            engine.heartbeat(a.getString("config"),a.getBoolean("interactive"))
+        }
         "game.inspect"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().inspect(a.getString("pkg"))}
         "game.apply"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().apply(a.getString("pkg"),a.getString("mode"),a.getInt("fps"),a.getInt("scale"))}
         "game.reset"->{check(!monitoring){"Stop FPS monitoring before Game Mode"};game().reset(a.getString("pkg"))}

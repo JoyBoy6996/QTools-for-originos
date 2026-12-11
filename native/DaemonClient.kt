@@ -87,6 +87,9 @@ internal class DaemonClient(private val context:Context) {
     private companion object {
         val pool=ThreadPoolExecutor(0,2,30,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
+        // Hardware cannot occupy either of the two existing control sockets.
+        val hardwarePool=ThreadPoolExecutor(0,1,30,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
+            {r->Thread(r,"qtools-daemon-hardware-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
     }
     fun call(op:String,args:JSONObject=JSONObject(),timeoutOverrideMs:Long?=null):String {
         require(op in DaemonWire.operations)
@@ -96,7 +99,8 @@ internal class DaemonClient(private val context:Context) {
         val sendBy=DaemonSocketIO.deadline(minOf(5000L,timeout))
         val end=DaemonSocketIO.deadline(timeout)
         val socket=Socket(Proxy.NO_PROXY)
-        val task=try{pool.submit<String>{socket.use{exchange(it,op,args,sendBy,end)}}}catch(e:Exception){socket.close();throw e}
+        val executor=if(op=="hardware"||op=="hardware.batch")hardwarePool else pool
+        val task=try{executor.submit<String>{socket.use{exchange(it,op,args,sendBy,end)}}}catch(e:Exception){socket.close();throw e}
         try{return task.get(timeout,TimeUnit.MILLISECONDS)}
         catch(e:ExecutionException){throw (e.cause?:e)}
         catch(e:TimeoutException){task.cancel(true);throw SocketTimeoutException("Daemon request deadline; outcome may be uncertain")}

@@ -2,7 +2,7 @@ export const modes=['AMOLED','Dark','Light','System'] as const;
 export type Mode=typeof modes[number];
 export const accents=['Monochrome','Ice','Mint','Violet','Amber','Rose'] as const;
 export type Accent=typeof accents[number];
-export const shortcutIds=['Games','BatteryMonitor','RamMonitor','Shell','MonsterMode','NetworkLock','FileManager','AppManager','RefreshRate','GameMode','ApkEditor','FPS'] as const;
+export const shortcutIds=['Games','BatteryMonitor','RamMonitor','Shell','MonsterMode','NetworkLock','FileManager','AppManager','RefreshRate','GameMode','FrameEngine','ApkEditor','FPS'] as const;
 export type ShortcutId=typeof shortcutIds[number];
 export const defaultShortcuts:ShortcutId[]=['Games','BatteryMonitor','RamMonitor','Shell'];
 export function quickShortcuts(raw:unknown):ShortcutId[]{
