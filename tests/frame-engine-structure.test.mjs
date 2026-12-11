@@ -13,3 +13,16 @@ assert.ok(bootstrap.includes('FrameEngineMonitorService')&&bootstrap.includes('F
 assert.ok(module.includes('ApplicationInfo.FLAG_SYSTEM')&&module.includes('Intent.CATEGORY_HOME'));
 assert.ok(screen.includes('Last verified request (historical)')&&screen.includes('Actual generated frames'));
 console.log('PASS: Frame Engine fixed INSERT path, scoped user app picker, provider lease, boot, durable recovery and historical request UI');
+
+
+const toolsScreen=read('src/Screens.tsx');
+const cardsLine=toolsScreen.split('\n').find(line=>line.includes('const cards='));
+const groupsLine=toolsScreen.split('\n').find(line=>line.includes('const groups='));
+assert.ok(cardsLine&&groupsLine,'Tools registry missing');
+const names=Array.from(cardsLine.matchAll(/\{name:'([^']+)',icon:/g),m=>m[1]);
+const grouped=Array.from(groupsLine.matchAll(/names:\[([^\]]+)\]/g),m=>m[1]).flatMap(s=>Array.from(s.matchAll(/'([^']+)'/g),m=>m[1]));
+assert.ok(names.includes('Frame Engine'),'Frame Engine card missing');
+assert.equal(new Set(names).size,names.length,'Duplicate tool card');
+assert.equal(new Set(grouped).size,grouped.length,'Duplicate tool category entry');
+assert.deepEqual([...grouped].sort(),[...names].sort(),'Tool cards must all appear exactly once in visible categories');
+console.log('PASS: every Tools card is visible in exactly one category, including Frame Engine');
