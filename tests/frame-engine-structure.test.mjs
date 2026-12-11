@@ -45,3 +45,13 @@ console.log('PASS: separate profile, thermal and diagnostics routes, native part
 
 assert.ok(screen.includes('setBusy(working.current)')&&screen.includes('active.current&&g===generation.current'));
 assert.ok(screen.includes('Enabled · no active profiles'));
+
+const policy=read('native/FrameEnginePolicy.kt'),cfg=read('native/FrameEngineConfig.kt'),edit=read('native/FrameEngineEdit.kt');
+assert.ok(screen.includes('Apply custom preset')&&screen.includes('function parseCustom')&&screen.includes("op:'customPreset'"));
+assert.ok(screen.includes('key={a.pkg} f={f} a={a}')&&screen.includes('Configured preset'));
+assert.ok(screen.includes('MIN_FPS=10,MAX_FPS=144')&&policy.includes('MIN_FPS=10')&&policy.includes('MAX_FPS=144'));
+assert.ok(cfg.includes('validProfileRatio(p.ratio,p.custom)')&&cfg.includes('.put("custom",p.custom)'));
+assert.ok(edit.includes('validProfileRatio(r,custom)')&&edit.includes('FrameEngineConfig.fps(a,"source")'));
+assert.ok(policy.includes('validProfileRatio(profile.ratio,profile.custom)')&&policy.includes('!validRatio(Ratio(src.toInt(),dst.toInt()))'));
+assert.ok(journal.includes('FrameEnginePolicy.validJournalRequest(key,req)'));
+console.log('PASS: custom preset editor, persisted mode, shared ratio validation and recovery');

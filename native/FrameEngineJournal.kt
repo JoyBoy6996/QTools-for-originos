@@ -47,12 +47,6 @@ internal class FrameEngineJournal(private val owner:Int):FrameEngineTransaction.
         check(lock.isValid)
         for(f in listOf(path,File(path.path+".bak"),File(path.path+".new")))validateFile(f)
     }
-    private fun validRequest(key:FrameEnginePolicy.Key,v:String):Boolean=when(key){
-        FrameEnginePolicy.Key.FI->Regex("1:(3|106):[1-9][0-9]{0,9}:[0-9]{2}:[0-9]{2,3}").matches(v)
-        FrameEnginePolicy.Key.GPU->Regex("[A-Za-z][A-Za-z0-9_.]{1,254}_0_[1-9][0-9]{0,9}_1_30_[0-9]{2}_[0-9]{2,3}").matches(v)
-        FrameEnginePolicy.Key.SR->v=="2"
-        FrameEnginePolicy.Key.VSR->v=="1"
-    }
     override fun load():FrameEngineTransaction.Snapshot?{
         validateFiles()
         val bytes=try{file.openRead().use{input->
@@ -74,7 +68,7 @@ internal class FrameEngineJournal(private val owner:Int):FrameEngineTransaction.
             val key=FrameEnginePolicy.Key.valueOf(v.getString("key"))
             val before=if(v.isNull("before"))null else v.getString("before")
             val req=v.getString("requested")
-            require(FrameEnginePolicy.inactive(key,before)&&validRequest(key,req)){"Invalid journal entry"}
+            require(FrameEnginePolicy.inactive(key,before)&&FrameEnginePolicy.validJournalRequest(key,req)){"Invalid journal entry"}
             FrameEngineTransaction.Entry(key,before,req)
         }
         require(entries.map{it.key}.distinct().size==entries.size)

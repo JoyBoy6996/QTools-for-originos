@@ -22,7 +22,7 @@ internal object FrameEngineEdit {
                 old.copy(profiles=old.profiles+FrameEnginePolicy.Profile(pkg,true,false,FrameEnginePolicy.Ratio(60,120)))
             }
             "remove"->old.copy(profiles=old.profiles.filterNot{it.pkg==a.getString("pkg")})
-            "fi","sr","preset"->{
+            "fi","sr","preset","customPreset"->{
                 val pkg=a.getString("pkg")
                 require(old.profiles.any{it.pkg==pkg}){"Application profile no longer exists"}
                 old.copy(profiles=old.profiles.map{p->
@@ -30,10 +30,12 @@ internal object FrameEngineEdit {
                         "fi"->p.copy(fg=a.getBoolean("value"))
                         "sr"->p.copy(sr=a.getBoolean("value"))
                         else->{
-                            val r=FrameEnginePolicy.Ratio(a.getInt("source"),a.getInt("target"))
+                            val r=FrameEnginePolicy.Ratio(FrameEngineConfig.fps(a,"source"),FrameEngineConfig.fps(a,"target"))
+                            val custom=op=="customPreset"
+                            require(FrameEnginePolicy.validProfileRatio(r,custom)){"Source and target must be whole numbers, 10–144 FPS, with target greater than source"}
                             val backend=if(pkg=="com.pubg.imobile"&&r==FrameEnginePolicy.Ratio(72,144))
                                 FrameEnginePolicy.Backend.NATIVE_106 else FrameEnginePolicy.Backend.SOLCUBE
-                            p.copy(ratio=r,backend=backend)
+                            p.copy(ratio=r,backend=backend,custom=custom)
                         }
                     }
                 })

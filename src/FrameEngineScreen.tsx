@@ -1,8 +1,8 @@
 import React,{useCallback,useRef,useState} from 'react';
-import {AppState,NativeModules,Pressable,View,Text,ToastAndroid} from 'react-native';
+import {AppState,NativeModules,Pressable,View,Text,TextInput,ToastAndroid} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI} from './Design';
+import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,Glyph,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {GameIcon} from './GameIcon';
 import {errorText,useToolVisible,ToolIcon} from './ToolCommon';
@@ -12,15 +12,15 @@ import type {Routes} from './Routes';
 const native=NativeModules.QToolsFrameEngine;
 const devicePresets=[[45,90],[60,120]] as const;
 const experimentalPresets=[[30,60],[30,90],[30,120],[60,90],[72,144]] as const;
-type Profile={pkg:string;fg:boolean;sr:boolean;source:number;target:number};
+type Profile={pkg:string;fg:boolean;sr:boolean;source:number;target:number;custom?:boolean};
 type Config={enabled:boolean;boot:boolean;thermal:boolean;hot:number;cool:number;profiles:Profile[]};
 type Status={state:string;message?:string;settled?:boolean;package?:string|null;pid?:number|null;temperature?:number|null;thermalPaused?:boolean;transport?:string;requests?:Record<string,string|null>;outputVerified?:boolean;repairs?:number;lastFailure?:string;lastRequest?:{package?:string;pid?:number;at?:number;requests?:Record<string,string|null>}};
 type Snapshot={config:Config;pending:boolean;provider:'daemon'|'shizuku';status:Status};
-type Edit={op:'enabled'|'boot'|'thermal'|'hot'|'cool';value:boolean|number}|{op:'add'|'remove';pkg:string}|{op:'fi'|'sr';pkg:string;value:boolean}|{op:'preset';pkg:string;source:number;target:number};
+type Edit={op:'enabled'|'boot'|'thermal'|'hot'|'cool';value:boolean|number}|{op:'add'|'remove';pkg:string}|{op:'fi'|'sr';pkg:string;value:boolean}|{op:'preset'|'customPreset';pkg:string;source:number;target:number};
 
 const temperature=(v:number|null|undefined)=>v==null?'Unavailable':(v/10).toFixed(1)+'°C';
 const provider=(s:Snapshot)=>s.provider==='daemon'?'QTools Domain':'Shizuku';
-const summary=(a:Profile)=>(a.fg?a.source+' → '+a.target+' FPS':'FI off')+' · SR '+(a.sr?'on':'off');
+const summary=(a:Profile)=>(a.fg?a.source+' → '+a.target+' FPS'+(a.custom?' · Custom':''):'FI off')+' · SR '+(a.sr?'on':'off');
 function statusLabel(s:Snapshot){
  if(!s.config.enabled)return s.pending?'Restoring settings':'Disabled';
  if(!s.config.profiles.some(a=>a.fg||a.sr))return 'Enabled · no active profiles';
@@ -124,12 +124,52 @@ export function FrameEnginePage({navigation}:NativeStackScreenProps<Routes,'Fram
   <Copy muted style={{textAlign:'center',fontSize:12}}>Experimental · Native OriginOS enhancements</Copy>
  </PageScroll>;
 }
-function Presets({f,a,items}:{f:FrameState;a:Profile;items:readonly (readonly [number,number])[]}){
+const MIN_FPS=10,MAX_FPS=144;
+function parseCustom(source:string,target:string):{source:number;target:number}|null{
+ if(!/^\d{1,3}$/.test(source)||!/^\d{1,3}$/.test(target))return null;
+ const s=Number(source),t=Number(target);
+ return s>=MIN_FPS&&t<=MAX_FPS&&t>s?{source:s,target:t}:null;
+}
+function PresetButton({title,selected,disabled,onPress,custom=false}:{title:string;selected:boolean;disabled:boolean;onPress:()=>void;custom?:boolean}){
  const {p,tap}=useUI();
- return <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(([source,target])=>{
-  const selected=a.source===source&&a.target===target;
-  return <Pressable key={source+':'+target} accessibilityRole="radio" accessibilityState={{checked:selected,disabled:f.busy}} disabled={f.busy} onPress={()=>{tap();void f.edit({op:'preset',pkg:a.pkg,source,target});}} style={{width:'48%',minHeight:48,alignItems:'center',justifyContent:'center',borderRadius:10,backgroundColor:selected?p.accent:p.raised,borderWidth:1,borderColor:selected?p.accent:p.line,opacity:f.busy ? .65 : 1}}><Copy style={{fontWeight:'600',color:selected?p.onAccent:p.ink}}>{source} → {target} FPS</Copy></Pressable>;
- })}</View>;
+ return <Pressable accessibilityRole="radio" accessibilityState={{checked:selected,disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={{width:'48%',minHeight:48,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:5,paddingHorizontal:6,borderRadius:10,backgroundColor:selected?p.accent:p.raised,borderWidth:1,borderColor:selected?p.accent:p.line,opacity:disabled ? .65 : 1}}>
+  {custom?<Glyph name="sliders" size={16} color={selected?p.onAccent:p.ink}/>:null}<Copy style={{fontWeight:'600',textAlign:'center',flexShrink:1,color:selected?p.onAccent:p.ink}}>{title}</Copy>
+ </Pressable>;
+}
+function PresetEditor({f,a}:{f:FrameState;a:Profile}){
+ const {p}=useUI();
+ const [open,setOpen]=useState(!!a.custom),[source,setSource]=useState(a.custom?String(a.source):'20'),[target,setTarget]=useState(a.custom?String(a.target):'40');
+ const parsed=parseCustom(source,target);
+ const selected=(s:number,t:number)=>!open&&!a.custom&&a.source===s&&a.target===t;
+ const choose=async(s:number,t:number)=>{if(await f.edit({op:'preset',pkg:a.pkg,source:s,target:t}))setOpen(false);};
+ const apply=async()=>{if(parsed)await f.edit({op:'customPreset',pkg:a.pkg,...parsed});};
+ const fields=[{label:'Source FPS',value:source,change:setSource},{label:'Target FPS',value:target,change:setTarget}];
+ return <>
+  <Divider/><Section>Device presets</Section>
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{devicePresets.map(([s,t])=><PresetButton key={s+':'+t} title={s+' → '+t+' FPS'} selected={selected(s,t)} disabled={f.busy} onPress={()=>void choose(s,t)}/>)}</View>
+  <Section>Experimental presets</Section>
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+   {experimentalPresets.map(([s,t])=><PresetButton key={s+':'+t} title={s+' → '+t+' FPS'} selected={selected(s,t)} disabled={f.busy} onPress={()=>void choose(s,t)}/>)}
+   <PresetButton title="Custom" custom selected={open} disabled={f.busy} onPress={()=>setOpen(true)}/>
+  </View>
+  {open?<><Divider/><Section>Custom preset</Section>
+   <View style={{flexDirection:'row',gap:12}}>
+    {fields.map(field=><View key={field.label} style={{flex:1,minWidth:0,gap:6}}>
+     <Copy muted style={{fontSize:13}}>{field.label}</Copy>
+     <TextInput accessibilityLabel={field.label} value={field.value} onChangeText={field.change} editable={!f.busy} keyboardType="number-pad" maxLength={3} selectTextOnFocus placeholder="FPS" placeholderTextColor={p.muted} style={{minHeight:52,borderWidth:1,borderColor:p.line,borderRadius:10,paddingHorizontal:12,color:p.ink,backgroundColor:p.raised,fontSize:20,fontWeight:'600'}}/>
+    </View>)}
+   </View>
+   <View style={{backgroundColor:p.raised,borderRadius:12,padding:16,alignItems:'center',gap:6}}>
+    <Copy style={{fontSize:26,fontWeight:'600',fontVariant:['tabular-nums']}}>{source||'—'} → {target||'—'}</Copy>
+    <Copy muted>{parsed?Number((parsed.target/parsed.source).toFixed(2))+'× interpolation':'Invalid FPS combination'}</Copy>
+   </View>
+   {!parsed?<Copy style={{fontSize:12,color:p.danger}}>Enter whole numbers from 10 to 144 FPS. Target must exceed source.</Copy>:null}
+   <Action title="Apply custom preset" primary disabled={f.busy||!parsed} onPress={()=>void apply()}/>
+   <View style={{flexDirection:'row',alignItems:'flex-start',gap:8}}><Glyph name="info" size={16}/><Copy muted style={{flex:1,fontSize:12}}>Custom presets are experimental. Firmware and hardware support are not guaranteed.</Copy></View>
+  </>:null}
+  <Divider/><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8}}><Copy muted style={{flex:1,fontSize:12}}>Configured preset{a.custom?' · Custom':''}</Copy><Copy style={{color:p.good,fontWeight:'600'}}>{a.source} → {a.target} FPS</Copy></View>
+  <Copy muted style={{fontSize:12}}>Configured output is a request, not a measured FPS value.</Copy>
+ </>;
 }
 export function FrameProfilePage({route,navigation}:NativeStackScreenProps<Routes,'FrameProfile'>){
  const f=useFrame(true),{p,showDialog}=useUI();
@@ -140,7 +180,7 @@ export function FrameProfilePage({route,navigation}:NativeStackScreenProps<Route
   <View style={{alignItems:'center',padding:12,gap:8}}><GameIcon pkg={a.pkg} label={f.label(a.pkg)} size={72}/><Copy style={{fontSize:21,fontWeight:'600',textAlign:'center'}}>{f.label(a.pkg)}</Copy><Copy muted style={{textAlign:'center',fontSize:12}}>{a.pkg}</Copy></View>
   <Surface>
    <Row title="Frame Interpolation" subtitle="Native frame interpolation" tail={<ThemedSwitch accessibilityLabel="Frame Interpolation" value={a.fg} disabled={f.busy} onValueChange={value=>void f.edit({op:'fi',pkg:a.pkg,value})}/>}/>
-   {a.fg?<><Divider/><Section>Device presets</Section><Presets f={f} a={a} items={devicePresets}/><Section>Experimental presets</Section><Presets f={f} a={a} items={experimentalPresets}/><Copy muted style={{fontSize:12}}>Requested output: {a.target} FPS. Presets are not guaranteed by device or firmware.</Copy></>:null}
+   {a.fg?<PresetEditor key={a.pkg} f={f} a={a}/>:null}
   </Surface>
   <Surface><Row title="Super Resolution" subtitle="Native image enhancement" tail={<ThemedSwitch accessibilityLabel="Super Resolution" value={a.sr} disabled={f.busy} onValueChange={value=>void f.edit({op:'sr',pkg:a.pkg,value})}/>}/></Surface>
   <Pressable accessibilityRole="button" disabled={f.busy} onPress={()=>showDialog('Remove application?','The profile and its enhancements will be removed. Other profiles remain enabled.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:async()=>{if(await f.edit({op:'remove',pkg:a.pkg}))navigation.goBack();}}])} style={{minHeight:48,backgroundColor:p.surface,borderRadius:12,justifyContent:'center',alignItems:'center',opacity:f.busy ? .5 : 1}}><Copy style={{color:p.danger,fontWeight:'600'}}>Remove application</Copy></Pressable>
