@@ -61,7 +61,7 @@ class FrameEngineMonitorService:Service(){
         catch(_:Exception){kickPending.set(false)}
     }
     private fun notice(message:String):Notification{
-        val mgr=getSystemService(NotificationManager::class.java)
+        val mgr=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if(Build.VERSION.SDK_INT>=26)mgr.createNotificationChannel(NotificationChannel(CHANNEL,"Frame Engine",NotificationManager.IMPORTANCE_LOW))
         val stop=PendingIntent.getService(this,71,Intent(this,FrameEngineMonitorService::class.java).setAction("stop"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -75,7 +75,7 @@ class FrameEngineMonitorService:Service(){
     private fun updateNotice(message:String){
         if(message==lastNotice)return
         lastNotice=message
-        main.post{if(!destroyed&&started)runCatching{getSystemService(NotificationManager::class.java).notify(NOTICE,notice(message))}}
+        main.post{if(!destroyed&&started)runCatching{(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTICE,notice(message))}}
     }
     private fun heartbeat(daemon:Boolean,cfg:FrameEngineConfig,interactive:Boolean):String=
         if(daemon)DaemonClient(this).call("frame.heartbeat",JSONObject().put("config",cfg.json().toString()).put("interactive",interactive),7000)
@@ -97,8 +97,8 @@ class FrameEngineMonitorService:Service(){
                 if(!previous)access.disconnect()
             }
             selected=daemon
-            val interactive=getSystemService(PowerManager::class.java).isInteractive&&
-                !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            val interactive=(getSystemService(POWER_SERVICE) as PowerManager).isInteractive&&
+                !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
             check(!destroyed&&DaemonProvider.selected(this)==daemon){"Provider changed"}
             val raw=heartbeat(daemon,cfg,interactive)
             val s=JSONObject(raw)

@@ -13,27 +13,27 @@ type Profile={pkg:string;fg:boolean;sr:boolean;source:number;target:number;backe
 type Config={enabled:boolean;boot:boolean;thermal:boolean;hot:number;cool:number;profiles:Profile[]};
 type Status={state:string;message?:string;settled?:boolean;package?:string|null;pid?:number|null;temperature?:number|null;thermalPaused?:boolean;transport?:string;requests?:Record<string,string|null>;outputVerified?:boolean;lastRequest?:{package?:string;pid?:number;at?:number;requests?:Record<string,string|null>}};
 type Snapshot={config:Config;pending:boolean;provider:'daemon'|'shizuku';status:Status};
-const known=(p:Profile)=p.source===45&&p.target===90||p.source===60&&p.target===120;
+const known=(p:Profile)=>p.source===45&&p.target===90||p.source===60&&p.target===120;
 export function FrameEnginePage(){
  useToolVisible('FrameEngine');const {p,showDialog}=useUI();
  const [snap,setSnap]=useState<Snapshot|null>(null),[draft,setDraft]=useState<Config|null>(null),[apps,setApps]=useState<PickApp[]>([]),[picker,setPicker]=useState(false),[expanded,setExpanded]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const active=useRef(false),loading=useRef(false),working=useRef(false),generation=useRef(0);
+ const active=useRef(false),loading=useRef(false),working=useRef(false),generation=useRef(0),inventoryReady=useRef(false);
  const refresh=useCallback(async(initial=false)=>{
   if(!active.current||working.current||loading.current)return;loading.current=true;const g=generation.current;
   try{const s=JSON.parse(await native.status()) as Snapshot;if(!active.current||g!==generation.current)return;setSnap(s);
    setDraft(old=>initial||old===null?s.config:{...old,enabled:s.config.enabled});
-   if(initial){const a=JSON.parse(await native.installedApps()) as PickApp[];if(active.current&&g===generation.current)setApps(a);}
+   if(initial||!inventoryReady.current){const a=JSON.parse(await native.installedApps()) as PickApp[];if(active.current&&g===generation.current){setApps(a);inventoryReady.current=true;}}
   }catch(e){if(active.current&&g===generation.current)setError(errorText(e));}
   finally{loading.current=false;}
  },[]);
  useFocusEffect(useCallback(()=>{
-  active.current=true;generation.current++;void refresh(true);
+  active.current=true;generation.current++;inventoryReady.current=false;void refresh(true);
   const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh();},1500);
   const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});
   return()=>{active.current=false;generation.current++;clearInterval(timer);sub.remove();};
  },[refresh]));
  const save=async(cfg:Config,stop=false)=>{
-  if(working.current)return;working.current=true;setBusy(true);setError('');
+  if(working.current)return;working.current=true;generation.current++;setBusy(true);setError('');
   try{const next=JSON.parse(await (stop?native.stop():native.save(JSON.stringify(cfg)))) as Snapshot;
    setSnap(next);setDraft(next.config);
   }catch(e){setError(errorText(e));}finally{working.current=false;setBusy(false);}

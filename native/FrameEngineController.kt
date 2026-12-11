@@ -59,7 +59,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         val candidates=if(top.isNotEmpty())top else rows.lineSequence().filter{it.contains("ResumedActivity")}.toList()
         // Fail closed for secondary users/displays and ambiguous resumed records.
         val match=candidates.filter{it.contains(" u0 "+pkg+"/")&&!Regex("""\bd[1-9][0-9]*\b""").containsMatchIn(it)}
-        return pkg.takeIf{match.isNotEmpty()&&candidates.all{it.contains(" u0 "+pkg+"/")}}
+        return pkg.takeIf{match.isNotEmpty()&&match.size==candidates.size}
     }
     private fun eligiblePackage(pkg:String):Boolean{
         if(!FrameEnginePolicy.validPackage(pkg)||pkg=="com.qtools"+".originos")return false
@@ -78,8 +78,10 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     }
     private fun stillEligible(d:Desired,t:Target):Boolean{
         val live=desired
-        return leased(live)&&live.epoch==d.epoch&&live.config==d.config&&live.interactive&&activeUser()&&
-            foreground()==t.pkg&&identity(t.pkg)==t
+        if(!leased(live)||live.epoch!=d.epoch||live.config!=d.config||!live.interactive)return false
+        if(!activeUser()||foreground()!=t.pkg||identity(t.pkg)!=t)return false
+        val after=desired
+        return leased(after)&&after.epoch==d.epoch&&after.interactive
     }
     private fun temperature():Int?{
         val direct=runCatching{File("/sys/class/power_supply/battery/temp").readText().trim().toInt()}.getOrNull()
@@ -161,7 +163,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         if(active==null){
             if(failures>=3){publish("conflict","Request rejected or changed repeatedly; switch app or restart",target=target);return}
             if(now()<nextAttempt)return
-            if(!eligiblePackage(next.target.pkg)){publish("waiting","Application is not an enabled user app",target=target);return}
+            if(!eligiblePackage(next.target.pkg)){idleProbeAt=now()+3000;publish("waiting","Application is not an enabled user app",target=target);return}
             try{
                 val result=FrameEngineTransaction.apply(next.profile,next.target.pid,settings,journal!!){stillEligible(d,next.target)}
                 if(!result.requested){

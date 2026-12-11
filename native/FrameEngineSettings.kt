@@ -75,6 +75,7 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
                 val args=Bundle().apply{putInt("_user",0)}
                 val b=call!!.invoke(provider,attribution,"settings","GET_"+key.table,key.setting,args) as? Bundle
                     ?:error("Missing provider reply")
+                check(b.containsKey("value")){"Unexpected Settings Provider response"}
                 lastTransport="binder"
                 return b.getString("value")
             }catch(_:Exception){release()}
