@@ -29,13 +29,17 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     private var failures=0
     private var lastConfig:FrameEngineConfig?=null
     private var readbackAt=0L
+    private var slowReadbackAt=0L
+    private var repairs=0L
+    private var lastFailure=""
+    private var repairRetryAt=0L
     private var readback=JSONObject()
     private var lastRequest=JSONObject()
     private var stoppedEpoch=-1L
     private var idleProbeAt=0L
     init{
         check(Process.myUid()==2000)
-        worker.scheduleWithFixedDelay({tick()},0,900,TimeUnit.MILLISECONDS)
+        worker.scheduleWithFixedDelay({tick()},0,500,TimeUnit.MILLISECONDS)
     }
     @Synchronized fun heartbeat(raw:String,interactive:Boolean):String{
         check(!closed)
@@ -76,10 +80,14 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             if(stat.state=='Z'||stat.started<=0)null else Target(pkg,pid,stat.started)
         }catch(_:Exception){null}
     }
+    // Keep an existing selected process through a System UI interruption.
+    // Ordinary app switches retain QTools foreground scoping.
+    private fun matchesForeground(pkg:String?,target:String)=pkg==target||
+        (active?.target?.pkg==target&&pkg=="com.android.systemui")
     private fun stillEligible(d:Desired,t:Target):Boolean{
         val live=desired
         if(!leased(live)||live.epoch!=d.epoch||live.config!=d.config||!live.interactive)return false
-        if(!activeUser()||foreground()!=t.pkg||identity(t.pkg)!=t)return false
+        if(!activeUser()||!matchesForeground(foreground(),t.pkg)||identity(t.pkg)!=t)return false
         val after=desired
         return leased(after)&&after.epoch==d.epoch&&after.interactive
     }
@@ -94,10 +102,10 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             .put("package",target?.pkg?:JSONObject.NULL).put("pid",target?.pid?:JSONObject.NULL)
             .put("temperature",temp?:JSONObject.NULL).put("thermalPaused",heat)
             .put("transport",settings.lastWriteTransport).put("requests",readback).put("lastRequest",lastRequest)
-            .put("outputVerified",false).toString()
+            .put("repairs",repairs).put("lastFailure",lastFailure).put("outputVerified",false).toString()
     }
     private fun cleanup():FrameEngineTransaction.Recovery{
-        active=null;readback=JSONObject();readbackAt=0
+        active=null;readback=JSONObject();readbackAt=0;slowReadbackAt=0;repairRetryAt=0
         return journal?.let{FrameEngineTransaction.recover(settings,it)}?:FrameEngineTransaction.Recovery.NONE
     }
     private fun release(){journal?.close();journal=null}
@@ -150,7 +158,8 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             return
         }
         if(active==null&&now()<idleProbeAt)return
-        val pkg=foreground()
+        val observed=foreground()
+        val pkg=if(observed=="com.android.systemui")active?.target?.pkg else observed
         val profile=d.config.profiles.firstOrNull{it.pkg==pkg&&(it.fg||it.sr)}
         val target=profile?.let{identity(it.pkg)}
         val next=if(profile!=null&&target!=null)Active(profile,target) else null
@@ -161,38 +170,62 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         if(next==null){failed=null;failures=0;nextAttempt=0;idleProbeAt=now()+2000;publish("waiting","No configured foreground application");return}
         if(failed!=next){failed=next;failures=0;nextAttempt=0}
         if(active==null){
-            if(failures>=3){publish("conflict","Request rejected or changed repeatedly; switch app or restart",target=target);return}
+            if(failures>=3){publish("conflict",lastFailure.ifBlank{"Request rejected or changed repeatedly"}+"; switch app or restart",target=target);return}
             if(now()<nextAttempt)return
             if(!eligiblePackage(next.target.pkg)){idleProbeAt=now()+3000;publish("waiting","Application is not an enabled user app",target=target);return}
             try{
                 val result=FrameEngineTransaction.apply(next.profile,next.target.pid,settings,journal!!){stillEligible(d,next.target)}
                 if(!result.requested){
-                    failures++;nextAttempt=now()+5000
+                    lastFailure=result.error?:"Request not retained";failures++;nextAttempt=now()+5000
                     publish(if(result.recovery==FrameEngineTransaction.Recovery.PENDING)"recovery" else "retry",result.error?:"Request not retained",target=target)
                     return
                 }
-                active=next;readbackAt=0L
-            }catch(e:Exception){failures++;nextAttempt=now()+5000;publish("retry",e.message?:"Request rejected",target=target);return}
+                active=next;readbackAt=0L;slowReadbackAt=0L;repairRetryAt=0;failures=0
+            }catch(e:Exception){lastFailure=e.message?:"Request rejected";failures++;nextAttempt=now()+5000;publish("retry",lastFailure,target=target);return}
         }
-        // Never manufacture FPS from the ratio. Readback is request-level verification.
-        if(readbackAt==0L||now()-readbackAt>=(if(settings.lastTransport=="cli")5000L else 1000L)){
+        // SolCube-style periodic repair: FI fast, GPU and SR slower.
+        if(now()<repairRetryAt)return
+        val at=now()
+        val fastDue=readbackAt==0L||at-readbackAt>=(if(settings.lastTransport=="cli")5000L else 500L)
+        val slowDue=slowReadbackAt==0L||at-slowReadbackAt>=5000L
+        if(fastDue||slowDue){
             val snapshot=journal!!.load()?:error("Active request has no journal")
-            val values=JSONObject()
-            var changed=false;var external=false
-            for(e in snapshot.entries){
-                val actual=settings.read(e.key);values.put(e.key.setting,actual?:JSONObject.NULL)
-                if(actual!=e.requested){changed=true;if(actual!=e.before)external=true}
+            val due=snapshot.entries.filter{e->if(e.key==FrameEnginePolicy.Key.FI)fastDue else slowDue}
+            if(due.isNotEmpty()){
+                val result=FrameEngineRepair.check(settings,due){stillEligible(d,next.target)}
+                for((key,value) in result.values)readback.put(key.setting,value?:JSONObject.NULL)
+                when(result.state){
+                    FrameEngineRepair.State.CONFLICT->{
+                        lastFailure=result.detail.take(500)
+                        val r=cleanup();failures=3;nextAttempt=now()+5000
+                        publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "conflict",
+                            "External active request: "+lastFailure,target=target);return
+                    }
+                    FrameEngineRepair.State.INTERRUPTED->{
+                        val r=cleanup()
+                        publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "waiting",
+                            "Foreground changed; restoring requests",target=target);return
+                    }
+                    FrameEngineRepair.State.FAILED->{
+                        lastFailure=result.detail.take(500);failures++
+                        if(failures>=3){
+                            val r=cleanup()
+                            publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "conflict",
+                                "Repeated write failure: "+lastFailure,target=target)
+                        }else{
+                            repairRetryAt=now()+5000
+                            publish("retry","Vendor reset; write failed: "+lastFailure,target=target)
+                        }
+                        return
+                    }
+                    FrameEngineRepair.State.REAPPLIED->{repairs++;failures=0;repairRetryAt=0}
+                    FrameEngineRepair.State.MATCHED->{if(repairRetryAt!=0L){failures=0;repairRetryAt=0}}
+                }
             }
-            readback=values;readbackAt=now()
-            if(changed){
-                val r=cleanup()
-                failures=if(external)3 else failures+1;nextAttempt=now()+5000
-                publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else if(external)"conflict" else "retry",
-                    if(external)"Vendor changed settings; not overriding" else "Vendor reset request",target=target)
-                return
-            }
+            if(fastDue)readbackAt=now()
+            if(slowDue)slowReadbackAt=now()
             lastRequest=JSONObject().put("package",next.target.pkg).put("pid",next.target.pid)
-                .put("at",System.currentTimeMillis()).put("requests",values)
+                .put("at",System.currentTimeMillis()).put("requests",JSONObject(readback.toString()))
         }
         val description=(if(next.profile.fg)"${next.profile.ratio.source}→${next.profile.ratio.target} FPS request" else "")+
             (if(next.profile.sr)(if(next.profile.fg)" + SR" else "SR request") else "")

@@ -11,7 +11,7 @@ const native=NativeModules.QToolsFrameEngine;
 const ratios=[[30,60],[30,90],[30,120],[45,90],[60,90],[60,120],[72,144]] as const;
 type Profile={pkg:string;fg:boolean;sr:boolean;source:number;target:number;backend:'SOLCUBE'|'NATIVE_106'};
 type Config={enabled:boolean;boot:boolean;thermal:boolean;hot:number;cool:number;profiles:Profile[]};
-type Status={state:string;message?:string;settled?:boolean;package?:string|null;pid?:number|null;temperature?:number|null;thermalPaused?:boolean;transport?:string;requests?:Record<string,string|null>;outputVerified?:boolean;lastRequest?:{package?:string;pid?:number;at?:number;requests?:Record<string,string|null>}};
+type Status={state:string;message?:string;settled?:boolean;package?:string|null;pid?:number|null;temperature?:number|null;thermalPaused?:boolean;transport?:string;requests?:Record<string,string|null>;outputVerified?:boolean;repairs?:number;lastFailure?:string;lastRequest?:{package?:string;pid?:number;at?:number;requests?:Record<string,string|null>}};
 type Snapshot={config:Config;pending:boolean;provider:'daemon'|'shizuku';status:Status};
 const known=(p:Profile)=>p.source===45&&p.target===90||p.source===60&&p.target===120;
 export function FrameEnginePage(){
@@ -104,6 +104,8 @@ export function FrameEnginePage(){
    <Row title="Battery temperature" subtitle={state.temperature==null?'Unavailable':(state.temperature/10).toFixed(1)+'°C'}/>
    <Row title="Settings transport" subtitle={state.transport??'Not connected'}/>
    {Object.entries(state.requests??{}).map(([key,value])=><View key={key} style={{gap:3}}><Copy muted>{key}</Copy><Copy>{value??'Absent'}</Copy></View>)}
+   <Row title="Vendor reset recoveries" subtitle={String(state.repairs??0)}/>
+   {state.lastFailure?<><Divider/><Copy style={{fontWeight:"600"}}>Last request failure</Copy><Copy>{state.lastFailure}</Copy></>:null}
    {state.lastRequest?.package?<><Divider/><Copy style={{fontWeight:'600'}}>Last verified request (historical)</Copy>
     <Copy muted>{label(state.lastRequest.package)} · PID {state.lastRequest.pid??'—'} · {state.lastRequest.at?new Date(state.lastRequest.at).toLocaleTimeString():'—'}</Copy>
     {Object.entries(state.lastRequest.requests??{}).map(([key,value])=><View key={key} style={{gap:3}}><Copy muted>{key}</Copy><Copy>{value??'Absent'}</Copy></View>)}

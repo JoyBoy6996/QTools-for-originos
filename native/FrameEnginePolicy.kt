@@ -45,7 +45,8 @@ internal object FrameEnginePolicy {
     }
     fun inactive(key:Key,value:String?):Boolean = value==null||when(key){
         Key.FI->Regex("0:-1:[0-9]+:0:0").matches(value)
-        Key.GPU->value=="x_0_0_0_-1_-1_-1"
+        Key.GPU->value=="x_0_0_0_-1_-1_-1"||
+            Regex("[A-Za-z][A-Za-z0-9_.]{1,254}_0_[0-9]+_0_-1_-1_-1").matches(value)
         Key.SR,Key.VSR->value=="0"
     }
 }
