@@ -17,6 +17,8 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private val wall: () -> Long = System::currentTimeMillis, private val capacity: Int = 240, private val timerClock: () -> Long = clock,private val fineDetail:Boolean=false) {
     private data class Bucket(var frames:Long,var ns:Double,var peak:Long=0,var min:Long=Long.MAX_VALUE)
     private val distribution=FrameDistribution()
+    private var cachedStatsAt=-1L
+    private var cachedStats:FrameStatistics?=null
     private val timeline=RecordingTimeline(if(fineDetail)250L else 1000L)
     private val summaryTimeline=if(fineDetail)RecordingTimeline(1000,false)else timeline
     private val appTotals=linkedMapOf<String,Bucket>()
@@ -44,7 +46,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private var widthNs = 1_000_000_000L
     init { require(capacity >= 2) }
 
-    @Synchronized fun clear() { active = false; id = ""; recent.clear(); bins.clear(); distribution.clear(); timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); apps.clear() }
+    @Synchronized fun clear() { cachedStatsAt=-1L;cachedStats=null;active = false; id = ""; recent.clear(); bins.clear(); distribution.clear(); timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); apps.clear() }
 
     @Synchronized fun start(packageName: String?, duration: Int): RecordingSnapshot {
         require(duration in setOf(0,5,10,15,20))
@@ -54,7 +56,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         apps.clear()
         start = clock(); startTimer = timerClock(); elapsedOffset = 0L; startWall = wall(); end = startTimer; minutes = duration
         last = start; frames = 0; total = 0.0; minimum = null; maximum = null
-        recent.clear(); bins.clear(); distribution.clear(); timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); widthNs = 1_000_000_000L
+        recent.clear(); bins.clear(); distribution.clear(); cachedStatsAt=-1L;cachedStats=null;timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); widthNs = 1_000_000_000L
         status = "recording"; active = true
         return snapshot()!!
     }
@@ -139,7 +141,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         expire(now)
         val elapsed = ((if (active) now else end) - startTimer).coerceAtLeast(0) / 1_000_000
         coarsen(elapsed * 1_000_000)
-        val stats=distribution.snapshot()
+        val stats=cachedStats?.takeIf{cachedStatsAt==frames}?:distribution.snapshot().also{cachedStats=it;cachedStatsAt=frames}
         val graph = ArrayList<Double>(120)
         val iterator = recent.descendingIterator()
         while (iterator.hasNext() && graph.size < 120) graph.add(iterator.next()/1e6)

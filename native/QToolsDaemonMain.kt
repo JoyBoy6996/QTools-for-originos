@@ -225,6 +225,11 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
         "hardware"->hardware().snapshot(a.getString("group"),a.getBoolean("skipGpu"))
+        "hardware.batch"->{
+            val groups=a.getJSONArray("groups")
+            require(groups.length() in 1..4)
+            hardware().snapshotBatch(Array(groups.length()){groups.getString(it)})
+        }
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
         "fps.auto"->{
             val arr=a.getJSONArray("packages");require(arr.length() in 1..500)

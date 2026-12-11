@@ -85,6 +85,15 @@ class HardwareProbeTest {
         assertEquals("dm-5",b.getString("dataDevice"))
         assertEquals(1.0,b.getDouble("diskReadMiBs"),0.001)
         assertEquals(2.0,b.getDouble("diskWriteMiBs"),0.001)
+        // The recording cadence is five seconds plus scheduling/IPC jitter.
+        now+=5500
+        f.data["/proc/diskstats"]="253 5 dm-5 3 0 15360 1 3 0 30720 1"
+        val delayed=probe.collect("storage").getJSONObject("values")
+        assertEquals(1.0,delayed.getDouble("diskReadMiBs"),0.001)
+        assertEquals(2.0,delayed.getDouble("diskWriteMiBs"),0.001)
+        now+=13000
+        f.data["/proc/diskstats"]="253 5 dm-5 4 0 20000 1 4 0 40000 1"
+        assertTrue(probe.collect("storage").getJSONObject("values").isNull("diskReadMiBs"))
         now+=1000
         f.data["/proc/diskstats"]="253 5 dm-5 1 0 1 1 1 0 1 1"
         assertTrue(probe.collect("storage").getJSONObject("values").isNull("diskReadMiBs"))

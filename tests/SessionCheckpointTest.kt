@@ -40,6 +40,17 @@ class SessionCheckpointTest {
         assertEquals(120,result.getInt("frames"))
         assertTrue(result.getBoolean("automatic"))
     }
+    @Test fun cachedSnapshotIsReplacedAtomicallyAndNeverMutatedByDisconnect() {
+        val cache=SessionCheckpoint()
+        cache.record("""{"state":"monitoring","recording":{"active":true,"frames":120}}""")
+        val before=cache.readOnlyJson()
+        assertSame(before,cache.readOnlyJson())
+        cache.disconnect()
+        assertEquals("monitoring",before.getString("state"))
+        assertTrue(before.getJSONObject("recording").getBoolean("active"))
+        assertEquals("disconnected",cache.readOnlyJson().getString("state"))
+        assertFalse(cache.readOnlyJson().getJSONObject("recording").getBoolean("active"))
+    }
     @Test fun stoppingDoesNotBecomeDisconnected() {
         val cache = SessionCheckpoint()
         val stopped = cache.record("""{"state":"stopped","frames":100}""")

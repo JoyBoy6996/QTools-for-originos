@@ -6,9 +6,15 @@ import org.json.JSONArray
 
 class QToolsService : IQToolsService.Stub() {
     private val runner = DumpRunner()
+    private val surfaceBinder=PerformanceBinderDump("SurfaceFlinger")
+    private val activityBinder=PerformanceBinderDump("activity")
+    private val cliReads=java.util.concurrent.atomic.AtomicLong()
+    private fun transportStats()=JSONObject().put("binderSurfaceReads",surfaceBinder.successes.get())
+        .put("binderForegroundReads",activityBinder.successes.get()).put("binderFailures",surfaceBinder.failures.get()+activityBinder.failures.get())
+        .put("cliReads",cliReads.get())
     @Volatile private var cpuStartMs = 0L
     @Volatile private var cpuEndMs: Long? = null
-    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
+    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, foregroundIntervalMs = 1250, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
         val started = monitor.start(packageName)
@@ -31,8 +37,17 @@ class QToolsService : IQToolsService.Stub() {
         return started.asJson()
     }
 
-    private fun foregroundPackage(): String? =
-        ForegroundParser.packageName(dump("activity", "activities"))
+    private fun foregroundPackage(): String? {
+        val raw=activityBinder.read(arrayOf("activities"),PerformanceDumpPolicy::foreground)
+            ?:run{
+                if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                cliReads.incrementAndGet()
+                runner.select(listOf("/system/bin/dumpsys","-t","3","activity","activities")){line->
+                    line.takeIf{it.contains("ResumedActivity")}
+                }
+            }
+        return ForegroundParser.packageName(raw)
+    }
 
     override fun recordingStart(minutes: Int): String = monitor.recordingStart(minutes).asJson().toString()
     override fun recordingStop(): String = monitor.recordingStop()?.asJson()?.toString() ?: "null"
@@ -95,12 +110,18 @@ class QToolsService : IQToolsService.Stub() {
     private fun presentationTimes(layer: String): List<Long> =
         PresentationParser.parse(surfaceFlinger("--latency",layer))
 
-    private fun surfaceFlinger(vararg args: String): String = dump("SurfaceFlinger", *args)
+    private fun surfaceFlinger(vararg args: String): String {
+        val direct=if(args.firstOrNull() in setOf("--list","--latency"))surfaceBinder.read(args){raw->
+            if(args[0]=="--latency")PerformanceDumpPolicy.latency(raw)
+            else PerformanceDumpPolicy.layerList(raw)
+        }else null
+        if(direct!=null)return direct
+        if(Thread.currentThread().isInterrupted)throw InterruptedException()
+        cliReads.incrementAndGet()
+        return runner.run(listOf("/system/bin/dumpsys", "-t", "3", "SurfaceFlinger") + args)
+    }
 
-    private fun dump(service: String, vararg args: String): String =
-        runner.run(listOf("/system/bin/dumpsys", "-t", "3", service) + args)
-
-    internal fun closeForDaemon(){monitor.close();runner.close()}
+    internal fun closeForDaemon(){monitor.close();surfaceBinder.close();activityBinder.close();runner.close()}
     override fun destroy() {
         closeForDaemon()
         kotlin.system.exitProcess(0)
@@ -130,6 +151,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("lastRenderingLayer", lastRenderingLayer ?: JSONObject.NULL)
         .put("sampledAtNs", sampledAtNs)
         .put("readCount", readCount)
+        .put("transportDiagnostics",transportStats())
         .put("meanReadMs", meanReadMs)
         .put("bufferSpanMs", bufferSpanMs)
         .put("nextDelayMs", nextDelayMs)
@@ -149,6 +171,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("minimum",minimum ?: JSONObject.NULL).put("maximum",maximum ?: JSONObject.NULL)
         .put("low",statistics.low1 ?: JSONObject.NULL).put("minimumKind","interval")
         .put("startElapsedMs",startElapsedMs)
+        .put("transportDiagnostics",transportStats())
         .put("detailVersion",detailVersion).put("detailThrough",detailThrough).put("detailLimitMs",7_200_000L)
         .put("sampleStatistics",JSONObject().put("count",sampled.count).put("minimum",sampled.min?:JSONObject.NULL)
             .put("maximum",sampled.max?:JSONObject.NULL).put("jitter",sampled.jitter?:JSONObject.NULL))

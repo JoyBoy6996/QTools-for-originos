@@ -53,6 +53,12 @@ class HardwareService @JvmOverloads constructor(private val source:String="Shizu
         }
         return result.toString()
     }
+    @Synchronized override fun snapshotBatch(groups:Array<String>):String {
+        require(groups.size in 1..4&&groups.distinct().size==groups.size&&groups.all{it in setOf("processor","memory","storage","battery")})
+        val out=JSONObject()
+        for(group in groups)out.put(group,JSONObject(snapshot(group,false)).put("sampledAt",SystemClock.elapsedRealtime()))
+        return out.toString()
+    }
     internal fun closeForDaemon(){worker.shutdownNow();runner.close()}
     override fun destroy() {
         closeForDaemon()

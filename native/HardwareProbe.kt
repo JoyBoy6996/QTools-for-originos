@@ -220,7 +220,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
             val disk=diskPath?.let { HardwareMath.disk(read(it)) }?:HardwareMath.diskStats(read("/proc/diskstats",262144),info?.device,block)
             val old=lastDisk;val now=clock()
             lastDisk=if(block!=null&&disk!=null) Triple(block,disk,now) else null
-            val usable=old!=null&&disk!=null&&old.first==block&&now-old.third in 1..5000
+            val usable=old!=null&&disk!=null&&old.first==block&&now-old.third in 1..PerformanceCadence.DISK_MAX_GAP_MS
             r.put("diskReadMiBs",if(usable) HardwareMath.rate(old!!.second.read,disk!!.read,now-old.third) else null,listOfNotNull(diskPath,"/proc/diskstats"),waiting=disk!=null)
             r.put("diskWriteMiBs",if(usable) HardwareMath.rate(old!!.second.write,disk!!.write,now-old.third) else null,listOfNotNull(diskPath),waiting=disk!=null)
             // Follow device-mapper slaves to the backing block; do not sum parent and child I/O.

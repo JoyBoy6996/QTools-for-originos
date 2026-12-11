@@ -114,6 +114,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private val checkpoint = SessionCheckpoint()
     private val historyStore = HistoryStore(context)
     private var lastRecordingWrite = 0L
+    private var lastHistoryWriteMs=0L
     private var lastRecordingId = ""
     private var savedFinalId = ""
     private var historyError: String? = null
@@ -131,7 +132,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
         .daemon(false)
         .processNameSuffix("qtools")
-        .version(14)
+        .version(15)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if (closed && pending==null && OverlayRuntime.reading==null) return
@@ -358,7 +359,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private var processorSample:JSONObject?=null
     private var batterySample:JSONObject?=null
     private fun readHardware(group:String):JSONObject=hardware.snapshot(group).also{if(group=="processor")processorSample=it else if(group=="battery")batterySample=it}
-    private val telemetry = SessionTelemetry()
+    private val telemetry = SessionTelemetry(recordingCadence=true)
     private var telemetryTask: ScheduledFuture<*>? = null
     private var metadataPackage=""
     // Metadata is captured at recording start, not inferred from the current app at report time.
@@ -377,26 +378,34 @@ internal class QToolsRuntime private constructor(private val context: android.co
             metadataPackage=record.optString("packageName")
             telemetry.begin(id,record.getLong("startElapsedMs"),recordingMetadata(metadataPackage))
             telemetryTask?.cancel(false)
-            val due=linkedMapOf("processor" to 500L,"battery" to 1000L,"memory" to 2000L,"storage" to 2000L,"network" to 2000L,"display" to 2000L)
-            val last=mutableMapOf<String,Long>()
+            val due=PerformanceCadence.groups
+            val armedAt=SystemClock.elapsedRealtime()
+            val nextDue=due.keys.associateWith{armedAt+PerformanceCadence.initialOffset(it)}.toMutableMap()
             telemetryTask=metricsWorker.scheduleWithFixedDelay({
                 if(telemetry.currentId()!=id)return@scheduleWithFixedDelay
-                for((group,period) in due){
-                    if(telemetry.currentId()!=id)break
-                    val now=SystemClock.elapsedRealtime()
-                    if(now-(last[group]?:-10000L)<period)continue
-                    last[group]=now
-                    try {
-                        val raw=readHardware(group)
-                        if(group=="battery"){raw.optJSONObject("values")?.remove("cpuTemperature");raw.optJSONObject("values")?.remove("gpuTemperature")}
-                        telemetry.sample(id,raw.optLong("sampledAt",SystemClock.elapsedRealtime()),raw)
-                    } catch(_:Exception){telemetry.fail(id)}
-                }
-            },0,200,TimeUnit.MILLISECONDS)
+                val now=SystemClock.elapsedRealtime()
+                val groups=due.keys.filter{now>=nextDue.getValue(it)}
+                if(groups.isEmpty())return@scheduleWithFixedDelay
+                for(group in groups)nextDue[group]=now+due.getValue(group)
+                try{
+                    val results=hardware.recordingSnapshots(groups)
+                    for((group,raw) in groups.zip(results)){
+                        if(telemetry.currentId()!=id)break
+                        if(raw==null){telemetry.fail(id);continue}
+                        if(group=="processor")processorSample=raw
+                        if(group=="battery")batterySample=raw
+                        val sample=if(group=="battery")JSONObject(raw.toString()).also{
+                            it.optJSONObject("values")?.remove("cpuTemperature")
+                            it.optJSONObject("values")?.remove("gpuTemperature")
+                        }else raw
+                        telemetry.sample(id,sample.optLong("sampledAt",SystemClock.elapsedRealtime()),sample)
+                    }
+                }catch(_:Exception){telemetry.fail(id)}
+            },0,250,TimeUnit.MILLISECONDS)
         }
         val pkg=record.optString("packageName")
         if(telemetry.currentId()==id&&metadataPackage in setOf("","android")&&pkg.isNotBlank()&&pkg!="android"){metadataPackage=pkg;telemetry.updateMetadata(id,recordingMetadata(pkg))}
-        telemetry.advance(id,record.optLong("recordingElapsedMs",0),terminal,JSONObject(checkpoint.current()).optString("foregroundPackage"))
+        telemetry.advance(id,record.optLong("recordingElapsedMs",0),terminal,checkpoint.readOnlyJson().optString("foregroundPackage"))
         if(terminal){telemetryTask?.cancel(false);telemetryTask=null}
     }
 
@@ -623,7 +632,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         if(terminal)try{if(historyStore.isCompleted(id)){savedFinalId=id;historyError=null;return}}catch(_:Exception){}
         updateTelemetry(record,terminal)
         val now = SystemClock.elapsedRealtime()
-        if (!terminal && id == lastRecordingId && now - lastRecordingWrite < 5000) return
+        if (!terminal && id == lastRecordingId && now - lastRecordingWrite < PerformanceCadence.HISTORY_MS) return
         try {
             val status = if (interrupted && record.optBoolean("active")) "interrupted" else record.optString("historyStatus", "completed")
             // Empty explicitly requested recordings remain visible, with unavailable FPS.
@@ -654,7 +663,10 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 }
                 copy.put("detailStoredThrough",cursor)
             }
+            copy.put("previousHistoryWriteMs",lastHistoryWriteMs)
+            val writeStarted=SystemClock.elapsedRealtime()
             historyStore.saveRecording(copy, status,pages)
+            lastHistoryWriteMs=SystemClock.elapsedRealtime()-writeStarted
             // Never discard daemon data before the transaction has committed.
             if((pages.isNotEmpty()||terminal)&&copy.optInt("detailVersion") in 1..2&&copy.optInt("detailStoredThrough")>0){
                 try{monitorRemote?.acknowledgeRecordingDetail(id,copy.getInt("detailStoredThrough"))}catch(_:Exception){}
@@ -672,7 +684,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     }
 
     private fun overlaySnapshot():String{
-        val full=JSONObject(checkpoint.current())
+        val full=checkpoint.readOnlyJson()
         val result=JSONObject()
         for(key in listOf("state","packageName","foregroundPackage","sampledAtNs","fps"))result.put(key,full.opt(key)?:JSONObject.NULL)
         full.optJSONObject("recording")?.let{r->result.put("recording",JSONObject().put("active",r.optBoolean("active")).put("recordingElapsedMs",r.optLong("recordingElapsedMs")))}
@@ -685,13 +697,13 @@ internal class QToolsRuntime private constructor(private val context: android.co
     }
 
     private fun persistCheckpoint(interrupted: Boolean = false) {
-        persistRecording(JSONObject(checkpoint.current()).optJSONObject("recording"), interrupted)
+        persistRecording(checkpoint.readOnlyJson().optJSONObject("recording"), interrupted)
     }
 
     private fun recordingCommand(minutes: Int): String {
         val remote = monitorRemote ?: error("Start FPS monitoring first")
         check(remoteReady(remote))
-        val id=JSONObject(checkpoint.current()).optString("monitorId")
+        val id=checkpoint.readOnlyJson().optString("monitorId")
         if(remote is DaemonFpsProxy&&MonitorRecovery.validId(id))check(DaemonClient(context).status(2500).optString("monitorId")==id){"Daemon monitor session changed"}
         if (minutes >= 0) {
             // Flush the last completed record before replacing it.
@@ -718,7 +730,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         check(Settings.canDrawOverlays(context)) { "Grant overlay permission first." }
         check(!checkpoint.isActive()) { "Stop the current monitor first." }
         persistCheckpoint()
-        val last = JSONObject(checkpoint.current()).optJSONObject("recording")
+        val last = checkpoint.readOnlyJson().optJSONObject("recording")
         check(last == null || savedFinalId == last.optString("id")) { "Previous recording could not be saved. Free storage and retry." }
         val previous = OverlaySettings.load(context)
         val response = remote.startSystemMonitoring()
@@ -783,6 +795,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         appCpuStartMs = android.os.Process.getElapsedCpuTime()
         appCpuEndMs = null
         lastRecordingWrite = 0L
+        lastHistoryWriteMs = 0L
         lastRecordingId = ""
         checkpointTask?.cancel(false)
         monitorRemote = remote
@@ -802,7 +815,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         try {
             if(launchService)context.startForegroundService(Intent(context, FpsOverlayService::class.java)
                 .setAction(FpsOverlayService.ACTION_START).putExtra("token", token))
-            checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, 500, TimeUnit.MILLISECONDS)
+            checkpointTask = worker.scheduleWithFixedDelay({ refreshCheckpoint() }, 0, PerformanceCadence.CHECKPOINT_MS, TimeUnit.MILLISECONDS)
         } catch (error: Exception) {
             context.getSharedPreferences("qtools_overlay", android.content.Context.MODE_PRIVATE).edit()
                 .putString("last_error", "Service launch: " + error.javaClass.simpleName + ": " + error.message).apply()
@@ -831,7 +844,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         if (remote != null) {
             try {
                 check(remoteReady(remote))
-                val id=JSONObject(checkpoint.current()).optString("monitorId")
+                val id=checkpoint.readOnlyJson().optString("monitorId")
                 if(remote is DaemonFpsProxy&&MonitorRecovery.validId(id)){
                     val status=DaemonClient(context).status(2500)
                     check(status.optString("monitorId")==id){"Daemon monitor session changed"}
@@ -864,7 +877,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         try {
             check(remoteReady(remote))
             val raw=remote.monitorSnapshot()
-            val previousId=JSONObject(checkpoint.current()).optString("monitorId")
+            val previousId=checkpoint.readOnlyJson().optString("monitorId")
             if(remote is DaemonFpsProxy&&MonitorRecovery.validId(previousId)){
                 check(JSONObject(raw).optString("monitorId")==previousId){"Daemon monitor session changed"}
             }
