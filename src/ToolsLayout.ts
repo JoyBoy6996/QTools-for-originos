@@ -1,0 +1,12 @@
+/** Pure Tools tab layout helpers. Width is the measured content width in dp. */
+export function toolColumnCount(width:number,fontScale:number):1|2{
+ return width>=320&&fontScale<=1.3?2:1;
+}
+export function toolRows<T>(items:readonly T[],columns:1|2):T[][]{
+ const rows:T[][]=[];
+ for(let i=0;i<items.length;i+=columns)rows.push(items.slice(i,i+columns));
+ return rows;
+}
+export function toolMatches(card:{name:string;subtitle:string;tag?:string},query:string):boolean{
+ return (card.name+' '+card.subtitle+' '+(card.tag??'')).toLowerCase().includes(query.trim().toLowerCase());
+}

@@ -26,6 +26,8 @@ assert.ok(visual.split('val blocks=blocks(context,Data(item),false)').length===3
 assert.ok(visual.includes('y+=b.height+12')&&visual.includes('private fun drawReport'));
 assert.ok(main.includes('primaryKinds.filter'));
 assert.ok(main.includes('<FlatList'));
+assert.ok(main.includes('ListHeaderComponentStyle={{marginBottom:chartKinds.length?12:0}}'));
+assert.ok(main.includes('ItemSeparatorComponent={()=> <View style={{height:12}}/>}')&&main.includes('ListFooterComponent={<Surface style={{marginTop:12,padding:12}}>'));
 assert.ok(!main.includes('<Fold'));
 assert.ok(main.includes('More metrics'));
 assert.ok(charts.includes('Chart options'));
@@ -270,7 +272,14 @@ assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFil
 
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
-assert.ok(screens.includes("const groups=[{name:'Monitoring'")&&screens.includes("matches=cards.filter")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+const redesignedTools=screens.slice(screens.indexOf('function Tools('),screens.indexOf('export function GamesPage'));
+assert.ok(redesignedTools.includes("layout:'featured',names:['Ultra Monster Mode']")&&redesignedTools.includes("name:'Monitoring',layout:'grid'")&&redesignedTools.includes("name:'Gaming & performance',layout:'list'")&&redesignedTools.includes("name:'System utilities',layout:'grid'"));
+assert.ok(redesignedTools.includes('matches=cards.filter(c=>toolMatches(c,query))')&&!redesignedTools.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+assert.ok(!redesignedTools.includes("nav.navigate('Games')")&&screens.includes("Games:{label:'Games',icon:'games'}")&&app.includes('<Stack.Screen name="Games"'));
+assert.ok(redesignedTools.includes('<PageScroll docked padding={16}>')&&history.includes('docked=false,padding=20')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
+assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&redesignedTools.includes("card.tag==='BETA'?p.danger:p.warning"));
+assert.ok(redesignedTools.includes('toolRows(items,columns)')&&redesignedTools.includes("alignItems:'stretch',gap:12")&&redesignedTools.includes('padding:16,gap:14'));
+assert.ok(redesignedTools.includes('toolColumnCount(')&&redesignedTools.includes('fontScale')&&redesignedTools.includes('minWidth:0'));
 
 
 assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('QTools updated'));
