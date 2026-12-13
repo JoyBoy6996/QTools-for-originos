@@ -301,3 +301,6 @@ assert.ok(read('scripts/bootstrap.sh').includes('org.jetbrains.kotlin.plugin.com
 console.log('PASS: native file browser, Domain-only backend and read-only proxy descriptors');
 
 assert.ok(fileManagerEngine.includes('AppDataArchive.readManifest')&&fileManagerEngine.includes('Prior data retained')&&port.includes('Stop & restore'));
+assert.ok(fileManagerEngine.includes('Staged manifest differs')&&fileManagerEngine.includes('Archive changed before restore'));
+const nativeInstaller=read('native/NativeFileInstaller.kt');
+assert.ok(nativeInstaller.includes('ApkSetValidator.inspect')&&nativeInstaller.includes('ToolInstaller.install')&&nativeInstaller.includes('ToolInstaller.confirmation')&&port.includes('NativeFileInstaller.supported(full)'));

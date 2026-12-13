@@ -144,6 +144,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var showHidden by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Preview?>(null) }
+    var installPaths by remember { mutableStateOf<List<String>>(emptyList()) }
 
     // Selected by full path rather than by name: two folders in one pane can hold the same name,
     // and a selection that survives a rename has to be about the file, not the row.
@@ -267,6 +268,11 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 actionsMenu = false
                                 selected = shown.map { join(path, it.name) }.toSet()
                             }
+                        )
+                        val apkSelection=selectedPaths()
+                        if(apkSelection.isNotEmpty()&&apkSelection.size<=128&&apkSelection.all{it.endsWith(".apk",true)}) DropdownMenuItem(
+                            text={Text("Install selected APKs")},
+                            onClick={actionsMenu=false;installPaths=apkSelection;selected=emptySet()}
                         )
                         if (selected.size == 1) {
                             val single=selectedPaths().firstOrNull()
@@ -557,6 +563,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             when {
                                 selecting -> selected = toggle(selected, full)
                                 entry.directory -> path = full
+                                NativeFileInstaller.supported(full) -> installPaths=listOf(full)
                                 else -> scope.launch {
                                     if (!openWith(context, full, entry.name)) preview = Preview.Loading(full)
                                 }
@@ -576,6 +583,8 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
         }
     }
+
+    if(installPaths.isNotEmpty())FileInstallerDialog(installPaths){installPaths=emptyList();version++}
 
     preview?.let { shown ->
         PreviewDialog(

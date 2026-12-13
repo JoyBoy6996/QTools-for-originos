@@ -203,7 +203,9 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
    return
   }
   val source=existing(j.sources.single());require(attrs(source).isRegularFile){"Select a ZIP archive"}
+  val archiveMark=fingerprint(source)
   val manifest=AppDataArchive.readManifest(source.toFile())
+  require(fingerprint(source)==archiveMark){"Archive changed during manifest check"}
   require(manifest.packageName==pkg){"Archive belongs to ${manifest.packageName}, not $pkg"}
   val stage=stagingDirectory(directory(scope.internalRoot))
   val payload=stage.resolve("payload")
@@ -213,11 +215,16 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   val installed=mutableListOf<Pair<Path,Path>>()
   try{
    Files.createDirectory(payload);extract(source,payload,j);j.check()
+   require(fingerprint(source)==archiveMark){"Archive changed before restore"}
+   val extractedManifest=payload.resolve(AppDataArchive.MANIFEST)
+   require(attrs(extractedManifest).isRegularFile&&attrs(extractedManifest).size() in 1L..65536L){"Invalid staged manifest"}
+   require(AppDataArchive.parseManifest(String(Files.readAllBytes(extractedManifest),Charsets.UTF_8))==manifest){"Staged manifest differs"}
    val actual=Files.newDirectoryStream(payload).use{it.map{p->p.fileName.toString()}.toSet()}
    require(actual==manifest.sections.toSet()+AppDataArchive.MANIFEST){"Archive does not match manifest"}
    for(key in manifest.sections){
     val t=target(key);require(attrs(payload.resolve(key)).isDirectory){"Invalid section: $key"}
     require(attrs(t.parent).isDirectory){"Missing Android storage directory"}
+    require(Files.getFileStore(payload)==Files.getFileStore(t.parent)){"Restore requires a same-filesystem staging area"}
     require(!FileManagerPolicy.within(source.toString(),t.toString())){"Move the backup outside the app data first"}
     if(Files.exists(t,nofollow))require(attrs(t).isDirectory){"Target is not a directory"}
    }
