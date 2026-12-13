@@ -25,8 +25,8 @@ internal object QpeProcess {
             ?:error("QTools engine unavailable")
     // Keep large histories off the Binder transaction buffer. The anonymous
     // unlinked file is app-private; the receiving descriptor owns its lifetime.
-    fun value(c:Context,method:String,args:Bundle?=null):String{
-        val reply=call(c,method,args)
+    fun value(c:Context,method:String,args:Bundle?=null):String=readValue(call(c,method,args))
+    fun readValue(reply:Bundle):String{
         reply.getString("value")?.let{return it}
         @Suppress("DEPRECATION") val fd=reply.getParcelable<ParcelFileDescriptor>("file")?:error("Engine response missing")
         return ParcelFileDescriptor.AutoCloseInputStream(fd).use{input->
@@ -82,13 +82,14 @@ class QpeStateProvider:ContentProvider(){
                 putDouble("pss",android.os.Debug.getPss()/1024.0)
                 putDouble("cpu",Process.getElapsedCpuTime()/1000.0)
             }
+            "monitor.active"->Bundle().apply{putBoolean("active",OverlayRuntime.reading?.active==true)}
             "games.contains"->Bundle().apply{
                 putBoolean("included",c.getSharedPreferences("qtools_games",Context.MODE_PRIVATE)
-                    .getStringSet("extra_games",emptySet()).orEmpty().contains(a.getString("pkg")))
+                    .getStringSet("extra_games",emptySet()).orEmpty().contains(requireNotNull(a.getString("pkg"))))
             }
             else->when{
                 method.startsWith("battery.")->QpeProcess.reply(c,QpeBatteryRpc.execute(c,method,a))
-                method.startsWith("monitor.")->QpeProcess.reply(c,QpeMonitorRpc.execute(c,method.removePrefix("monitor."),a))
+                method.startsWith("monitor.")->QpeMonitorRpc.execute(c,method.removePrefix("monitor."),a)
                 else->throw IllegalArgumentException("Unsupported QTools state operation")
             }
         }

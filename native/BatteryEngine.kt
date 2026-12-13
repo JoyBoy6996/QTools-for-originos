@@ -18,7 +18,10 @@ import org.json.JSONObject
 internal class BatteryEngine private constructor(private val context:Context){
     companion object{
         @Volatile private var instance:BatteryEngine?=null
-        fun get(context:Context):BatteryEngine=instance?:synchronized(this){instance?:BatteryEngine(context.applicationContext).also{instance=it}}
+        fun get(context:Context):BatteryEngine{
+            check(QpeProcess.isEngine(context)){"Battery engine must run in the native process"}
+            return instance?:synchronized(this){instance?:BatteryEngine(context.applicationContext).also{instance=it}}
+        }
     }
     private val thread=HandlerThread("qtools-battery").apply{start()}
     private val handler=Handler(thread.looper)

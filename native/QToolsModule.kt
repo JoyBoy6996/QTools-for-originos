@@ -35,12 +35,20 @@ import rikka.shizuku.Shizuku
 
 class QToolsModule(private val react: ReactApplicationContext) : ReactContextBaseJavaModule(react) {
     private val runtime = QToolsRuntime.get(react)
-    private val rpcWorker=java.util.concurrent.ThreadPoolExecutor(3,3,30,TimeUnit.SECONDS,
-        java.util.concurrent.ArrayBlockingQueue<Runnable>(16)).apply{allowCoreThreadTimeOut(true)}
-    private val uiProof=QpeUiProof{react.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null}
+    private fun lane(threads:Int,queue:Int)=java.util.concurrent.ThreadPoolExecutor(threads,threads,15,TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue<Runnable>(queue)).apply{allowCoreThreadTimeOut(true)}
+    private val controlWorker=lane(1,8)
+    private val readWorker=lane(2,8)
+    @Volatile private var uiAvailable=false
+    private val uiProof=QpeUiProof{uiAvailable&&react.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null}
+    private val readOps=setOf("monitorSnapshot","hardwareDetails","deviceDiagnostics","selectedProviderStatus",
+        "monitorConnectionStatus","daemonStatus","getUiPreferences","getQualityPreferences","backgroundStatus",
+        "listHistory","historyDetail","getIncludedGames","listLaunchableApps","overlaySettings")
     private fun rpc(method:String,p:Promise,args:Bundle=Bundle()){
-        args.putBinder("ui",uiProof)
-        try{rpcWorker.execute{
+        if(!uiAvailable){p.reject("CLOSED","QTools UI closed");return}
+        if(method=="startDaemon"||method=="forceStopDaemons")args.putBinder("ui",uiProof)
+        val worker=if(method in readOps)readWorker else controlWorker
+        try{worker.execute{
             try{p.resolve(QpeMonitorRpc.client(react,method,args))}
             catch(e:Exception){p.reject("QPE_ENGINE",e)}
         }}catch(e:Exception){p.reject("BUSY",e)}
@@ -49,8 +57,8 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
         putStringArrayList("packages",ArrayList((0 until a.size()).mapNotNull{a.getString(it)}))
     }
     override fun getName() = "QTools"
-    override fun initialize(){super.initialize();runtime.attach(react)}
-    override fun invalidate(){rpcWorker.shutdown();runtime.detach(react);super.invalidate()}
+    override fun initialize(){super.initialize();uiAvailable=true;runtime.attach(react)}
+    override fun invalidate(){uiAvailable=false;controlWorker.shutdownNow();readWorker.shutdownNow();runtime.detach(react);super.invalidate()}
     @ReactMethod fun setScreenAwake(enabled:Boolean) { runtime.setScreenAwake(enabled) }
     @ReactMethod fun consumeCompletedSession(promise:Promise) { runtime.consumeCompletedSession(QpeResult.react(promise)) }
     @ReactMethod fun getReportFolder(promise:Promise) { runtime.getReportFolder(QpeResult.react(promise)) }

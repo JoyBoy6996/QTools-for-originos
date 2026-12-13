@@ -38,7 +38,7 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
         check(!closed&&react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open RAM Monitor in the foreground"}
     }
     private fun idleMonitor(){
-        check(OverlayRuntime.reading?.let{OverlayRuntime.active(it.json)}!=true){"Stop FPS monitoring before using RAM tools"}
+        check(!QpeProcess.call(react,"monitor.active").getBoolean("active")){"Stop FPS monitoring before using RAM tools"}
     }
     private fun submit(p:Promise,work:()->String){
         if(closed){p.reject("CLOSED","RAM Monitor closed");return}

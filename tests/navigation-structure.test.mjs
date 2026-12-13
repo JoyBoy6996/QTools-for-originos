@@ -277,8 +277,8 @@ assert.ok(read('rust/qtools-hatch-worker.rs').includes('Storage does not enforce
 
 assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('QTools updated'));
 // Keep the worker result typed and preserve the native Boolean across the RN bridge.
-assert.ok(module.includes('fun consumeUpgradeNotice(promise:Promise)=submitCheckpoint<Boolean>(promise)'));
-assert.ok(module.includes('private fun <T : Any> submitCheckpoint(promise: Promise, action: () -> T)'));
+assert.ok(module.includes('fun consumeUpgradeNotice(promise:QpeResult)=submitCheckpoint<Boolean>(promise)'));
+assert.ok(module.includes('private fun <T : Any> submitCheckpoint(promise: QpeResult, action: () -> T)'));
 assert.ok(module.includes('promise.resolve(action())')&&app.includes('(updated:boolean)'));
 
 // Keep overlay controls on their own route and reserve space for the lifted dock.

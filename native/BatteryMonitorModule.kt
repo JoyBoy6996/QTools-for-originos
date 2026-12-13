@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class BatteryMonitorModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react){
     override fun getName()="QToolsBatteryMonitor"
-    private val engineWorker=Executors.newSingleThreadExecutor()
+    private val engineWorker=java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue<Runnable>(8)).apply{allowCoreThreadTimeOut(true)}
     private fun remote(method:String,args:Bundle?=null)=QpeProcess.value(react,"battery."+method,args)
     private fun visibleNow()=react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null
     private val worker=Executors.newSingleThreadExecutor()
@@ -141,5 +142,5 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             finally{access.idleAfter();usageBusy.set(false)}
         }}catch(e:Exception){usageBusy.set(false);p.reject("BATTERY_USAGE",e)}
     }
-    override fun invalidate(){closed=true;react.removeActivityEventListener(events);main.post{restorePromise?.reject("CLOSED","Battery Monitor closed");restorePromise=null};access.close();worker.shutdownNow();engineWorker.shutdown();super.invalidate()}
+    override fun invalidate(){closed=true;react.removeActivityEventListener(events);main.post{restorePromise?.reject("CLOSED","Battery Monitor closed");restorePromise=null};access.close();worker.shutdownNow();engineWorker.shutdownNow();super.invalidate()}
 }

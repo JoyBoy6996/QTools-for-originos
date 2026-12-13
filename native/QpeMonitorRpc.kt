@@ -7,7 +7,6 @@ import android.os.IBinder
 import android.os.Parcel
 import android.os.Process
 import com.facebook.react.bridge.Promise
-import org.json.JSONObject
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -53,10 +52,15 @@ internal class QpeUiProof(private val visible:()->Boolean):Binder(){
 /** Explicit method allowlist; no arbitrary reflection, commands or extra polling. */
 internal object QpeMonitorRpc{
     fun client(c:Context,method:String,args:Bundle=Bundle()):Any?{
-        val result=JSONObject(QpeProcess.value(c,"monitor."+method,args)).get("value")
-        return if(result==JSONObject.NULL)null else result
+        val reply=QpeProcess.call(c,"monitor."+method,args)
+        return when(reply.getString("kind")){
+            "string"->QpeProcess.readValue(reply)
+            "boolean"->reply.getBoolean("boolean")
+            "null"->null
+            else->error("Unknown engine response")
+        }
     }
-    fun execute(c:Context,method:String,a:Bundle):String{
+    fun execute(c:Context,method:String,a:Bundle):Bundle{
         check(QpeProcess.isEngine(c))
         val r=QToolsRuntime.get(c)
         val future=CompletableFuture<Any?>()
@@ -110,6 +114,11 @@ internal object QpeMonitorRpc{
         catch(e:java.util.concurrent.ExecutionException){throw IllegalStateException(e.cause?.message?:"Engine operation failed",e.cause)}
         catch(e:java.util.concurrent.TimeoutException){throw IllegalStateException("Engine request timed out; outcome may be uncertain",e)}
         catch(e:InterruptedException){Thread.currentThread().interrupt();throw e}
-        return JSONObject().put("value",result?:JSONObject.NULL).toString()
+        return when(result){
+            is String->QpeProcess.reply(c,result).apply{putString("kind","string")}
+            is Boolean->Bundle().apply{putString("kind","boolean");putBoolean("boolean",result)}
+            null->Bundle().apply{putString("kind","null")}
+            else->error("Unsupported engine result type")
+        }
     }
 }

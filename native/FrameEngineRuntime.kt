@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Process
 import android.os.Bundle
 import android.os.Looper
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
@@ -56,7 +55,8 @@ internal object FrameEngineRuntime {
             .put("provider",if(DaemonProvider.selected(c))"daemon" else "shizuku")
             .put("status",JSONObject(live)).toString()
     }
-    private val ensureWorker=Executors.newSingleThreadExecutor{r->Thread(r,"qpe-frame-resume").apply{isDaemon=true}}
+    private val ensureWorker=java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue<Runnable>(1)){r->Thread(r,"qpe-frame-resume").apply{isDaemon=true}}.apply{allowCoreThreadTimeOut(true)}
     private val ensurePending=AtomicBoolean(false)
     fun ensure(c:Context){
         if(!QpeProcess.isEngine(c)){

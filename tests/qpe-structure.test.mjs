@@ -34,3 +34,10 @@ assert.ok(monitor.includes('historyStore.saveRecording(copy, status,pages)'));
 assert.ok(monitor.indexOf('historyStore.saveRecording(copy, status,pages)')<monitor.indexOf('acknowledgeRecordingDetail(id,copy.getInt("detailStoredThrough"))'));
 assert.ok(read('native/QToolsDaemonMain.kt').includes('15,TimeUnit.SECONDS'),'Retain daemon FPS lease until an independent persistent owner is validated');
 console.log('PASS: independent overlay and recording owner, bounded native IPC, cross-process privilege gate, persistence ordering');
+
+assert.ok(monitor.includes('controlWorker=lane(1,8)')&&monitor.includes('readWorker=lane(2,8)'));
+assert.ok(monitorRpc.includes('QpeProcess.readValue(reply)')&&!monitorRpc.includes('JSONObject().put("value",result'));
+assert.ok(read('native/RamMonitorModule.kt').includes('QpeProcess.call(react,"monitor.active")'));
+assert.ok(read('native/BatteryEngine.kt').includes('Battery engine must run in the native process'));
+assert.ok(read('src/Screens.tsx').includes('Engine PSS (MiB)'));
+console.log('PASS: bounded read/control lanes, direct typed response, cross-process RAM guard and resource diagnostics');
