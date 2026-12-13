@@ -68,14 +68,16 @@ fun ScrollToTopButton(
     }
     val scope = rememberCoroutineScope()
 
+    val reduce=LocalFileTheme.current.reduce
+    val tap=fileTap()
     AnimatedVisibility(
         visible = scrolled,
-        enter = fadeIn() + scaleIn(),
-        exit = fadeOut() + scaleOut(),
+        enter = if(reduce) androidx.compose.animation.EnterTransition.None else fadeIn() + scaleIn(),
+        exit = if(reduce) androidx.compose.animation.ExitTransition.None else fadeOut() + scaleOut(),
         modifier = modifier
     ) {
         SmallFloatingActionButton(
-            onClick = { scope.launch { listState.animateScrollToItem(0) } },
+            onClick = { tap(); scope.launch { if(reduce) listState.scrollToItem(0) else listState.animateScrollToItem(0) } },
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.padding(end = 16.dp, bottom = bottomPadding + 16.dp + extraBottom)
@@ -104,14 +106,16 @@ fun ScrollToTopButton(
     val scrolled by remember { derivedStateOf { scrollState.value > 0 } }
     val scope = rememberCoroutineScope()
 
+    val reduce=LocalFileTheme.current.reduce
+    val tap=fileTap()
     AnimatedVisibility(
         visible = scrolled,
-        enter = fadeIn() + scaleIn(),
-        exit = fadeOut() + scaleOut(),
+        enter = if(reduce) androidx.compose.animation.EnterTransition.None else fadeIn() + scaleIn(),
+        exit = if(reduce) androidx.compose.animation.ExitTransition.None else fadeOut() + scaleOut(),
         modifier = modifier
     ) {
         SmallFloatingActionButton(
-            onClick = { scope.launch { scrollState.animateScrollTo(0) } },
+            onClick = { tap(); scope.launch { if(reduce) scrollState.scrollTo(0) else scrollState.animateScrollTo(0) } },
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.padding(end = 16.dp, bottom = bottomPadding + 16.dp + extraBottom)

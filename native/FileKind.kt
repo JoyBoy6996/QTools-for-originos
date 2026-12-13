@@ -39,16 +39,16 @@ enum class FileKind {
 /** The mark on the row. Outlines throughout, which is the shape the rest of the app's icons use. */
 val FileKind.icon: ImageVector
     get() = when (this) {
-        FileKind.FOLDER -> Icons.Outlined.Folder
-        FileKind.IMAGE -> Icons.Outlined.Image
+        FileKind.FOLDER -> FileGlyphs.icon("folder")
+        FileKind.IMAGE -> FileGlyphs.icon("image")
         FileKind.VIDEO -> Icons.Outlined.Movie
         FileKind.AUDIO -> Icons.Outlined.MusicNote
-        FileKind.ARCHIVE -> Icons.Outlined.FolderZip
-        FileKind.PACKAGE -> Icons.Outlined.Android
-        FileKind.DOCUMENT -> Icons.Outlined.Description
-        FileKind.CODE -> Icons.Outlined.Code
+        FileKind.ARCHIVE -> FileGlyphs.icon("archive")
+        FileKind.PACKAGE -> FileGlyphs.icon("package")
+        FileKind.DOCUMENT -> FileGlyphs.icon("file")
+        FileKind.CODE -> FileGlyphs.icon("code")
         FileKind.FONT -> Icons.Outlined.TextFields
-        FileKind.OTHER -> Icons.Outlined.InsertDriveFile
+        FileKind.OTHER -> FileGlyphs.icon("file")
     }
 
 fun kindOf(name: String, directory: Boolean): FileKind {

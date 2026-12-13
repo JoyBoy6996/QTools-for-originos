@@ -293,7 +293,7 @@ assert.ok(overlayView.includes('OverlayPolicy.durationOption(x / scale, y / scal
 console.log('PASS: optional fixed-order overlay metrics, shared sampling and compact duration selector');
 
 const port=read('native/FilesScreen.kt'),transport=read('native/PrivilegedFiles.kt'),provider=read('native/DomainFileProvider.kt');
-assert.ok(fileManagerUI.includes('QToolsFileManager.launch()')&&port.includes('fun FilesScreen(')&&port.includes('LazyColumn('));
+assert.ok(fileManagerUI.includes('QToolsFileManager.launch(appearance)')&&port.includes('fun FilesScreen(')&&port.includes('LazyColumn('));
 assert.ok(fileManagerBridge.includes('FileManagerActivity::class.java')&&transport.includes('DaemonClient(')&&!transport.includes('Shizuku.bindUserService'));
 assert.ok(provider.includes('openProxyFileDescriptor')&&provider.includes('MODE_READ_ONLY')&&provider.includes('fingerprint'));
 assert.ok(fileManagerEngine.includes('Copy verification failed')&&!fileManagerEngine.includes('HatchZipWorker'));
@@ -304,3 +304,15 @@ assert.ok(fileManagerEngine.includes('AppDataArchive.readManifest')&&fileManager
 assert.ok(fileManagerEngine.includes('Staged manifest differs')&&fileManagerEngine.includes('Archive changed before restore'));
 const nativeInstaller=read('native/NativeFileInstaller.kt');
 assert.ok(nativeInstaller.includes('ApkSetValidator.inspect')&&nativeInstaller.includes('ToolInstaller.install')&&nativeInstaller.includes('ToolInstaller.confirmation')&&port.includes('NativeFileInstaller.supported(full)'));
+
+const fileTheme=read('native/FileManagerActivity.kt'),fileThemeSpec=read('native/FileThemeSpec.kt');
+assert.ok(fileManagerUI.includes('palette(prefs,true)')&&fileManagerUI.includes('palette(prefs,false)')&&fileManagerUI.includes('prefs.haptics')&&fileManagerUI.includes('if(!ready||opening.current)'));
+assert.ok(fileTheme.includes('FileCardShape = RoundedCornerShape(16.dp)')&&fileTheme.includes('FileActionShape = RoundedCornerShape(10.dp)')&&fileTheme.includes('spec.resolve(!isSystemInDarkTheme())'));
+assert.ok(fileManagerBridge.includes('FileThemeSpec.parse(appearance)')&&fileThemeSpec.includes('fun resolve(systemLight:Boolean)'));
+assert.ok(port.includes('StorageSummary(storage!!)')&&port.includes('itemsIndexed(shown')&&port.includes('FileSelectionBar(')&&port.includes('Breadcrumbs(path)')&&port.includes('FileActionMenu('));
+assert.ok(transport.includes('page.optLong("total",-1)')&&transport.includes('page.optLong("free",-1)'));
+assert.ok(port.includes('confirmingDelete = false')&&port.includes('FileOperations.remove(targets, report, cancelled)'));
+const fileGlyphs=read('native/FileGlyphs.kt');const sharedGlyphs=Object.fromEntries([...glyphRegistry.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\s*:\s*'([^']*)'/g)].map(m=>[m[1],m[2]]));
+for(const m of fileGlyphs.matchAll(/"([a-z]+)" to "([^"]+)"/g))assert.equal(m[2],sharedGlyphs[m[1]],'File Manager glyph drift: '+m[1]);
+console.log('PASS: shared QTools palettes, glyph geometry, native grouped list and safe action menu');
+assert.ok(port.includes('listingPath==path')&&port.includes('val destination=path')&&port.includes('destructive=true,onClick={actionsMenu=false;confirmingDelete=true}')&&port.includes('screenHeightDp<480'));

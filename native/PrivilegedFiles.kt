@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 internal object PrivilegedFiles {
     data class Entry(val name:String,val directory:Boolean,val size:Long,val modified:Long)
+    data class Listing(val entries:List<Entry>,val total:Long?,val free:Long?)
     @Volatile private var context:Context?=null
     fun initialize(c:Context){context=c.applicationContext}
     fun isAvailable()=context!=null
@@ -18,10 +19,12 @@ internal object PrivilegedFiles {
         val c=context?:error("Open File Manager first")
         return org.json.JSONArray(DaemonClient(c).call("file.jobs",timeoutOverrideMs=5000L))
     }
-    fun list(path:String):List<Entry>{
+    fun list(path:String):Listing{
         val out=linkedMapOf<String,Entry>();var offset=0
+        var total:Long?=null;var free:Long?=null
         do{
             val page=call("file.list",JSONObject().put("path",path).put("offset",offset))
+            if(offset==0){val t=page.optLong("total",-1);val f=page.optLong("free",-1);if(t>0&&f in 0..t){total=t;free=f}}
             val rows=page.getJSONArray("rows")
             for(i in 0 until rows.length()){
                 val row=rows.getJSONObject(i)
@@ -32,7 +35,7 @@ internal object PrivilegedFiles {
             val next=page.getInt("next");require(next==-1||next>offset){"Invalid directory pagination"};offset=next
         }while(offset>=0&&offset<=50000)
         require(offset<0){"Directory exceeds listing budget"}
-        return out.values.toList()
+        return Listing(out.values.toList(),total,free)
     }
     fun mkdir(path:String){val f=File(path);call("file.create",JSONObject().put("path",f.parent?:error("Missing parent")).put("name",FileManagerPolicy.name(f.name)).put("folder",true))}
     fun rename(from:String,to:String):Boolean {

@@ -1,9 +1,14 @@
-import React,{useState,useCallback,useRef} from 'react';
-import {NativeModules,View,Text,Pressable} from 'react-native';
+import React,{useState,useCallback,useRef,useMemo} from 'react';
+import {NativeModules,View} from 'react-native';
 import {useFocusEffect,useNavigation} from '@react-navigation/native';
+import {useUI,Copy,Action,Surface} from './Design';
+import {palette} from './UIModel';
+
+// Resolve both system variants with the same palette used by the rest of QTools.
 export function FileManagerPage(){
- const nav=useNavigation(),[error,setError]=useState(''),opening=useRef(false);
- const launch=useCallback(async()=>{if(opening.current)return;opening.current=true;setError('');try{await NativeModules.QToolsFileManager.launch();nav.goBack();}catch(e){setError(String(e));}finally{opening.current=false;}},[nav]);
+ const nav=useNavigation(),{p,prefs,ready,reduce}=useUI(),[error,setError]=useState(''),opening=useRef(false);
+ const appearance=useMemo(()=>JSON.stringify({light:palette(prefs,true),dark:palette(prefs,false),haptics:prefs.haptics,reduce}),[prefs,reduce]);
+ const launch=useCallback(async()=>{if(!ready||opening.current)return;opening.current=true;setError('');try{await NativeModules.QToolsFileManager.launch(appearance);nav.goBack();}catch(e){setError(String(e));}finally{opening.current=false;}},[nav,appearance,ready]);
  useFocusEffect(useCallback(()=>{void launch();},[launch]));
- return <View style={{flex:1,alignItems:'center',justifyContent:'center',padding:24}}><Text>{error||'Opening File Manager…'}</Text>{error?<Pressable onPress={()=>void launch()}><Text>Retry</Text></Pressable>:null}</View>;
+ return <View style={{flex:1,backgroundColor:p.bg,alignItems:'center',justifyContent:'center',padding:24}}><Surface style={{width:'100%'}}><Copy muted={!error}>{error||'Opening File Manager…'}</Copy>{error?<Action title="Retry" primary onPress={()=>void launch()}/>:null}</Surface></View>;
 }

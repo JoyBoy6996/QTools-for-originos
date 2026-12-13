@@ -41,12 +41,13 @@ internal object DaemonFileTransfer{
 }
 class FileManagerModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react){
  override fun getName()="QToolsFileManager"
- @ReactMethod fun launch(p:Promise){
+ @ReactMethod fun launch(appearance:String,p:Promise){
   Handler(Looper.getMainLooper()).post{
    try{
     val activity=currentActivity ?: error("Open QTools first")
     check(react.lifecycleState==LifecycleState.RESUMED){"Open QTools first"}
-    activity.startActivity(Intent(activity,FileManagerActivity::class.java))
+    FileThemeSpec.parse(appearance)
+    activity.startActivity(Intent(activity,FileManagerActivity::class.java).putExtra(FileThemeSpec.EXTRA,appearance))
     p.resolve(true)
    }catch(e:Exception){p.reject("FILE_MANAGER",e)}
   }

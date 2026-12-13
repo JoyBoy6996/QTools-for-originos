@@ -3,8 +3,8 @@ package com.qtools.originos
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -35,11 +35,12 @@ fun PillButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
+    val tap=fileTap()
     Button(
-        onClick = onClick,
-        modifier = modifier,
+        onClick = { tap(); onClick() },
+        modifier = modifier.then(Modifier.defaultMinSize(minHeight=48.dp)),
         enabled = enabled,
-        shape = CircleShape,
+        shape = FileActionShape,
         contentPadding = PillPadding,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -66,21 +67,18 @@ fun PillButtonQuiet(
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.buttonColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        contentColor = MaterialTheme.colorScheme.onSurface
     ),
     content: @Composable RowScope.() -> Unit
 ) {
+    val tap=fileTap()
     Button(
-        onClick = onClick,
-        modifier = modifier,
+        onClick = { tap(); onClick() },
+        modifier = modifier.then(Modifier.defaultMinSize(minHeight=48.dp)),
         enabled = enabled,
-        shape = CircleShape,
+        shape = FileActionShape,
         colors = colors,
-        border = if (LocalAmoledTheme.current) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        } else {
-            null
-        },
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         contentPadding = PillPadding,
         content = content
     )
