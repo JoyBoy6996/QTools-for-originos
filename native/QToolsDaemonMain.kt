@@ -69,7 +69,17 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val packageContext=DaemonPackageContext(owner,apk)
     private var packageEngine:PackageService?=null
     private var databaseUpload:DaemonDatabaseUpload?=null
-    private val fileEngine=DaemonFiles(hatch=HatchZipWorker(apk))
+    private val fileEngine=DaemonFiles(stopApp={ pkg ->
+        synchronized(lock) {
+            check(!stopping&&!monitoring){"Stop FPS monitoring before app data backup or restore"}
+            val service=packageService()
+            val info=JSONObject(service.inspect(pkg,0))
+            val risk=info.getString("risk")
+            require(info.getBoolean("installed")&&!info.getBoolean("system")&&risk in setOf("Recommended","Unclassified")){"App data archive is restricted to eligible third-party apps"}
+            val stopped=JSONObject(service.change(pkg,0,"forceStop",risk))
+            check(stopped.optBoolean("ok")){stopped.optString("message","Could not stop app")}
+        }
+    })
     private var monitoring=false
     private var monitorId=""
     @Volatile private var stopping=false

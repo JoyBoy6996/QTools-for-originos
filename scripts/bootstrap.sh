@@ -18,6 +18,8 @@ mkdir -p android/app/src/main/assets/uad
 cp "$ROOT"/assets/uad/* android/app/src/main/assets/uad/
 mkdir -p android/app/src/main/assets/licenses
 cp "$ROOT"/assets/licenses/*.txt android/app/src/main/assets/licenses/
+mkdir -p android/app/src/main/res/values
+cp "$ROOT"/native-res/file_manager_strings.xml android/app/src/main/res/values/file_manager_strings.xml
 PKG=android/app/src/main/java/com/qtools
 mkdir -p "$PKG" android/app/src/main/aidl/com/qtools
 for f in "$ROOT"/native/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "$PKG/$(basename "$f")"; done
@@ -36,12 +38,20 @@ assert needle in s, 'MainActivity template changed'
 s=s.replace(needle,needle+'\n  override fun onCreate(savedInstanceState: android.os.Bundle?) {\n    super.onCreate(null)\n  }\n  override fun onNewIntent(intent: android.content.Intent) {\n    setIntent(intent)\n    super.onNewIntent(intent)\n  }',1)
 p.write_text(s)
 p=Path('android/build.gradle')
+s=p.read_text()
+needle='dependencies {'
+assert needle in s
+s=s.replace(needle,needle+'\n        classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion")',1)
+p.write_text(s)
 with p.open('a') as out:
     out.write('\nallprojects { repositories { maven { url "https://jitpack.io"; content { includeGroup "com.github.MuntashirAkon" } } } }\n')
 p=Path('android/app/build.gradle')
 s=p.read_text()
 s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"\n    implementation "io.github.reandroid:ARSCLib:1.4.0"\n    implementation "com.github.MuntashirAkon:apksig-android:4.4.0"',1)
-s=s.replace('android {','android {\n    buildFeatures { aidl true }',1)
+s=s.replace('android {','android {\n    buildFeatures { aidl true; compose true }',1)
+s=s.replace('apply plugin: "org.jetbrains.kotlin.android"','apply plugin: "org.jetbrains.kotlin.android"\napply plugin: "org.jetbrains.kotlin.plugin.compose"',1)
+assert 'org.jetbrains.kotlin.plugin.compose' in s, 'Kotlin plugin template changed'
+s=s.replace('dependencies {','dependencies {\n    implementation platform("androidx.compose:compose-bom:2025.05.01")\n    implementation "androidx.activity:activity-compose:1.10.1"\n    implementation "androidx.compose.material3:material3"\n    implementation "androidx.compose.material:material-icons-extended"\n    implementation "androidx.compose.foundation:foundation"\n    implementation "androidx.compose.ui:ui"',1)
 s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
 assert s.count('versionCode 1') == 1, 'Android versionCode template changed'
@@ -129,5 +139,8 @@ frame_service = '''        <service android:name="com.qtools.FrameEngineMonitorS
 '''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
-p.write_text(s.replace(closing_tag, provider + overlay + battery_service + frame_service + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
+file_manager = '''        <activity android:name="com.qtools.FileManagerActivity" android:exported="false" />
+        <provider android:name="com.qtools.DomainFileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true" />
+'''
+p.write_text(s.replace(closing_tag, provider + overlay + battery_service + frame_service + export_provider + tool_receiver + refresh_receiver + file_manager + closing_tag, 1))
 PY
