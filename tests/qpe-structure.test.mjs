@@ -22,3 +22,15 @@ assert.ok(batteryRpc.includes('engine.post{task.run()}')&&batteryRpc.includes('t
 assert.ok(ipc.includes('ParcelFileDescriptor.MODE_READ_ONLY')&&ipc.includes('file.delete()'));
 for(const op of ['snapshot','visible','configure','history','refreshSessionUsage','estimates','health','period','clear','backup','restore','export'])assert.ok(batteryRpc.includes('"battery.'+op+'"'));
 console.log('PASS: one battery engine owner, existing public API and history operations bridged');
+
+const monitor=read('native/QToolsModule.kt'),monitorRpc=read('native/QpeMonitorRpc.kt');
+assert.match(boot,/FpsOverlayService"[\s\S]*?android:process=":engine"/);
+assert.ok(monitor.includes('rpc("monitorSnapshot",promise)')&&monitor.includes('rpc("controlRecording",promise'));
+assert.ok(monitor.includes('check(QpeProcess.isEngine(context));HistoryStore(context)'));
+assert.ok(monitor.includes('QpeMonitorRpc.client(context,"historyDetail"'));
+assert.ok(monitorRpc.includes('QpeUiProof.verify')&&monitorRpc.includes('future.get(120,TimeUnit.SECONDS)'));
+assert.ok(client.includes('file.channel.tryLock()')&&client.includes('gateLock?.release()'));
+assert.ok(monitor.includes('historyStore.saveRecording(copy, status,pages)'));
+assert.ok(monitor.indexOf('historyStore.saveRecording(copy, status,pages)')<monitor.indexOf('acknowledgeRecordingDetail(id,copy.getInt("detailStoredThrough"))'));
+assert.ok(read('native/QToolsDaemonMain.kt').includes('15,TimeUnit.SECONDS'),'Retain daemon FPS lease until an independent persistent owner is validated');
+console.log('PASS: independent overlay and recording owner, bounded native IPC, cross-process privilege gate, persistence ordering');

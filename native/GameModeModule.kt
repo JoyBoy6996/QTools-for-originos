@@ -25,7 +25,7 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
         val info=react.packageManager.getApplicationInfo(pkg,0)
         check(info.enabled){"Application disabled"}
         check(info.category==ApplicationInfo.CATEGORY_GAME||(info.flags and ApplicationInfo.FLAG_IS_GAME)!=0||
-            react.getSharedPreferences("qtools_games",android.content.Context.MODE_PRIVATE).getStringSet("extra_games",emptySet()).orEmpty().contains(pkg)){"Select a game from your QTools game library"}
+            QpeProcess.call(react,"games.contains",android.os.Bundle().apply{putString("pkg",pkg)}).getBoolean("included")){"Select a game from your QTools game library"}
     }
     private fun provider():IGameModeService=if(DaemonProvider.selected(react))DaemonGameProxy(DaemonClient(react))else access.get()
     private fun submit(p:Promise,work:()->String){

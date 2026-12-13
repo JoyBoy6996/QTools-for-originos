@@ -39,6 +39,10 @@ internal object DaemonKey {
 }
 internal object DaemonProvider {
     private var gameBusy=false
+    private var gateContext:Context?=null
+    private var gateFile:java.io.RandomAccessFile?=null
+    private var gateLock:java.nio.channels.FileLock?=null
+    fun initialize(c:Context){gateContext=c}
     fun selected(c:Context):Boolean=if(QpeProcess.isEngine(c))prefs(c).getBoolean("daemon",false)
         else QpeProcess.call(c,"provider.get").getBoolean("daemon")
     private fun prefs(c:Context)=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE)
@@ -49,8 +53,8 @@ internal object DaemonProvider {
     internal fun notBefore(c:Context):Long=if(QpeProcess.isEngine(c))prefs(c).getLong("notBefore",0L)
         else QpeProcess.call(c,"provider.get").getLong("notBefore")
     @Synchronized fun set(c:Context,daemon:Boolean,offlineSwitch:Boolean=false) {
-        check(!gameBusy){"Finish the active privilege operation before switching"}
-        save(c,daemon,offlineSwitch)
+        beginGame()
+        try{save(c,daemon,offlineSwitch)}finally{endGame()}
     }
     // Activation holds the same exclusive mutation gate until authentication succeeds.
     @Synchronized fun selectActivated(c:Context){
@@ -66,8 +70,20 @@ internal object DaemonProvider {
         val remaining=notBefore(c)-SystemClock.elapsedRealtime()
         check(remaining !in 1L..20000L){"Wait for the prior daemon monitor lease to expire, then retry"}
     }
-    @Synchronized fun beginGame(){check(!gameBusy){"Another privilege operation is active; retry after it finishes"};gameBusy=true}
-    @Synchronized fun endGame(){gameBusy=false}
+    @Synchronized fun beginGame(){
+        check(!gameBusy){"Another privilege operation is active; retry after it finishes"}
+        val c=checkNotNull(gateContext){"Privilege gate not initialized"}
+        val file=java.io.RandomAccessFile(File(c.noBackupFilesDir,"qpe-privilege.lock"),"rw")
+        try{
+            val lock=file.channel.tryLock()?:error("Another privilege operation is active; retry after it finishes")
+            gateFile=file;gateLock=lock;gameBusy=true
+        }catch(e:Exception){file.close();throw e}
+    }
+    @Synchronized fun endGame(){
+        try{gateLock?.release()}finally{
+            try{gateFile?.close()}finally{gateLock=null;gateFile=null;gameBusy=false}
+        }
+    }
 }
 internal object DaemonSocketIO {
     fun deadline(ms:Long)=SystemClock.elapsedRealtime()+ms

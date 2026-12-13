@@ -78,8 +78,19 @@ class QpeStateProvider:ContentProvider(){
             }
             "frame.stop"->{FrameEngineRuntime.stop(c);Bundle()}
             "frame.ensure"->{FrameEngineRuntime.ensure(c);Bundle()}
-            else->if(method.startsWith("battery."))QpeProcess.reply(c,QpeBatteryRpc.execute(c,method,a))
-                else throw IllegalArgumentException("Unsupported QTools state operation")
+            "engine.resource"->Bundle().apply{
+                putDouble("pss",android.os.Debug.getPss()/1024.0)
+                putDouble("cpu",Process.getElapsedCpuTime()/1000.0)
+            }
+            "games.contains"->Bundle().apply{
+                putBoolean("included",c.getSharedPreferences("qtools_games",Context.MODE_PRIVATE)
+                    .getStringSet("extra_games",emptySet()).orEmpty().contains(a.getString("pkg")))
+            }
+            else->when{
+                method.startsWith("battery.")->QpeProcess.reply(c,QpeBatteryRpc.execute(c,method,a))
+                method.startsWith("monitor.")->QpeProcess.reply(c,QpeMonitorRpc.execute(c,method.removePrefix("monitor."),a))
+                else->throw IllegalArgumentException("Unsupported QTools state operation")
+            }
         }
     }
     override fun query(uri:Uri,projection:Array<out String>?,selection:String?,selectionArgs:Array<out String>?,sortOrder:String?):Cursor?=null

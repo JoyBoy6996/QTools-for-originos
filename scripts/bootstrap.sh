@@ -33,6 +33,7 @@ needle='override fun onCreate() {'
 assert s.count(needle)==1, 'MainApplication onCreate template changed'
 s=s.replace(needle,'''override fun attachBaseContext(base: android.content.Context) {
     super.attachBaseContext(base)
+    DaemonProvider.initialize(this)
     rikka.shizuku.ShizukuProvider.enableMultiProcessSupport(QpeProcess.isEngine(this))
   }
   '''+needle,1)
@@ -107,6 +108,7 @@ provider = '''        <provider
 '''
 overlay = '''        <service
             android:name="com.qtools.FpsOverlayService"
+            android:process=":engine"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:stopWithTask="false">
