@@ -131,7 +131,7 @@ refresh_receiver = '''        <receiver android:name="com.qtools.RefreshRateRece
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
 '''
-battery_service = '''        <service android:name="com.qtools.BatteryMonitorService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="false">
+battery_service = '''        <service android:name="com.qtools.BatteryMonitorService" android:process=":engine" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled battery and screen activity history tracking" />
         </service>
 '''

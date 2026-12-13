@@ -14,3 +14,11 @@ assert.ok(frame.includes('compareAndSave')&&frame.includes('Configuration change
 assert.ok(client.includes('QpeProcess.call(c,"provider.get")')&&client.includes('QpeProcess.call(c,"provider.set"'));
 assert.ok(read('native/FrameEngineController.kt').includes('now()+20000'),'Do not remove shell lease');
 console.log('PASS: private engine process, provider ownership, graphics lease and manifest wiring');
+
+const batteryModule=read('native/BatteryMonitorModule.kt'),batteryRpc=read('native/QpeBatteryRpc.kt');
+assert.match(boot,/BatteryMonitorService" android:process=":engine"/);
+assert.ok(!batteryModule.includes('BatteryEngine.get(')&&batteryRpc.includes('BatteryEngine.get(c)'));
+assert.ok(batteryRpc.includes('engine.post{task.run()}')&&batteryRpc.includes('task.cancel(false)'));
+assert.ok(ipc.includes('ParcelFileDescriptor.MODE_READ_ONLY')&&ipc.includes('file.delete()'));
+for(const op of ['snapshot','visible','configure','history','refreshSessionUsage','estimates','health','period','clear','backup','restore','export'])assert.ok(batteryRpc.includes('"battery.'+op+'"'));
+console.log('PASS: one battery engine owner, existing public API and history operations bridged');

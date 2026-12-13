@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Bundle
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -17,7 +18,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class BatteryMonitorModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react){
     override fun getName()="QToolsBatteryMonitor"
-    private val engine by lazy{BatteryEngine.get(react)}
+    private val engineWorker=Executors.newSingleThreadExecutor()
+    private fun remote(method:String,args:Bundle?=null)=QpeProcess.value(react,"battery."+method,args)
+    private fun visibleNow()=react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null
     private val worker=Executors.newSingleThreadExecutor()
     private val usageBusy=AtomicBoolean(false)
     private val main=Handler(Looper.getMainLooper())
@@ -28,19 +31,11 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
     private var usageCacheDaemon:Boolean?=null
     private fun submit(p:Promise,work:()->Any?){
         if(closed){p.reject("CLOSED","Battery Monitor closed");return}
-        if(!engine.post{try{p.resolve(work())}catch(e:Exception){p.reject("BATTERY",e)}})p.reject("CLOSED","Battery worker unavailable")
+        try{engineWorker.execute{try{p.resolve(work())}catch(e:Exception){p.reject("BATTERY",e)}}}
+        catch(e:Exception){p.reject("CLOSED",e)}
     }
     @ReactMethod fun visible(value:Boolean,p:Promise)=submit(p){
-        engine.setVisible(value)
-        val snapshot=engine.snapshot()
-        val opts=snapshot.getJSONObject("options")
-        // Resume a previously enabled foreground service only on returning to the visible tool.
-        if(value&&!snapshot.optBoolean("service")&&opts.optString("mode")=="continuous"){
-            if(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){
-                try{val i=Intent(react,BatteryMonitorService::class.java);if(Build.VERSION.SDK_INT>=26)react.startForegroundService(i)else react.startService(i)}catch(_:Exception){}
-            }
-        }
-        snapshot.toString()
+        remote("visible",Bundle().apply{putBoolean("visible",value);putBoolean("allowStart",visibleNow())})
     }
     @ReactMethod fun consumeOpenBattery(p:Promise){
         main.post{
@@ -50,38 +45,17 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             p.resolve(open)
         }
     }
-    @ReactMethod fun snapshot(p:Promise)=submit(p){engine.snapshot().toString()}
-    @ReactMethod fun history(plugged:Boolean,id:String?,p:Promise)=submit(p){engine.history(plugged,id).toString()}
+    @ReactMethod fun snapshot(p:Promise)=submit(p){remote("snapshot")}
+    @ReactMethod fun history(plugged:Boolean,id:String?,p:Promise)=submit(p){remote("history",Bundle().apply{putBoolean("plugged",plugged);putString("id",id)})}
     @ReactMethod fun refreshSessionUsage(id:String,p:Promise)=submit(p){
         check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Battery Monitor first"}
-        engine.refreshSessionUsage(id)
+        remote("refreshSessionUsage",Bundle().apply{putString("id",id)}).toBooleanStrict()
     }
-    @ReactMethod fun estimates(p:Promise)=submit(p){engine.estimates().toString()}
-    @ReactMethod fun health(p:Promise)=submit(p){engine.health().toString()}
-    @ReactMethod fun period(key:String,p:Promise)=submit(p){engine.period(key).toString()}
-    @ReactMethod fun configure(raw:String,p:Promise){
-        if(closed){p.reject("CLOSED","Battery Monitor closed");return}
-        try{
-            val config=JSONObject(raw)
-            if(!engine.post{
-                try{
-                    val prior=engine.snapshot().getJSONObject("options")
-                    val requested=config.optString("mode",prior.getString("mode"))
-                    require(requested in setOf("off","efficient","continuous","manual"))
-                    val mode=BatteryMath.monitoringMode(requested)
-                    val needs=mode=="continuous"
-                    if(needs)check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open Battery Monitor before starting the service"}
-                    engine.config(config)
-                    val intent=Intent(react,BatteryMonitorService::class.java)
-                    if(needs){
-                        try{if(!engine.snapshot().optBoolean("service")){if(Build.VERSION.SDK_INT>=26)react.startForegroundService(intent)else react.startService(intent)}}catch(e:Exception){
-                            engine.config(JSONObject().put("mode","off").put("overlay",false));throw e
-                        }
-                    }else react.stopService(intent)
-                    p.resolve(engine.snapshot().toString())
-                }catch(e:Exception){p.reject("BATTERY_CONFIG",e)}
-            })p.reject("CLOSED","Battery worker unavailable")
-        }catch(e:Exception){p.reject("BATTERY_CONFIG",e)}
+    @ReactMethod fun estimates(p:Promise)=submit(p){remote("estimates")}
+    @ReactMethod fun health(p:Promise)=submit(p){remote("health")}
+    @ReactMethod fun period(key:String,p:Promise)=submit(p){remote("period",Bundle().apply{putString("key",key)})}
+    @ReactMethod fun configure(raw:String,p:Promise)=submit(p){
+        remote("configure",Bundle().apply{putString("raw",raw);putBoolean("allowStart",visibleNow())})
     }
     @ReactMethod fun requestOverlay(p:Promise){
         try{
@@ -90,9 +64,9 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             main.post{try{activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+react.packageName)));p.resolve(false)}catch(e:Exception){p.reject("BATTERY_OVERLAY",e)}}
         }catch(e:Exception){p.reject("BATTERY_OVERLAY",e)}
     }
-    @ReactMethod fun clear(p:Promise)=submit(p){engine.clear();true}
+    @ReactMethod fun clear(p:Promise)=submit(p){remote("clear").toBooleanStrict()}
     @ReactMethod fun backup(p:Promise)=submit(p){
-        val file=engine.backup()
+        val file=java.io.File(remote("backup"))
         share(file,"application/json")
         file.name
     }
@@ -106,7 +80,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             val p=restorePromise?:return;restorePromise=null
             val uri=data?.data
             if(resultCode!=android.app.Activity.RESULT_OK||uri==null){p.resolve(0);return}
-            submit(p){engine.restore(uri)}
+            submit(p){remote("restore",Bundle().apply{putString("uri",uri.toString())}).toInt()}
         }
     }
     override fun initialize(){super.initialize();react.addActivityEventListener(events);}
@@ -126,7 +100,7 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
         main.post{try{react.startActivity(Intent.createChooser(intent,"Export battery data").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(_:Exception){}}
     }
     @ReactMethod fun export(id:String,format:String,p:Promise)=submit(p){
-        val file=engine.export(id,format)
+        val file=java.io.File(remote("export",Bundle().apply{putString("id",id);putString("format",format)}))
         val uri=FileProvider.getUriForFile(react,react.packageName+".exports",file)
         val intent=Intent(Intent.ACTION_SEND).setType(when(format){"json"->"application/json";"csv"->"text/csv";else->"application/pdf"})
             .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -167,5 +141,5 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
             finally{access.idleAfter();usageBusy.set(false)}
         }}catch(e:Exception){usageBusy.set(false);p.reject("BATTERY_USAGE",e)}
     }
-    override fun invalidate(){closed=true;react.removeActivityEventListener(events);main.post{restorePromise?.reject("CLOSED","Battery Monitor closed");restorePromise=null};access.close();worker.shutdownNow();engine.post{engine.setVisible(false)};super.invalidate()}
+    override fun invalidate(){closed=true;react.removeActivityEventListener(events);main.post{restorePromise?.reject("CLOSED","Battery Monitor closed");restorePromise=null};access.close();worker.shutdownNow();engineWorker.shutdown();super.invalidate()}
 }

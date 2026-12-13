@@ -10,6 +10,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.os.ParcelFileDescriptor
 import java.io.File
 
 /** One app-UID native engine process; no privileged daemon or exported control API. */
@@ -22,6 +23,33 @@ internal object QpeProcess {
     fun call(c:Context,method:String,args:Bundle?=null):Bundle =
         c.contentResolver.call(Uri.parse("content://"+c.packageName+".qpe"),method,null,args)
             ?:error("QTools engine unavailable")
+    // Keep large histories off the Binder transaction buffer. The anonymous
+    // unlinked file is app-private; the receiving descriptor owns its lifetime.
+    fun value(c:Context,method:String,args:Bundle?=null):String{
+        val reply=call(c,method,args)
+        reply.getString("value")?.let{return it}
+        @Suppress("DEPRECATION") val fd=reply.getParcelable<ParcelFileDescriptor>("file")?:error("Engine response missing")
+        return ParcelFileDescriptor.AutoCloseInputStream(fd).use{input->
+            val output=java.io.ByteArrayOutputStream()
+            val buf=ByteArray(8192)
+            while(true){val n=input.read(buf);if(n<0)break;require(output.size()+n<=MAX_RESPONSE);output.write(buf,0,n)}
+            output.toString("UTF-8")
+        }
+    }
+    private const val MAX_RESPONSE=32*1024*1024
+    fun reply(c:Context,value:String):Bundle{
+        if(value.length<=32768)return Bundle().apply{putString("value",value)}
+        val bytes=value.toByteArray(Charsets.UTF_8);require(bytes.size<=MAX_RESPONSE){"Engine response too large"}
+        val file=File.createTempFile("qpe-response-",".tmp",c.cacheDir)
+        var fd:ParcelFileDescriptor?=null
+        try{
+            file.writeBytes(bytes)
+            val opened=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
+            fd=opened
+            check(file.delete()){"Unable to unlink private response"}
+            return Bundle().apply{putParcelable("file",opened)}.also{fd=null}
+        }finally{fd?.close();file.delete()}
+    }
 }
 
 /** Private same-UID state endpoint. Its process owns the preference writers. */
@@ -50,7 +78,8 @@ class QpeStateProvider:ContentProvider(){
             }
             "frame.stop"->{FrameEngineRuntime.stop(c);Bundle()}
             "frame.ensure"->{FrameEngineRuntime.ensure(c);Bundle()}
-            else->throw IllegalArgumentException("Unsupported QTools state operation")
+            else->if(method.startsWith("battery."))QpeProcess.reply(c,QpeBatteryRpc.execute(c,method,a))
+                else throw IllegalArgumentException("Unsupported QTools state operation")
         }
     }
     override fun query(uri:Uri,projection:Array<out String>?,selection:String?,selectionArgs:Array<out String>?,sortOrder:String?):Cursor?=null
