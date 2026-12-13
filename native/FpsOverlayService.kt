@@ -507,7 +507,7 @@ class FpsOverlayService : Service() {
                 text(fps, baseW / 2f, 27f, 23f, accent, true)
             } else {
                 val labelColor = 0xffaaaaaa.toInt()
-                text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, 23f, accent, true)
+                text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
                 if (style.showMetricLabels) text("FPS", OverlayPolicy.FPS_WIDTH / 2f, 40f, 9f, labelColor)
                 var x = OverlayPolicy.FPS_WIDTH
                 fun metric(value: String, label: String) {
@@ -515,7 +515,7 @@ class FpsOverlayService : Service() {
                     paint.strokeWidth = 1f
                     canvas.drawLine(x, 8f, x, if (style.showMetricLabels) 40f else 30f, paint)
                     val center = x + OverlayPolicy.METRIC_WIDTH / 2f
-                    text(value, center, 27f, 19f, accent, true)
+                    text(value, center, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
                     if (style.showMetricLabels) text(label, center, 40f, 9f, labelColor)
                     x += OverlayPolicy.METRIC_WIDTH
                 }

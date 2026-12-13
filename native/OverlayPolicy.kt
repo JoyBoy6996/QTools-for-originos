@@ -5,6 +5,7 @@ internal object OverlayPolicy {
 
     const val FPS_WIDTH = 76f
     const val METRIC_WIDTH = 72f
+    const val METRIC_TEXT_SIZE = 19f
     const val MENU_WIDTH = 152f
     const val MENU_HEIGHT = 44f
     const val MENU_CELL = 38f

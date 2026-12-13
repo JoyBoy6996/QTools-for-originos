@@ -311,3 +311,8 @@ assert.ok(module.includes('overlayHardwareQueued.compareAndSet(false, true)')&&m
 assert.ok(screens.includes('Overlay add-ons')&&screens.includes('Show metric labels')&&controller.includes('batteryTemperature:false, cpuUsage:false, cpuTemperature:false'));
 assert.ok(overlayView.includes('OverlayPolicy.durationOption(x / scale, y / scale)')&&overlayView.includes('sendRecording(listOf(5,10,15,20)[option])'));
 console.log('PASS: optional fixed-order overlay metrics, shared sampling and compact duration selector');
+
+// Expanded overlay values share the same size and weight; legacy FPS-only stays unchanged.
+assert.ok(overlayView.includes('text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)')&&overlayView.includes('text(value, center, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)'));
+assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE = 19f')&&overlayView.includes('text(fps, baseW / 2f, 27f, 23f, accent, true)'));
+assert.ok(screens.includes('fontSize:(visibleAddons.length>0?19:23)*scale')&&screens.includes('fontSize:19*scale'));
