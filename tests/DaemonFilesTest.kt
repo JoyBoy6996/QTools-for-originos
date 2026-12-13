@@ -15,7 +15,7 @@ class DaemonFilesTest{
  private fun fixture(work:(DaemonFiles,Path,Path)->Unit){
   val root=Files.createTempDirectory("qtools-file-test").toRealPath()
   val internal=Files.createDirectory(root.resolve("shared"));val temp=Files.createDirectory(root.resolve("temp"))
-  try{DaemonFiles(FileManagerPolicy.Scope(internal.toString(),temp.toString(),emptyList())).use{work(it,internal,temp)}}finally{root.toFile().deleteRecursively()}
+  try{DaemonFiles(FileManagerPolicy.Scope(internal.toString(),temp.toString(),emptyList()),stopApp={}).use{work(it,internal,temp)}}finally{root.toFile().deleteRecursively()}
  }
  private fun call(engine:DaemonFiles,op:String,vararg args:Pair<String,Any>):JSONObject{
   val data=JSONObject();args.forEach{(k,v)->data.put(k,v)}
@@ -55,6 +55,34 @@ class DaemonFilesTest{
    val chunk=call(e,"chunk","path" to b.toString(),"offset" to 0L,"fingerprint" to "")
    assertArrayEquals("hello".toByteArray(),java.util.Base64.getDecoder().decode(chunk.getString("data")))
    assertTrue(runCatching{call(e,"chunk","path" to b.toString(),"offset" to 0L,"fingerprint" to "invalid")}.isFailure)
+  }
+ }
+ @Test fun boundedSeekableReadsAndArchiveRestore(){
+  fixture{e,root,_->
+   val sample=writeUtf8(root.resolve("sample.txt"),"abcdefgh")
+   val stat=call(e,"stat","path" to sample.toString())
+   val mark=stat.getString("fingerprint")
+   val chunk=call(e,"chunk","path" to sample.toString(),"offset" to 2L,"length" to 3,"fingerprint" to mark)
+   assertArrayEquals("cde".toByteArray(),java.util.Base64.getDecoder().decode(chunk.getString("data")))
+   assertTrue(runCatching{call(e,"chunk","path" to sample.toString(),"offset" to 0L,"length" to 1048577)}.isFailure)
+   val pkg="com.example.game"
+   val data=Files.createDirectories(root.resolve("Android/data/$pkg"))
+   Files.createDirectories(root.resolve("Android/obb"))
+   writeUtf8(data.resolve("save.txt"),"saved")
+   val backup=call(e,"enqueue","kind" to "appBackup","sources" to JSONArray(listOf(root.toString())),"dest" to root.toString(),"packageName" to pkg,"consent" to true)
+   val completed=wait(e,backup.getString("id"))
+   assertEquals("completed",completed.getString("state"))
+   val archive=java.nio.file.Paths.get(completed.getString("message").removePrefix("Backup: "))
+   assertEquals(pkg,AppDataArchive.readManifest(archive.toFile()).packageName)
+   writeUtf8(data.resolve("save.txt"),"newer")
+   val mismatch=call(e,"enqueue","kind" to "appRestore","sources" to JSONArray(listOf(archive.toString())),"packageName" to "com.example.other","consent" to true)
+   assertEquals("failed",wait(e,mismatch.getString("id")).getString("state"))
+   val restore=call(e,"enqueue","kind" to "appRestore","sources" to JSONArray(listOf(archive.toString())),"packageName" to pkg,"consent" to true)
+   val restored=wait(e,restore.getString("id"))
+   assertEquals("completed",restored.getString("state"))
+   assertEquals("saved",readUtf8(data.resolve("save.txt")))
+   val old=data.resolveSibling(pkg+".qtools-restore-"+restore.getString("id"))
+   assertEquals("newer",readUtf8(old.resolve("save.txt")))
   }
  }
  @Test fun safeZipExtractionAndSearch(){

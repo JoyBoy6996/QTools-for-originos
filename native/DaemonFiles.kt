@@ -13,19 +13,17 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** Authenticated typed filesystem API, with a separate bounded worker for long operations. */
-internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManagerPolicy.Scope(),private val hatch:HatchZipWorker?=null):AutoCloseable{
+internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManagerPolicy.Scope(),private val stopApp:((String)->Unit)?=null):AutoCloseable{
  private val executor=Executors.newSingleThreadExecutor()
  private val jobs=linkedMapOf<String,Job>()
  @Volatile private var closed=false
- private class Job(val id:String,val kind:String,val sources:List<String>,val dest:String,val query:String,val category:String,val archiveName:String,val hatchRequest:JSONObject?=null){
+ private class Job(val id:String,val kind:String,val sources:List<String>,val dest:String,val query:String,val category:String,val archiveName:String,val packageName:String){
   @Volatile var state="queued";@Volatile var bytes=0L;@Volatile var total=0L
   @Volatile var files=0;@Volatile var message="";@Volatile var paused=false;@Volatile var cancelled=false
   @Volatile var started=0L
   val created=System.currentTimeMillis()
   @Volatile var results:List<JSONObject> = emptyList()
-  @Volatile var hatchResult:JSONObject?=null
-  val hatchOperation=hatchRequest?.optString("operation").orEmpty()
-  fun json()=JSONObject().put("id",id).put("kind",kind).put("sources",JSONArray(sources.take(3))).put("sourceCount",sources.size).put("dest",dest).put("state",state).put("bytes",bytes).put("total",total).put("files",files).put("message",message).put("created",created).put("started",started).put("paused",paused).put("operation",hatchOperation)
+  fun json()=JSONObject().put("id",id).put("kind",kind).put("sources",JSONArray(sources.take(3))).put("sourceCount",sources.size).put("dest",dest).put("state",state).put("bytes",bytes).put("total",total).put("files",files).put("message",message).put("created",created).put("started",started).put("paused",paused)
   fun check(){
    while(paused&&!cancelled&&!Thread.currentThread().isInterrupted)Thread.sleep(100)
    if(cancelled||Thread.currentThread().isInterrupted)throw InterruptedIOException("Cancelled")
@@ -88,7 +86,8 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   val p=existing(a.getString("path"));require(attrs(p).isRegularFile)
   val mark=fingerprint(p);require(a.optString("fingerprint").isEmpty()||a.getString("fingerprint")==mark){"File changed"}
   val size=attrs(p).size();val offset=a.getLong("offset");require(offset in 0..size)
-  val data=ByteArray(minOf(1024*1024L,size-offset).toInt())
+  val length=a.optInt("length",1024*1024);require(length in 0..1024*1024){"Invalid read length"}
+  val data=ByteArray(minOf(length.toLong(),size-offset).toInt())
   Files.newByteChannel(p,setOf<OpenOption>(StandardOpenOption.READ,nofollow)).use{ch->
    ch.position(offset);val b=java.nio.ByteBuffer.wrap(data)
    while(b.hasRemaining())require(ch.read(b)>0){"File changed during read"}
@@ -105,29 +104,18 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
  }
  @Synchronized private fun enqueue(a:JSONObject):String{
   check(!closed);val kind=a.getString("kind")
-  require(kind in setOf("copy","move","delete","zip","extract","hash","search","size","hatch"))
+  require(kind in setOf("copy","move","delete","zip","extract","hash","search","size","appBackup","appRestore"))
   val sources=sources(a);val dest=a.optString("dest")
-  if(kind=="delete"||kind=="move")require(a.optBoolean("consent")){"Explicit confirmation required"}
+  if(kind in setOf("delete","move","appBackup","appRestore"))require(a.optBoolean("consent")){"Explicit confirmation required"}
   require(jobs.values.count{it.state in setOf("queued","running")}<8){"Transfer queue full"}
   while(jobs.size>=40){val old=jobs.entries.firstOrNull{it.value.state !in setOf("queued","running")}?:error("Transfer history full");jobs.remove(old.key)}
   val query=a.optString("query");val category=a.optString("category","All");require(query.length<=128&&category in setOf("All","Images","Videos","APKs","Archives"))
-  val archiveName=a.optString("archiveName");if(archiveName.isNotEmpty()){require(kind=="zip"&&archiveName.endsWith(".zip",true));FileManagerPolicy.name(archiveName)}
+  val archiveName=a.optString("archiveName");if(archiveName.isNotEmpty()){require(kind=="extract"||kind=="zip"&&archiveName.endsWith(".zip",true));FileManagerPolicy.name(archiveName)}
   val id=UUID.randomUUID().toString()
-  val hatchRequest=if(kind=="hatch"){
-   require(hatch!=null&&sources.size==1){"Archive engine unavailable"}
-   val op=a.getString("operation");require(op in setOf("inspect","plan","test","extract","resume"))
-   require(!a.optBoolean("smart")||op!="extract"||a.optBoolean("consent")){"Confirm Smart Extract consumes the archive"}
-   val source=sources.single();require(FileManagerPolicy.within(source,FileManagerPolicy.INTERNAL)){"Choose an archive in internal storage"}
-   val r=JSONObject(a.toString()).put("archive",source).put("id",id)
-   if(op in setOf("extract","plan","resume")){
-    val target=path(r.getString("output"),true).toString()
-    require(FileManagerPolicy.within(target,FileManagerPolicy.INTERNAL)){"Choose a destination in internal storage"}
-    if(op=="resume"){val records=hatch.recoveries();require((0 until records.length()).any{val v=records.getJSONObject(it);v.getString("id")==r.getString("recoveryId")&&v.getString("archive")==source&&v.getString("output")==target}){"Unknown recovery job"}}
-    else require(!r.has("recoveryId")){"Unexpected recovery ID"}
-   }
-   r
-  }else null
-  val j=Job(id,kind,sources,dest,query,category,archiveName,hatchRequest);jobs[j.id]=j
+  val pkg=if(kind in setOf("appBackup","appRestore"))AppDataArchive.packageName(a.getString("packageName")) else ""
+  if(kind=="appBackup")require(sources==listOf(scope.internalRoot)){"Invalid backup selection"}
+  if(kind=="appRestore")require(sources.size==1){"Select one app data archive"}
+  val j=Job(id,kind,sources,dest,query,category,archiveName,pkg);jobs[j.id]=j
   executor.execute{runJob(j)}
   return j.json().toString()
  }
@@ -135,16 +123,11 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   j.started=System.currentTimeMillis();j.state="running"
   try{
    j.check()
-   if(j.kind=="hatch"){
-    val r=checkNotNull(j.hatchRequest)
-    try{
-     val result=checkNotNull(hatch).run(r,{closed||j.cancelled||j.paused}){done,total,stage->j.bytes=done;j.total=total;j.message=stage}
-     j.hatchResult=result;j.message=result.optString("message");j.state=if(result.optBoolean("paused"))"cancelled" else "completed"
-     if(j.state=="completed"&&j.hatchOperation in setOf("extract","resume")&&(j.message.startsWith("Extracted")||j.message.startsWith("Smart Extract completed")||j.message.startsWith("Recovered completed Smart Extract")))j.message+=" · Mission complete, Dattebayo!"
-    }finally{r.remove("password")}
+   if(j.kind=="appBackup"||j.kind=="appRestore"){
+    appArchive(j)
+    j.state="completed"
     return
    }
-   if(j.kind in setOf("copy","move","delete","zip","extract"))hatch?.guard((if(j.kind in setOf("move","delete"))j.sources else emptyList())+listOf(j.dest).filter{it.isNotBlank()})
    val sources=j.sources.map{existing(it,write=j.kind in setOf("move","delete"))}
    if(j.kind=="search"||j.kind=="size"){
     require(sources.size==1);scan(sources.single(),j)
@@ -185,14 +168,87 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
      try{ZipOutputStream(output(payload)).use{z->for(p in sources)zipTree(p,p.fileName.toString(),z,j)};j.check();publish(payload,t);j.message=t.toString()}finally{clean(stage)}
     }else if(j.kind=="extract"){
      require(sources.size==1&&attrs(sources.single()).isRegularFile)
-     val source=sources.single();val t=path(dest.resolve(FileManagerPolicy.name(source.fileName.toString().substringBeforeLast('.')+"-extracted")).toString(),true)
+     val source=sources.single();val t=path(dest.resolve(FileManagerPolicy.name(j.archiveName.ifBlank{source.fileName.toString().substringBeforeLast('.')+"-extracted"})).toString(),true)
      require(!Files.exists(t,nofollow)){"Destination exists"}
      val stage=stagingDirectory(dest);val payload=stage.resolve("payload")
      try{Files.createDirectory(payload);extract(source,payload,j);j.check();publish(payload,t);j.message=t.toString()}finally{clean(stage)}
     }
    }
    j.state="completed"
-  }catch(e:Exception){j.hatchRequest?.remove("password");j.message=(e.message?:e.javaClass.simpleName).take(1000);j.state=if(j.cancelled||e is InterruptedIOException||e is InterruptedException)"cancelled" else "failed"}
+  }catch(e:Exception){j.message=(e.message?:e.javaClass.simpleName).take(1000);j.state=if(j.cancelled||e is InterruptedIOException||e is InterruptedException)"cancelled" else "failed"}
+ }
+ /** Compatible external data/OBB archive; no private app data or system package writes. */
+ private fun appArchive(j:Job){
+  val pkg=j.packageName
+  val stopper=stopApp?:error("App data archive unavailable")
+  fun target(key:String):Path=path("${scope.internalRoot}/Android/$key/$pkg",true)
+  val sections=listOf("data","obb")
+  if(j.kind=="appBackup"){
+   val dest=directory(j.dest);require(scope.mutable(dest.toString())){"Choose writable storage"}
+   val present=sections.filter{key->Files.exists(target(key),nofollow)}
+   require(present.isNotEmpty()){"No accessible external data or OBB for this package"}
+   for(key in present){val t=target(key);require(attrs(t).isDirectory&&!FileManagerPolicy.within(dest.toString(),t.toString())){"Choose a backup destination outside the app's data"}}
+   stopper(pkg);j.check()
+   for(key in present)inventory(target(key),j)
+   val result=path(dest.resolve(AppDataArchive.fileName(pkg)).toString(),true)
+   require(!Files.exists(result,nofollow)){"Backup already exists"}
+   val stage=stagingDirectory(dest);val payload=stage.resolve("payload")
+   try{
+    ZipOutputStream(output(payload)).use{zip->
+     AppDataArchive.writeManifest(zip,pkg,present)
+     for(key in present)zipTree(target(key),key,zip,j)
+    }
+    j.check();publish(payload,result);j.message="Backup: "+result.toString()
+   }finally{clean(stage)}
+   return
+  }
+  val source=existing(j.sources.single());require(attrs(source).isRegularFile){"Select a ZIP archive"}
+  val archiveMark=fingerprint(source)
+  val manifest=AppDataArchive.readManifest(source.toFile())
+  require(fingerprint(source)==archiveMark){"Archive changed during manifest check"}
+  require(manifest.packageName==pkg){"Archive belongs to ${manifest.packageName}, not $pkg"}
+  val stage=stagingDirectory(directory(scope.internalRoot))
+  val payload=stage.resolve("payload")
+  // Keep prior sections beside the original in Android/data or Android/obb.
+  // Never delete the previous data automatically, even after a successful restore.
+  val old=linkedMapOf<Path,Path>()
+  val installed=mutableListOf<Pair<Path,Path>>()
+  try{
+   Files.createDirectory(payload);extract(source,payload,j);j.check()
+   require(fingerprint(source)==archiveMark){"Archive changed before restore"}
+   val extractedManifest=payload.resolve(AppDataArchive.MANIFEST)
+   require(attrs(extractedManifest).isRegularFile&&attrs(extractedManifest).size() in 1L..65536L){"Invalid staged manifest"}
+   require(AppDataArchive.parseManifest(String(Files.readAllBytes(extractedManifest),Charsets.UTF_8))==manifest){"Staged manifest differs"}
+   val actual=Files.newDirectoryStream(payload).use{it.map{p->p.fileName.toString()}.toSet()}
+   require(actual==manifest.sections.toSet()+AppDataArchive.MANIFEST){"Archive does not match manifest"}
+   for(key in manifest.sections){
+    val t=target(key);require(attrs(payload.resolve(key)).isDirectory){"Invalid section: $key"}
+    require(attrs(t.parent).isDirectory){"Missing Android storage directory"}
+    require(Files.getFileStore(payload)==Files.getFileStore(t.parent)){"Restore requires a same-filesystem staging area"}
+    require(!FileManagerPolicy.within(source.toString(),t.toString())){"Move the backup outside the app data first"}
+    if(Files.exists(t,nofollow))require(attrs(t).isDirectory){"Target is not a directory"}
+   }
+   stopper(pkg);j.check()
+   for(key in manifest.sections){
+    val t=target(key)
+    if(Files.exists(t,nofollow)){
+     val backup=path(t.resolveSibling(t.fileName.toString()+".qtools-restore-"+j.id).toString(),true)
+     publish(t,backup);old[t]=backup
+    }
+   }
+   // Do not interrupt the short publication/rollback sequence between directory renames.
+   for(key in manifest.sections){
+    val t=target(key);val from=payload.resolve(key)
+    publish(from,t);installed.add(t to from)
+   }
+   j.message=if(old.isEmpty())"App data restored" else "Restored. Prior data retained at "+old.values.joinToString()
+  }catch(e:Exception){
+   var rollbackFailed=false
+   for((t,from) in installed.asReversed())if(!runCatching{publish(t,from)}.isSuccess)rollbackFailed=true
+   for((t,backup) in old.entries.toList().asReversed())if(!runCatching{publish(backup,t)}.isSuccess)rollbackFailed=true
+   if(rollbackFailed)throw IOException("Restore rollback incomplete. Prior data retained at "+old.values.joinToString(),e)
+   throw e
+  }finally{clean(stage)}
  }
  private fun scan(root:Path,j:Job){
   val found=mutableListOf<JSONObject>();var skipped=0;var truncated=false
@@ -305,8 +361,8 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   val j=jobs[a.getString("id")]?:error("Transfer unavailable")
   when(a.getString("action")){
    "pause"->if(j.state in setOf("queued","running"))j.paused=true
-   "resume"->{require(j.kind!="hatch"){"Resume archive jobs from Recovery"};j.paused=false}
-   "cancel"->{if(j.state in setOf("queued","running")){j.cancelled=true;j.paused=false;if(j.state=="queued")j.hatchRequest?.remove("password")}}
+   "resume"->j.paused=false
+   "cancel"->{if(j.state in setOf("queued","running")){j.cancelled=true;j.paused=false}}
    else->error("Invalid transfer action")
   }
   return j.json().toString()
@@ -315,14 +371,12 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
  private fun create(a:JSONObject):String{
   idle()
   val p=directory(a.getString("path"));val t=path(p.resolve(FileManagerPolicy.name(a.getString("name"))).toString(),true)
-  hatch?.guard(listOf(t.toString()))
   if(a.getBoolean("folder"))Files.createDirectory(t)else output(t).close()
   return row(t).toString()
  }
  private fun rename(a:JSONObject):String{
   idle()
   val p=existing(a.getString("path"),true);val t=path(p.resolveSibling(FileManagerPolicy.name(a.getString("name"))).toString(),true)
-  hatch?.guard(listOf(p.toString(),t.toString()))
   if(p==t)return row(p).toString()
   require(!Files.exists(t,nofollow)){"Destination exists"};Files.move(p,t);return row(t).toString()
  }
@@ -336,7 +390,6 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
  private fun save(a:JSONObject):String{
   idle()
   val p=existing(a.getString("path"),true);require(attrs(p).isRegularFile&&attrs(p).size()<=32768)
-  hatch?.guard(listOf(p.toString()))
   val data=a.getString("text").toByteArray(Charsets.UTF_8);require(data.size<=32768&&!a.getString("text").contains('\u0000'))
   val stage=stagingDirectory(p.parent);val payload=stage.resolve("payload")
   try{output(payload).use{it.write(data)};require(fingerprint(p)==a.getString("fingerprint")){"File changed; reopen it before saving"}
@@ -352,7 +405,7 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   if(a.has("sources")){val paths=a.getJSONArray("sources");for(i in 0 until paths.length())require(paths.getString(i).split('/').none{it.startsWith(".qtools-transfer-")}){"Reserved transfer path"}}
   return when(op){
    "file.list"->list(a)
-   "file.stat"->row(existing(a.getString("path"),listing=true)).toString()
+   "file.stat"->{val p=existing(a.getString("path"),listing=true);row(p).also{if(attrs(p).isRegularFile)it.put("fingerprint",fingerprint(p))}.toString()}
    "file.chunk"->chunk(a)
    "file.create"->create(a)
    "file.rename"->rename(a)
@@ -360,9 +413,7 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
    "file.save"->save(a)
    "file.enqueue"->enqueue(a)
    "file.jobs"->synchronized(this){JSONArray(jobs.values.map{it.json()}).toString()}
-   "file.result"->synchronized(this){val j=jobs[a.getString("id")]?:error("Job unavailable");require(j.state=="completed"||j.state=="cancelled"&&j.kind=="hatch");if(j.kind=="hatch")checkNotNull(j.hatchResult){"Archive result unavailable"}.toString()else{require(j.kind=="search");JSONObject().put("rows",JSONArray(j.results)).put("message",j.message).toString()}}
-   "file.hatch.recoveries"->(hatch?.recoveries()?:JSONArray()).toString()
-   "file.hatch.status"->JSONObject().put("available",hatch?.available()==true).put("smartEnabled",hatch?.available()==true).toString()
+   "file.result"->synchronized(this){val j=jobs[a.getString("id")]?:error("Job unavailable");require(j.state=="completed"&&j.kind=="search");JSONObject().put("rows",JSONArray(j.results)).put("message",j.message).toString()}
    "file.clear"->{jobs.entries.removeAll{it.value.state !in setOf("queued","running")};JSONArray(jobs.values.map{it.json()}).toString()}
    "file.control"->control(a)
    else->error("Unsupported file operation")

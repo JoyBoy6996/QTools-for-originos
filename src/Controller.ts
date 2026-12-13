@@ -32,9 +32,11 @@ export type Diagnostics = {
 export type OverlayConfig = {
   enabled: boolean; locked: boolean; detailed: boolean; graph: boolean;
   size: number; opacity: number; color: string; permitted: boolean;
+  batteryTemperature: boolean; cpuUsage: boolean; cpuTemperature: boolean; showMetricLabels: boolean;
 };
 const defaultOverlay: OverlayConfig = {enabled:false, locked:false, detailed:false,
-  graph:false, size:33, opacity:75, color:'mint', permitted:false};
+  graph:false, size:33, opacity:75, color:'mint', permitted:false,
+  batteryTemperature:false, cpuUsage:false, cpuTemperature:false, showMetricLabels:true};
 export type Launchable = {packageName: string; label: string; game: boolean};
 export type Snapshot = {
   recording?: {id: string; active: boolean; recordingElapsedMs: number; durationMinutes: number; historyStatus: string} | null;

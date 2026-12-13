@@ -11,6 +11,26 @@ internal object OverlayRuntime {
     }
     @Volatile var reading: Reading? = null
         private set
+    data class HardwareDemand(val token: Long, val battery: Boolean, val usage: Boolean, val temperature: Boolean)
+    data class HardwareValues(val token: Long, val battery: OverlayPolicy.Metric?, val usage: OverlayPolicy.Metric?, val temperature: OverlayPolicy.Metric?)
+    @Volatile var hardwareDemand: HardwareDemand? = null
+        private set
+    @Volatile var hardwareValues: HardwareValues? = null
+        private set
+    @Synchronized fun demand(token: Long, settings: OverlaySettings?) {
+        if (reading?.token != token) return
+        val next = settings?.takeIf { it.addOnCount > 0 }?.let {
+            HardwareDemand(token, it.batteryTemperature, it.cpuUsage, it.cpuTemperature)
+        }
+        if (hardwareDemand != next) {
+            hardwareDemand = next
+            hardwareValues = null
+        }
+    }
+    @Synchronized fun publishHardware(demand: HardwareDemand, values: HardwareValues) {
+        if (hardwareDemand == demand && reading?.token == demand.token) hardwareValues = values
+    }
+
     private var sequence = 0L
     @Volatile private var observer:(()->Unit)?=null
     @Synchronized fun subscribe(callback:()->Unit){observer=callback}
@@ -20,6 +40,7 @@ internal object OverlayRuntime {
     @Synchronized fun begin(json: String, stop: (Long) -> Unit, record: (Long, Int) -> Unit): Long {
         val token = maxOf(++sequence, SystemClock.elapsedRealtimeNanos())
         sequence = token
+        hardwareDemand = null; hardwareValues = null
         reading = Reading(token, json, SystemClock.elapsedRealtime(), stop, record)
         changed()
         return token
@@ -31,7 +52,7 @@ internal object OverlayRuntime {
     }
 
     @Synchronized fun clear(token: Long) {
-        if (reading?.token == token){reading = null;changed()}
+        if (reading?.token == token){hardwareDemand = null; hardwareValues = null; reading = null;changed()}
     }
 
     fun requestStop(token: Long) {

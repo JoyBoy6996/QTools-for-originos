@@ -259,7 +259,10 @@ class FpsOverlayService : Service() {
                 wm.updateViewLayout(view, p)
             }
             // Never carry previous game values or graph into the waiting overlay.
-            view.update(if (mode == OverlayPolicy.DisplayMode.LIVE) json else JSONObject(), config, recording, choosing)
+            val live = mode == OverlayPolicy.DisplayMode.LIVE
+            OverlayRuntime.demand(token, if (live && !choosing) config else null)
+            val hardware = if (live && !choosing && config.addOnCount > 0) OverlayRuntime.hardwareValues?.takeIf { it.token == token } else null
+            view.update(if (live) json else JSONObject(), config, recording, choosing, hardware)
         } catch (error: Exception) {
             recordError("Overlay window", error)
             removeWidget()
@@ -309,13 +312,9 @@ class FpsOverlayService : Service() {
     private fun tapWidget(x: Float, y: Float, v: FpsView) {
         if (SystemClock.elapsedRealtime() < commandPendingUntil) return
         if (choosing) {
-            val baseWidth = 208f
-            val baseHeight = 66f
-            val scale = min(v.width / baseWidth, v.height / baseHeight)
-            if (scale > 0 && y / scale >= 27f && y / scale <= 62f) {
-                val localX = x / scale - 4f
-                if (localX < 0 || localX >= 196f || localX % 50f > 46f) return
-                val option = (localX / 50f).toInt()
+            val scale = min(v.width / OverlayPolicy.MENU_WIDTH, v.height / OverlayPolicy.MENU_HEIGHT)
+            if (scale > 0) {
+                val option = OverlayPolicy.durationOption(x / scale, y / scale) ?: return
                 cancelMenu()
                 sendRecording(listOf(5,10,15,20)[option])
                 resizeWidget()
@@ -333,8 +332,12 @@ class FpsOverlayService : Service() {
     private fun sizeAndFlags(p: WindowManager.LayoutParams) {
         val scale = 0.75f + 0.75f * config.size / 100f
         val area = bounds()
-        p.width = min(dp(if (choosing) 208f else 76f * scale), max(1, area.width()))
-        p.height = min(dp(if (choosing) 66f else (if (recordingLayout) 53f else 38f) * scale), max(1, area.height()))
+        val baseWidth = if (choosing) OverlayPolicy.MENU_WIDTH else OverlayPolicy.widgetWidth(config.addOnCount)
+        val baseHeight = if (choosing) OverlayPolicy.MENU_HEIGHT else OverlayPolicy.widgetHeight(config.addOnCount, config.showMetricLabels, recordingLayout)
+        val density = windowContext.resources.displayMetrics.density
+        val fit = min(if (choosing) 1f else scale, min(max(1, area.width()) / (baseWidth * density), max(1, area.height()) / (baseHeight * density)))
+        p.width = max(1, min(dp(baseWidth * fit), max(1, area.width())))
+        p.height = max(1, min(dp(baseHeight * fit), max(1, area.height())))
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -400,6 +403,7 @@ class FpsOverlayService : Service() {
     }
 
     private fun removeWidget() {
+        OverlayRuntime.demand(token, null)
         val v = widget
         widget = null; params = null; dragging = false
         if (v != null) try { wm.removeViewImmediate(v) } catch (_: Exception) {}
@@ -438,29 +442,37 @@ class FpsOverlayService : Service() {
     private inner class FpsView : View(windowContext) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var fps = "-"
+        private var batteryText = "—"
+        private var usageText = "—"
+        private var temperatureText = "—"
         private var style=OverlaySettings()
         private var menu=false
         private var recording=false
         private var recTime=""
         private val normalTypeface=Typeface.create("sans-serif",Typeface.NORMAL)
         private val boldTypeface=Typeface.create("sans-serif",Typeface.BOLD)
-        fun update(j:JSONObject,settings:OverlaySettings,record:JSONObject?,choosingDuration:Boolean){
+        fun update(j:JSONObject,settings:OverlaySettings,record:JSONObject?,choosingDuration:Boolean,hardware:OverlayRuntime.HardwareValues?){
             val number=j.optDouble("fps",Double.NaN)
             val nextFps=if(number.isFinite())String.format(Locale.US,"%.0f",number)else "-"
             val active=record?.optBoolean("active")==true
             val seconds=(record?.optLong("recordingElapsedMs")?:0L)/1000
             val time=if(active)String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60)else ""
+            val now = SystemClock.elapsedRealtime()
+            val bat = if(settings.batteryTemperature) OverlayPolicy.metricText(hardware?.battery, now, false) else "—"
+            val usage = if(settings.cpuUsage) OverlayPolicy.metricText(hardware?.usage, now, true) else "—"
+            val temp = if(settings.cpuTemperature) OverlayPolicy.metricText(hardware?.temperature, now, false) else "—"
             // Only visible fields can invalidate the window.
-            if(fps==nextFps&&style==settings&&menu==choosingDuration&&recording==active&&recTime==time)return
+            if(fps==nextFps&&style==settings&&menu==choosingDuration&&recording==active&&recTime==time&&batteryText==bat&&usageText==usage&&temperatureText==temp)return
             fps=nextFps;style=settings;menu=choosingDuration;recording=active;recTime=time
+            batteryText=bat;usageText=usage;temperatureText=temp
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat(); val h = height.toFloat()
-            val baseW = if (menu) 208f else 76f
-            val baseH = if (menu) 66f else if (recording) 53f else 38f
+            val baseW = if (menu) OverlayPolicy.MENU_WIDTH else OverlayPolicy.widgetWidth(style.addOnCount)
+            val baseH = if (menu) OverlayPolicy.MENU_HEIGHT else OverlayPolicy.widgetHeight(style.addOnCount, style.showMetricLabels, recording)
             val scale = min(w / baseW, h / baseH)
             canvas.save()
             canvas.scale(scale, scale)
@@ -478,19 +490,40 @@ class FpsOverlayService : Service() {
                 canvas.drawText(s, x, y, paint)
             }
             if (menu) {
-                text("Record FPS • choose minutes", 8f, 17f, 11f, accent, true)
+                paint.textAlign = Paint.Align.CENTER
+                text("Minutes", baseW / 2f, 11f, 9f, accent)
                 for ((i, duration) in listOf(5,10,15,20).withIndex()) {
-                    val x = 4f + i * 50f
+                    val x = i * OverlayPolicy.MENU_CELL
                     paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),48,48,50)
-                    canvas.drawRoundRect(x,26f,x+46f,62f,5f,5f,paint)
-                    text(duration.toString(),x+12f,48f,14f,Color.WHITE,true)
+                    canvas.drawRoundRect(x+2f,15f,x+OverlayPolicy.MENU_CELL-2f,42f,5f,5f,paint)
+                    text(duration.toString(),x+OverlayPolicy.MENU_CELL/2f,33f,12f,accent,true)
                 }
+                paint.textAlign = Paint.Align.LEFT
                 canvas.restore()
                 return
             }
             paint.textAlign = Paint.Align.CENTER
-            text(fps, baseW / 2f, 27f, 23f, accent, true)
-            if (recording) text("● " + recTime, baseW / 2f, 45f, if(recTime.length > 5) 9f else 11f, 0xffff6969.toInt(), true)
+            if (style.addOnCount == 0) {
+                text(fps, baseW / 2f, 27f, 23f, accent, true)
+            } else {
+                val labelColor = 0xffaaaaaa.toInt()
+                text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
+                if (style.showMetricLabels) text("FPS", OverlayPolicy.FPS_WIDTH / 2f, 40f, 9f, labelColor)
+                var x = OverlayPolicy.FPS_WIDTH
+                fun metric(value: String, label: String) {
+                    paint.color = 0xff444444.toInt()
+                    paint.strokeWidth = 1f
+                    canvas.drawLine(x, 8f, x, if (style.showMetricLabels) 40f else 30f, paint)
+                    val center = x + OverlayPolicy.METRIC_WIDTH / 2f
+                    text(value, center, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
+                    if (style.showMetricLabels) text(label, center, 40f, 9f, labelColor)
+                    x += OverlayPolicy.METRIC_WIDTH
+                }
+                if (style.batteryTemperature) metric(batteryText, "BAT TEMP")
+                if (style.cpuUsage) metric(usageText, "CPU LOAD")
+                if (style.cpuTemperature) metric(temperatureText, "CPU TEMP")
+            }
+            if (recording) text("● " + recTime, baseW / 2f, baseH - 8f, if(recTime.length > 5) 9f else 11f, 0xffff6969.toInt(), true)
             paint.textAlign = Paint.Align.LEFT
             canvas.restore()
         }
