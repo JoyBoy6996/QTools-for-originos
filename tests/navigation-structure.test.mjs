@@ -16,7 +16,14 @@ assert.ok(controller.includes("controlRecording(minutes)"));
 console.log('PASS: native route registration, independent session/graph/compare routes, retained root tabs and controller boundaries (static checks)');
 
 const report=read('src/PerformanceReport.tsx'), charts=read('src/ReportCharts.tsx'), main=report.slice(report.indexOf('export function PerformanceReport'),report.indexOf('export function AdvancedReport'));
-assert.ok(main.includes('reportSummary(item)'));
+const summary=read('src/SessionSummary.tsx'),model=read('src/ReportModel.ts'),visual=read('native/VisualReport.kt');
+assert.ok(report.includes("import {SessionSummary} from './SessionSummary'"));
+assert.ok(main.includes('<SessionSummary item={item}'));
+assert.ok(summary.includes('sessionSummary(item)')&&model.includes('export function sessionSummary'));
+assert.ok(summary.includes('title="PERFORMANCE"')&&summary.includes('title="THERMAL & POWER"'));
+assert.ok(summary.includes('padding:14')&&summary.includes('padding:16')&&summary.includes('fontScale<=1.15'));
+assert.ok(visual.split('val blocks=blocks(context,Data(item),false)').length===3);
+assert.ok(visual.includes('y+=b.height+12')&&visual.includes('private fun drawReport'));
 assert.ok(main.includes('primaryKinds.filter'));
 assert.ok(main.includes('<FlatList'));
 assert.ok(!main.includes('<Fold'));
