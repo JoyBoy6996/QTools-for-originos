@@ -18,12 +18,12 @@ import kotlin.math.*
 /** Visual reports derive from saved measurements; no screenshots or fabricated samples. */
 internal object VisualReport {
     private const val W=600f
-    private val BG=0xff080808.toInt()
-    private val CARD=0xff151515.toInt()
+    private val BG=0xff101112.toInt()
+    private val CARD=0xff18191b.toInt()
     private val INK=0xfff3f3f3.toInt()
     private val MUTED=0xffb3b3b3.toInt()
     private val GRID=0xff424242.toInt()
-    private val MINT=0xff6ee7c1.toInt()
+    private val MINT=0xff00cda5.toInt()
     private val ORANGE=0xffe9a252.toInt()
     private val BLUE=0xff83d0ef.toInt()
     private val palette=intArrayOf(0xffb28be0.toInt(),0xff22d3ee.toInt(),0xff18a4a9.toInt(),0xfffb923c.toInt(),0xff8b9ff7.toInt(),0xffd55e00.toInt(),0xffc6a65b.toInt())
@@ -31,6 +31,7 @@ internal object VisualReport {
     internal data class Series(val label:String,val unit:String,val color:Int,val points:List<Point>,val expected:Long=0)
     internal data class Chart(val title:String,val series:List<Series>,val spikes:Boolean=false,val footer:String?=null)
     internal data class Metric(val label:String,val value:String,val unit:String)
+    internal data class Summary(val title:String,val description:String,val average:String,val hasAverage:Boolean,val lowWarning:Boolean,val performance:List<Metric>,val thermal:List<Metric>)
     private data class Block(val height:Float,val draw:(Sheet,Float)->Unit)
     private fun fmt(n:Double,d:Int=1)=if(n.isFinite())String.format(Locale.US,"%."+d+"f",n)else "-"
     private fun duration(ms:Long):String { val s=ms.coerceAtLeast(0)/1000;return if(s>=60) (s/60).toString()+"m "+(s%60)+"s" else s.toString()+"s" }
@@ -118,6 +119,30 @@ internal object VisualReport {
                 Metric("5% LOW",fmt(value(stats,"low5")),"FPS"),Metric("AVG",fmt(value(series.optJSONObject("cpuTemperature"),"avg")),"CPU °C"),
                 Metric("MAX",fmt(value(series.optJSONObject("batteryC"),"max")),"Battery °C"),Metric("AVG",fmt(value(telemetry,"averageDischargeW"),2),"Discharge W"))
         }
+        fun summary():Summary{
+            val avg=value(item,"average").takeIf{it.isFinite()&&it>0}
+            val low=value(stats,"low5").takeIf{it.isFinite()}
+            val minimum=fps(false)?.points?.minOfOrNull{it.avg}
+            val cpu=series.optJSONObject("cpuTemperature")
+            val peak=value(cpu,"max").takeIf{it.isFinite()}
+            val elapsed=value(item,"recordingElapsedMs")
+            val observed=value(item,"observedMs")
+            val coverage=if(elapsed.isFinite()&&elapsed>0&&observed.isFinite()&&observed>=0)observed/elapsed else null
+            val tier=avg?.let{a->listOf(30,40,45,60,90,120,144,165).firstOrNull{abs(a-it)<=it*.05}}
+            val title=if(avg==null)"FPS unavailable" else if(tier==null)"Measured FPS" else "Near "+tier+" FPS"
+            val parts=mutableListOf<String>()
+            if(avg==null)parts.add("No valid average FPS.")
+            else if(minimum!=null&&minimum<avg*.75)parts.add("Lowest plotted FPS: "+fmt(minimum)+".")
+            else if(low!=null)parts.add("5% low: "+fmt(low)+" FPS.")
+            else parts.add("Recorded average FPS; stability data unavailable.")
+            if(peak!=null)parts.add("CPU peaked at "+fmt(peak)+"°C.")
+            if(coverage!=null&&coverage<.8)parts.add("Limited FPS coverage (<80%).")
+            val sampled=item.optJSONObject("sampleStatistics")
+            val unit=if(sampled!=null)"1s FPS"else if(item.optString("minimumKind")=="interval")"Interval FPS"else "FPS"
+            return Summary(title,parts.joinToString(" "),fmt(avg?:Double.NaN),avg!=null,avg!=null&&low!=null&&low<avg*.8,
+                listOf(Metric("Max",fmt(value(sampled?:item,"maximum")),unit),Metric("Min",fmt(value(sampled?:item,"minimum")),unit),Metric("5% low",fmt(low?:Double.NaN),"FPS"),Metric("Jitter",fmt(value(sampled?:stats,"jitter")),if(sampled!=null)"1s FPS %"else "Interval %")),
+                listOf(Metric("CPU avg",fmt(value(cpu,"avg")),"°C"),Metric("Battery avg",fmt(value(series.optJSONObject("batteryC"),"avg")),"°C"),Metric("Avg discharge",fmt(value(telemetry,"averageDischargeW"),2),"W")))
+        }
         fun warnings():List<String>{
             val out=mutableListOf<String>()
             for((key,label,threshold) in listOf(Triple("cpuTemperature","CPU",90.0),Triple("gpuTemperature","GPU",90.0),Triple("batteryC","Battery",45.0))){
@@ -158,6 +183,10 @@ internal object VisualReport {
         fun line(x1:Float,y1:Float,x2:Float,y2:Float,color:Int=GRID,width:Float=1f,dash:Boolean=false){
             paint.style=Paint.Style.STROKE;paint.color=color;paint.strokeWidth=width;paint.pathEffect=if(dash)DashPathEffect(floatArrayOf(2f,3f),0f)else null
             canvas.drawLine(x1,y1,x2,y2,paint);paint.pathEffect=null
+        }
+        fun ring(x:Float,y:Float,r:Float,color:Int){
+            paint.style=Paint.Style.STROKE;paint.color=color;paint.strokeWidth=11f;paint.pathEffect=null
+            canvas.drawCircle(x,y,r,paint);paint.style=Paint.Style.FILL
         }
         fun dot(x:Float,y:Float,color:Int){paint.style=Paint.Style.FILL;paint.color=color;canvas.drawCircle(x,y,1.4f,paint)}
         fun label(s:String,x:Float,y:Float,maxWidth:Float,size:Float=11f,color:Int=INK,bold:Boolean=false){
@@ -220,12 +249,12 @@ internal object VisualReport {
         val start=floor(lo/step)*step;val end=ceil(hi/step)*step
         return (0..((end-start)/step).roundToInt().coerceIn(1,11)).map{start+it*step}
     }
-    private fun wrap(raw:String,maxChars:Int=80):List<String> {
-        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{textSize=10f;typeface=Typeface.DEFAULT}
+    private fun wrap(raw:String,maxChars:Int=80,width:Float=535f,size:Float=10f):List<String> {
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{textSize=size;typeface=Typeface.DEFAULT}
         return raw.split('\n').filter{it.isNotBlank()}.flatMap{paragraph->
             val lines=mutableListOf<String>();var remaining=paragraph
             while(remaining.isNotEmpty()){
-                val n=minOf(maxChars,paint.breakText(remaining,true,535f,null)).coerceAtLeast(1)
+                val n=minOf(maxChars,paint.breakText(remaining,true,width,null)).coerceAtLeast(1)
                 val cut=if(n<remaining.length)remaining.lastIndexOf(' ',n-1).takeIf{it>n/2}?:n else n
                 lines.add(remaining.take(cut));remaining=remaining.drop(cut).trimStart()
             };lines
@@ -237,21 +266,56 @@ internal object VisualReport {
         val date=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(item.optLong("startedAt")))
         val status=item.optString("historyStatus","").replaceFirstChar{it.uppercase()}
         val out=mutableListOf<Block>()
-        out.add(Block(84f){s,y->
-            s.text("QTools",22f,y+23,23f,MINT,true);s.text("Performance report",118f,y+23,15f,INK,true)
-            s.line(20f,y+34,580f,y+34,GRID,.7f)
-            s.icon(context,pkg,22f,y+43);s.label(label+(version?.let{" ("+it+")"}?:""),70f,y+57,322f,16f,INK,true)
-            s.label((if(item.optString("customName").isNotBlank())name(context,pkg)+" · " else "")+date+" · "+duration(data.end),70f,y+73,355f,10f,MUTED)
-            s.text(status,578f,y+58,10f,if(status=="Completed")MINT else MUTED,align=Paint.Align.RIGHT)
-        })
         val warnings=data.warnings()
         if(warnings.isNotEmpty()){
             val lines=warnings.flatMap{wrap(it)}
-            out.add(Block(32f+lines.size*14){s,y->s.rect(16f,y,568f,28f+lines.size*14,0xff2b2016.toInt(),9f);s.text("High temperature",29f,y+17,12f,ORANGE,true);lines.forEachIndexed{i,v->s.label(v,29f,y+32+i*14,540f,10f,ORANGE)}})
+            out.add(Block(42f+lines.size*14){s,y->s.rect(16f,y,568f,42f+lines.size*14,0xff2b2016.toInt(),16f);s.text("High temperature",32f,y+20,12f,ORANGE,true);lines.forEachIndexed{i,v->s.label(v,32f,y+35+i*14,536f,10f,ORANGE)}})
         }
-        val fields=listOf("Platform" to data.meta.optString("soc","-"),"Model" to data.meta.optString("device","-"),"OS" to data.meta.optString("android","-"),"Duration" to duration(data.end))
-        out.add(Block(51f){s,y->s.rect(16f,y,568f,47f,CARD,9f);fields.forEachIndexed{i,(k,v)->val x=30f+i*140;s.text(k,x,y+15,9f,MUTED);s.label(v,x,y+32,130f,12f,INK,true)}})
-        out.add(Block(106f){s,y->s.rect(16f,y,568f,102f,CARD,10f);data.metrics().forEachIndexed{i,m->val x=87f+(i%4)*142;val top=y+15+(i/4)*46;s.text(m.label,x,top,9f,MUTED,align=Paint.Align.CENTER);s.text(m.value,x,top+18,20f,MINT,true,Paint.Align.CENTER);s.text(m.unit,x,top+31,9f,MUTED,align=Paint.Align.CENTER)}})
+        val device=data.meta.optString("device","").takeIf{it.isNotBlank()&&it!="null"}
+        val soc=data.meta.optString("soc","").takeIf{it.isNotBlank()&&it!="null"}
+        val os=data.meta.optString("android","").takeIf{it.isNotBlank()&&it!="null"}
+        val custom=item.optString("customName","").isNotBlank()
+        val identity=if(custom)label else label+(version?.let{" "+it}?:"")
+        val contextLine=listOfNotNull(date,duration(data.end),device).joinToString(" · ")
+        val statusLine=listOfNotNull(status,soc,os?.let{"Android "+it}).joinToString(" · ")
+        val nameLine=if(custom)name(context,pkg)+(version?.let{" "+it}?:"") else null
+        out.add(Block(if(custom)92f else 76f){s,y->
+            s.icon(context,pkg,24f,y+12)
+            s.label(identity,76f,y+25,500f,20f,INK,true)
+            var at=y+43
+            if(nameLine!=null){s.label(nameLine,76f,at,500f,11f,MUTED);at+=16}
+            s.label(contextLine,76f,at,500f,11f,MUTED)
+            s.label(statusLine,76f,at+16,500f,11f,MUTED)
+        })
+        val summary=data.summary()
+        val insightLines=wrap(summary.description,47,342f,15f)
+        val heroHeight=maxOf(172f,66f+insightLines.size*20f)
+        out.add(Block(heroHeight){s,y->
+            s.rect(16f,y,568f,heroHeight,CARD,24f)
+            val center=y+heroHeight/2
+            val accent=if(summary.hasAverage)MINT else MUTED
+            s.ring(110f,center,65f,accent)
+            s.text(summary.average,110f,center+5,if(summary.average.length>5)29f else 36f,INK,true,Paint.Align.CENTER)
+            s.text("avg FPS",110f,center+26,13f,MUTED,align=Paint.Align.CENTER)
+            val top=center-(30f+insightLines.size*20f)/2
+            s.label(summary.title,205f,top+20,355f,23f,accent,true)
+            insightLines.forEachIndexed{i,v->s.label(v,205f,top+43+i*20,355f,15f,MUTED)}
+        })
+        out.add(Block(166f){s,y->
+            val cards=listOf("PERFORMANCE" to summary.performance,"THERMAL & POWER" to summary.thermal)
+            cards.forEachIndexed{i,(title,metrics)->
+                val left=16f+i*290f
+                s.rect(left,y,278f,166f,CARD,22f)
+                s.text(title,left+16,y+25,13f,MUTED,true)
+                metrics.forEachIndexed{j,m->
+                    val x=left+16+(j%2)*132
+                    val top=y+47+(j/2)*60
+                    s.label(m.label,x,top,122f,12f,MUTED)
+                    s.label(m.value,x,top+23,122f,22f,if(i==0&&m.label=="5% low"&&summary.lowWarning)ORANGE else INK,true)
+                    s.label(m.unit,x,top+39,122f,10f,MUTED)
+                }
+            }
+        })
         val note=item.optString("note","")
         if(note.isNotBlank())for(group in wrap(note).chunked(26))out.add(Block(32f+group.size*13){s,y->s.rect(16f,y,568f,28f+group.size*13,CARD,9f);s.text("Session note",29f,y+17,12f,INK,true);group.forEachIndexed{i,v->s.label(v,29f,y+31+i*13,540f,10f,MUTED)}})
         for(c in data.primary()){
@@ -288,32 +352,32 @@ internal object VisualReport {
         }
         return pages
     }
+    private fun reportHeight(blocks:List<Block>):Float=28f+blocks.sumOf{(it.height+12).toDouble()}.toFloat()
+    private fun drawReport(canvas:Canvas,blocks:List<Block>,scale:Float){
+        canvas.drawColor(BG);canvas.scale(scale,scale)
+        val s=Sheet(canvas);var y=14f
+        for(b in blocks){b.draw(s,y);y+=b.height+12}
+    }
     fun pdf(context:Context,file:File,item:JSONObject){
+        val blocks=blocks(context,Data(item),false)
+        val height=reportHeight(blocks)
         val doc=PdfDocument()
         try{
-            val blocks=blocks(context,Data(item),true)
-            for((pageIndex,indices) in paginate(blocks.map{it.height}).withIndex()){
-                val pageNum=pageIndex+1
-                val page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,pageNum).create())
-                try{
-                    val canvas=page.canvas;canvas.drawColor(BG);canvas.scale(595f/W,595f/W)
-                    val s=Sheet(canvas);var y=14f
-                    if(pageNum>1){s.text("QTools · Performance report",22f,y+13,12f,MINT,true);y+=28}
-                    for(index in indices){val block=blocks[index];block.draw(s,y);y+=block.height+6}
-                    s.text("Page "+pageNum,578f,842f*W/595f-14,9f,MUTED,align=Paint.Align.RIGHT)
-                }finally{doc.finishPage(page)}
-            }
+            // One tall vector page: identical logical layout to the long PNG, no page breaks.
+            val scale=minOf(2f,14000f/height)
+            val page=doc.startPage(PdfDocument.PageInfo.Builder(ceil(W*scale).toInt(),ceil(height*scale).toInt(),1).create())
+            try{drawReport(page.canvas,blocks,scale)}finally{doc.finishPage(page)}
             file.outputStream().use{doc.writeTo(it)}
         }finally{doc.close()}
     }
     fun png(context:Context,file:File,item:JSONObject){
-        val blocks=blocks(context,Data(item),false);val height=28f+blocks.sumOf{(it.height+6).toDouble()}.toFloat()
-        val scale=minOf(2f,sqrt(12_000_000f/(W*height)))
+        val blocks=blocks(context,Data(item),false)
+        val height=reportHeight(blocks)
+        // High resolution, with a 12 MP cap to bound bitmap memory (~48 MB).
+        val scale=minOf(3f,sqrt(11_900_000f/(W*height)),14000f/height)
         val bmp=Bitmap.createBitmap(ceil(W*scale).toInt(),ceil(height*scale).toInt(),Bitmap.Config.ARGB_8888)
         try{
-            val canvas=Canvas(bmp);canvas.drawColor(BG);canvas.scale(scale,scale)
-            val s=Sheet(canvas);var y=14f
-            for(b in blocks){b.draw(s,y);y+=b.height+6}
+            drawReport(Canvas(bmp),blocks,scale)
             file.outputStream().use{check(bmp.compress(Bitmap.CompressFormat.PNG,100,it))}
         }finally{bmp.recycle()}
     }
