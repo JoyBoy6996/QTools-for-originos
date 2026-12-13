@@ -249,10 +249,7 @@ console.log('PASS: persistent native monitoring and upgraded APK compatibility w
 
 const fileManagerUI=read('src/FileManagerScreen.tsx'),fileManagerBridge=read('native/FileManagerModule.kt'),fileManagerEngine=read('native/DaemonFiles.kt'),fileManagerPolicy=read('native/FileManagerPolicy.kt');
 assert.ok(app.includes('name="FileManager"')&&screens.includes("nav.navigate('FileManager')")&&read('native/QToolsPackage.kt').includes('FileManagerModule(context)'));
-assert.ok(fileManagerUI.includes("['Storage','HatchZip','Bookmarks','Transfer','Settings']")&&fileManagerUI.includes('quickAccess.map')&&fileManagerUI.includes('Open in APK Editor'));
-assert.ok(fileManagerBridge.includes('DaemonClient(react)')&&!fileManagerBridge.includes('ToolsAccess')&&!fileManagerBridge.includes('Shizuku.')&&fileManagerEngine.includes('Executors.newSingleThreadExecutor()'));
 assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(fileEngine){validate();fileEngine.dispatch')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
-console.log('PASS: tenth tool route, daemon-only operations, separate job worker and restricted filesystem scope');
 
 // Detect duplicate glyph keys before the generated Android TypeScript check.
 const glyphRegistry=read('src/Design.tsx').split('const paths:Record<string,string>={')[1].split('\n};')[0];
@@ -263,17 +260,11 @@ for(const key of ['folder','file','image','archive','bookmark','transfer','searc
 // Kotlin tests compile against Android's Java API surface, not the host JDK 17 API surface.
 assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFilesTest.kt')),'File Manager fixtures must use Android-compatible file APIs');
 
-assert.ok(!fileManagerUI.includes('prefs.dual')&&!fileManagerUI.includes('categories.map(')&&!fileManagerUI.includes('title="Remove bookmark"'));
-assert.ok(fileManagerUI.includes('HatchZipPanel')&&fileManagerUI.includes('Open in HatchZip'));
-assert.ok(read('native/HatchZipWorker.kt').includes('ProcessBuilder(binary.absolutePath,state.absolutePath)')&&read('rust/qtools-hatch-worker.rs').includes('session::begin(&job,&paths,out.clone(),keep,None)'));
 
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
 assert.ok(screens.includes("const groups=[{name:'Monitoring'")&&screens.includes("matches=cards.filter")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 
-const hatchPanelRefined=read('src/HatchZipPanel.tsx');
-assert.ok(hatchPanelRefined.includes('Experimental')&&hatchPanelRefined.includes('chooseDestination')&&hatchPanelRefined.includes('autoPlan.current!==planKey'));
-assert.ok(read('rust/qtools-hatch-worker.rs').includes('Storage does not enforce exclusive archive locks')&&read('scripts/patch-hatchzip-android.py').includes('qtools_ofd_lock'));
 
 assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('QTools updated'));
 // Keep the worker result typed and preserve the native Boolean across the RN bridge.
@@ -289,20 +280,9 @@ assert.ok(floating.includes('DOCK_BOTTOM_GAP=20')&&floating.includes('bottom=DOC
 assert.ok(history.includes('paddingBottom:docked?DOCK_CONTENT_PADDING:24')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
 console.log('PASS: red beta labels, raised dock clearance, dedicated overlay customization');
 
-assert.ok(fileManagerUI.includes('<FloatingDock items={tabs}')&&fileManagerUI.includes('bottom={insets.bottom+DOCK_BOTTOM_GAP}'));
-assert.ok(fileManagerUI.includes('directoryParent(currentPath)')&&fileManagerUI.includes('breadcrumbs(currentPath)')&&fileManagerUI.includes('Go to parent folder'));
-assert.ok(!fileManagerUI.includes('>Quick access<')&&!fileManagerUI.includes('>Parent folder<')&&!fileManagerUI.includes('title="HatchZip" onPress={()=>setTab'));
-assert.ok(fileManagerUI.includes("style:'destructive',onPress:()=>queue('delete'")&&fileManagerUI.includes("{consent:true}")&&fileManagerUI.includes("'file-menu'"));
-assert.ok(fileManagerUI.includes('if(!needsPolling)return')&&fileManagerUI.includes('jobs.some(activeJob)||pendingInstall')&&fileManagerUI.includes('loop.dispose()'));
-assert.ok(fileManagerUI.includes('installerMessage(install.message)')&&fileManagerUI.includes('View error details'));
 assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quick.map')&&design.includes('!fileMenu?<Glyph name="next"'));
-console.log('PASS: File Manager dock, breadcrumbs, compact menu, mandatory delete consent, activity-scoped job polling and installer details');
 
-assert.ok(fileManagerUI.includes('await pollTask.current')&&!fileManagerUI.includes('poll.current=true'));
 // Directory changes must not change sticky-header indices or issue native scroll commands during layout.
-assert.ok(fileManagerUI.includes('{directoryToolbar}<FlatList')&&!fileManagerUI.includes('stickyHeaderIndices=')&&!fileManagerUI.includes('scrollToEnd('));
-assert.ok(fileManagerUI.includes("key={(prefs.grid?'grid':'list')+':'+currentPath}")&&fileManagerUI.includes('if(r.kind===\'folder\'){browse(r.path);return;}'));
-console.log('PASS: directory toolbar stays outside the list and each directory has a fresh list identity');
 
 // Optional overlay metrics are appended in a fixed order; polling is gated by visible demand.
 assert.ok(overlayView.indexOf('metric(batteryText, "BAT TEMP")')<overlayView.indexOf('metric(usageText, "CPU LOAD")')&&overlayView.indexOf('metric(usageText, "CPU LOAD")')<overlayView.indexOf('metric(temperatureText, "CPU TEMP")'));
@@ -311,6 +291,31 @@ assert.ok(module.includes('overlayHardwareQueued.compareAndSet(false, true)')&&m
 assert.ok(screens.includes('Overlay add-ons')&&screens.includes('Show metric labels')&&controller.includes('batteryTemperature:false, cpuUsage:false, cpuTemperature:false'));
 assert.ok(overlayView.includes('OverlayPolicy.durationOption(x / scale, y / scale)')&&overlayView.includes('sendRecording(listOf(5,10,15,20)[option])'));
 console.log('PASS: optional fixed-order overlay metrics, shared sampling and compact duration selector');
+
+const port=read('native/FilesScreen.kt'),transport=read('native/PrivilegedFiles.kt'),provider=read('native/DomainFileProvider.kt');
+assert.ok(fileManagerUI.includes('QToolsFileManager.launch(appearance)')&&port.includes('fun FilesScreen(')&&port.includes('LazyColumn('));
+assert.ok(fileManagerBridge.includes('FileManagerActivity::class.java')&&transport.includes('DaemonClient(')&&!transport.includes('Shizuku.bindUserService'));
+assert.ok(provider.includes('openProxyFileDescriptor')&&provider.includes('MODE_READ_ONLY')&&provider.includes('fingerprint'));
+assert.ok(fileManagerEngine.includes('Copy verification failed')&&!fileManagerEngine.includes('HatchZipWorker'));
+assert.ok(read('scripts/bootstrap.sh').includes('org.jetbrains.kotlin.plugin.compose')&&read('scripts/bootstrap.sh').includes('android:exported="false" android:grantUriPermissions="true"'));
+console.log('PASS: native file browser, Domain-only backend and read-only proxy descriptors');
+
+assert.ok(fileManagerEngine.includes('AppDataArchive.readManifest')&&fileManagerEngine.includes('Prior data retained')&&port.includes('Stop & restore'));
+assert.ok(fileManagerEngine.includes('Staged manifest differs')&&fileManagerEngine.includes('Archive changed before restore'));
+const nativeInstaller=read('native/NativeFileInstaller.kt');
+assert.ok(nativeInstaller.includes('ApkSetValidator.inspect')&&nativeInstaller.includes('ToolInstaller.install')&&nativeInstaller.includes('ToolInstaller.confirmation')&&port.includes('NativeFileInstaller.supported(full)'));
+
+const fileTheme=read('native/FileManagerActivity.kt'),fileThemeSpec=read('native/FileThemeSpec.kt');
+assert.ok(fileManagerUI.includes('palette(prefs,true)')&&fileManagerUI.includes('palette(prefs,false)')&&fileManagerUI.includes('prefs.haptics')&&fileManagerUI.includes('if(!ready||opening.current)'));
+assert.ok(fileTheme.includes('FileCardShape = RoundedCornerShape(16.dp)')&&fileTheme.includes('FileActionShape = RoundedCornerShape(10.dp)')&&fileTheme.includes('spec.resolve(!isSystemInDarkTheme())'));
+assert.ok(fileManagerBridge.includes('FileThemeSpec.parse(appearance)')&&fileThemeSpec.includes('fun resolve(systemLight:Boolean)'));
+assert.ok(port.includes('StorageSummary(storage!!)')&&port.includes('itemsIndexed(shown')&&port.includes('FileSelectionBar(')&&port.includes('Breadcrumbs(path)')&&port.includes('FileActionMenu('));
+assert.ok(transport.includes('page.optLong("total",-1)')&&transport.includes('page.optLong("free",-1)'));
+assert.ok(port.includes('confirmingDelete = false')&&port.includes('FileOperations.remove(targets, report, cancelled)'));
+const fileGlyphs=read('native/FileGlyphs.kt');const sharedGlyphs=Object.fromEntries([...glyphRegistry.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\s*:\s*'([^']*)'/g)].map(m=>[m[1],m[2]]));
+for(const m of fileGlyphs.matchAll(/"([a-z]+)" to "([^"]+)"/g))assert.equal(m[2],sharedGlyphs[m[1]],'File Manager glyph drift: '+m[1]);
+console.log('PASS: shared QTools palettes, glyph geometry, native grouped list and safe action menu');
+assert.ok(port.includes('listingPath==path')&&port.includes('val destination=path')&&port.includes('destructive=true,onClick={actionsMenu=false;confirmingDelete=true}')&&port.includes('screenHeightDp<480'));
 
 // Expanded overlay values share the same size and weight; legacy FPS-only stays unchanged.
 assert.ok(overlayView.includes('text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)')&&overlayView.includes('text(value, center, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)'));

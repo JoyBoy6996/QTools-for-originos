@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res]
+    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/file-manager]
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -37,6 +37,7 @@ jobs:
           node --experimental-strip-types tests/graph-model.test.mjs
           node --experimental-strip-types tests/ui-model.test.mjs
           node tests/navigation-structure.test.mjs
+          if git grep -il 'HatchZip' -- native src scripts; then echo 'Legacy archive engine remains'; exit 1; fi
           node tests/frame-engine-structure.test.mjs
           node --experimental-strip-types tests/hardware-model.test.mjs
           node --experimental-strip-types tests/report-model.test.mjs
@@ -49,15 +50,11 @@ jobs:
           node --experimental-strip-types tests/apk-editor-model.test.mjs
           node --experimental-strip-types tests/apk-set-model.test.mjs
           node --experimental-strip-types tests/apk-compatibility-model.test.mjs
-          node --experimental-strip-types tests/file-manager-model.test.mjs
-          node --experimental-strip-types tests/hatchzip-model.test.mjs
           node --experimental-strip-types tests/monster-model.test.mjs
           # Pure models are type-checked before expensive Android generation below.
       - name: Validate bootstrap script syntax
         run: |
           bash -n scripts/bootstrap.sh
-          bash -n scripts/build-hatchzip.sh
-          python3 tests/hatchzip-elf-test.py
           bash -n scripts/start-qtools-daemon.sh
           python3 - <<'PY'
           from pathlib import Path
@@ -98,8 +95,6 @@ jobs:
       - name: Run Kotlin regression tests
         working-directory: generated/android
         run: ./gradlew testReleaseUnitTest -PreactNativeArchitectures=arm64-v8a --no-daemon
-      - name: Build and test pinned HatchZip engine
-        run: bash scripts/build-hatchzip.sh
       - name: Build standalone ARM64 APK
         working-directory: generated/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
@@ -117,10 +112,8 @@ jobs:
               assert archive.read('assets/uad/uad_lists.json') == Path('assets/uad/uad_lists.json').read_bytes(), 'UAD database missing or changed'
               assert archive.read('assets/uad/LICENSE') == Path('assets/uad/LICENSE').read_bytes(), 'UAD license missing or changed'
               assert archive.read('assets/licenses/forcehz-MIT.txt') == Path('assets/licenses/forcehz-MIT.txt').read_bytes(), 'RMS attribution missing or changed'
-              worker = Path('generated/android/app/src/main/assets/hatchzip/worker-arm64')
-              assert archive.read('assets/hatchzip/worker-arm64') == worker.read_bytes(), 'Packaged HatchZip worker differs from validated executable'
-              assert archive.read('assets/hatchzip/upstream.txt').strip() == b'b15ed3ca1132d520c8d67e94a7e6da0540887308', 'HatchZip source mismatch'
-              assert archive.getinfo('assets/hatchzip/LICENSE-MIT').file_size > 0 and archive.getinfo('assets/hatchzip/LICENSE-APACHE').file_size > 0
+              assert not any(name.startswith('assets/hatchzip/') for name in archive.namelist()), 'Legacy archive worker packaged'
+              assert archive.read('assets/licenses/shizuku-next-Apache-2.0.txt') == Path('assets/licenses/shizuku-next-Apache-2.0.txt').read_bytes(), 'Upstream license missing'
               bundle = archive.getinfo('assets/index.android.bundle')
               if bundle.file_size == 0:
                   raise SystemExit('The JavaScript bundle is empty')

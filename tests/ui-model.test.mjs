@@ -39,3 +39,20 @@ assert.deepEqual(quickShortcuts(undefined),defaultShortcuts);
 assert.deepEqual(quickShortcuts([]),[]);
 assert.deepEqual(quickShortcuts(['FPS','Games','FPS','bogus','Shell','RamMonitor','BatteryMonitor']),['FPS','Games','Shell','RamMonitor']);
 assert.deepEqual(preferences({quickAccess:['Shell','FPS']}).quickAccess,['Shell','FPS']);
+
+// Native File Manager receives both resolved palettes from this same model.
+{
+ const model=await import('../src/UIModel.ts');
+ let combinations=0;
+ for(const mode of model.modes)for(const accent of model.accents){
+  const prefs=model.preferences({mode,accent,haptics:false});
+  const packet=JSON.parse(JSON.stringify({light:model.palette(prefs,true),dark:model.palette(prefs,false),haptics:prefs.haptics,reduce:true}));
+  for(const palette of [packet.light,packet.dark])for(const key of ['bg','surface','raised','ink','muted','line','accent','onAccent','danger','good','warning'])assert.match(palette[key],/^#[0-9a-fA-F]{6}$/);
+  assert.equal(packet.light.light,mode==='Light'||mode==='System');
+  assert.equal(packet.dark.light,mode==='Light');
+  if(mode!=='System')assert.deepEqual(packet.light,packet.dark);
+  assert.equal(packet.haptics,false);assert.equal(packet.reduce,true);combinations++;
+ }
+ assert.equal(combinations,24);
+ console.log('PASS: 24 shared File Manager theme/accent combinations');
+}
