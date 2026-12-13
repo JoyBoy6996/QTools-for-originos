@@ -41,3 +41,13 @@ assert.ok(read('native/RamMonitorModule.kt').includes('QpeProcess.call(react,"mo
 assert.ok(read('native/BatteryEngine.kt').includes('Battery engine must run in the native process'));
 assert.ok(read('src/Screens.tsx').includes('Engine PSS (MiB)'));
 console.log('PASS: bounded read/control lanes, direct typed response, cross-process RAM guard and resource diagnostics');
+
+// Catch omitted bridge operations during future migrations.
+const dispatched=[...monitor.matchAll(/rpc\("([^"]+)",promise/g)].map(m=>m[1]);
+assert.ok(dispatched.length>=30,'Unexpectedly small bridge surface');
+assert.equal(new Set(dispatched).size,dispatched.length,'Duplicate bridge operation');
+for(const method of dispatched)assert.ok(monitorRpc.includes('"'+method+'"->'),'Missing engine dispatch: '+method);
+assert.ok(!/\bPromise\b/.test(monitor.slice(monitor.indexOf('internal class QToolsRuntime'))),'Engine must not require React promises');
+assert.ok(monitor.includes('uiAvailable=false;controlWorker.shutdownNow()'));
+assert.ok(boot.includes('android:authorities="${applicationId}.qpe" android:process=":engine" android:exported="false"'));
+console.log('PASS: complete native bridge dispatch coverage and same-UID private manifest');
