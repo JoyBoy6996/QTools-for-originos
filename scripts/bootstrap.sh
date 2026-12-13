@@ -28,7 +28,21 @@ p=Path('android/app/src/main/java/com/qtools/MainApplication.kt')
 s=p.read_text()
 needle='PackageList(this).packages.apply {'
 assert needle in s
-p.write_text(s.replace(needle,needle+'\n              add(QToolsPackage())'))
+s=s.replace(needle,needle+'\n              add(QToolsPackage())')
+needle='override fun onCreate() {'
+assert s.count(needle)==1, 'MainApplication onCreate template changed'
+s=s.replace(needle,'''override fun attachBaseContext(base: android.content.Context) {
+    super.attachBaseContext(base)
+    rikka.shizuku.ShizukuProvider.enableMultiProcessSupport(QpeProcess.isEngine(this))
+  }
+  '''+needle,1)
+needle='super.onCreate()'
+assert s.count(needle)==1, 'MainApplication super.onCreate template changed'
+s=s.replace(needle,needle+'''
+    if (QpeProcess.isEngine(this)) return
+    rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(this)
+''',1)
+p.write_text(s)
 p=Path('android/app/src/main/java/com/qtools/MainActivity.kt')
 s=p.read_text()
 needle='class MainActivity : ReactActivity() {'
@@ -84,6 +98,7 @@ queries = '''    <queries>
 s = s.replace('    <application', queries + '    <application', 1)
 provider = '''        <provider
             android:name="rikka.shizuku.ShizukuProvider"
+            android:process=":engine"
             android:authorities="${applicationId}.shizuku"
             android:enabled="true"
             android:exported="true"
@@ -120,14 +135,17 @@ battery_service = '''        <service android:name="com.qtools.BatteryMonitorSer
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled battery and screen activity history tracking" />
         </service>
 '''
-frame_service = '''        <service android:name="com.qtools.FrameEngineMonitorService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="false">
+frame_service = '''        <service android:name="com.qtools.FrameEngineMonitorService" android:process=":engine" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled foreground application graphics enhancement requests" />
         </service>
-        <receiver android:name="com.qtools.FrameEngineBootReceiver" android:exported="false">
+        <receiver android:name="com.qtools.FrameEngineBootReceiver" android:process=":engine" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
 '''
+qpe_provider = '''        <provider android:name="com.qtools.QpeStateProvider"
+            android:authorities="${applicationId}.qpe" android:process=":engine" android:exported="false" />
+'''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
-p.write_text(s.replace(closing_tag, provider + overlay + battery_service + frame_service + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + qpe_provider + overlay + battery_service + frame_service + export_provider + tool_receiver + refresh_receiver + closing_tag, 1))
 PY

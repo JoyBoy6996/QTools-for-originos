@@ -39,7 +39,15 @@ internal object DaemonKey {
 }
 internal object DaemonProvider {
     private var gameBusy=false
-    fun selected(c:Context)=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).getBoolean("daemon",false)
+    fun selected(c:Context):Boolean=if(QpeProcess.isEngine(c))prefs(c).getBoolean("daemon",false)
+        else QpeProcess.call(c,"provider.get").getBoolean("daemon")
+    private fun prefs(c:Context)=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE)
+    internal fun persistSelection(c:Context,daemon:Boolean,notBefore:Long){
+        check(QpeProcess.isEngine(c))
+        check(prefs(c).edit().putBoolean("daemon",daemon).putLong("notBefore",notBefore).commit()){"Could not save provider"}
+    }
+    internal fun notBefore(c:Context):Long=if(QpeProcess.isEngine(c))prefs(c).getLong("notBefore",0L)
+        else QpeProcess.call(c,"provider.get").getLong("notBefore")
     @Synchronized fun set(c:Context,daemon:Boolean,offlineSwitch:Boolean=false) {
         check(!gameBusy){"Finish the active privilege operation before switching"}
         save(c,daemon,offlineSwitch)
@@ -51,10 +59,11 @@ internal object DaemonProvider {
     }
     private fun save(c:Context,daemon:Boolean,offlineSwitch:Boolean){
         val notBefore=if(offlineSwitch)SystemClock.elapsedRealtime()+20000 else 0L
-        check(c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).edit().putBoolean("daemon",daemon).putLong("notBefore",notBefore).commit()){"Could not save provider"}
+        if(QpeProcess.isEngine(c))persistSelection(c,daemon,notBefore)
+        else QpeProcess.call(c,"provider.set",android.os.Bundle().apply{putBoolean("daemon",daemon);putLong("notBefore",notBefore)})
     }
     fun checkMonitorStart(c:Context){
-        val remaining=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE).getLong("notBefore",0)-SystemClock.elapsedRealtime()
+        val remaining=notBefore(c)-SystemClock.elapsedRealtime()
         check(remaining !in 1L..20000L){"Wait for the prior daemon monitor lease to expire, then retry"}
     }
     @Synchronized fun beginGame(){check(!gameBusy){"Another privilege operation is active; retry after it finishes"};gameBusy=true}
