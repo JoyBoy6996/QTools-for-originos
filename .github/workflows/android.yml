@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res]
+    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/qtools-persistent-engine]
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
