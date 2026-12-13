@@ -157,18 +157,28 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const q=useQ(),{p}=useUI(),o=q.overlay;
  const [draft,setDraft]=useState<Partial<OverlayConfig>>({});
  useEffect(()=>{void q.refreshOverlay();return()=>onDrag(false);},[]);
- const preview={...o,...draft},scale=.75+.75*preview.size/100;
+ const preview={...o,...draft};
+ const [previewWidth,setPreviewWidth]=useState(0);
+ const addons=[{key:'batteryTemperature',label:'BAT TEMP',title:'Battery temperature',value:'39°C'},{key:'cpuUsage',label:'CPU LOAD',title:'CPU usage',value:'46%'},{key:'cpuTemperature',label:'CPU TEMP',title:'CPU temperature',value:'58°C'}] as const;
+ const visibleAddons=addons.filter(a=>preview[a.key]);
+ const width=76+72*visibleAddons.length;
+ const scale=Math.min(.75+.75*preview.size/100,previewWidth>0?Math.max(1,previewWidth)/width:1);
  const color=preview.color==='white'?'#fff':preview.color==='amber'?'#ffd166':preview.color==='cyan'?'#67e8f9':'#a9e8ce';
  const disabled=q.busy||q.overlayBusy;
  async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
  return <>
- <ScreenContext icon="display">Preview the floating FPS widget and adjust its size, background and colour.</ScreenContext>
+ <ScreenContext icon="display">Customize the floating FPS widget, optional hardware metrics, size, background and colour.</ScreenContext>
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
- <View style={{backgroundColor:'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:8,padding:8,minWidth:76*scale,alignItems:'center'}}><Copy style={{color,fontSize:23*scale,fontWeight:'600'}}>120</Copy><Copy style={{color:'#ff6969',fontSize:11*scale,fontWeight:'600'}}>● 02:35</Copy></View><Copy muted style={{fontSize:12}}>Timer appears only during recording.</Copy></Surface>
+ <View style={{width:'100%',alignItems:'center'}} onLayout={e=>setPreviewWidth(e.nativeEvent.layout.width)}>
+ <View style={{backgroundColor:'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:8*scale,width:width*scale,alignItems:'center',paddingVertical:4*scale}}>
+ <View style={{flexDirection:'row',alignItems:'center'}}><View style={{width:76*scale,alignItems:'center'}}><Copy style={{color,fontSize:23*scale,fontWeight:'600'}}>120</Copy>{visibleAddons.length>0&&preview.showMetricLabels?<Copy style={{color:'#aaa',fontSize:9*scale}}>FPS</Copy>:null}</View>
+ {visibleAddons.map(a=><View key={a.key} style={{width:72*scale,alignItems:'center',borderLeftWidth:1,borderLeftColor:'#444'}}><Copy style={{color,fontSize:19*scale,fontWeight:'600'}}>{a.value}</Copy>{preview.showMetricLabels?<Copy style={{color:'#aaa',fontSize:9*scale}}>{a.label}</Copy>:null}</View>)}</View>
+ <Copy style={{color:'#ff6969',fontSize:11*scale,fontWeight:'600'}}>● 02:35</Copy></View></View><Copy muted style={{fontSize:12}}>Timer appears only during recording.</Copy></Surface>
  <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Tap to record or stop · drag to move.</Copy></Surface>
  <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={onDrag} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
  <RangeSlider label="Background opacity" value={o.opacity} disabled={disabled} onDrag={onDrag} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
  <Copy muted style={{fontSize:12}}>0% makes the background transparent. FPS numbers and recording text stay fully visible. Use Show widget to hide the overlay.</Copy></Surface>
+ <Section>Overlay add-ons</Section><Surface>{addons.map((a,i)=><React.Fragment key={a.key}>{i>0?<Divider/>:null}<Row title={a.title} tail={<ThemedSwitch accessibilityLabel={a.title} disabled={disabled} value={o[a.key]} onValueChange={value=>void commit({[a.key]:value})}/>}/></React.Fragment>)}<Divider/><Row title="Show metric labels" subtitle="Only applies when add-ons are enabled" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={o.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/><Copy muted style={{fontSize:12}}>Unavailable or stale readings appear as —. Hardware metrics follow FPS in a fixed order.</Copy></Surface>
  <Section>Overlay colour</Section><Surface>{['white','mint','cyan','amber'].map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled} onPress={()=>void commit({color:c})} tail={o.color===c?<Glyph name="check"/>:null}/>)}</Surface>
  <ErrorText text={q.overlayError}/></>;
 }

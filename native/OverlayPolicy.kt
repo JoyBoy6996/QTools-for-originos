@@ -3,6 +3,28 @@ package com.qtools.originos
 internal object OverlayPolicy {
     enum class DisplayMode { HIDDEN, WAITING, LIVE }
 
+    const val FPS_WIDTH = 76f
+    const val METRIC_WIDTH = 72f
+    const val MENU_WIDTH = 152f
+    const val MENU_HEIGHT = 44f
+    const val MENU_CELL = 38f
+
+    fun widgetWidth(count: Int): Float = FPS_WIDTH + METRIC_WIDTH * count.coerceIn(0, 3)
+    fun widgetHeight(count: Int, labels: Boolean, recording: Boolean): Float =
+        (if (count > 0 && labels) 48f else 38f) + (if (recording) 15f else 0f)
+
+    fun durationOption(x: Float, y: Float): Int? {
+        if (!x.isFinite() || !y.isFinite() || x < 0f || x >= MENU_WIDTH || y < 14f || y >= MENU_HEIGHT) return null
+        return (x / MENU_CELL).toInt().takeIf { it in 0..3 }
+    }
+
+    data class Metric(val value: Double, val at: Long)
+    fun metricText(metric: Metric?, now: Long, usage: Boolean): String {
+        if (metric == null || metric.at < 0 || now - metric.at !in 0L..(if (usage) 3000L else 5000L) ||
+            !metric.value.isFinite() || metric.value !in (if (usage) 0.0..100.0 else -40.0..150.0)) return "—"
+        return java.lang.Math.round(metric.value).toString() + if (usage) "%" else "°C"
+    }
+
     fun displayMode(enabled: Boolean, permitted: Boolean, screenOn: Boolean, state: String,
                     target: String?, foreground: String?, ageMs: Long): DisplayMode {
         if (!enabled || !permitted || !screenOn ||

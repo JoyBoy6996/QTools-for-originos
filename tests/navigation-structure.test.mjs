@@ -303,3 +303,11 @@ assert.ok(fileManagerUI.includes('await pollTask.current')&&!fileManagerUI.inclu
 assert.ok(fileManagerUI.includes('{directoryToolbar}<FlatList')&&!fileManagerUI.includes('stickyHeaderIndices=')&&!fileManagerUI.includes('scrollToEnd('));
 assert.ok(fileManagerUI.includes("key={(prefs.grid?'grid':'list')+':'+currentPath}")&&fileManagerUI.includes('if(r.kind===\'folder\'){browse(r.path);return;}'));
 console.log('PASS: directory toolbar stays outside the list and each directory has a fresh list identity');
+
+// Optional overlay metrics are appended in a fixed order; polling is gated by visible demand.
+assert.ok(overlayView.indexOf('metric(batteryText, "BAT TEMP")')<overlayView.indexOf('metric(usageText, "CPU LOAD")')&&overlayView.indexOf('metric(usageText, "CPU LOAD")')<overlayView.indexOf('metric(temperatureText, "CPU TEMP")'));
+assert.ok(overlayView.includes('OverlayRuntime.demand(token, if (live && !choosing) config else null)')&&overlayView.includes('OverlayRuntime.demand(token, null)'));
+assert.ok(module.includes('overlayHardwareQueued.compareAndSet(false, true)')&&module.includes('recordingHardwareCache["processor"]')&&module.includes('recordingHardwareCache["battery"]'));
+assert.ok(screens.includes('Overlay add-ons')&&screens.includes('Show metric labels')&&controller.includes('batteryTemperature:false, cpuUsage:false, cpuTemperature:false'));
+assert.ok(overlayView.includes('OverlayPolicy.durationOption(x / scale, y / scale)')&&overlayView.includes('sendRecording(listOf(5,10,15,20)[option])'));
+console.log('PASS: optional fixed-order overlay metrics, shared sampling and compact duration selector');

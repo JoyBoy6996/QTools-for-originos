@@ -61,6 +61,37 @@ class OverlayPolicyTest {
         assertEquals(0f,OverlayPolicy.fraction(20,0),0.001f)
     }
 
+    @Test fun addOnsPreserveLegacyDefaultsAndRoundTrip() {
+        val legacy = OverlaySettings.parse("{}")
+        assertEquals(0, legacy.addOnCount)
+        assertTrue(legacy.showMetricLabels)
+        for (mask in 0..7) {
+            val settings = legacy.copy(batteryTemperature = mask and 1 != 0,
+                cpuUsage = mask and 2 != 0, cpuTemperature = mask and 4 != 0, showMetricLabels = false)
+            assertEquals(Integer.bitCount(mask), settings.addOnCount)
+            assertEquals(settings, OverlaySettings.parse(settings.json()))
+            assertEquals(76f + 72f * settings.addOnCount, OverlayPolicy.widgetWidth(settings.addOnCount), 0f)
+            assertEquals(53f, OverlayPolicy.widgetHeight(settings.addOnCount, false, true), 0f)
+        }
+        assertEquals(48f, OverlayPolicy.widgetHeight(3, true, false), 0f)
+        assertEquals(63f, OverlayPolicy.widgetHeight(3, true, true), 0f)
+        assertEquals(38f, OverlayPolicy.widgetHeight(0, true, false), 0f)
+    }
+
+    @Test fun compactDurationAndFreshMetrics() {
+        for (i in 0..3) assertEquals(i, OverlayPolicy.durationOption(i * 38f + 19f, 28f))
+        assertNull(OverlayPolicy.durationOption(152f, 28f))
+        assertNull(OverlayPolicy.durationOption(10f, 5f))
+        assertNull(OverlayPolicy.durationOption(Float.NaN, 28f))
+        assertEquals("39°C", OverlayPolicy.metricText(OverlayPolicy.Metric(38.6, 1000L), 3000L, false))
+        assertEquals("46%", OverlayPolicy.metricText(OverlayPolicy.Metric(46.0, 1000L), 4000L, true))
+        assertEquals("—", OverlayPolicy.metricText(OverlayPolicy.Metric(46.0, 1000L), 4001L, true))
+        assertEquals("—", OverlayPolicy.metricText(OverlayPolicy.Metric(58.0, 1000L), 6001L, false))
+        assertEquals("—", OverlayPolicy.metricText(OverlayPolicy.Metric(101.0, 1000L), 2000L, true))
+        assertEquals("—", OverlayPolicy.metricText(OverlayPolicy.Metric(20.0, 2001L), 2000L, true))
+        assertEquals("—", OverlayPolicy.metricText(null, 1000L, false))
+    }
+
     @Test fun settingsClampAndRoundTrip() {
         val settings = OverlaySettings.parse("""{"enabled":true,"locked":false,"detailed":true,"graph":true,"size":500,"opacity":1,"color":"invalid"}""")
         assertTrue(settings.enabled)
