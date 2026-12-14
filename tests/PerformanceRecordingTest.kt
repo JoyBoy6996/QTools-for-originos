@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.json.JSONObject
 
 class PerformanceRecordingTest {
+    @Test fun cpuGraphHardwareCeilingIsSavedWithoutChangingSamples(){
+        val t=SessionTelemetry()
+        t.begin("cpu",1000,JSONObject())
+        fun sample(max:Double)=JSONObject().put("values",JSONObject().put("cores",org.json.JSONArray().put(JSONObject().put("id",7).put("online",false).put("maxMHz",max))))
+        t.sample("cpu",1000,sample(3210.0))
+        t.sample("cpu",2000,sample(2400.0))
+        val saved=t.snapshot("cpu")!!
+        assertEquals(3210.0,saved.getJSONObject("metadata").getDouble("cpuMaxMHz"),0.001)
+        assertFalse(saved.getJSONObject("series").has("core7MHz"))
+    }
     @Test fun fullSessionDistributionPreservesEarlyStalls(){
         var now=1000000000L
         val r=RecordingEngine({now},{0L},capacity=8)

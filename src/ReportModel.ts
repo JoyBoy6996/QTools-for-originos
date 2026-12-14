@@ -5,7 +5,7 @@ export type FpsDetailRow=[number,number,number,number,number,number,number,numbe
 export type SampleStatistics={count:number;minimum?:number|null;maximum?:number|null;jitter?:number|null};
 export type ReportSession={id:string;packageName:string;startedAt:number;updatedAt:number;historyStatus:string;average?:number|null;minimum?:number|null;maximum?:number|null;low?:number|null;frames?:number;observedMs?:number;recordingElapsedMs?:number;bucketMs?:number;detailVersion?:number;detailThrough?:number;detailStoredThrough?:number;detailLimitMs?:number;fpsDetail?:FpsDetailRow[];sampleStatistics?:SampleStatistics;points?:{ms:number;fps:number;count?:number;observedMs?:number;peakMs?:number;minMs?:number;startMs?:number;endMs?:number}[];frameTimes?:number[];minimumKind?:string;frameStatistics?:FrameStatistics;telemetry?:Telemetry;appStats?:{packageName:string;frames:number;observedMs:number;average:number}[];apps?:string[];note?:string;customName?:string};
 export type Point={start:number;end:number;avg:number;min:number;max:number;count:number;sampleStart?:number;sampleEnd?:number;segment?:number;coverageMs?:number;observedMs?:number;sourcePackage?:string};
-export type Series={id:string;label:string;unit:string;points:Point[];color:string;min?:number;max?:number;avg?:number;coveredMs?:number;sources?:string[];expectedMs?:number;dash?:boolean};
+export type Series={id:string;label:string;unit:string;points:Point[];color:string;min?:number;max?:number;avg?:number;coveredMs?:number;sources?:string[];expectedMs?:number;dash?:boolean;cpuAxisMax?:number};
 export type Window={start:number;end:number};
 export const colors=['#56B4E9','#E69F00','#CC79A7','#009E73','#8B9FF7','#D55E00','#4FADC1','#C6A65B','#A3A3A3','#A569BD'];
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
@@ -51,6 +51,13 @@ function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
  const unit=suffix==='Usage'?'%':'MHz';
  const ids=Object.keys(s.telemetry?.series??{}).filter(k=>new RegExp('^core[0-9]+'+suffix+'$').test(k)).map(k=>Number(k.slice(4,-suffix.length))).sort((a,b)=>a-b);
  const all=ids.map((id,i)=>trackSeries(s,'core'+id+suffix,'CPU '+id,unit,colors[(i+1)%colors.length])).filter(nonNull);
+ if(suffix==='MHz'){
+  const metadataMax=s.telemetry?.metadata?.cpuMaxMHz;
+  let highest=finite(metadataMax)&&metadataMax>0?metadataMax:0;
+  for(const [key,t] of Object.entries(s.telemetry?.series??{}))if(/^core\d+(MHz|Limit)$/.test(key)&&finite(t.max))highest=Math.max(highest,t.max);
+  for(const row of all)for(const p of row.points)highest=Math.max(highest,p.max);
+  for(const row of all)row.cpuAxisMax=highest>0?highest:300;
+ }
  if(!cluster)return all;
  const groups=new Map<string,Series[]>();
  for(const a of all){const id=a.id.slice(4,-suffix.length),policy=s.telemetry?.clusters?.[id]??'core'+id;const list=groups.get(policy)??[];list.push(a);groups.set(policy,list);}
@@ -59,7 +66,7 @@ function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
   for(const series of list)for(const p of series.points){const b=bins.get(p.start)??[];b.push(p);bins.set(p.start,b);}
   const points=[...bins.entries()].sort((a,b)=>a[0]-b[0]).map(([start,b])=>({start,end:Math.max(...b.map(p=>p.end)),avg:b.reduce((sum,p)=>sum+p.avg,0)/b.length,min:Math.min(...b.map(p=>p.min)),max:Math.max(...b.map(p=>p.max)),count:b.reduce((sum,p)=>sum+p.count,0),sampleStart:Math.min(...b.map(p=>p.sampleStart??p.start)),sampleEnd:Math.max(...b.map(p=>p.sampleEnd??p.end))}));
   const label=list.map(v=>v.label.replace('CPU ','')).join(',');
-  return {id:key+suffix,label:'CPU '+label,unit,color:colors[(i+1)%colors.length],points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs};
+  return {id:key+suffix,label:'CPU '+label,unit,color:colors[(i+1)%colors.length],points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs,cpuAxisMax:list[0]?.cpuAxisMax};
  });
 }
 export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
@@ -140,19 +147,27 @@ export function renderRuns(series:Series,window:Window,pixels:number):Point[][]{
 export function domains(series:Series[],window?:Window):Record<string,[number,number]>{
  const raw:Record<string,[number,number]>={};
  for(const s of series)for(const p of s.points){
-  if(window&&(p.end<=window.start||p.start>=window.end)||!finite(p.min)||!finite(p.max))continue;
+  if((s.unit!=='FPS'&&s.cpuAxisMax===undefined&&window&&(p.end<=window.start||p.start>=window.end))||!finite(p.min)||!finite(p.max))continue;
   const old=raw[s.unit];raw[s.unit]=old?[Math.min(old[0],p.min),Math.max(old[1],p.max)]:[p.min,p.max];
  }
  const map:Record<string,[number,number]>={};
  for(const [unit,[lo,hi]] of Object.entries(raw)){
-  if(unit==='°C'||unit==='MHz'){const pad=Math.max(unit==='°C'?2:1,(hi-lo)*.12,Math.abs(hi)*.025);map[unit]=[unit==='MHz'?Math.max(0,lo-pad):lo-pad,hi+pad];}
+  if(unit==='FPS')map[unit]=[0,Math.max(144,hi)];
+  else if(unit==='MHz'&&series.some(s=>s.cpuAxisMax!==undefined))map[unit]=[0,series.reduce((max,s)=>Math.max(max,s.cpuAxisMax??0),hi)];
+  else if(unit==='°C'||unit==='MHz'){const pad=Math.max(unit==='°C'?2:1,(hi-lo)*.12,Math.abs(hi)*.025);map[unit]=[unit==='MHz'?Math.max(0,lo-pad):lo-pad,hi+pad];}
   else map[unit]=[Math.min(0,lo),Math.max(unit==='%'?100:unit==='FPS'?60:1,hi)];
  }
  return map;
 }
-export function chartTicks(unit:string,lo:number,hi:number):number[]{
- if(unit==='FPS'&&lo===0&&hi<=150){const step=hi<=60?15:hi<=100?20:25;return Array.from({length:Math.ceil(hi/step)+1},(_,i)=>i*step);}
+export function chartTicks(unit:string,lo:number,hi:number,cpuFrequency=false):number[]{
+ if(unit==='FPS'&&lo===0&&hi<=600){const ticks=[0,30,60,90,120,144];if(hi>144)for(let v=180;v<=Math.max(180,Math.ceil(hi/30)*30);v+=30)ticks.push(v);return ticks;}
+ if(unit==='MHz'&&cpuFrequency&&finite(hi)&&hi>0&&hi<=15000){const ticks=[0];for(let v=300;v<hi;v+=300)ticks.push(v);ticks.push(hi);return ticks;}
  return axisTicks(lo,hi);
+}
+/** Retain every gridline; omit only a penultimate label that would collide with the exact maximum. */
+export function showCpuTickLabel(ticks:number[],index:number,plotHeight:number):boolean{
+ const last=ticks.length-1;
+ return index===0||index!==last-1||(ticks[last]-ticks[index])*plotHeight/(ticks[last]-ticks[0])>=13;
 }
 export function analysis(s:ReportSession,socThreshold=90,batteryThreshold=45):string[]{
  const notes:string[]=[],t=s.telemetry?.series??{},f=s.frameStatistics;

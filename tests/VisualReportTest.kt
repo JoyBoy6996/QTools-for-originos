@@ -92,6 +92,23 @@ class VisualReportTest {
         assertEquals("FPS unavailable",VisualReport.Data(JSONObject()).summary().title)
         assertTrue(VisualReport.Data(item.put("observedMs",10)).summary().description.contains("Limited FPS coverage"))
     }
+    @Test fun fixedGraphAxesAndPngBudget(){
+        assertEquals(listOf(0.0,30.0,60.0,90.0,120.0,144.0),VisualReport.axisScale("FPS",0.0,144.0))
+        assertEquals(listOf(0.0,30.0,60.0,90.0,120.0,144.0,180.0),VisualReport.axisScale("FPS",0.0,155.0))
+        assertEquals((0..10).map{it*300.0}+3210.0,VisualReport.axisScale("MHz",0.0,3210.0,true))
+        assertEquals(listOf(0.0,300.0,600.0,900.0),VisualReport.axisScale("MHz",0.0,900.0,true))
+        assertFalse(VisualReport.showCpuTickLabel(listOf(0.0,300.0,600.0,601.0),2,165f))
+        val tracks=JSONObject().put("core0MHz",track(1200.0,900.0,1400.0)).put("core1Limit",track(3000.0))
+        val item=legacy().put("telemetry",JSONObject().put("bucketMs",500).put("series",tracks))
+        assertEquals(3000.0,VisualReport.Data(item).core("MHz").first().cpuAxisMax!!,0.001)
+        item.getJSONObject("telemetry").put("metadata",JSONObject().put("cpuMaxMHz",3210))
+        assertEquals(3210.0,VisualReport.Data(item).core("MHz").first().cpuAxisMax!!,0.001)
+        assertNull(VisualReport.Data(item).core("Limit").first().cpuAxisMax)
+        assertEquals(4f,VisualReport.pngScale(1800f,256_000_000L),0.001f)
+        val limited=VisualReport.pngScale(1800f,32_000_000L)
+        assertTrue(limited<4f&&600f*1800f*limited*limited<=4_000_001f)
+        assertTrue(VisualReport.pngScale(10000f,Long.MAX_VALUE)*10000f<=14000.01f)
+    }
     @Test fun paginationKeepsEveryBlockAndBounds(){
         val h=listOf(84f,51f,106f,208f,208f,208f,208f,208f,208f,390f,67f)
         val pages=VisualReport.paginate(h)

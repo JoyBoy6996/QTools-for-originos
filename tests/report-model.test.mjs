@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fpsSeries,graphSeries,pointAt,connected,zoomWindow,normalizeWindow,analysis,efficiency,domains} from '../src/ReportModel.ts';
+import {fpsSeries,graphSeries,pointAt,connected,zoomWindow,normalizeWindow,analysis,efficiency,domains,chartTicks,showCpuTickLabel} from '../src/ReportModel.ts';
 const track=(points,extra={})=>({points,count:points.length,avg:points[0][1],min:Math.min(...points.map(p=>p[2])),max:Math.max(...points.map(p=>p[3])),first:points[0][1],last:points.at(-1)[1],coveredMs:9000,expectedMs:1000,...extra});
 const item={id:'a',packageName:'game.test',startedAt:0,updatedAt:10000,historyStatus:'completed',average:100,observedMs:9000,recordingElapsedMs:10000,bucketMs:1000,points:[{ms:500,fps:100,count:100,peakMs:50,minMs:7},{ms:2500,fps:50,count:50,peakMs:70,minMs:10}],telemetry:{version:2,bucketMs:500,clusters:{'0':'policy0','1':'policy0','2':'policy2'},averageDischargeW:4,dischargeMs:9000,energyWh:.01,series:{
  core0MHz:track([[0,1000,900,1100,1,100,100],[2,1200,1100,1300,1,1100,1100]]),
@@ -45,3 +45,20 @@ assert.equal(energyDelta(1,0),'−1.000 Wh'.replace('−','-'));
 assert.equal(energyDelta(0,0),'0.000 Wh');
 assert.equal(energyDelta(1,NaN),'-');
 console.log('PASS: legacy missing telemetry, valid zero transfer, and signed energy differences');
+
+// Fixed report axes are independent of zoom and CPU cluster visibility.
+assert.deepEqual(domains([fps],{start:4000,end:5000}).FPS,[0,144]);
+assert.deepEqual(chartTicks('FPS',0,144),[0,30,60,90,120,144]);
+assert.deepEqual(chartTicks('FPS',0,155),[0,30,60,90,120,144,180]);
+assert.deepEqual(domains(clusters,{start:5000,end:6000}).MHz,[0,2100]);
+assert.deepEqual(domains([clusters[0]]).MHz,[0,2100]);
+const capped={...item,telemetry:{...item.telemetry,metadata:{cpuMaxMHz:3210}}};
+for(const kind of ['cpuFrequency','coreFrequency'])assert.deepEqual(domains(graphSeries(capped,kind),{start:5000,end:6000}).MHz,[0,3210]);
+const legacyLimit={...item,telemetry:{...item.telemetry,series:{...item.telemetry.series,core2Limit:track([[0,3000,3000,3000,1]])}}};
+assert.deepEqual(domains(graphSeries(legacyLimit,'cpuFrequency')).MHz,[0,3000]);
+assert.deepEqual(chartTicks('MHz',0,3210,true),[0,300,600,900,1200,1500,1800,2100,2400,2700,3000,3210]);
+assert.deepEqual(chartTicks('MHz',0,900,true),[0,300,600,900]);
+assert.notDeepEqual(chartTicks('MHz',0,900),chartTicks('MHz',0,900,true));
+assert.equal(showCpuTickLabel([0,300,600,601],2,165),false);
+assert.equal(showCpuTickLabel([0,300,600,601],3,165),true);
+console.log('PASS: fixed FPS tiers, CPU ceiling and 300 MHz ticks, zoom/visibility stability');

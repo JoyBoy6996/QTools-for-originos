@@ -3,7 +3,7 @@ import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions,Moda
 import Svg,{Path,Line,Circle,Text as SvgText,Defs,ClipPath,Rect,G} from 'react-native-svg';
 import {Copy,Surface,useUI,Glyph,Action,Row,ModalFrame} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
-import {Series,Window,domains,tooltipPointAt,normalizeWindow,zoomWindow,fmt,chartTicks,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
+import {Series,Window,domains,tooltipPointAt,normalizeWindow,zoomWindow,fmt,chartTicks,showCpuTickLabel,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
 type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
 const time=(n:number)=>{const s=Math.max(0,Math.round(n/1000)),m=Math.floor(s/60);return m?m+'m'+String(s%60).padStart(2,'0')+'s':s+'s';};
 export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,onToggleCores,individual,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
@@ -12,9 +12,10 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  const touch=useRef<{x:number;y:number;localX:number;moved:boolean}|null>(null);
  const gesture=useRef<{origin:number;distance:number;window:Window;center:number;initialX:number}|null>(null);
  const active=useMemo(()=>series.filter(s=>s.points.length>0&&!hidden.includes(s.id)).map(s=>({...s,color:reportColor(s.color,p.light,p.ink)})),[series,hidden,p.light,p.ink]);
- const scales=useMemo(()=>{const raw=domains(active,window);return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi)]));},[active,window]);
+ const cpuFrequency=active.some(s=>s.cpuAxisMax!==undefined);
+ const scales=useMemo(()=>{const raw=domains(active,window);return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi,cpuFrequency)]));},[active,window,cpuFrequency]);
  const minimumWindow=useMemo(()=>indices?1:series.some(s=>s.points.some(p=>p.end-p.start<=250&&p.coverageMs!==undefined))?250:1000,[indices,series]);
- const units=Object.keys(scales),first=units[0]??'',second=units[1],height=tall?Math.max(240,Math.min(600,screen.height*.64)):212,left=38,right=second?37:12,top=19,bottom=28;
+ const units=Object.keys(scales),first=units[0]??'',second=units[1],height=Math.max(tall?Math.max(240,Math.min(600,screen.height*.64)):212,cpuFrequency?47+Math.max(0,(scales.MHz?.length??1)-1)*16:0),left=cpuFrequency?48:38,right=second?37:12,top=19,bottom=28;
  const pw=Math.max(1,width-left-right),ph=height-top-bottom,span=Math.max(1,window.end-window.start);
  const rendered=useMemo(()=>active.map(s=>({s,runs:renderRuns(s,window,pw)})),[active,window,pw]);
  const x=(t:number)=>left+(t-window.start)/span*pw;
@@ -56,7 +57,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
     {width>left+right?<View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
     <Svg width={width} height={height}>
      <Defs><ClipPath id="plot"><Rect x={left} y={top} width={pw} height={ph}/></ClipPath></Defs>
-     {(scales[first]??[]).map((v,i)=><React.Fragment key={'y'+i}><Line x1={left} x2={width-right} y1={y(v,first)} y2={y(v,first)} stroke={p.line} strokeDasharray="2 3"/><SvgText x={left-4} y={y(v,first)+3} textAnchor="end" fill={p.muted} fontSize={10}>{Number(v.toPrecision(4))}</SvgText></React.Fragment>)}
+     {(scales[first]??[]).map((v,i)=><React.Fragment key={'y'+i}><Line x1={left} x2={width-right} y1={y(v,first)} y2={y(v,first)} stroke={p.line} strokeDasharray="2 3"/>{!cpuFrequency||first!=='MHz'||showCpuTickLabel(scales[first],i,ph)?<SvgText x={left-4} y={y(v,first)+3} textAnchor="end" fill={p.muted} fontSize={10}>{cpuFrequency&&first==='MHz'?Number(v.toFixed(3)):Number(v.toPrecision(4))}</SvgText>:null}</React.Fragment>)}
      {second?(scales[second]??[]).map((v,i)=><SvgText key={'r'+i} x={width-right+4} y={y(v,second)+3} fill={p.muted} fontSize={10}>{Number(v.toPrecision(4))}</SvgText>):null}
      {Array.from({length:6},(_,i)=>{const xx=left+pw*i/5;return <React.Fragment key={'x'+i}><Line x1={xx} x2={xx} y1={top} y2={height-bottom} stroke={p.line} opacity={.55}/><SvgText x={xx} y={height-10} fill={p.muted} fontSize={10} textAnchor={i===0?'start':i===5?'end':'middle'}>{tickLabel(window.start+span*i/5)}</SvgText></React.Fragment>;})}
      <SvgText x={left} y={11} fill={p.muted} fontSize={10}>{first}</SvgText>

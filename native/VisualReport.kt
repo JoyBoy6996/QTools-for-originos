@@ -28,7 +28,7 @@ internal object VisualReport {
     private val BLUE=0xff83d0ef.toInt()
     private val palette=intArrayOf(0xffb28be0.toInt(),0xff22d3ee.toInt(),0xff18a4a9.toInt(),0xfffb923c.toInt(),0xff8b9ff7.toInt(),0xffd55e00.toInt(),0xffc6a65b.toInt())
     internal data class Point(val start:Long,val end:Long,val avg:Double,val min:Double,val max:Double,val firstAt:Long?=null,val lastAt:Long?=null,val segment:Long?=null)
-    internal data class Series(val label:String,val unit:String,val color:Int,val points:List<Point>,val expected:Long=0)
+    internal data class Series(val label:String,val unit:String,val color:Int,val points:List<Point>,val expected:Long=0,val cpuAxisMax:Double?=null)
     internal data class Chart(val title:String,val series:List<Series>,val spikes:Boolean=false,val footer:String?=null)
     internal data class Metric(val label:String,val value:String,val unit:String)
     internal data class Summary(val title:String,val description:String,val average:String,val hasAverage:Boolean,val lowWarning:Boolean,val performance:List<Metric>,val thermal:List<Metric>)
@@ -68,6 +68,11 @@ internal object VisualReport {
             val ids=series.keys().asSequence().filter { it.matches(Regex("core\\d+"+suffix)) }.mapNotNull{it.removePrefix("core").removeSuffix(suffix).toIntOrNull()}.sorted().toList()
             val groups=ids.groupBy{clusters.optString(it.toString(),"core"+it)}
             val unit=if(suffix=="Usage")"%" else "MHz"
+            val cpuMax=if(suffix=="MHz"){
+                val recorded=series.keys().asSequence().filter{it.matches(Regex("core\\d+(MHz|Limit)"))}.mapNotNull{value(series.optJSONObject(it),"max").takeIf{v->v.isFinite()&&v>0}}.maxOrNull()?:0.0
+                val observed=ids.mapNotNull{track("core"+it+suffix,"",unit,0)}.flatMap{it.points}.maxOfOrNull{it.max}?:0.0
+                maxOf(value(meta,"cpuMaxMHz").takeIf{it.isFinite()&&it>0}?:0.0,recorded,observed).takeIf{it>0}?:300.0
+            }else null
             return groups.entries.mapIndexedNotNull { index,(policy,members)->
                 val i=policies.indexOf(policy).takeIf{it>=0}?:index
                 val color=palette[i%palette.size]
@@ -76,7 +81,7 @@ internal object VisualReport {
                 val p=tracks.flatMap{it.points}.groupBy{it.start}.entries.sortedBy{it.key}.map{(at,points)->
                     Point(at,points.maxOf{it.end},points.map{it.avg}.average(),points.minOf{it.min},points.maxOf{it.max},points.mapNotNull{it.firstAt}.minOrNull(),points.mapNotNull{it.lastAt}.maxOrNull())
                 }
-                Series("CPU "+members.joinToString(","),unit,color,p,tracks.first().expected)
+                Series("CPU "+members.joinToString(","),unit,color,p,tracks.first().expected,cpuMax)
             }
         }
         fun footer(key:String,unit:String,negate:Boolean=false):String?{
@@ -209,7 +214,8 @@ internal object VisualReport {
                 val pad=maxOf(if(u=="°C")2.0 else 1.0,(rawHi-rawLo)*.12,abs(rawHi)*.025)
                 val lo=if(u=="°C")rawLo-pad else if(u=="MHz")maxOf(0.0,rawLo-pad) else minOf(0.0,rawLo)
                 val hi=if(u=="°C"||u=="MHz")rawHi+pad else maxOf(if(u=="%")100.0 else if(u=="FPS")60.0 else 1.0,rawHi)
-                if(u=="FPS"&&lo==0.0&&hi<=150.0){val step=if(hi<=60)15.0 else if(hi<=100)20.0 else 25.0;(0..ceil(hi/step).toInt()).map{it*step}}else ticks(lo,hi)
+                val cpuMax=c.series.filter{it.unit==u}.mapNotNull{it.cpuAxisMax}.maxOrNull()
+                if(u=="FPS")axisScale(u,0.0,maxOf(144.0,rawHi)) else if(cpuMax!=null)axisScale(u,0.0,maxOf(cpuMax,rawHi),true) else ticks(lo,hi)
             }
             val left=54f;val right=if(second==null)570f else 548f
             val legendRows=ceil(c.series.size/4.0).toInt().coerceAtLeast(1)
@@ -217,7 +223,9 @@ internal object VisualReport {
             val top=y+39f
             fun py(v:Double,u:String):Float{val t=ticks.getValue(u);return bottom-(bottom-top)*((v-t.first())/(t.last()-t.first())).coerceIn(0.0,1.0).toFloat()}
             fun px(v:Long)=left+(right-left)*(v.toDouble()/end).coerceIn(0.0,1.0).toFloat()
-            for(t in ticks.getValue(first)){val yy=py(t,first);line(left,yy,right,yy,GRID,.65f,true);text(tick(t),left-5,yy+3,8f,MUTED,align=Paint.Align.RIGHT)}
+            val cpuFrequency=c.series.any{it.cpuAxisMax!=null}
+            val firstTicks=ticks.getValue(first)
+            for((i,t) in firstTicks.withIndex()){val yy=py(t,first);line(left,yy,right,yy,GRID,.65f,true);if(!cpuFrequency||first!="MHz"||showCpuTickLabel(firstTicks,i,bottom-top))text(if(cpuFrequency&&first=="MHz")fmt(t,3).trimEnd('0').trimEnd('.') else tick(t),left-5,yy+3,8f,MUTED,align=Paint.Align.RIGHT)}
             if(second!=null)for(t in ticks.getValue(second)){val yy=py(t,second);text(tick(t),right+5,yy+3,8f,MUTED)}
             text(first,left,top-5,8f,MUTED);if(second!=null)text(second,right,top-5,8f,MUTED,align=Paint.Align.RIGHT)
             for(i in 0..5){val at=end*i/5;val xx=px(at);line(xx,top,xx,bottom,0xff303030.toInt(),.6f);text(duration(at).replace(" ",""),xx,bottom+12,8f,MUTED,align=if(i==0)Paint.Align.LEFT else if(i==5)Paint.Align.RIGHT else Paint.Align.CENTER)}
@@ -242,6 +250,15 @@ internal object VisualReport {
         }
     }
     private fun tick(v:Double)=if(abs(v)>=10||v%1==0.0)fmt(v,0)else fmt(v,1)
+    internal fun axisScale(unit:String,lo:Double,hi:Double,cpuFrequency:Boolean=false):List<Double>{
+        if(unit=="FPS"&&lo==0.0&&hi<=600.0){val result=mutableListOf(0.0,30.0,60.0,90.0,120.0,144.0);if(hi>144.0){var v=180.0;while(v<=maxOf(180.0,ceil(hi/30)*30)){result.add(v);v+=30}};return result}
+        if(unit=="MHz"&&cpuFrequency&&hi.isFinite()&&hi>0&&hi<=15000){val result=mutableListOf(0.0);var v=300.0;while(v<hi){result.add(v);v+=300};result.add(hi);return result}
+        return ticks(lo,hi)
+    }
+    internal fun showCpuTickLabel(ticks:List<Double>,index:Int,plotHeight:Float):Boolean{
+        val last=ticks.lastIndex
+        return index==0||index!=last-1||(ticks[last]-ticks[index])*plotHeight/(ticks[last]-ticks[0])>=10
+    }
     internal fun ticks(lo:Double,hi:Double):List<Double>{
         if(!lo.isFinite()||!hi.isFinite()||hi<=lo)return listOf(0.0,1.0)
         val raw=(hi-lo)/4;val p=10.0.pow(floor(log10(raw)));val ratio=raw/p
@@ -319,7 +336,10 @@ internal object VisualReport {
         val note=item.optString("note","")
         if(note.isNotBlank())for(group in wrap(note).chunked(26))out.add(Block(32f+group.size*13){s,y->s.rect(16f,y,568f,28f+group.size*13,CARD,9f);s.text("Session note",29f,y+17,12f,INK,true);group.forEachIndexed{i,v->s.label(v,29f,y+31+i*13,540f,10f,MUTED)}})
         for(c in data.primary()){
-            val h=200f+maxOf(0,ceil(c.series.size/4.0).toInt()-2)*13f
+            val cpuMax=c.series.mapNotNull{it.cpuAxisMax}.maxOrNull()
+            val legendRows=ceil(c.series.size/4.0).toInt().coerceAtLeast(1)
+            val cpuHeight=cpuMax?.let{74f+legendRows*13f+(axisScale("MHz",0.0,it,true).size-1)*13f}?:0f
+            val h=maxOf(200f+maxOf(0,ceil(c.series.size/4.0).toInt()-2)*13f,cpuHeight)
             out.add(Block(h+8){s,y->s.chart(c,y,data.end,h)})
         }
         val obs=data.observations().flatMap{wrap(it)}
@@ -370,12 +390,19 @@ internal object VisualReport {
             file.outputStream().use{doc.writeTo(it)}
         }finally{doc.close()}
     }
+    /** 4× direct rendering, capped at 24 MP and half of available managed heap (ARGB_8888). */
+    internal fun pngScale(height:Float,availableBytes:Long):Float{
+        val pixels=minOf(23_900_000f,(availableBytes/8f).coerceAtLeast(1f))
+        return minOf(4f,sqrt(pixels/(W*height)),14000f/height)
+    }
     fun png(context:Context,file:File,item:JSONObject){
         val blocks=blocks(context,Data(item),false)
         val height=reportHeight(blocks)
-        // High resolution, with a 12 MP cap to bound bitmap memory (~48 MB).
-        val scale=minOf(3f,sqrt(11_900_000f/(W*height)),14000f/height)
-        val bmp=Bitmap.createBitmap(ceil(W*scale).toInt(),ceil(height*scale).toInt(),Bitmap.Config.ARGB_8888)
+        val runtime=Runtime.getRuntime()
+        val available=(runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory())).coerceAtLeast(0L)
+        var scale=pngScale(height,available)
+        fun allocate()=Bitmap.createBitmap(ceil(W*scale).toInt(),ceil(height*scale).toInt(),Bitmap.Config.ARGB_8888)
+        val bmp=try{allocate()}catch(_:OutOfMemoryError){scale*=.65f;allocate()}
         try{
             drawReport(Canvas(bmp),blocks,scale)
             file.outputStream().use{check(bmp.compress(Bitmap.CompressFormat.PNG,100,it))}

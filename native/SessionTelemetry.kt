@@ -70,6 +70,8 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
                 if(n !in 0..255)continue
                 val policy=core.optString("policy","").takeIf { it.matches(Regex("policy\\d+")) }
                 if(policy!=null&&!clusters.containsKey(n))clusters[n]=policy
+                val maxMHz=core.optDouble("maxMHz",Double.NaN)
+                if(maxMHz.isFinite()&&maxMHz>0&&maxMHz>metadata.optDouble("cpuMaxMHz",0.0))metadata.put("cpuMaxMHz",maxMHz)
                 if(core.opt("online")==false)continue
                 add("core"+n+"MHz",core.optDouble("mhz",Double.NaN),core.optString("source","Unknown"))
                 add("core"+n+"Usage",core.optDouble("usage",Double.NaN),"CPU counters")
