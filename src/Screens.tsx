@@ -15,7 +15,7 @@ import {FloatingNav,type Tab} from './FloatingNav';
 import {quickShortcuts,defaultShortcuts,type ShortcutId} from './UIModel';
 import {RangeSlider} from './RangeSlider';
 import {SessionList,PageScroll} from './HistoryScreen';
-import {toolColumnCount,toolRows,toolMatches} from './ToolsLayout';
+import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolListBadgeStacked} from './ToolsLayout';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
 const thermal=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=6?['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v]:'Unavailable';
@@ -128,7 +128,11 @@ function Tools({nav}:{nav:Nav}){
  const {p,tap}=useUI(),{connection}=useQ(),[query,setQuery]=useState('');
  const {width,fontScale}=useWindowDimensions();
  const [contentWidth,setContentWidth]=useState(0);
- const columns=toolColumnCount(Math.min(contentWidth||Math.max(0,width-32),Math.max(0,width-32)),fontScale);
+ const toolsWidth=Math.min(contentWidth||Math.max(0,width-32),Math.max(0,width-32));
+ const columns=toolColumnCount(toolsWidth,fontScale);
+ const gridTitleLines=toolGridTitleLines(toolsWidth,fontScale,columns);
+ const stackListBadge=toolListBadgeStacked(toolsWidth,fontScale);
+ const gridColumn={flexGrow:1,flexBasis:0,minWidth:0} as const;
  const cards=[{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements',open:()=>nav.navigate('FrameEngine')},{name:'Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Open Ultra Monster Mode',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Running processes · Quick Boost',open:()=>nav.navigate('RamMonitor')},{name:'Battery Monitor',icon:'battery',subtitle:'Live tracking · Session history',open:()=>nav.navigate('BatteryMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')}];
  const groups=[{name:'Featured',layout:'featured',names:['Ultra Monster Mode']},{name:'Monitoring',layout:'grid',names:['Battery Monitor','RAM Monitor']},{name:'Gaming & performance',layout:'list',names:['Force Refresh Rate','Game Mode Editor','Frame Interpolation & Super Resolution']},{name:'System utilities',layout:'grid',names:['App Manager','ADB Shell','Network Lock','File Manager','APK Editor']}];
  const matches=cards.filter(c=>toolMatches(c,query));
@@ -136,8 +140,9 @@ function Tools({nav}:{nav:Nav}){
  const open=(card:ToolCard)=>{tap();card.open();};
  const accessibility=(card:ToolCard)=>card.name+(card.tag?', '+card.tag:'');
  const icon=(card:ToolCard)=><View style={{width:44,height:44,borderRadius:14,backgroundColor:p.raised,alignItems:'center',justifyContent:'center',flexShrink:0}}><Glyph name={card.icon} color={p.accent} size={24}/></View>;
- const tag=(card:ToolCard)=>{if(!card.tag||card.tag==='EXCLUSIVE')return null;const color=card.tag==='BETA'?p.danger:p.warning;return <View style={{alignSelf:'flex-start',backgroundColor:color+'18',borderRadius:7,paddingHorizontal:8,paddingVertical:4}}><Copy style={{fontSize:11,fontWeight:'600',letterSpacing:.35,color}}>{card.tag}</Copy></View>;};
- const description=(card:ToolCard)=><View style={{gap:4,minWidth:0}}><Copy style={{fontWeight:'600',fontSize:16}}>{card.name}</Copy><Copy muted style={{fontSize:13}}>{card.subtitle}</Copy>{tag(card)}</View>;
+ const tag=(card:ToolCard)=>{if(!card.tag||card.tag==='EXCLUSIVE')return null;const color=card.tag==='BETA'?p.danger:p.warning;return <View style={{flexShrink:1,maxWidth:'100%',backgroundColor:color+'18',borderRadius:7,paddingHorizontal:8,paddingVertical:4}}><Copy style={{fontSize:11,fontWeight:'600',letterSpacing:.35,color}}>{card.tag}</Copy></View>;};
+ const description=(card:ToolCard,grid=false)=><View style={{gap:4,minWidth:0}}><Copy style={{fontWeight:'600',fontSize:16,...(grid?{lineHeight:20,includeFontPadding:false,minHeight:20*fontScale*gridTitleLines}:{})}}>{card.name}</Copy><Copy muted style={{fontSize:13,...(grid?{lineHeight:18,includeFontPadding:false,minHeight:18*fontScale*(columns===2?2:1)}:{})}}>{card.subtitle}</Copy></View>;
+ const listBody=(card:ToolCard)=><><View style={{flexShrink:0}}>{icon(card)}</View><View style={{flex:1,minWidth:0}}>{description(card)}</View></>;
  return <PageScroll docked padding={16}>
   <View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:14,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingHorizontal:12}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,minWidth:0,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View>
   <Copy muted style={{fontSize:12}}>{query.trim()?matches.length+' matching tools':cards.length+' utilities · Rootless'} · {connection?.provider==='daemon'?'Domain selected':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy>
@@ -152,11 +157,23 @@ function Tools({nav}:{nav:Nav}){
     return <View key={group.name} style={{gap:12}}>
      <Copy muted style={{fontSize:12,fontWeight:'600',letterSpacing:1.1}}>{group.name.toUpperCase()}</Copy>
      {group.layout==='list'?<View style={{backgroundColor:p.surface,borderRadius:22,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,overflow:'hidden'}}>
-      {items.map((card,i)=><React.Fragment key={card.name}>{i>0?<Divider/>:null}<Pressable accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({flexDirection:'row',alignItems:'center',padding:16,gap:14,opacity:pressed ? .7 : 1})}>{icon(card)}<View style={{flex:1,minWidth:0}}>{description(card)}</View><Glyph name="next" size={18}/></Pressable></React.Fragment>)}
+      {items.map((card,i)=>{
+       const badge=tag(card),stacked=!!badge&&stackListBadge;
+       return <React.Fragment key={card.name}>{i>0?<Divider/>:null}<Pressable accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({padding:16,gap:8,opacity:pressed ? .7 : 1})}>
+        {stacked?<View style={{alignItems:'flex-end'}}>{badge}</View>:null}
+        <View style={{flexDirection:'row',alignItems:'center',gap:14}}>
+         {listBody(card)}
+         {badge&&!stacked?<View style={{alignSelf:'stretch',alignItems:'flex-end',justifyContent:'space-between',gap:8,flexShrink:0}}>{badge}<Glyph name="next" size={18}/></View>:<Glyph name="next" size={18}/>}
+        </View>
+       </Pressable></React.Fragment>;
+      })}
      </View>:<View style={{gap:12}}>
       {toolRows(items,columns).map(row=><View key={row[0].name} style={{flexDirection:'row',alignItems:'stretch',gap:12}}>
-       {row.map(card=><Pressable key={card.name} accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({flex:1,minWidth:0,backgroundColor:p.surface,borderRadius:22,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,padding:16,gap:14,opacity:pressed ? .7 : 1})}>{icon(card)}{description(card)}</Pressable>)}
-       {columns===2&&row.length===1?<View pointerEvents="none" style={{flex:1,minWidth:0}}/>:null}
+       {row.map(card=><View key={card.name} style={gridColumn}><Pressable accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({flexGrow:1,minWidth:0,backgroundColor:p.surface,borderRadius:22,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,padding:16,gap:14,opacity:pressed ? .7 : 1})}>
+        <View style={{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:4}}>{icon(card)}{tag(card)}</View>
+        {description(card,true)}
+       </Pressable></View>)}
+       {columns===2&&row.length===1?<View pointerEvents="none" style={gridColumn}/>:null}
       </View>)}
      </View>}
     </View>;

@@ -280,6 +280,14 @@ assert.ok(redesignedTools.includes('<PageScroll docked padding={16}>')&&history.
 assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&redesignedTools.includes("card.tag==='BETA'?p.danger:p.warning"));
 assert.ok(redesignedTools.includes('toolRows(items,columns)')&&redesignedTools.includes("alignItems:'stretch',gap:12")&&redesignedTools.includes('padding:16,gap:14'));
 assert.ok(redesignedTools.includes('toolColumnCount(')&&redesignedTools.includes('fontScale')&&redesignedTools.includes('minWidth:0'));
+// Real cards and odd-row placeholders must share an unpadded, zero-basis column wrapper.
+assert.ok(redesignedTools.includes('const gridColumn={flexGrow:1,flexBasis:0,minWidth:0}')&&redesignedTools.includes('<View key={card.name} style={gridColumn}><Pressable')&&redesignedTools.includes('<View pointerEvents="none" style={gridColumn}/>'));
+const toolBadge=redesignedTools.slice(redesignedTools.indexOf(' const tag='),redesignedTools.indexOf(' const description='));
+assert.ok(!toolBadge.includes('alignSelf:')&&toolBadge.includes('flexShrink:1'),'Badge must honor its parent alignment and fit available width');
+const toolDescription=redesignedTools.slice(redesignedTools.indexOf(' const description='),redesignedTools.indexOf(' const listBody='));
+assert.ok(!toolDescription.includes('tag(card)')&&toolDescription.includes('gridTitleLines')&&toolDescription.includes('columns===2?2:1'),'Badges must not add text-area height to grid cards');
+assert.ok(redesignedTools.includes("alignItems:'flex-start',justifyContent:'space-between',gap:4}}>{icon(card)}{tag(card)}</View>")&&redesignedTools.includes('{description(card,true)}'),'Grid badges belong beside the icon');
+assert.ok(redesignedTools.includes('stacked=!!badge&&stackListBadge')&&redesignedTools.includes("{stacked?<View style={{alignItems:'flex-end'}}>{badge}</View>:null}")&&redesignedTools.includes("alignItems:'flex-end',justifyContent:'space-between',gap:8,flexShrink:0}}>{badge}<Glyph"),'List badges must stay top-right and stack when space is limited');
 
 
 assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('QTools updated'));

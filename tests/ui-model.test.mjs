@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {toolColumnCount,toolRows,toolMatches} from '../src/ToolsLayout.ts';
+import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolListBadgeStacked} from '../src/ToolsLayout.ts';
 import {modes,accents,defaults,preferences,palette,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
@@ -66,6 +66,15 @@ assert.equal(toolColumnCount(400,1.31),1);
 assert.deepEqual(toolRows([1,2,3,4,5],2),[[1,2],[3,4],[5]]);
 assert.deepEqual(toolRows([1,2,3],1),[[1],[2],[3]]);
 assert.deepEqual(toolRows([],2),[]);
+assert.deepEqual(toolRows([1],2),[[1]]); // search returns a single half-width card
+assert.equal(toolGridTitleLines(396,1,2),1);
+assert.equal(toolGridTitleLines(320,1,2),2);
+assert.equal(toolGridTitleLines(396,1.3,2),2);
+assert.equal(toolGridTitleLines(319,1.5,1),1);
+assert.equal(toolListBadgeStacked(400,1),false);
+assert.equal(toolListBadgeStacked(379,1),true);
+assert.equal(toolListBadgeStacked(400,1.3),true);
+assert.equal(toolListBadgeStacked(600,1.3),false);
 const searchableTool={name:'APK Editor',subtitle:'Edit resources · Rebuild & sign',tag:'BETA'};
 for(const query of ['','   ','apk',' REBUILD ','beta'])assert.ok(toolMatches(searchableTool,query));
 assert.ok(!toolMatches(searchableTool,'games'));
