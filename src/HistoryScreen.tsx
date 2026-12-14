@@ -89,7 +89,7 @@ function useSession(id:string){
   useEffect(()=>{const sub=DeviceEventEmitter.addListener('qtools.historyRenamed',(entry:Session)=>{if(entry.id===id)setItem(old=>old?{...old,customName:entry.customName}:old);});return()=>sub.remove();},[id]);
   return {item,error,busy,retry:()=>retry(n=>n+1)};
 }
-export function PageScroll({children,scrollEnabled=true,refreshControl,docked=false}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>;docked?:boolean}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding:20,gap:16,paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
+export function PageScroll({children,scrollEnabled=true,refreshControl,docked=false,padding=20}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>;docked?:boolean;padding?:number}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding,gap:16,paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
 export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Session'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const {labels}=useQ(),h=useSession(route.params.id),[deleting,setDeleting]=useState(false),[error,setError]=useState('');

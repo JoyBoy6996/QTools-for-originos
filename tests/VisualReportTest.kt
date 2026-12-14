@@ -74,6 +74,23 @@ class VisualReportTest {
         assertFalse(ReportFpsTimeline.detailed(item))
         assertEquals(1,ReportFpsTimeline.points(item).size)
     }
+    @Test fun redesignedSummaryMatchesRecordedData(){
+        val item=legacy().put("average",116.1).put("observedMs",9500)
+            .put("sampleStatistics",JSONObject().put("minimum",55.1).put("maximum",120.3).put("jitter",6.7))
+            .put("frameStatistics",JSONObject().put("low5",69.6))
+            .put("points",JSONArray().put(JSONObject().put("ms",500).put("fps",15)))
+            .put("telemetry",JSONObject().put("averageDischargeW",2.6).put("series",JSONObject()
+                .put("cpuTemperature",track(62.2,50.0,78.0)).put("batteryC",track(38.7,35.0,40.0))))
+        val s=VisualReport.Data(item).summary()
+        assertEquals("Near 120 FPS",s.title)
+        assertEquals("Lowest plotted FPS: 15.0. CPU peaked at 78.0°C.",s.description)
+        assertTrue(s.lowWarning)
+        assertEquals("55.1",s.performance[1].value)
+        assertEquals("38.7",s.thermal[1].value)
+        assertEquals("2.60",s.thermal[2].value)
+        assertEquals("FPS unavailable",VisualReport.Data(JSONObject()).summary().title)
+        assertTrue(VisualReport.Data(item.put("observedMs",10)).summary().description.contains("Limited FPS coverage"))
+    }
     @Test fun paginationKeepsEveryBlockAndBounds(){
         val h=listOf(84f,51f,106f,208f,208f,208f,208f,208f,208f,390f,67f)
         val pages=VisualReport.paginate(h)

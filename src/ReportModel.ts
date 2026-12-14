@@ -237,3 +237,31 @@ export function displayDelta(a:unknown,b:unknown,d=1):string{
  if(!finite(a)||!finite(b))return '-';
  const v=b-a;return (v>0?'+':'')+fmt(v,d);
 }
+
+/** Descriptive FPS tier, not a detected game cap or a performance grade. */
+function insight(avg:number|null,low:number|null,minimum:number|null,peak:number|null,coverage:number|null){
+ const tiers=[30,40,45,60,90,120,144,165];
+ const near=avg===null?undefined:tiers.find(v=>Math.abs(avg-v)<=v*.05);
+ const title=avg===null?'FPS unavailable':near===undefined?'Measured FPS':'Near '+near+' FPS';
+ const parts=[];
+ if(avg===null)parts.push('No valid average FPS.');
+ else if(minimum!==null&&minimum<avg*.75)parts.push('Lowest plotted FPS: '+minimum.toFixed(1)+'.');
+ else if(low!==null)parts.push('5% low: '+low.toFixed(1)+' FPS.');
+ else parts.push('Recorded average FPS; stability data unavailable.');
+ if(peak!==null)parts.push('CPU peaked at '+peak.toFixed(1)+'°C.');
+ if(coverage!==null&&coverage<.8)parts.push('Limited FPS coverage (<80%).');
+ return {title,description:parts.join(' '),lowWarning:avg!==null&&low!==null&&low<avg*.8};
+}
+export function sessionSummary(s:ReportSession){
+ const n=(v:unknown)=>finite(v)?v:null;
+ const avg=finite(s.average)&&s.average>0?s.average:null;
+ const stats=s.sampleStatistics,frame=s.frameStatistics,t=s.telemetry?.series;
+ const low=n(frame?.low5);
+ const points=fpsSeries(s).points;
+ const minimum=points.reduce<number|null>((min,p)=>min===null||p.avg<min?p.avg:min,null);
+ const coverage=finite(s.observedMs)&&s.observedMs>=0&&finite(s.recordingElapsedMs)&&s.recordingElapsedMs>0?s.observedMs/s.recordingElapsedMs:null;
+ const result=insight(avg,low,minimum,n(t?.cpuTemperature?.max),coverage);
+ const fpsUnit=stats?'1s FPS':s.minimumKind==='interval'?'Interval FPS':'FPS';
+ const metric=(label:string,value:unknown,unit:string,d=1)=>({label,value:fmt(value,d),unit});
+ return {...result,average:fmt(avg),hasAverage:avg!==null,performance:[metric('Max',stats?stats.maximum:s.maximum,fpsUnit),metric('Min',stats?stats.minimum:s.minimum,fpsUnit),metric('5% low',low,'FPS'),metric('Jitter',stats?stats.jitter:frame?.jitter,stats?'1s FPS %':'Interval %')],thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery avg',t?.batteryC?.avg,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2)]};
+}

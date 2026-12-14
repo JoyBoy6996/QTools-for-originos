@@ -16,12 +16,16 @@ console.log('PASS: Frame Engine fixed INSERT path, scoped user app picker, provi
 
 
 const toolsScreen=read('src/Screens.tsx');
-const cardsLine=toolsScreen.split('\n').find(line=>line.includes('const cards='));
-const groupsLine=toolsScreen.split('\n').find(line=>line.includes('const groups='));
+const toolsTab=toolsScreen.slice(toolsScreen.indexOf('function Tools('),toolsScreen.indexOf('export function GamesPage'));
+const cardsLine=toolsTab.split('\n').find(line=>line.includes('const cards='));
+const groupsLine=toolsTab.split('\n').find(line=>line.includes('const groups='));
 assert.ok(cardsLine&&groupsLine,'Tools registry missing');
 const names=Array.from(cardsLine.matchAll(/\{name:'([^']+)',icon:/g),m=>m[1]);
 const grouped=Array.from(groupsLine.matchAll(/names:\[([^\]]+)\]/g),m=>m[1]).flatMap(s=>Array.from(s.matchAll(/'([^']+)'/g),m=>m[1]));
 assert.ok(names.includes('Frame Interpolation & Super Resolution'),'FI & SR card missing');
+assert.equal(names.length,11,'Unexpected number of Tools entries');
+assert.ok(!names.includes('Games'),'Games must remain outside the Tools tab');
+assert.ok(names.includes('APK Editor')&&names.includes('File Manager'),'Existing utilities must remain');
 assert.equal(new Set(names).size,names.length,'Duplicate tool card');
 assert.equal(new Set(grouped).size,grouped.length,'Duplicate tool category entry');
 assert.deepEqual([...grouped].sort(),[...names].sort(),'Tool cards must all appear exactly once in visible categories');

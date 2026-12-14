@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {primaryKinds,secondaryKinds,reportSummary,compactSeries,thermalHeadline,axisTicks,defaultHidden,toggleSeries,displayDelta,reportColor} from '../src/ReportModel.ts';
+import {primaryKinds,secondaryKinds,reportSummary,sessionSummary,compactSeries,thermalHeadline,axisTicks,defaultHidden,toggleSeries,displayDelta,reportColor} from '../src/ReportModel.ts';
 const t=(avg,min=avg,max=avg)=>({points:[[0,avg,min,max,1,100,100]],count:1,avg,min,max,first:avg,last:avg,coveredMs:0,expectedMs:1000});
 const legacy={id:'legacy',packageName:'game',startedAt:0,updatedAt:10000,historyStatus:'completed',average:119.2,minimum:108,maximum:121,minimumKind:'interval',recordingElapsedMs:10000,bucketMs:1000,points:[{ms:500,fps:120,count:120,peakMs:66,minMs:8}]};
 const s={...legacy,frameStatistics:{low5:115.5,jitter:1.1},telemetry:{version:2,bucketMs:500,averageDischargeW:3.74,clusters:{0:'policy0',1:'policy0',2:'policy2'},series:{cpuUsage:t(54),core0Usage:t(20),core1Usage:t(30),core2Usage:t(65),core0MHz:t(1000),core1MHz:t(1200),core2MHz:t(2000),gpuUsage:t(89),cpuTemperature:{...t(78.9,64.2,104.2),above90Ms:22000},gpuTemperature:t(70),batteryC:t(31,30,32.2),batteryPowerW:t(-3.74,-7.86,2),batteryPercent:t(65)}}};
@@ -45,3 +45,14 @@ assert.equal(displayDelta(undefined,2),'-');
 assert.equal(reportColor('#EEEEEE',true,'#000000'),'#000000');
 assert.equal(reportColor('#83B9F5',false,'#000000'),'#83B9F5');
 console.log('PASS: compact summary, ordered graphs, legacy omission, cluster colors, real spikes, signed power, dual-axis toggles, warning, comparison and theme');
+
+const redesigned=sessionSummary({...s,average:116.1,observedMs:9500,sampleStatistics:{count:9,minimum:55.1,maximum:120.3,jitter:6.7},frameStatistics:{low5:69.6},points:[{ms:500,fps:15}],telemetry:{...s.telemetry,series:{...s.telemetry.series,cpuTemperature:t(62.2,50,78),batteryC:t(38.7,35,40)}}});
+assert.equal(redesigned.title,'Near 120 FPS');
+assert.equal(redesigned.description,'Lowest plotted FPS: 15.0. CPU peaked at 78.0°C.');
+assert.equal(redesigned.lowWarning,true);
+assert.equal(redesigned.performance[1].value,'55.1');
+assert.equal(redesigned.thermal[1].value,'38.7');
+assert.equal(sessionSummary({...legacy,average:null}).title,'FPS unavailable');
+assert.equal(sessionSummary({...legacy,observedMs:100}).description.includes('Limited FPS coverage'),true);
+assert.equal(sessionSummary(legacy).thermal[0].value,'-');
+console.log('PASS: redesigned session insights, sampled metrics, battery average and missing data');

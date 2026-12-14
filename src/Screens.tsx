@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useRef,useCallback} from 'react';
-import {AppState,FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,TextInput,View,Modal,ScrollView} from 'react-native';
+import {AppState,FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,TextInput,View,Modal,ScrollView,useWindowDimensions} from 'react-native';
 import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle} from 'react-native-svg';
@@ -15,6 +15,7 @@ import {FloatingNav,type Tab} from './FloatingNav';
 import {quickShortcuts,defaultShortcuts,type ShortcutId} from './UIModel';
 import {RangeSlider} from './RangeSlider';
 import {SessionList,PageScroll} from './HistoryScreen';
+import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolListBadgeStacked} from './ToolsLayout';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
 const thermal=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=6?['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v]:'Unavailable';
@@ -124,15 +125,62 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
  return <SessionList header={header} enabled={enabled} onOpen={openSession} docked/>;
 }
 function Tools({nav}:{nav:Nav}){
- const {p,tap}=useUI(),{included,connection}=useQ(),[query,setQuery]=useState('');
- const cards=[{name:'Games',icon:'games',subtitle:included.length+' in library',open:()=>nav.navigate('Games')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements',open:()=>nav.navigate('FrameEngine')},{name:'Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Open Ultra Monster Mode',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Running processes · Quick Boost',open:()=>nav.navigate('RamMonitor')},{name:'Battery Monitor',icon:'battery',subtitle:'Live tracking · Session history',open:()=>nav.navigate('BatteryMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')}];
-
- const groups=[{name:'Monitoring',names:['Battery Monitor','RAM Monitor']},{name:'Gaming & performance',names:['Games','Force Refresh Rate','Game Mode Editor','Frame Interpolation & Super Resolution','Ultra Monster Mode']},{name:'System utilities',names:['App Manager','ADB Shell','Network Lock','File Manager','APK Editor']}];
- const matches=cards.filter(c=>(c.name+' '+c.subtitle+' '+(c.tag??'')).toLowerCase().includes(query.trim().toLowerCase()));
- return <PageScroll docked><View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:12,paddingHorizontal:12}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View>
- <Copy muted style={{fontSize:12}}>{query?matches.length+' matching tools':cards.length+' utilities · Rootless'} · {connection?.provider==='daemon'?'Domain selected':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy>
- {groups.map(group=>{const items=group.names.flatMap(name=>matches.filter(c=>c.name===name));return items.length?<React.Fragment key={group.name}><Section>{group.name}</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(card=><Pressable key={card.name} accessibilityRole="button" accessibilityLabel={card.name+(card.tag?', '+card.tag:'')} onPress={()=>{tap();card.open();}} style={({pressed})=>({width:'48%',minHeight:116,backgroundColor:p.surface,borderRadius:12,padding:12,gap:6,opacity:pressed ? .7 : 1})}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Glyph name={card.icon} color={p.accent} size={26}/><Glyph name="next" size={16}/></View><Copy style={{fontWeight:'600',fontSize:14}}>{card.name}</Copy><Copy muted style={{fontSize:12}}>{card.subtitle}</Copy>{card.tag?<Copy style={{fontSize:11,fontWeight:'600',color:card.tag==='EXCLUSIVE'?p.warning:card.tag==='BETA'?(p.light?'#B91C1C':'#EF5350'):p.muted}}>{card.tag}</Copy>:null}</Pressable>)}</View></React.Fragment>:null;})}
- {!matches.length?<Surface><Copy>No matching tools</Copy><Action title="Clear search" onPress={()=>setQuery('')}/></Surface>:null}</PageScroll>;
+ const {p,tap}=useUI(),{connection}=useQ(),[query,setQuery]=useState('');
+ const {width,fontScale}=useWindowDimensions();
+ const [contentWidth,setContentWidth]=useState(0);
+ const toolsWidth=Math.min(contentWidth||Math.max(0,width-32),Math.max(0,width-32));
+ const columns=toolColumnCount(toolsWidth,fontScale);
+ const gridTitleLines=toolGridTitleLines(toolsWidth,fontScale,columns);
+ const stackListBadge=toolListBadgeStacked(toolsWidth,fontScale);
+ const gridColumn={flexGrow:1,flexBasis:0,minWidth:0} as const;
+ const cards=[{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements',open:()=>nav.navigate('FrameEngine')},{name:'Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Open Ultra Monster Mode',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Running processes · Quick Boost',open:()=>nav.navigate('RamMonitor')},{name:'Battery Monitor',icon:'battery',subtitle:'Live tracking · Session history',open:()=>nav.navigate('BatteryMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')}];
+ const groups=[{name:'Featured',layout:'featured',names:['Ultra Monster Mode']},{name:'Monitoring',layout:'grid',names:['Battery Monitor','RAM Monitor']},{name:'Gaming & performance',layout:'list',names:['Force Refresh Rate','Game Mode Editor','Frame Interpolation & Super Resolution']},{name:'System utilities',layout:'grid',names:['App Manager','ADB Shell','Network Lock','File Manager','APK Editor']}];
+ const matches=cards.filter(c=>toolMatches(c,query));
+ type ToolCard=typeof cards[number];
+ const open=(card:ToolCard)=>{tap();card.open();};
+ const accessibility=(card:ToolCard)=>card.name+(card.tag?', '+card.tag:'');
+ const icon=(card:ToolCard)=><View style={{width:44,height:44,borderRadius:14,backgroundColor:p.raised,alignItems:'center',justifyContent:'center',flexShrink:0}}><Glyph name={card.icon} color={p.accent} size={24}/></View>;
+ const tag=(card:ToolCard)=>{if(!card.tag||card.tag==='EXCLUSIVE')return null;const color=card.tag==='BETA'?p.danger:p.warning;return <View style={{flexShrink:1,maxWidth:'100%',backgroundColor:color+'18',borderRadius:7,paddingHorizontal:8,paddingVertical:4}}><Copy style={{fontSize:11,fontWeight:'600',letterSpacing:.35,color}}>{card.tag}</Copy></View>;};
+ const description=(card:ToolCard,grid=false)=><View style={{gap:4,minWidth:0}}><Copy style={{fontWeight:'600',fontSize:16,...(grid?{lineHeight:20,includeFontPadding:false,minHeight:20*fontScale*gridTitleLines}:{})}}>{card.name}</Copy><Copy muted style={{fontSize:13,...(grid?{lineHeight:18,includeFontPadding:false,minHeight:18*fontScale*(columns===2?2:1)}:{})}}>{card.subtitle}</Copy></View>;
+ const listBody=(card:ToolCard)=><><View style={{flexShrink:0}}>{icon(card)}</View><View style={{flex:1,minWidth:0}}>{description(card)}</View></>;
+ return <PageScroll docked padding={16}>
+  <View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:14,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingHorizontal:12}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,minWidth:0,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View>
+  <Copy muted style={{fontSize:12}}>{query.trim()?matches.length+' matching tools':cards.length+' utilities · Rootless'} · {connection?.provider==='daemon'?'Domain selected':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy>
+  <View onLayout={e=>setContentWidth(e.nativeEvent.layout.width)} style={{gap:24}}>
+   {groups.map(group=>{
+    const items=group.names.flatMap(name=>matches.filter(c=>c.name===name));
+    if(!items.length)return null;
+    if(group.layout==='featured')return items.map(card=><Pressable key={card.name} accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({flexDirection:'row',alignItems:'center',gap:16,padding:20,backgroundColor:p.accent,borderRadius:22,opacity:pressed ? .78 : 1})}>
+     <View style={{width:32,alignItems:'center',flexShrink:0}}><Glyph name={card.icon} size={30} color={p.onAccent}/></View>
+     <View style={{flex:1,minWidth:0,gap:4}}><Copy style={{fontSize:11,fontWeight:'600',letterSpacing:1.2,color:p.onAccent}}>{card.tag}</Copy><Copy style={{fontSize:19,fontWeight:'600',color:p.onAccent}}>{card.name}</Copy><Copy style={{fontSize:13,color:p.onAccent}}>{card.subtitle}</Copy></View><Glyph name="next" size={20} color={p.onAccent}/>
+    </Pressable>);
+    return <View key={group.name} style={{gap:12}}>
+     <Copy muted style={{fontSize:12,fontWeight:'600',letterSpacing:1.1}}>{group.name.toUpperCase()}</Copy>
+     {group.layout==='list'?<View style={{backgroundColor:p.surface,borderRadius:22,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,overflow:'hidden'}}>
+      {items.map((card,i)=>{
+       const badge=tag(card),stacked=!!badge&&stackListBadge;
+       return <React.Fragment key={card.name}>{i>0?<Divider/>:null}<Pressable accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({padding:16,gap:8,opacity:pressed ? .7 : 1})}>
+        {stacked?<View style={{alignItems:'flex-end'}}>{badge}</View>:null}
+        <View style={{flexDirection:'row',alignItems:'center',gap:14}}>
+         {listBody(card)}
+         {badge&&!stacked?<View style={{alignSelf:'stretch',alignItems:'flex-end',justifyContent:'space-between',gap:8,flexShrink:0}}>{badge}<Glyph name="next" size={18}/></View>:<Glyph name="next" size={18}/>}
+        </View>
+       </Pressable></React.Fragment>;
+      })}
+     </View>:<View style={{gap:12}}>
+      {toolRows(items,columns).map(row=><View key={row[0].name} style={{flexDirection:'row',alignItems:'stretch',gap:12}}>
+       {row.map(card=><View key={card.name} style={gridColumn}><Pressable accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({flexGrow:1,minWidth:0,backgroundColor:p.surface,borderRadius:22,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,padding:16,gap:14,opacity:pressed ? .7 : 1})}>
+        <View style={{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:4}}>{icon(card)}{tag(card)}</View>
+        {description(card,true)}
+       </Pressable></View>)}
+       {columns===2&&row.length===1?<View pointerEvents="none" style={gridColumn}/>:null}
+      </View>)}
+     </View>}
+    </View>;
+   })}
+   {!matches.length?<Surface><Copy>No matching tools</Copy><Action title="Clear search" onPress={()=>setQuery('')}/></Surface>:null}
+  </View>
+ </PageScroll>;
 }
 export function GamesPage(){
  useVisible('Games');const inset=useSafeAreaInsets();const q=useQ(),{p}=useUI(),[adding,setAdding]=useState(false),[error,setError]=useState('');

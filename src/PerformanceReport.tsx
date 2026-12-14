@@ -1,10 +1,10 @@
 import React,{useMemo,useState,useEffect,useRef,useCallback} from 'react';
-import {NativeModules,TextInput,Text,View,Pressable,Modal,FlatList,DeviceEventEmitter,ScrollView} from 'react-native';
+import {NativeModules,TextInput,View,Pressable,Modal,FlatList,DeviceEventEmitter,ScrollView} from 'react-native';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ThemedSwitch,ModalFrame} from './Design';
-import {GameIcon} from './GameIcon';
+import {SessionSummary} from './SessionSummary';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ReportChart} from './ReportCharts';
-import {ReportSession,ReportKind,Window,chartTitles,graphSeries,compactSeries,compactTitles,primaryKinds,secondaryKinds,reportSummary,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
+import {ReportSession,ReportKind,Window,chartTitles,graphSeries,compactSeries,compactTitles,primaryKinds,secondaryKinds,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
 import {duration} from './UIModel';
 import {exportFormats,ExportFormat,ExportDestination,sessionLabel} from './QualityModel';
 const native=NativeModules.QTools;
@@ -32,7 +32,7 @@ const ChartBlock=React.memo(function ChartBlock({item,kind,cursor,setCursor,wind
 });
 type MainProps={item:ReportSession;labels:Record<string,string>;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;onMore:()=>void;onCompare:()=>void;onDelete:()=>void;setHeader:(actions:()=>React.ReactNode)=>void};
 export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,setHeader}:MainProps){
- const {p,quality,saveQuality,error:preferencesError,showDialog}=useUI(),inset=useSafeAreaInsets(),total=elapsed(item),metadata=item.telemetry?.metadata;
+ const {p,quality,saveQuality,error:preferencesError,showDialog}=useUI(),inset=useSafeAreaInsets(),total=elapsed(item);
  const [cursor,setCursor]=useState<number|null>(null),[window,setWindow]=useState<Window>({start:0,end:total}),[dragging,setDragging]=useState(false);
  const drag=setDragging;
  const [note,setNote]=useState(item.note??''),[draft,setDraft]=useState(item.note??''),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -76,17 +76,13 @@ export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,
  {text:'Cancel',style:'cancel'}],'menu')}/></View>);},[setHeader,busy,showDialog]);
  const header=<View style={{gap:16}}>
  {warning?<Pressable accessibilityRole="button" onPress={()=>showDialog('Temperature warning',warning+'\nReport thresholds are not device safety limits. Time above threshold is estimated from adjacent samples.')}><Surface style={{padding:12,gap:4}}><View style={{flexDirection:'row',alignItems:'center',gap:7}}><Glyph name="thermal" color={p.warning} size={19}/><Copy style={{color:p.warning,fontWeight:'600',fontSize:13}}>High temperature</Copy></View><Copy muted style={{fontSize:12}}>{warning}</Copy></Surface></Pressable>:null}
- <Surface style={{padding:12,gap:12}}>
- <View style={{flexDirection:'row',alignItems:'center',gap:9}}><GameIcon pkg={item.packageName} label={game}/><View style={{flex:1,minWidth:0}}><Copy style={{fontSize:15,fontWeight:'600'}}>{label}{!customName&&metadata?.appVersion?' ('+metadata.appVersion+')':''}</Copy>{customName?<Copy muted style={{fontSize:12}}>{game}{metadata?.appVersion?' ('+metadata.appVersion+')':''}</Copy>:null}<Copy muted style={{fontSize:12}}>{duration(item.recordingElapsedMs??item.observedMs)} · {item.historyStatus==='interrupted'?'Interrupted':item.historyStatus==='recording'?'Recording':'Completed'}</Copy></View><View style={{alignItems:'flex-end'}}><Copy muted style={{fontSize:12}}>{new Date(item.startedAt).toLocaleDateString()}</Copy><Copy muted style={{fontSize:12}}>{new Date(item.startedAt).toLocaleTimeString()}</Copy></View></View>
- <Divider/><View style={{flexDirection:'row',flexWrap:'wrap',rowGap:14}}>{reportSummary(item).map((v,i)=><View key={i} style={{width:'50%',alignItems:'flex-start',gap:4,paddingHorizontal:4}}><Copy muted style={{fontSize:12}}>{v.label}</Copy><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7} style={{fontSize:19,fontWeight:'600',color:p.accent,fontVariant:['tabular-nums'],maxWidth:'100%'}}>{v.value}</Text><Copy muted style={{fontSize:12,textAlign:'left'}}>{v.unit}</Copy></View>)}</View>
- {metadata?<><Divider/><View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>{[['cpu',metadata.soc],['display',metadata.device],['info',metadata.android?'Android '+metadata.android:null]].filter(v=>v[1]!=null).map(([icon,value],i)=><View key={i} style={{flex:1,flexDirection:'row',alignItems:'center',gap:4}}><Glyph name={String(icon)} color={p.muted} size={14}/><Copy muted style={{fontSize:12,flex:1}}>{String(value)}</Copy></View>)}</View></>:null}
- </Surface>
+ <SessionSummary item={item} game={game} label={label} customName={customName}/>
  <Surface style={{paddingHorizontal:12,paddingVertical:2}}><Row title={note?note.replace(/\s+/g,' ').slice(0,80)+(note.length>80?'…':''):'Add session note'} icon="note" onPress={()=>{setError('');setDraft(note);setEditing(true);}}/></Surface>
  <ErrorText text={error||preferencesError}/>
  </View>;
  return <>
  <FlatList style={{flex:1}} data={chartKinds} keyExtractor={k=>k} scrollEnabled={!dragging}
-  ListHeaderComponent={header} renderItem={({item:kind})=><ChartBlock item={item} kind={kind} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={drag} onFull={onFull} compact/>}
+  ListHeaderComponent={header} ListHeaderComponentStyle={{marginBottom:chartKinds.length?12:0}} renderItem={({item:kind})=><ChartBlock item={item} kind={kind} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={drag} onFull={onFull} compact/>}
   ItemSeparatorComponent={()=> <View style={{height:12}}/>} initialNumToRender={2} maxToRenderPerBatch={2} windowSize={5} contentContainerStyle={{padding:16,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled" ListFooterComponent={<Surface style={{marginTop:12,padding:12}}><Row title="More metrics" icon="FPS" onPress={onMore}/></Surface>}/>
  <Modal transparent visible={editing} onRequestClose={()=>{if(!busy)setEditing(false);}} animationType="none"><ModalFrame><Surface><Copy style={{fontWeight:'600',fontSize:20}}>Session note</Copy><Copy muted style={{fontSize:13}}>Add context to this recording</Copy><TextInput value={draft} onChangeText={setDraft} maxLength={2000} multiline placeholder="Graphics settings, game mode…" placeholderTextColor={p.muted} style={{minHeight:100,backgroundColor:p.raised,color:p.ink,borderRadius:12,padding:12,textAlignVertical:'top'}}/><ErrorText text={error}/><Action title="Save note" primary disabled={busy} onPress={()=>void save()}/><Action title="Cancel" disabled={busy} onPress={()=>setEditing(false)}/></Surface></ModalFrame></Modal>
  <Modal transparent visible={renaming} onRequestClose={()=>{if(!busy)setRenaming(false);}} animationType="none"><ModalFrame><Surface><Copy style={{fontWeight:'600',fontSize:20}}>Rename session</Copy><TextInput value={nameDraft} onChangeText={setNameDraft} maxLength={80} placeholder={game} placeholderTextColor={p.muted} accessibilityLabel="Session name" style={{backgroundColor:p.raised,color:p.ink,borderRadius:12,padding:12}}/><Copy muted style={{fontSize:12}}>Leave blank to restore the game name. Recorded data is unchanged.</Copy><ErrorText text={error}/><Action title="Save name" disabled={busy} primary onPress={()=>void rename()}/><Action title="Cancel" disabled={busy} onPress={()=>setRenaming(false)}/></Surface></ModalFrame></Modal>

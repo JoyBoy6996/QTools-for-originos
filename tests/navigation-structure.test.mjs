@@ -16,9 +16,18 @@ assert.ok(controller.includes("controlRecording(minutes)"));
 console.log('PASS: native route registration, independent session/graph/compare routes, retained root tabs and controller boundaries (static checks)');
 
 const report=read('src/PerformanceReport.tsx'), charts=read('src/ReportCharts.tsx'), main=report.slice(report.indexOf('export function PerformanceReport'),report.indexOf('export function AdvancedReport'));
-assert.ok(main.includes('reportSummary(item)'));
+const summary=read('src/SessionSummary.tsx'),model=read('src/ReportModel.ts'),visual=read('native/VisualReport.kt');
+assert.ok(report.includes("import {SessionSummary} from './SessionSummary'"));
+assert.ok(main.includes('<SessionSummary item={item}'));
+assert.ok(summary.includes('sessionSummary(item)')&&model.includes('export function sessionSummary'));
+assert.ok(summary.includes('title="PERFORMANCE"')&&summary.includes('title="THERMAL & POWER"'));
+assert.ok(summary.includes('padding:14')&&summary.includes('padding:16')&&summary.includes('fontScale<=1.15'));
+assert.ok(visual.split('val blocks=blocks(context,Data(item),false)').length===3);
+assert.ok(visual.includes('y+=b.height+12')&&visual.includes('private fun drawReport'));
 assert.ok(main.includes('primaryKinds.filter'));
 assert.ok(main.includes('<FlatList'));
+assert.ok(main.includes('ListHeaderComponentStyle={{marginBottom:chartKinds.length?12:0}}'));
+assert.ok(main.includes('ItemSeparatorComponent={()=> <View style={{height:12}}/>}')&&main.includes('ListFooterComponent={<Surface style={{marginTop:12,padding:12}}>'));
 assert.ok(!main.includes('<Fold'));
 assert.ok(main.includes('More metrics'));
 assert.ok(charts.includes('Chart options'));
@@ -263,7 +272,22 @@ assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFil
 
 assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
 assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
-assert.ok(screens.includes("const groups=[{name:'Monitoring'")&&screens.includes("matches=cards.filter")&&!screens.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+const redesignedTools=screens.slice(screens.indexOf('function Tools('),screens.indexOf('export function GamesPage'));
+assert.ok(redesignedTools.includes("layout:'featured',names:['Ultra Monster Mode']")&&redesignedTools.includes("name:'Monitoring',layout:'grid'")&&redesignedTools.includes("name:'Gaming & performance',layout:'list'")&&redesignedTools.includes("name:'System utilities',layout:'grid'"));
+assert.ok(redesignedTools.includes('matches=cards.filter(c=>toolMatches(c,query))')&&!redesignedTools.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
+assert.ok(!redesignedTools.includes("nav.navigate('Games')")&&screens.includes("Games:{label:'Games',icon:'games'}")&&app.includes('<Stack.Screen name="Games"'));
+assert.ok(redesignedTools.includes('<PageScroll docked padding={16}>')&&history.includes('docked=false,padding=20')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
+assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&redesignedTools.includes("card.tag==='BETA'?p.danger:p.warning"));
+assert.ok(redesignedTools.includes('toolRows(items,columns)')&&redesignedTools.includes("alignItems:'stretch',gap:12")&&redesignedTools.includes('padding:16,gap:14'));
+assert.ok(redesignedTools.includes('toolColumnCount(')&&redesignedTools.includes('fontScale')&&redesignedTools.includes('minWidth:0'));
+// Real cards and odd-row placeholders must share an unpadded, zero-basis column wrapper.
+assert.ok(redesignedTools.includes('const gridColumn={flexGrow:1,flexBasis:0,minWidth:0}')&&redesignedTools.includes('<View key={card.name} style={gridColumn}><Pressable')&&redesignedTools.includes('<View pointerEvents="none" style={gridColumn}/>'));
+const toolBadge=redesignedTools.slice(redesignedTools.indexOf(' const tag='),redesignedTools.indexOf(' const description='));
+assert.ok(!toolBadge.includes('alignSelf:')&&toolBadge.includes('flexShrink:1'),'Badge must honor its parent alignment and fit available width');
+const toolDescription=redesignedTools.slice(redesignedTools.indexOf(' const description='),redesignedTools.indexOf(' const listBody='));
+assert.ok(!toolDescription.includes('tag(card)')&&toolDescription.includes('gridTitleLines')&&toolDescription.includes('columns===2?2:1'),'Badges must not add text-area height to grid cards');
+assert.ok(redesignedTools.includes("alignItems:'flex-start',justifyContent:'space-between',gap:4}}>{icon(card)}{tag(card)}</View>")&&redesignedTools.includes('{description(card,true)}'),'Grid badges belong beside the icon');
+assert.ok(redesignedTools.includes('stacked=!!badge&&stackListBadge')&&redesignedTools.includes("{stacked?<View style={{alignItems:'flex-end'}}>{badge}</View>:null}")&&redesignedTools.includes("alignItems:'flex-end',justifyContent:'space-between',gap:8,flexShrink:0}}>{badge}<Glyph"),'List badges must stay top-right and stack when space is limited');
 
 
 assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('QTools updated'));
@@ -275,10 +299,9 @@ assert.ok(module.includes('promise.resolve(action())')&&app.includes('(updated:b
 // Keep overlay controls on their own route and reserve space for the lifted dock.
 assert.ok(fpsPage.includes("onPress={()=>nav.navigate('Overlay')}")&&!fpsPage.includes('<OverlayControls')&&!fpsPage.includes('overlayOpen'));
 assert.ok(screens.includes("useVisible('Overlay')")&&screens.includes('<OverlayControls onDrag={setDragging}/>'));
-assert.ok(screens.includes("card.tag==='BETA'?(p.light?'#B91C1C':'#EF5350')"));
 assert.ok(floating.includes('DOCK_BOTTOM_GAP=20')&&floating.includes('bottom=DOCK_BOTTOM_GAP')&&floating.includes('DOCK_CONTENT_PADDING=122'));
 assert.ok(history.includes('paddingBottom:docked?DOCK_CONTENT_PADDING:24')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
-console.log('PASS: red beta labels, raised dock clearance, dedicated overlay customization');
+console.log('PASS: raised dock clearance, dedicated overlay customization');
 
 assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quick.map')&&design.includes('!fileMenu?<Glyph name="next"'));
 
