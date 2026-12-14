@@ -3,7 +3,7 @@ import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions,Moda
 import Svg,{Path,Line,Circle,Text as SvgText,Defs,ClipPath,Rect,G} from 'react-native-svg';
 import {Copy,Surface,useUI,Glyph,Action,Row,ModalFrame} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
-import {Series,Window,domains,pointAt,normalizeWindow,zoomWindow,fmt,chartTicks,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
+import {Series,Window,domains,tooltipPointAt,normalizeWindow,zoomWindow,fmt,chartTicks,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
 type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
 const time=(n:number)=>{const s=Math.max(0,Math.round(n/1000)),m=Math.floor(s/60);return m?m+'m'+String(s%60).padStart(2,'0')+'s':s+'s';};
 export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,onToggleCores,individual,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
@@ -72,13 +72,13 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
            if((showRange||(exclusiveOverlay&&s.unit!=='FPS'))&&point.max>point.min)extrema+=' M'+xx.toFixed(2)+' '+y(point.min,s.unit).toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);
            if(!linked)dots.push({x:xx,y:yy});}
        }
-       const value=cursor==null?undefined:pointAt(s,cursor);
+       const selection=cursor==null?undefined:tooltipPointAt(s,cursor),value=selection?.point;
        return <React.Fragment key={s.id}>
         {fill?<Path d={fill} fill={s.color} opacity={.65}/>:null}
         {extrema?<Path d={extrema} stroke={s.color} strokeWidth={spikes?1.5:1} opacity={spikes?1:.5} fill="none"/>:null}
         {d?<Path d={d} stroke={s.color} strokeWidth={1.4} fill="none" strokeLinejoin="round" strokeDasharray={s.dash?'6 4':undefined}/>:null}
         {dots.map((v,i)=><Circle key={i} cx={v.x} cy={v.y} r={1.4} fill={s.color}/>)}
-        {selected&&value&&cursor!==null?<Circle cx={x(cursor)} cy={y(spikes?value.max:value.avg,s.unit)} r={3} fill={s.color}/>:null}
+        {selected&&value&&cursor!==null?<Circle cx={x(selection?.sampleAt??cursor)} cy={y(spikes?value.max:value.avg,s.unit)} r={3} fill={s.color}/>:null}
        </React.Fragment>;
      })}{selected&&cursor!==null?<Line x1={x(cursor)} x2={x(cursor)} y1={top} y2={height-bottom} stroke={p.ink} strokeDasharray="4 3"/>:null}</G>
     </Svg></View>:null}
@@ -88,7 +88,8 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:4,opacity:v?1:.5}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:12,color}}>{s.label}</Copy></Pressable>;
   })}</View>
   {footer?<Copy muted style={{fontSize:12,textAlign:'center'}}>{footer}</Copy>:null}
-  {selected&&cursor!==null?<View style={{backgroundColor:p.raised,borderRadius:10,padding:8,gap:4}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}{spikes?(bucketPeak?' · bucket peak':' · bucket average'):''}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes?v.max:v.avg):'-'} {s.unit}{v&&s.unit==='FPS'&&v.coverageMs!==undefined?' · '+v.count+' frames · '+Math.round(100*v.coverageMs/Math.max(1,v.end-v.start))+'% covered'+(v.sourcePackage?' · '+v.sourcePackage:''):''}</Copy>;})}</View></View>:null}
+   {active.some(s=>s.unit==='FPS')?<Copy muted style={{fontSize:11,textAlign:'center'}}>FPS line connects valid samples; gaps are not measured values.</Copy>:null}
+  {selected&&cursor!==null?<View style={{backgroundColor:p.raised,borderRadius:10,padding:8,gap:4}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}{spikes?(bucketPeak?' · bucket peak':' · bucket average'):''}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{active.map(s=>{const selection=tooltipPointAt(s,cursor),v=selection?.point;return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes?v.max:v.avg):'No sample'}{v?' '+s.unit:''}{selection?.nearest&&selection.sampleAt!==undefined?' · nearest sample '+(selection.sampleAt/1000).toFixed(2)+'s':''}{v&&s.unit==='FPS'&&v.coverageMs!==undefined?' · '+v.count+' frames · '+Math.round(100*v.coverageMs/Math.max(1,v.end-v.start))+'% covered'+(v.sourcePackage?' · '+v.sourcePackage:''):''}</Copy>;})}</View></View>:null}
   {units.length>2?<Copy muted style={{fontSize:12}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
   <Modal transparent visible={options} onRequestClose={()=>setOptions(false)} animationType="none"><ModalFrame onDismiss={()=>setOptions(false)}><Surface style={{maxHeight:screen.height*.8}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}><Copy style={{fontWeight:'600',fontSize:20}}>Chart options</Copy><Copy muted style={{fontSize:13}}>Choose visible series and adjust the timeline</Copy>{series.filter(s=>s.points.length).map(s=><Row key={s.id} title={s.label} onPress={()=>toggle(s.id)} tail={<Copy muted>{hidden.includes(s.id)?'Off':'On'}</Copy>}/>)}
   {series.some(s=>s.id==='batteryPowerW'||s.id.endsWith(':batteryPowerW'))?<Copy muted style={{fontSize:12}}>Battery draw is positive when discharging and negative while charging.</Copy>:null}

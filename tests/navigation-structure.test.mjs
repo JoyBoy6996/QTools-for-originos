@@ -213,6 +213,15 @@ assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.in
 assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
 assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("onPress:()=>void run(target)"));
 assert.ok(providerUI.includes('shizukuStatus')&&providerUI.includes('void q.refreshProviderStatus()'));
+assert.ok(controller.includes('const invalidateProviderStatus=useCallback')&&providerUI.includes('q.invalidateProviderStatus()'));
+assert.ok(!controller.includes('providerGeneration.current++;providerPending.current=false;setProviderStatus(null);\n    providerVisible.current='),'Navigation must not erase verified provider status');
+const ramLoading=read('src/RamMonitorScreen.tsx');
+assert.ok(ramLoading.includes('summaryGeneration=useRef(0)')&&ramLoading.includes('token===summaryGeneration.current')&&ramLoading.includes("summaryError?'Unavailable':'Loading…'"));
+assert.ok(ramLoading.includes('q.providerStatus?.provider??q.connection?.provider')&&gameModeUI.includes('provider?.provider??q.connection?.provider'));
+assert.ok(ramLoading.includes('Checking selected access method…'));
+assert.ok(read('src/ToolCommon.tsx').includes('uid!==2000&&!checking'));
+assert.ok(read('src/ReportCharts.tsx').includes('tooltipPointAt(s,cursor)')&&read('src/ReportCharts.tsx').includes('gaps are not measured values'));
+assert.ok(read('native/VisualReport.kt').includes('s.unit=="FPS"->true'));
 
 
 const ramModule=read('native/RamMonitorModule.kt'),ramEngine=read('native/RamEngine.kt'),ramUI=read('src/RamMonitorScreen.tsx');

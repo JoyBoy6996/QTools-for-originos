@@ -24,7 +24,7 @@ export function GameModePage(){
  const [selected,setSelected]=useState<PickApp|null>(null),[picker,setPicker]=useState(false),[state,setState]=useState<Status|null>(null),[mode,setMode]=useState<Mode>('standard'),[fps,setFps]=useState(0),[scale,setScale]=useState(100),[busy,setBusy]=useState(false),[drag,setDrag]=useState(false),[details,setDetails]=useState(false),[error,setError]=useState(''),[technical,setTechnical]=useState(false),[notice,setNotice]=useState('');
  const live=useRef(false),working=useRef(false),target=useRef<string|null>(null);
  const provider=q.providerStatus;
- const selectedProvider=q.connection?.provider??provider?.provider;
+ const selectedProvider=provider?.provider??q.connection?.provider;
  const daemon=selectedProvider==='daemon';
  const authorized=!!provider?.connected&&!!provider.authorized&&provider.provider===selectedProvider;
  const readyRef=useRef(authorized);readyRef.current=authorized;

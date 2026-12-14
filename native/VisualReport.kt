@@ -92,7 +92,7 @@ internal object VisualReport {
             val power=track("batteryPowerW","Battery draw","W",0xff419aef.toInt(),true)
             val charge=track("batteryPercent","Charge","%",BLUE)
             return listOf(
-                Chart(if(battery!=null)"FPS & temperature"else if(cpu!=null||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+listOfNotNull(cpu,gpu)else it},footer=ReportFpsTimeline.resolution(item)),
+                Chart(if(battery!=null)"FPS & temperature"else if(cpu!=null||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+listOfNotNull(cpu,gpu)else it},footer=ReportFpsTimeline.resolution(item)+" · valid samples linked"),
                 Chart("Frame time (bucket intervals)",listOfNotNull(frame),true,frame?.let{val a=item.optJSONArray("points");val peaks=ReportFpsTimeline.detailed(item)||a!=null&&(0 until a.length()).any{i->value(a.optJSONObject(i),"peakMs")>0};(if(peaks)"MAX "else "MAX AVG ")+fmt(it.points.maxOf{p->p.max})+" ms"}),
                 Chart("CPU usage",listOfNotNull(cpu)+core("Usage")),
                 Chart("CPU frequency",core("MHz")),
@@ -229,7 +229,7 @@ internal object VisualReport {
                     if(c.spikes){rect(px(p.start),py(p.avg,s.unit),maxOf(.5f,px(p.end)-px(p.start)),maxOf(0f,py(0.0,s.unit)-py(p.avg,s.unit)),s.color);line(xx,py(p.avg,s.unit),xx,py(p.max,s.unit),s.color,1.3f)}
                     else{
                         val old=prev
-                        val linked=old!=null&&when{old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*1.7;else->p.start<=old.end+1}
+                        val linked=old!=null&&when{s.unit=="FPS"->true;old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*1.7;else->p.start<=old.end+1}
                         if(linked&&old!=null)line(px((old.firstAt?:old.start)+((old.lastAt?:old.end)-(old.firstAt?:old.start))/2),py(old.avg,s.unit),xx,py(p.avg,s.unit),s.color,1.2f)else dot(xx,py(p.avg,s.unit),s.color)
                         if(p.max>p.min)line(xx,py(p.min,s.unit),xx,py(p.max,s.unit),s.color,.6f)
                     }

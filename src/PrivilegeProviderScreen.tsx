@@ -32,6 +32,7 @@ export function PrivilegeProviderPage(){
  async function action(kind:Operation){
   if(working.current||!live.current)return;
   working.current=true;setBusy(kind);setError('');setNotice('');
+  q.invalidateProviderStatus();
   try{
    if(kind==='start'){
     const s=JSON.parse(await bridge.startDaemon()) as Status;
@@ -44,6 +45,7 @@ export function PrivilegeProviderPage(){
    else setNotice(await bridge.selectDaemon(kind==='daemon'));
   }catch(e){if(live.current)setError(errorText(e));}
   finally{
+   q.invalidateProviderStatus();
    try{if(live.current){const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(kind==='stop'&&!s.connected)setNotice('Domain stopped.');}}}catch{}
    working.current=false;setBusy(null);
    void q.refreshProviderStatus();

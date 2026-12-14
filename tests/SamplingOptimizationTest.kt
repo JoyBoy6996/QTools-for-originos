@@ -33,6 +33,38 @@ class SamplingOptimizationTest {
         assertEquals(350L, SamplingPolicy.delayMs("searching", 0.0, 0, false))
     }
 
+    @Test fun recoveryIsBoundedAndResetsAfterStableReads(){
+        var remaining=SamplingPolicy.recoveryRemaining(0,true)
+        assertEquals(3,remaining)
+        repeat(2){remaining=SamplingPolicy.recoveryRemaining(remaining,false);assertTrue(remaining>0)}
+        assertEquals(0,SamplingPolicy.recoveryRemaining(remaining,false))
+        assertEquals(3,SamplingPolicy.recoveryRemaining(remaining,true))
+        assertEquals(0,SamplingPolicy.recoveryRemaining(0,false))
+        assertEquals(100L,SamplingPolicy.delayMs("unavailable",400.0,10,true))
+        assertEquals(350L,SamplingPolicy.delayMs("unavailable",400.0,10,false))
+    }
+
+    @Test fun transientReadFailureRecoversExistingOverlapWithoutInventingFrames(){
+        val calls=java.util.concurrent.atomic.AtomicInteger()
+        val monitor=LiveMonitor({listOf("SurfaceView-test")},{
+            val n=calls.getAndIncrement()
+            if(n==1)throw IllegalStateException("temporary read failure")
+            (n*10..n*10+60).map{1_000_000_000L+it*16_666_667L}
+        },initialDelayMs=0,intervalMs=200)
+        try{
+            monitor.start("game.example")
+            val deadline=System.nanoTime()+5_000_000_000L
+            var result=monitor.current()
+            while(result.frames<20&&System.nanoTime()<deadline){
+                Thread.sleep(5);result=monitor.current()
+            }
+            assertTrue("Expected recovered frames: "+result,result.frames>=20)
+            assertEquals(0,result.gaps);assertEquals(0,result.overlapLosses)
+            assertEquals(0,result.layerChanges)
+            assertEquals(60.0,result.average!!,0.001)
+        }finally{monitor.close()}
+    }
+
     @Test fun rollingPercentileMatchesSortingReferenceThroughEviction() {
         val tracker = FrameTracker()
         val random = Random(42)

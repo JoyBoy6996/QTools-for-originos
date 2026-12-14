@@ -106,6 +106,7 @@ internal class LiveMonitor(
         var nextDelay = intervalMs
         var tickStart = 0L
         var overlapBefore = 0
+        var recoveryReads = 0
         fun read(name: String): List<Long> {
             val start = System.nanoTime()
             val values = readFrames(name)
@@ -132,8 +133,10 @@ internal class LiveMonitor(
             }, 0, foregroundIntervalMs, TimeUnit.MILLISECONDS)
         }
         fun publishCurrent(state: String, error: String? = null) {
+            val overlapLost=tracker.overlapLosses>overlapBefore
+            recoveryReads=if(state=="monitoring"||state=="warming"||state=="unavailable")SamplingPolicy.recoveryRemaining(recoveryReads,overlapLost)else 0
             nextDelay = if (adaptive) SamplingPolicy.delayMs(state, bufferSpanMs,
-                (System.nanoTime() - tickStart) / 1_000_000, tracker.overlapLosses > overlapBefore) else intervalMs
+                (System.nanoTime() - tickStart) / 1_000_000, recoveryReads>0) else intervalMs
             publish(token, tracker, selectedPackage, layer, state, error, bufferFrames, maxReadMs,
                 automatic, foreground, gameSwitches, lastRenderingLayer, readCount,
                 if (readCount == 0L) 0.0 else totalReadMs / readCount, bufferSpanMs, nextDelay, slowReads)
@@ -176,6 +179,7 @@ internal class LiveMonitor(
                         bufferSpanMs = 0.0
                         slowReads = 0L
                         overlapBefore = 0
+                        recoveryReads = 0
                         ticks = 0
                     }
                 }
@@ -216,7 +220,15 @@ internal class LiveMonitor(
                 if (target == null) {
                     publishCurrent("searching")
                 } else {
-                    val times = prefetched ?: read(target)
+                    val times = try{prefetched ?: read(target)}catch(error:Exception){
+                        if(Thread.currentThread().isInterrupted||failures!=0)throw error
+                        // A failed read does not itself prove a layer change. Retry once
+                        // with the existing baseline; accept() still requires real overlap.
+                        failures++
+                        recoveryReads=SamplingPolicy.RECOVERY_READS
+                        publishCurrent("unavailable",error.message?:"Sampling failed")
+                        return@Runnable
+                    }
                     if (automatic) {
                         val latestReading = gate.current(System.nanoTime())
                         if (latestReading.epoch != lastEpoch || latestReading.packageName != pkg) {

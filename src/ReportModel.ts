@@ -79,6 +79,24 @@ export function pointAt(series:Series,at:number):Point|undefined{
  while(lo<=hi){const mid=(lo+hi)>>>1,p=series.points[mid];if(at<p.start)hi=mid-1;else if(at>=p.end&&!(at===p.end&&mid===series.points.length-1))lo=mid+1;else return p.segment!==undefined&&(at<(p.sampleStart??p.start)||at>(p.sampleEnd??p.end))?undefined:p;}
  return undefined;
 }
+/** Tooltip-only fallback: nearest actual hardware sample, never synthesized FPS. */
+export function tooltipPointAt(series:Series,at:number):{point:Point;nearest:boolean;sampleAt?:number}|undefined{
+ const exact=pointAt(series,at);
+ if(exact)return {point:exact,nearest:false};
+ if(series.unit==='FPS'||!finite(series.expectedMs)||series.expectedMs<=0)return undefined;
+ const pts=series.points;
+ let lo=0,hi=pts.length;
+ while(lo<hi){const mid=(lo+hi)>>>1;if(pts[mid].start<=at)lo=mid+1;else hi=mid;}
+ let best:{point:Point;nearest:boolean;sampleAt:number}|undefined;
+ for(const p of [pts[lo-1],pts[lo]]){
+  if(!p||p.segment!==undefined||!finite(p.sampleStart)||!finite(p.sampleEnd))continue;
+  if(p.sampleStart>p.sampleEnd)continue;
+  const sampleAt=Math.abs(at-p.sampleStart)<=Math.abs(at-p.sampleEnd)?p.sampleStart:p.sampleEnd;
+  if(Math.abs(sampleAt-at)>series.expectedMs*.85)continue;
+  if(!best||Math.abs(sampleAt-at)<Math.abs(best.sampleAt-at))best={point:p,nearest:true,sampleAt};
+ }
+ return best;
+}
 export function normalizeWindow(w:Window,total:number,minimum=1000):Window{
  const span=Math.max(Math.min(total,minimum),Math.min(total,w.end-w.start)),start=Math.max(0,Math.min(total-span,w.start));
  return {start,end:start+span};
@@ -94,12 +112,13 @@ export function connected(a:Point,b:Point,expectedMs?:number):boolean{
  return b.start<=a.end+1;
 }
 /** Separate true continuity runs before selecting chronological extrema per screen column.
- * Preserve first/last, minimum/maximum average and observed range endpoints. */
+ * FPS intentionally links valid samples even across missing windows; other series
+ * retain continuity runs. Preserve first/last and chronological extrema. */
 export function renderRuns(series:Series,window:Window,pixels:number):Point[][]{
  const runs:Point[][]=[];let run:Point[]=[];let previous:Point|undefined;
  for(const p of series.points){
   if(p.end<=window.start||p.start>=window.end)continue;
-  if(previous&&!connected(previous,p,series.expectedMs)){if(run.length)runs.push(run);run=[];}
+  if(previous&&series.unit!=='FPS'&&!connected(previous,p,series.expectedMs)){if(run.length)runs.push(run);run=[];}
   run.push(p);previous=p;
  }
  if(run.length)runs.push(run);

@@ -50,7 +50,7 @@ function QuickAccess({nav,openFps}:{nav:Nav;openFps:()=>void}){
 }
 function useHomePrivilege(){
  const {connection,providerStatus}=useQ();
- const selectedProvider=connection?.provider??providerStatus?.provider;
+ const selectedProvider=providerStatus?.provider??connection?.provider;
  const ready=providerStatus?.provider===selectedProvider&&providerStatus?.connected===true&&providerStatus?.authorized===true;
  const status=ready?'Connected':providerStatus&&providerStatus.provider===selectedProvider?'Disconnected':'Checking';
  return {ready,status};

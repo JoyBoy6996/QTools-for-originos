@@ -174,8 +174,15 @@ function useController() {
       if(pending&&providerVisible.current&&AppState.currentState==='active')void probe();
     }
   },[]);
-  useEffect(()=>{
+  // Global status belongs to the selected provider, not to the current route.
+  const invalidateProviderStatus=useCallback(()=>{
     providerGeneration.current++;providerPending.current=false;setProviderStatus(null);
+  },[]);
+  useEffect(()=>{
+    const sub=AppState.addEventListener('change',s=>{if(s!=='active')invalidateProviderStatus();});
+    return()=>{sub.remove();providerGeneration.current++;providerPending.current=false;};
+  },[invalidateProviderStatus]);
+  useEffect(()=>{
     providerVisible.current=['Home','GameMode','PrivilegeProvider'].includes(tab)||tab==='RamMonitor';
     if(!providerVisible.current)return;
     const loop=tab==='RamMonitor'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
@@ -183,9 +190,8 @@ function useController() {
     const sub=AppState.addEventListener('change',s=>{
       loop?.setActive(s==='active');
       if(s==='active'&&!loop)void refreshProviderStatus();
-      if(s!=='active'){providerGeneration.current++;providerPending.current=false;setProviderStatus(null);}
     });
-    return()=>{providerVisible.current=false;providerGeneration.current++;providerPending.current=false;sub.remove();loop?.dispose();};
+    return()=>{providerVisible.current=false;providerPending.current=false;sub.remove();loop?.dispose();};
   },[tab,connection?.provider,refreshProviderStatus,statusMs]);
   useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
@@ -407,7 +413,7 @@ function useController() {
   }
 
   return {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
-  connection,providerStatus,refreshProviderStatus,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
+  connection,providerStatus,refreshProviderStatus,invalidateProviderStatus,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
   extraGames,toggleExtra,appsLoading,appsError,gamesBusy,loadApps,snapshot,running,busy,output,actionError,diagnosticOutput,gamePackage,setGamePackage,control,record,run,live};
 }
 type Controller=ReturnType<typeof useController>;

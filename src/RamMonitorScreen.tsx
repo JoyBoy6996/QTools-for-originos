@@ -20,22 +20,22 @@ export function RamMonitorPage(){
  const q=useQ(),{p,tap,showDialog,quality}=useUI(),inset=useSafeAreaInsets();
  const [summary,setSummary]=useState<RamSummary|null>(null),[rows,setRows]=useState<RamProcess[]|null>(null),[summaryError,setSummaryError]=useState(''),[processError,setProcessError]=useState(''),[boostError,setBoostError]=useState(''),[result,setResult]=useState<RamBoost|null>(null),[filter,setFilter]=useState<RamFilter>('All'),[search,setSearch]=useState(''),[expanded,setExpanded]=useState<Set<string>>(new Set()),[working,setWorking]=useState<'read'|'boost'|null>(null);
  const memPeriod=dashboardPeriod(quality.efficiencyMode),processPeriod=qualityStatusPeriod(quality.efficiencyMode);
- const live=useRef(false),generation=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|null>(null),confirming=useRef(false);
- const selected=q.connection?.provider??q.providerStatus?.provider;
+ const live=useRef(false),generation=useRef(0),summaryGeneration=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|null>(null),confirming=useRef(false);
+ const selected=q.providerStatus?.provider??q.connection?.provider;
  const authorized=!!q.providerStatus?.connected&&!!q.providerStatus.authorized&&q.providerStatus.provider===selected;
  const provider=useRef(selected);provider.current=selected;
  const allowed=useRef(false);allowed.current=authorized&&!q.running;
  const visible=()=>live.current&&AppState.currentState==='active';
- const readSummary=useCallback(async()=>{
+ const readSummary=useCallback(async function readMemory():Promise<void>{
   if(!live.current||AppState.currentState!=='active'||summaryBusy.current)return;
-  summaryBusy.current=true;const token=generation.current;
+  summaryBusy.current=true;const token=summaryGeneration.current;
   try{
    const next=JSON.parse(await native.summary()) as RamSummary;
-   if(live.current&&token===generation.current){setSummary(next);setSummaryError('');}
-  }catch(e){if(live.current&&token===generation.current){setSummary(null);setSummaryError(errorText(e));}}
-  finally{summaryBusy.current=false;}
+   if(live.current&&token===summaryGeneration.current){setSummary(next);setSummaryError('');}
+  }catch(e){if(live.current&&token===summaryGeneration.current){setSummaryError(errorText(e));}}
+  finally{summaryBusy.current=false;if(token!==summaryGeneration.current&&live.current&&AppState.currentState==='active')void readMemory();}
  },[]);
- const readProcesses=useCallback(async()=>{
+ const readProcesses=useCallback(async function readRows():Promise<void>{
   if(!live.current||AppState.currentState!=='active'||!allowed.current||task.current||confirming.current)return;
   const token=generation.current,startProvider=provider.current;
   task.current='read';setWorking('read');
@@ -46,16 +46,16 @@ export function RamMonitorPage(){
     setRows(data.rows);setProcessError('');
    }
   }catch(e){if(live.current&&token===generation.current&&provider.current===startProvider){setRows(null);setProcessError(errorText(e));void q.refreshProviderStatus();}}
-  finally{task.current=null;if(live.current)setWorking(null);}
+  finally{task.current=null;if(live.current){setWorking(null);if(token!==generation.current&&allowed.current&&AppState.currentState==='active')void readRows();}}
  },[q.refreshProviderStatus]);
  useFocusEffect(useCallback(()=>{
-  live.current=true;generation.current++;setWorking(task.current);
+  live.current=true;generation.current++;summaryGeneration.current++;setWorking(task.current);
   const memLoop=visiblePolling(readSummary,memPeriod,AppState.currentState==='active');
   const procLoop=visiblePolling(async()=>{if(allowed.current)await readProcesses();else if(!task.current&&!confirming.current)await q.refreshProviderStatus();},processPeriod,AppState.currentState==='active');
   const sub=AppState.addEventListener('change',state=>{
-   generation.current++;memLoop.setActive(state==='active');procLoop.setActive(state==='active');
+   generation.current++;summaryGeneration.current++;memLoop.setActive(state==='active');procLoop.setActive(state==='active');
   });
-  return()=>{live.current=false;confirming.current=false;generation.current++;memLoop.dispose();procLoop.dispose();sub.remove();};
+  return()=>{live.current=false;confirming.current=false;generation.current++;summaryGeneration.current++;memLoop.dispose();procLoop.dispose();sub.remove();};
  },[q.refreshProviderStatus,readSummary,readProcesses,memPeriod,processPeriod]));
  React.useEffect(()=>{
   generation.current++;setRows(null);setProcessError('');setResult(null);setBoostError('');
@@ -97,8 +97,8 @@ export function RamMonitorPage(){
   ListHeaderComponent={<View style={{gap:16}}>
    <ScreenContext icon="memory">Inspect memory and running processes. Quick Boost affects eligible background processes.</ScreenContext>
    <View style={{flexDirection:'row',gap:10}}>
-    <View style={{flex:1}}><Surface><Copy muted>Total RAM</Copy><Copy style={{fontSize:21,fontWeight:'600'}}>{summary?sizeText(summary.totalBytes):'Unavailable'}</Copy></Surface></View>
-    <View style={{flex:1}}><Surface><Copy muted>Available RAM</Copy><Copy style={{fontSize:21,fontWeight:'600',color:p.good}}>{summary?sizeText(summary.availableBytes):'Unavailable'}</Copy></Surface></View>
+    <View style={{flex:1}}><Surface><Copy muted>Total RAM</Copy><Copy style={{fontSize:21,fontWeight:'600'}}>{summary?sizeText(summary.totalBytes):summaryError?'Unavailable':'Loading…'}</Copy></Surface></View>
+    <View style={{flex:1}}><Surface><Copy muted>Available RAM</Copy><Copy style={{fontSize:21,fontWeight:'600',color:p.good}}>{summary?sizeText(summary.availableBytes):summaryError?'Unavailable':'Loading…'}</Copy></Surface></View>
    </View>
    <ErrorText text={summaryError}/>
    <ToolConnection uid={authorized?2000:undefined} daemon={selected==='daemon'} checking={!q.providerStatus} onRefresh={refresh}/>
@@ -109,7 +109,7 @@ export function RamMonitorPage(){
    <View style={{flexDirection:'row',gap:8}}>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</View>
    <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID"/>
    <Copy muted style={{fontSize:12}}>Apps = user-installed; System = system and unmapped processes. PSS preferred, RSS fallback (includes shared pages); order uses the displayed estimate. Firmware may restrict readings.</Copy>
-   {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!authorized?<Copy muted>Connect the selected access method for the process list.</Copy>:null}
+   {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!authorized?<Copy muted>{q.providerStatus?'Connect the selected access method for the process list.':'Checking selected access method…'}</Copy>:null}
    <ErrorText text={processError}/>
    {working==='read'&&rows===null?<Loading text="Reading processes…"/>:null}
    {rows!==null?<Copy muted style={{fontSize:12}}>{groups.length} entries · {rows.length} detectable processes · RAM ↓</Copy>:null}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fpsSeries,hasDetailedFps,fpsResolution,pointAt,connected,renderRuns,domains,chartTicks,reportSummary} from '../src/ReportModel.ts';
+import {fpsSeries,hasDetailedFps,fpsResolution,pointAt,tooltipPointAt,connected,renderRuns,domains,chartTicks,reportSummary} from '../src/ReportModel.ts';
 const item={id:'new',packageName:'game',startedAt:0,updatedAt:5000,historyStatus:'completed',recordingElapsedMs:5000,detailVersion:1,detailThrough:5,detailStoredThrough:5,detailLimitMs:7200000,sampleStatistics:{count:3,minimum:30,maximum:120,jitter:18},frameStatistics:{jitter:55,low5:22},minimum:3,maximum:130,minimumKind:'interval',points:[{ms:500,fps:60,startMs:0,endMs:1000}],fpsDetail:[
  [0,120,1000,8,16,0,1000,1000,0,true,'game'],
  [1,30,1000,8,300,1000,2000,1000,0,true],
@@ -16,7 +16,7 @@ assert.equal(pointAt(fps,2500),undefined);
 assert.equal(pointAt(fps,5000).avg,60);
 assert.equal(pointAt(interval,2500),undefined);
 assert.equal(connected(fps.points[1],fps.points[2]),false);
-assert.deepEqual(renderRuns(fps,{start:0,end:5000},1).map(r=>r.map(p=>p.avg)),[[120,30],[60]]);
+assert.deepEqual(renderRuns(fps,{start:0,end:5000},1).map(r=>r.map(p=>p.avg)),[[120,30,60]]);
 assert.equal(reportSummary(item)[1].value,'30.0');
 assert.equal(reportSummary(item)[3].value,'18.0');
 assert.equal(reportSummary(item)[4].value,'22.0');
@@ -43,7 +43,18 @@ assert.ok(hasDetailedFps(fine));assert.ok(fpsResolution(fine).includes('250ms'))
 assert.deepEqual(fpsSeries(fine).points.map(p=>p.avg),[60,20,60]);
 assert.equal(fpsSeries(fine,true).points[1].max,100);
 assert.equal(pointAt(fpsSeries(fine),625),undefined);
-assert.equal(renderRuns(fpsSeries(fine),{start:0,end:1000},1).length,2);
+assert.equal(renderRuns(fpsSeries(fine),{start:0,end:1000},1).length,1);
+assert.equal(tooltipPointAt(fpsSeries(fine),625),undefined);
+assert.equal(tooltipPointAt(fpsSeries(fine),375).point.avg,20);
+const temperature={id:'batteryC',label:'Battery',unit:'°C',color:'#fff',expectedMs:1000,points:[{start:0,end:500,avg:40,min:40,max:40,count:1,sampleStart:200,sampleEnd:200},{start:1000,end:1500,avg:41,min:41,max:41,count:1,sampleStart:1200,sampleEnd:1200}]};
+assert.equal(tooltipPointAt(temperature,250).nearest,false);
+assert.equal(tooltipPointAt(temperature,750).point.avg,41);
+assert.equal(tooltipPointAt(temperature,750).sampleAt,1200);
+assert.equal(tooltipPointAt(temperature,750).nearest,true);
+assert.equal(tooltipPointAt(temperature,3000),undefined);
+assert.equal(tooltipPointAt({...temperature,expectedMs:undefined},750),undefined);
+assert.equal(renderRuns(temperature,{start:0,end:1500},10).length,1);
+assert.equal(renderRuns({...temperature,expectedMs:100},{start:0,end:1500},10).length,2);
 assert.equal(fpsSeries({...fine,detailStoredThrough:2}).points[0].avg,60);
 
 assert.equal(hasDetailedFps({...fine,detailThrough:28801,detailStoredThrough:28801}),false);
