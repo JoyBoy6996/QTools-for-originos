@@ -47,7 +47,7 @@ export const SessionSummary=React.memo(function SessionSummary({item,game,label,
  const available=measuredWidth||Math.max(0,width-32);
  const wide=available>=318&&fontScale<=1.15,compact=wide&&available<430;
  const circlePadding=available<340?10:16;
- const ring=Math.max(1,Math.min(116,Math.floor((available-2*circlePadding-24)/3)));
+ const ring=Math.max(1,Math.min(116,Math.floor((available-2*circlePadding-24)/3))); // Account for card borders and row gaps.
  const accent=statusColor(summary.status,p.light,p.muted);
  const details=[new Date(item.startedAt).toLocaleDateString(),new Date(item.startedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),duration(item.recordingElapsedMs??item.observedMs),meta?.device].filter(v=>v!=null&&v!=='').join(' · ');
  return <View style={{gap:12}} onLayout={e=>{const w=e.nativeEvent.layout.width;setMeasuredWidth(old=>old===w?old:w);}}>

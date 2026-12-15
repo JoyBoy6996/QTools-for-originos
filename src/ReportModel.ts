@@ -342,7 +342,7 @@ export function sessionSummary(s:ReportSession){
  const circles:SummaryCircle[]=[
   {label:'Avg FPS',value:fmt(avg),unit:'FPS',status:limits?fpsStatus(avg,limits.avgGreen,limits.avgOrange):'neutral'},
   {label:'5% Low',value:fmt(low),unit:'FPS',status:limits?fpsStatus(low,limits.lowGreen,limits.lowOrange):'neutral'},
-  {label:'Jitter',value:jitter===null?'-':fmt(jitter)+'%',unit:sampleJitter!==null?'1s FPS jitter':'Frame interval jitter',status:jitterStatus(jitter)}
+  {label:'Jitter',value:jitter===null?'-':fmt(jitter)+'%',unit:sampleJitter!==null?'1s FPS jitter':'Frame interval jitter',status:cap===null?'neutral':jitterStatus(jitter)}
  ];
  const points=fpsSeries(s).points;
  const minimum=points.reduce<number|null>((min,p)=>min===null||p.avg<min?p.avg:min,null);
@@ -353,10 +353,13 @@ export function sessionSummary(s:ReportSession){
  const status:SummaryStatus=cap===null||avg===null?'neutral':statuses.includes('red')?'red':statuses.includes('neutral')||coverage===null||coverage<.8?'neutral':statuses.includes('orange')?'orange':'green';
  const title=status==='green'?'Excellent stability':status==='orange'?'Good performance':status==='red'?'Needs optimization':result.title;
  const fpsUnit=stats?'1s FPS':s.minimumKind==='interval'?'Interval FPS':'FPS';
+ const sampledExtrema=stats&&Number.isInteger(stats.count)&&stats.count>0;
+ const minFps=positive(stats?(sampledExtrema?stats.minimum:null):s.minimum);
+ const maxFps=positive(stats?(sampledExtrema?stats.maximum:null):s.maximum);
  const metric=(label:string,value:unknown,unit:string,d=1)=>({label,value:fmt(value,d),unit});
  const cpuUsage=t?.cpuUsage;
  const usage=cpuUsage&&finite(cpuUsage.count)&&cpuUsage.count>0&&finite(cpuUsage.avg)&&cpuUsage.avg>=0&&cpuUsage.avg<=100?cpuUsage.avg:null;
  return {...result,title,status,cap,circles,average:fmt(avg),hasAverage:avg!==null,
-  performance:[metric('Min FPS',stats?stats.minimum:s.minimum,fpsUnit),metric('Max FPS',stats?stats.maximum:s.maximum,fpsUnit),metric('CPU usage',usage,'% · Avg'),metric('CPU freq.',averageCpuFrequency(s),'MHz · Avg',0)],
+  performance:[metric('Min FPS',minFps,fpsUnit),metric('Max FPS',maxFps,fpsUnit),metric('CPU usage',usage,'% · Avg'),metric('CPU freq.',averageCpuFrequency(s),'MHz · Avg',0)],
   thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery max',t?.batteryC?.max,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2),metric('Est. hourly drain',hourlyDrain(s),'%/h')]};
 }
