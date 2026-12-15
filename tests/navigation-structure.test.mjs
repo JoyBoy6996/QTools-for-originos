@@ -208,7 +208,8 @@ assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPol
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
 console.log('PASS: Alpha 6 provider status, direct OEM activities, recovery compatibility and background-only opacity');
 
-assert.ok(controller.includes('providerPending.current=true')&&controller.includes('providerGeneration.current')&&controller.includes("['Home','GameMode','PrivilegeProvider'].includes(tab)"));
+assert.ok(controller.includes('await current.promise')&&controller.includes('providerGeneration.current')&&controller.includes("['Home','GameMode','PrivilegeProvider','RamMonitor'].includes(tab)"));
+assert.ok(controller.includes("tab==='RamMonitor'||tab==='PrivilegeProvider'?null:visiblePolling"));
 assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
 assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
 assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("onPress:()=>void run(target)"));

@@ -160,36 +160,38 @@ function useController() {
   const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
   const [providerStatus,setProviderStatus]=useState<ProviderStatus|null>(null);
   const [providerStatusError,setProviderStatusError]=useState('');
-  const providerProbe=useRef<{generation:number;promise:Promise<void>}|null>(null),providerGeneration=useRef(0);
-  const lastProviderProbe=useRef({generation:-1,at:0});
-  const refreshProviderStatus=useCallback(async function probe(force=false):Promise<void>{
+  const providerProbe=useRef<{generation:number;promise:Promise<boolean>}|null>(null),providerGeneration=useRef(0);
+  const lastProviderProbe=useRef({generation:-1,at:0,verified:false});
+  const refreshProviderStatus=useCallback(async function probe(force=false):Promise<boolean>{
     const bridge=native;
-    if(!bridge||AppState.currentState!=='active')return;
+    if(!bridge||AppState.currentState!=='active')return false;
     const generation=providerGeneration.current;
     const current=providerProbe.current;
     if(current){
-      await current.promise;
+      const verified=await current.promise;
       if(current.generation!==providerGeneration.current&&AppState.currentState==='active')return probe(force);
-      return;
+      return verified&&current.generation===providerGeneration.current&&AppState.currentState==='active';
     }
-    if(!force&&lastProviderProbe.current.generation===generation&&Date.now()-lastProviderProbe.current.at<750)return;
+    if(!force&&lastProviderProbe.current.generation===generation&&Date.now()-lastProviderProbe.current.at<750)return lastProviderProbe.current.verified;
     const promise=Promise.resolve().then(async()=>{
+      let verified=false;
       try{
         const next=JSON.parse(await bridge.selectedProviderStatus()) as ProviderStatus;
         if((next.provider!=='daemon'&&next.provider!=='shizuku')||typeof next.connected!=='boolean'||typeof next.authorized!=='boolean'||(next.authorized&&(!next.connected||next.uid!==2000)))throw Error('Invalid provider status');
         if(generation===providerGeneration.current){
           setProviderStatus(old=>old?.provider===next.provider&&old.connected===next.connected&&old.authorized===next.authorized&&old.uid===next.uid&&old.reason===next.reason&&old.detail===next.detail?old:next);
-          setProviderStatusError('');
+          setProviderStatusError('');verified=next.connected&&next.authorized;
         }
       }catch{
         if(generation===providerGeneration.current){setProviderStatus(null);setProviderStatusError('Provider status check failed. Retry connection.');}
       }finally{
-        lastProviderProbe.current={generation,at:Date.now()};
+        lastProviderProbe.current={generation,at:Date.now(),verified};
         providerProbe.current=null;
       }
+      return verified&&generation===providerGeneration.current&&AppState.currentState==='active';
     });
     providerProbe.current={generation,promise};
-    await promise;
+    return promise;
   },[]);
   // Global status belongs to the selected provider, not to the current route.
   const invalidateProviderStatus=useCallback(()=>{
@@ -201,7 +203,7 @@ function useController() {
   },[invalidateProviderStatus]);
   useEffect(()=>{
     if(!['Home','GameMode','PrivilegeProvider','RamMonitor'].includes(tab))return;
-    const loop=tab==='RamMonitor'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
+    const loop=tab==='RamMonitor'||tab==='PrivilegeProvider'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
     if(!loop)void refreshProviderStatus();
     const sub=AppState.addEventListener('change',s=>{
       loop?.setActive(s==='active');

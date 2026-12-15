@@ -7,10 +7,10 @@ import {useQ} from './Controller';
 import {Chip,errorText,ToolConnection,ToolInput,useToolVisible} from './ToolCommon';
 import {GameIcon} from './GameIcon';
 import {sizeText} from './ToolsModel';
-import {ramBytes,ramGroups} from './RamModel';
+import {ramBytes,ramGroups,sameRamProcesses} from './RamModel';
 import type {RamBoost,RamFilter,RamGroup,RamProcess,RamSummary} from './RamModel';
 
-import {visiblePolling} from './VisiblePolling';
+import {adaptivePollPeriod,visiblePolling} from './VisiblePolling';
 import {dashboardPeriod,qualityStatusPeriod} from './QualityModel';
 const native=NativeModules.QToolsRamMonitor as {summary():Promise<string>;processes():Promise<string>;quickBoost(consent:boolean):Promise<string>};
 const filters:RamFilter[]=['All','Apps','System'];
@@ -25,13 +25,15 @@ export function RamMonitorPage(){
  const authorized=!!q.providerStatus?.connected&&!!q.providerStatus.authorized&&q.providerStatus.provider===selected;
  const provider=useRef(selected);provider.current=selected;
  const allowed=useRef(false);allowed.current=authorized&&!q.running;
+ const monitoring=useRef(q.running);monitoring.current=q.running;
+ const lastRows=useRef<RamProcess[]|null>(null),failures=useRef(0),unchanged=useRef(0);
  const visible=()=>live.current&&AppState.currentState==='active';
  const readSummary=useCallback(async function readMemory():Promise<void>{
   if(!live.current||AppState.currentState!=='active'||summaryBusy.current)return;
   summaryBusy.current=true;const token=summaryGeneration.current;
   try{
    const next=JSON.parse(await native.summary()) as RamSummary;
-   if(live.current&&token===summaryGeneration.current){setSummary(next);setSummaryError('');}
+   if(live.current&&token===summaryGeneration.current){setSummary(old=>old?.totalBytes===next.totalBytes&&old.availableBytes===next.availableBytes?old:next);setSummaryError('');}
   }catch(e){if(live.current&&token===summaryGeneration.current){setSummaryError(errorText(e));}}
   finally{summaryBusy.current=false;if(token!==summaryGeneration.current&&live.current&&AppState.currentState==='active')void readMemory();}
  },[]);
@@ -43,25 +45,31 @@ export function RamMonitorPage(){
    const data=JSON.parse(await native.processes()) as {rows:RamProcess[]};
    if(!Array.isArray(data.rows))throw Error('Invalid process response');
    if(live.current&&token===generation.current&&provider.current===startProvider&&allowed.current){
-    setRows(data.rows);setProcessError('');
+    const same=sameRamProcesses(lastRows.current,data.rows);
+    failures.current=0;unchanged.current=same?Math.min(2,unchanged.current+1):0;
+    if(!same){lastRows.current=data.rows;setRows(data.rows);}setProcessError('');
    }
-  }catch(e){if(live.current&&token===generation.current&&provider.current===startProvider){setRows(null);setProcessError(errorText(e));void q.refreshProviderStatus();}}
+  }catch(e){if(live.current&&token===generation.current&&provider.current===startProvider){lastRows.current=null;failures.current=Math.min(3,failures.current+1);unchanged.current=0;setRows(null);setProcessError(errorText(e));await q.refreshProviderStatus();}}
   finally{task.current=null;if(live.current){setWorking(null);if(token!==generation.current&&allowed.current&&AppState.currentState==='active')void readRows();}}
  },[q.refreshProviderStatus]);
  useFocusEffect(useCallback(()=>{
   live.current=true;generation.current++;summaryGeneration.current++;setWorking(task.current);
   const memLoop=visiblePolling(readSummary,memPeriod,AppState.currentState==='active');
-  const procLoop=visiblePolling(async()=>{if(allowed.current)await readProcesses();else if(!task.current&&!confirming.current)await q.refreshProviderStatus();},processPeriod,AppState.currentState==='active');
+  const procLoop=visiblePolling(async()=>{
+   if(monitoring.current||task.current||confirming.current)return;
+   if(allowed.current)await readProcesses();
+   else {const ok=await q.refreshProviderStatus();failures.current=ok?0:Math.min(3,failures.current+1);}
+  },()=>adaptivePollPeriod(processPeriod,failures.current,unchanged.current),AppState.currentState==='active');
   const sub=AppState.addEventListener('change',state=>{
    generation.current++;summaryGeneration.current++;memLoop.setActive(state==='active');procLoop.setActive(state==='active');
   });
   return()=>{live.current=false;confirming.current=false;generation.current++;summaryGeneration.current++;memLoop.dispose();procLoop.dispose();sub.remove();};
  },[q.refreshProviderStatus,readSummary,readProcesses,memPeriod,processPeriod]));
  React.useEffect(()=>{
-  generation.current++;setRows(null);setProcessError('');setResult(null);setBoostError('');
+  generation.current++;lastRows.current=null;unchanged.current=0;setRows(null);setProcessError('');setResult(null);setBoostError('');
   if(authorized&&!q.running)void readProcesses();
  },[selected,authorized,q.running,readProcesses]);
- function refresh(){void readSummary();if(task.current)return;void q.refreshProviderStatus(true).then(()=>{if(visible()&&allowed.current)void readProcesses();});}
+ function refresh(){void readSummary();if(task.current)return;failures.current=0;unchanged.current=0;void q.refreshProviderStatus(true).then(ok=>{if(ok&&visible()&&allowed.current)void readProcesses();});}
  function confirmBoost(){
   if(!visible()||!allowed.current||task.current||confirming.current)return;
   confirming.current=true;

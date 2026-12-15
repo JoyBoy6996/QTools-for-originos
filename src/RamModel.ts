@@ -25,3 +25,8 @@ export function ramGroups(rows:RamProcess[],filter:RamFilter,query:string):RamGr
   .map(g=>({...g,...ramBytes(g.rows),rows:[...g.rows].sort((a,b)=>(ramBytes([b]).bytes??-1)-(ramBytes([a]).bytes??-1)||a.pid-b.pid)}))
   .sort((a,b)=>(b.bytes??-1)-(a.bytes??-1)||a.label.localeCompare(b.label)||a.key.localeCompare(b.key));
 }
+
+/** Exact equality only: don't hide a changed process, label, or RAM reading. */
+export function sameRamProcesses(a:RamProcess[]|null,b:RamProcess[]):boolean{
+ return a!==null&&a.length===b.length&&a.every((x,i)=>{const y=b[i];return x.pid===y.pid&&x.uid===y.uid&&x.name===y.name&&x.rssKiB===y.rssKiB&&x.pssKiB===y.pssKiB&&x.packageName===y.packageName&&x.label===y.label&&x.system===y.system;});
+}
