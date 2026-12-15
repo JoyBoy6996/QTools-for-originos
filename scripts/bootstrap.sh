@@ -66,7 +66,7 @@ s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:juni
 s=s.replace('android {','android {\n    buildFeatures { aidl true; compose true }',1)
 s=s.replace('apply plugin: "org.jetbrains.kotlin.android"','apply plugin: "org.jetbrains.kotlin.android"\napply plugin: "org.jetbrains.kotlin.plugin.compose"',1)
 assert 'org.jetbrains.kotlin.plugin.compose' in s, 'Kotlin plugin template changed'
-s=s.replace('dependencies {','dependencies {\n    implementation platform("androidx.compose:compose-bom:2025.05.01")\n    implementation "androidx.activity:activity-compose:1.10.1"\n    implementation "androidx.compose.material3:material3"\n    implementation "androidx.compose.material:material-icons-extended"\n    implementation "androidx.compose.foundation:foundation"\n    implementation "androidx.compose.ui:ui"',1)
+s=s.replace('dependencies {','dependencies {\n    implementation platform("androidx.compose:compose-bom:2025.05.01")\n    implementation "androidx.activity:activity-compose:1.10.1"\n    implementation "androidx.compose.material3:material3"\n    implementation "androidx.compose.foundation:foundation"\n    implementation "androidx.compose.ui:ui"',1)
 s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
 assert s.count('versionCode 1') == 1, 'Android versionCode template changed'

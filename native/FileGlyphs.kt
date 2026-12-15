@@ -32,7 +32,14 @@ internal object FileGlyphs {
         "info" to "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M12 11 V17 M12 7 H12.1",
         "up" to "M12 19 V5 M5 12 L12 5 L19 12",
         "play" to "M7 4 L20 12 L7 20 Z",
-        "download" to "M12 3 V15 M7 10 L12 15 L17 10 M4 16 V21 H20 V16"
+        "download" to "M12 3 V15 M7 10 L12 15 L17 10 M4 16 V21 H20 V16",
+        "close" to "M6 6 L18 18 M18 6 L6 18",
+        "selectall" to "M3 3 H7 M3 3 V7 M17 3 H21 V7 M3 17 V21 H7 M17 21 H21 V17 M7 7 H17 V17 H7 Z",
+        "cut" to "M6 3 A3 3 0 1 0 6 9 A3 3 0 1 0 6 3 M6 15 A3 3 0 1 0 6 21 A3 3 0 1 0 6 15 M8 8 L21 21 M8 16 L21 3",
+        "paste" to "M9 4 H6 A2 2 0 0 0 4 6 V20 H20 V6 A2 2 0 0 0 18 4 H15 M9 2 H15 V6 H9 Z",
+        "video" to "M3 5 H21 V19 H3 Z M3 9 H21 M7 5 L10 9 M14 5 L17 9 M10 12 L15 15 L10 18 Z",
+        "audio" to "M9 18 V5 L20 3 V15 M9 8 L20 6 M9 18 A3 2 0 1 1 3 18 A3 2 0 1 1 9 18 M20 15 A3 2 0 1 1 14 15 A3 2 0 1 1 20 15",
+        "font" to "M3 5 H17 M10 5 V20 M6 20 H14 M15 12 H22 M18.5 12 V20"
     )
     private val vectors by lazy {
         paths.mapValues { (name,path)->

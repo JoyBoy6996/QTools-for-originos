@@ -10,8 +10,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
@@ -83,7 +81,7 @@ fun ScrollToTopButton(
             modifier = Modifier.padding(end = 16.dp, bottom = bottomPadding + 16.dp + extraBottom)
         ) {
             Icon(
-                Icons.Filled.ArrowUpward,
+                FileGlyphs.icon("up"),
                 contentDescription = stringResource(R.string.scroll_to_top)
             )
         }
@@ -121,7 +119,7 @@ fun ScrollToTopButton(
             modifier = Modifier.padding(end = 16.dp, bottom = bottomPadding + 16.dp + extraBottom)
         ) {
             Icon(
-                Icons.Filled.ArrowUpward,
+                FileGlyphs.icon("up"),
                 contentDescription = stringResource(R.string.scroll_to_top)
             )
         }

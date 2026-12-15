@@ -2,17 +2,6 @@
 package com.qtools.originos
 
 import android.webkit.MimeTypeMap
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Android
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -41,13 +30,13 @@ val FileKind.icon: ImageVector
     get() = when (this) {
         FileKind.FOLDER -> FileGlyphs.icon("folder")
         FileKind.IMAGE -> FileGlyphs.icon("image")
-        FileKind.VIDEO -> Icons.Outlined.Movie
-        FileKind.AUDIO -> Icons.Outlined.MusicNote
+        FileKind.VIDEO -> FileGlyphs.icon("video")
+        FileKind.AUDIO -> FileGlyphs.icon("audio")
         FileKind.ARCHIVE -> FileGlyphs.icon("archive")
         FileKind.PACKAGE -> FileGlyphs.icon("package")
         FileKind.DOCUMENT -> FileGlyphs.icon("file")
         FileKind.CODE -> FileGlyphs.icon("code")
-        FileKind.FONT -> Icons.Outlined.TextFields
+        FileKind.FONT -> FileGlyphs.icon("font")
         FileKind.OTHER -> FileGlyphs.icon("file")
     }
 

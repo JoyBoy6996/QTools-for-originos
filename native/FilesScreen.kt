@@ -40,20 +40,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DriveFileRenameOutline
-import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -310,7 +296,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 windowInsets = watchTopAppBarInsets(),
                 navigationIcon = {
                     IconButton(onClick = { tap();selected = emptySet() }) {
-                        Icon(Icons.Outlined.Close, contentDescription = null)
+                        Icon(FileGlyphs.icon("close"), contentDescription = null)
                     }
                 },
                 actions = {
@@ -329,7 +315,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     FileActionMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }, title="${selected.size} selected") {
                         FileMenuItem(
                             text = { Text(stringResource(R.string.files_action_select_all)) },
-                            leadingIcon = { Icon(Icons.Outlined.SelectAll, contentDescription = null) },
+                            leadingIcon = { Icon(FileGlyphs.icon("selectall"), contentDescription = null) },
                             onClick = {
                                 actionsMenu = false
                                 selected = shown.map { join(path, it.name) }.toSet()
@@ -358,7 +344,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             FileMenuItem(
                                 text = { Text(stringResource(R.string.files_action_rename)) },
                                 leadingIcon = {
-                                    Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null)
+                                    Icon(FileGlyphs.icon("note"), contentDescription = null)
                                 },
                                 onClick = {
                                     actionsMenu = false
@@ -369,17 +355,17 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         }
                         FileMenuItem(
                             text = { Text(stringResource(R.string.files_action_copy)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                            leadingIcon = { Icon(FileGlyphs.icon("copy"), contentDescription = null) },
                             onClick = { putClipboard(false) }
                         )
                         FileMenuItem(
                             text = { Text(stringResource(R.string.files_action_cut)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCut, contentDescription = null) },
+                            leadingIcon = { Icon(FileGlyphs.icon("cut"), contentDescription = null) },
                             onClick = { putClipboard(true) }
                         )
                         FileMenuItem(
                             text = { Text(stringResource(R.string.files_action_compress)) },
-                            leadingIcon = { Icon(Icons.Outlined.FolderZip, contentDescription = null) },
+                            leadingIcon = { Icon(FileGlyphs.icon("archive"), contentDescription = null) },
                             onClick = { archiveSelection() }
                         )
                         FileMenuItem(text={Text("Delete")},leadingIcon={Icon(FileGlyphs.icon("trash"),null)},destructive=true,onClick={actionsMenu=false;confirmingDelete=true})
@@ -474,8 +460,8 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileActionShape,color=MaterialTheme.colorScheme.surfaceContainerHighest){
                 Row(Modifier.padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("${clipboard!!.first.size} item(s) ready to ${if(clipboard!!.second)"move" else "copy"}",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                    IconButton(enabled=entries!=null&&progress==null,onClick={tap();pasteClipboard()}){Icon(Icons.Outlined.ContentPaste,"Paste here",tint=MaterialTheme.colorScheme.primary)}
-                    IconButton(onClick={tap();clipboard=null}){Icon(Icons.Outlined.Close,"Clear clipboard")}
+                    IconButton(enabled=entries!=null&&progress==null,onClick={tap();pasteClipboard()}){Icon(FileGlyphs.icon("paste"),"Paste here",tint=MaterialTheme.colorScheme.primary)}
+                    IconButton(onClick={tap();clipboard=null}){Icon(FileGlyphs.icon("close"),"Clear clipboard")}
                 }
             }
         }
@@ -779,7 +765,7 @@ private fun FileRow(
     Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant),color=MaterialTheme.colorScheme.surface){
         Row(Modifier.padding(4.dp),verticalAlignment=Alignment.CenterVertically){
             SelectionAction("Copy",FileGlyphs.icon("copy"),onCopy,Modifier.weight(1f))
-            SelectionAction("Cut",Icons.Outlined.ContentCut,onCut,Modifier.weight(1f))
+            SelectionAction("Cut",FileGlyphs.icon("cut"),onCut,Modifier.weight(1f))
             SelectionAction("ZIP",FileGlyphs.icon("archive"),onZip,Modifier.weight(1f))
             SelectionAction("Delete",FileGlyphs.icon("trash"),onDelete,Modifier.weight(1f),true)
             SelectionAction("More",FileGlyphs.icon("more"),onMore,Modifier.weight(1f))
