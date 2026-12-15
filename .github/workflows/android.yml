@@ -67,6 +67,12 @@ jobs:
           PY
       - name: Generate Android project
         run: bash scripts/bootstrap.sh
+      - name: Audit Android runtime dependencies
+        working-directory: generated/android
+        run: |
+          mkdir -p ../../audit
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath -PreactNativeArchitectures=arm64-v8a --no-daemon > ../../audit/android-runtime-dependencies.txt
+          python3 ../../scripts/audit-compose-dependencies.py ../../audit/android-runtime-dependencies.txt
       - name: Record dependency security audit
         working-directory: generated
         run: |
