@@ -19,6 +19,7 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     override fun getName()="QToolsRamMonitor"
     private val worker=Executors.newSingleThreadExecutor()
     private val busy=AtomicBoolean(false)
+    private val releaseQueued=AtomicBoolean(false)
     private val access=ToolsAccess(react,RamMonitorService::class.java,"ram_monitor_v1"){IRamMonitorService.Stub.asInterface(it)}
     @Volatile private var closed=false
     private var appsAt:Long?=null
@@ -108,6 +109,13 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
         Thread.sleep(750)
         val after=memory().getLong("availableBytes")
         JSONObject().put("beforeBytes",before).put("afterBytes",after).toString()
+    }
+    /** Release tool-owned package objects on the same serial worker as decoration. */
+    @ReactMethod fun releaseCache(){
+        if(closed||!releaseQueued.compareAndSet(false,true))return
+        try{worker.execute{
+            try{apps=emptyMap();labels.clear();appsAt=null}finally{releaseQueued.set(false)}
+        }}catch(_:Exception){releaseQueued.set(false)}
     }
     override fun invalidate(){
         closed=true

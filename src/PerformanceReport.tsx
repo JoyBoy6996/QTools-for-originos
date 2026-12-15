@@ -45,7 +45,7 @@ export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,
  const notify=useCallback((message:string,path?:string,uri?:string,fmt?:ExportFormat)=>{if(!mounted.current)return;if(snackTimer.current)clearTimeout(snackTimer.current);setSnack({message,path,uri,format:fmt});snackTimer.current=setTimeout(()=>setSnack(null),uri?7000:2800);},[]);
  const game=labels[item.packageName]??item.packageName,label=sessionLabel({...item,customName},labels), warning=thermalHeadline(item);
  const chartKinds=useMemo(()=>primaryKinds.filter(k=>compactSeries(item,k).length>0),[item]);
- const save=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await native.saveSessionNote(item.id,draft);setNote(draft);setEditing(false);notify('Note saved');}catch(e){setError(String(e));}finally{lock.current=false;setBusy(false);}};
+ const save=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await native.saveSessionNote(item.id,draft);DeviceEventEmitter.emit('qtools.historyNoteChanged',{id:item.id,note:draft});setNote(draft);setEditing(false);notify('Note saved');}catch(e){setError(String(e));}finally{lock.current=false;setBusy(false);}};
  const rename=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{
    const updated=JSON.parse(await native.renameSession(item.id,nameDraft.trim())) as ReportSession;
    setCustomName(updated.customName??'');DeviceEventEmitter.emit('qtools.historyRenamed',{id:updated.id,customName:updated.customName});

@@ -24,8 +24,8 @@ export function GameIcon({pkg, label, size=46}: {pkg: string; label: string; siz
   const [uri, setUri] = useState<string | undefined>(cache.get(pkg));
   useEffect(() => {
     let alive = true;
-    setUri(cached(pkg));
-    if(NativeModules.QTools)void requestIcon(pkg).then(value=>{if(alive)setUri(value);}).catch(()=>{});
+    const hit=cached(pkg);setUri(hit);
+    if(hit===undefined&&NativeModules.QTools)void requestIcon(pkg).then(value=>{if(alive)setUri(value);}).catch(()=>{});
     return () => {alive = false;};
   }, [pkg]);
   return uri ? <Image source={{uri}} style={[s.icon,{width:size,height:size,borderRadius:size/4,backgroundColor:p.raised}]} accessibilityLabel={label} /> :

@@ -12,9 +12,11 @@ import {GameIcon} from './GameIcon';
 import {sessionLabel} from './QualityModel';
 import {PerformanceReport,FullReportGraph,CompareReport,AdvancedReport} from './PerformanceReport';
 import type {ReportSession,ReportKind,Window} from './ReportModel';
+import {retainedLoader} from './SessionDetailCache';
 
 export type Session = ReportSession;
 const native = NativeModules.QTools;
+const sessionDetails=retainedLoader<Session>(async id=>JSON.parse(await native.historyDetail(id)) as Session);
 const fmt = (v?: number | null) => v == null || !Number.isFinite(v) ? '-' : v.toFixed(1);
 const titleFor = (pkg: string, labels: Record<string, string>) => labels[pkg] ?? (pkg==='android'?'System':pkg);
 
@@ -83,10 +85,16 @@ function useSession(id:string){
   const [item,setItem]=useState<Session|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true);
   const [attempt,retry]=useState(0);
   useEffect(()=>{let alive=true;setBusy(true);setError('');setItem(null);
-    native.historyDetail(id).then((raw:string)=>{if(alive)setItem(JSON.parse(raw) as Session);}).catch((e:unknown)=>{if(alive)setError(String(e));}).finally(()=>{if(alive)setBusy(false);});
-    return()=>{alive=false;};
+    const detail=sessionDetails.acquire(id,attempt>0);
+    detail.promise.then(next=>{if(alive)setItem(next);}).catch((e:unknown)=>{if(alive)setError(String(e));}).finally(()=>{if(alive)setBusy(false);});
+    return()=>{alive=false;detail.release();};
   },[id,attempt]);
-  useEffect(()=>{const sub=DeviceEventEmitter.addListener('qtools.historyRenamed',(entry:Session)=>{if(entry.id===id)setItem(old=>old?{...old,customName:entry.customName}:old);});return()=>sub.remove();},[id]);
+  useEffect(()=>{
+    const renamed=DeviceEventEmitter.addListener('qtools.historyRenamed',(entry:Session)=>{if(entry.id===id){sessionDetails.invalidate(id);setItem(old=>old?{...old,customName:entry.customName}:old);}});
+    const noted=DeviceEventEmitter.addListener('qtools.historyNoteChanged',(entry:{id:string;note:string})=>{if(entry.id===id){sessionDetails.invalidate(id);setItem(old=>old?{...old,note:entry.note}:old);}});
+    const deleted=DeviceEventEmitter.addListener('qtools.historyDeleted',(removed:string)=>{if(removed===id)sessionDetails.invalidate(id);});
+    return()=>{renamed.remove();noted.remove();deleted.remove();};
+  },[id]);
   return {item,error,busy,retry:()=>retry(n=>n+1)};
 }
 export function PageScroll({children,scrollEnabled=true,refreshControl,docked=false,padding=20}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>;docked?:boolean;padding?:number}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} contentContainerStyle={{padding,gap:16,paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
