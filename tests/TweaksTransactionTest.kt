@@ -46,6 +46,21 @@ class TweaksTransactionTest {
         try{TweaksTransaction.apply(s,j,linkedMapOf(clock to "1",rotation to "0"));fail("Expected failure")}catch(_:IllegalStateException){}
         assertEquals("0",s.read(clock));assertEquals("1",s.read(rotation));assertNull(j.record)
     }
+    @Test fun staleIconListCannotOverwriteConcurrentEdit(){
+        val s=Settings();val j=Store();val key=TweaksPolicy.Key.ICONS
+        s.values[key]="future"
+        try{
+            TweaksTransaction.apply(s,j,mapOf(key to "wifi"),mapOf(key to null))
+            fail("Expected stale snapshot rejection")
+        }catch(_:IllegalStateException){}
+        assertEquals("future",s.read(key));assertNull(j.record)
+    }
+    @Test fun numericBounds(){
+        assertEquals("600000",TweaksPolicy.timeout("600000")[TweaksPolicy.Key.TIMEOUT])
+        assertTrue(runCatching{TweaksPolicy.timeout("2147483648")}.isFailure)
+        assertTrue(runCatching{TweaksPolicy.animation(listOf("0.25","1","2"))}.isSuccess)
+        assertTrue(runCatching{TweaksPolicy.animation(listOf("NaN","1","2"))}.isFailure)
+    }
     @Test fun externalValuePreserved(){
         val s=Settings();val j=Store()
         TweaksTransaction.apply(s,j,mapOf(clock to "1"))

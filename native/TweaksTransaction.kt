@@ -57,6 +57,7 @@ internal object TweaksTransaction {
                 if(entry.previous!=entry.requested)settings.writeChecked(entry.key,entry.previous,entry.requested)
                 check(settings.read(entry.key)==entry.requested){"Setting readback mismatch: "+entry.key.row}
             }
+            check(entries.all{settings.read(it.key)==it.requested}){"Settings changed during apply"}
             journal.save(Record(entries,false))
         }catch(e:Exception){
             val restored=runCatching{restore(settings,journal)}.getOrDefault(false)

@@ -34,7 +34,7 @@ export function SystemTweaksPage(){
   setState(next);
   setScales(animationKeys.map(k=>next.values[k]??'1'));
   const raw=next.values.TIMEOUT,ms=raw==null?NaN:Number(raw);
-  if(Number.isFinite(ms)&&ms>0){setMinutes(String(Math.floor(ms/60000)));setSeconds(String(Math.floor(ms/1000)%60));}
+  if(Number.isFinite(ms)&&ms>0){setMinutes(String(Math.floor(ms/60000)));setSeconds(String(Math.floor(ms/1000)%60));}else{setMinutes('');setSeconds('');}
  },[]);
  const execute=useCallback(async(action:()=>Promise<string>,message='',isRead=false)=>{
   if(working.current||!live.current||AppState.currentState!=='active'||!authorizedRef.current)return;
@@ -55,7 +55,7 @@ export function SystemTweaksPage(){
   return()=>{live.current=false;sub.remove();};
  },[q.refreshProviderStatus,read]));
  useEffect(()=>{setState(null);setNotice('');if(authorized&&live.current)void read();},[selected,authorized,read]);
- const available=authorized&&!!state&&!busy;
+ const available=authorized&&!!state&&state.daemon===(selected==='daemon')&&!busy;
  function allowed(id:Feature){const f=state?.features[id];return available&&!!f?.supported&&!f.pending&&!f.external&&!f.journalError;}
  function request(data:Request){void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.');}
  function restore(id:Feature|'all'){

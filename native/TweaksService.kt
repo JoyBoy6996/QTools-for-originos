@@ -19,7 +19,7 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
     private val runner=DumpRunner(4000,2_000_000)
     private fun command(vararg args:String):String {
         val output=runner.run(args.toList()).removeSuffix("\n").removeSuffix("\r")
-        check(!Regex("(?im)^\\s*(Error:|Exception|SecurityException|Permission denial|Permission denied|Failed to)\\b").containsMatchIn(output)){"Settings request rejected"}
+        check(!Regex("(?im)^\\s*(Error|Exception|SecurityException|Permission denial|Permission denied|Failed to)\\b").containsMatchIn(output)){"Settings request rejected"}
         return output
     }
     private fun guard(){
