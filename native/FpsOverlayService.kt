@@ -221,14 +221,15 @@ class FpsOverlayService : Service() {
         config = readConfig()
         val state = json.optString("state")
         val target = json.optString("packageName").takeUnless { it == "null" || it.isBlank() }
-        val foreground = json.optString("foregroundPackage").takeUnless { it == "null" || it.isBlank() }
+        // This field is the resolved primary window, not raw activity focus.
+        val primary = json.optString("foregroundPackage").takeUnless { it == "null" || it.isBlank() }
         val permission = Settings.canDrawOverlays(this)
         val screenOn = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive &&
             !(getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
         val sampleNs = json.optLong("sampledAtNs", 0L)
         val sampleAge = if (sampleNs > 0) (System.nanoTime() - sampleNs) / 1_000_000 else Long.MAX_VALUE
         val age = max(SystemClock.elapsedRealtime() - reading.receivedMs, sampleAge)
-        val mode = OverlayPolicy.displayMode(config.enabled, permission, screenOn, state, target, foreground, age)
+        val mode = OverlayPolicy.displayMode(config.enabled, permission, screenOn, state, target, primary, age)
         val show = mode != OverlayPolicy.DisplayMode.HIDDEN
         val status = when {
             !permission && config.enabled -> "Overlay permission required • monitoring continues"

@@ -76,6 +76,8 @@ class MultiWindowPolicyTest {
             assertEquals("game.example", floating.foregroundPackage)
             assertEquals(first.gameSwitches, floating.gameSwitches)
             assertEquals(first.layerChanges, floating.layerChanges)
+            assertEquals(OverlayPolicy.DisplayMode.LIVE, OverlayPolicy.displayMode(true,true,true,
+                floating.state,floating.packageName,floating.foregroundPackage,0L))
             assertEquals(60.0, floating.average!!, 0.001)
             assertEquals(listOf("game.example"), monitor.recordingSnapshot()!!.apps)
             focus.set(ForegroundObservation("game.example"))

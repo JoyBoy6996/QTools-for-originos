@@ -487,7 +487,16 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
         val pkg=record.optString("packageName")
         if(telemetry.currentId()==id&&metadataPackage in setOf("","android")&&pkg.isNotBlank()&&pkg!="android"){metadataPackage=pkg;telemetry.updateMetadata(id,recordingMetadata(pkg))}
-        telemetry.advance(id,record.optLong("recordingElapsedMs",0),terminal,checkpoint.readOnlyJson().optString("foregroundPackage"))
+        // Checkpoint attribution follows the measured package, not the focused window.
+        // Do not report stale, paused, disconnected or post-recording app observations.
+        val current=checkpoint.readOnlyJson()
+        val target=current.optString("packageName").takeUnless{it.isBlank()||it=="null"}
+        val sampledAt=current.optLong("sampledAtNs",0L)
+        val sampleAge=System.nanoTime()-sampledAt
+        val observed=target?.takeIf{!terminal&&sampledAt>0L&&sampleAge in 0L..2_000_000_000L&&
+            current.optString("state") in setOf("monitoring","idle")&&
+            (!current.optBoolean("automatic")||it==current.optString("foregroundPackage"))}
+        telemetry.advance(id,record.optLong("recordingElapsedMs",0),terminal,observed.orEmpty())
         if(terminal){telemetryTask?.cancel(false);telemetryTask=null}
     }
 

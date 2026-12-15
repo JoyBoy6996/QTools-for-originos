@@ -124,7 +124,7 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  <Fold title="Applications & measurement quality" subtitle="Observed application performance and source coverage">
  {(item.appStats??[]).map(a=><View key={a.packageName} style={{gap:4}}><Row title={labels[a.packageName]??a.packageName} subtitle={'Observed '+duration(a.observedMs)+' · '+a.frames+' intervals'} tail={<Copy>{fmt(a.average)} FPS</Copy>}/><Divider/></View>)}
  {!item.appStats?.length?<Copy muted>{(item.apps??[item.packageName]).map(a=>labels[a]??a).join(', ')}</Copy>:null}
- <Copy muted>Detected foreground changes: {t?.appEvents?.length??'-'}. Observed time does not equal app dwell time.</Copy>
+ <Copy muted>{t?.appEventScope==='trackedTarget'?'Tracked application observations':'Detected foreground changes'}: {t?.appEvents?.length??'-'}. Observed time does not equal app dwell time.</Copy>
  {(t?.appEvents??[]).slice(0,512).map((e,i)=><Row key={i} title={labels[e.packageName]??e.packageName} tail={<Copy muted>{duration(e.ms)}</Copy>}/>)}
  <Stats items={[[ 'Elapsed',duration(total)],['Observed',duration(item.observedMs)],['Read errors',String(t?.failedReads??'-')],['Discarded',String(t?.discardedSamples??'-')],['Hardware resolution',t?fmt(t.bucketMs/1000,1)+'s':'-']]}/>
  {Object.entries(tracks).map(([k,v])=><Row key={k} title={k} subtitle={(v.sources??[]).join(', ')} tail={<Copy muted>{fmt(100*v.coveredMs/total,0)}%</Copy>}/>)}

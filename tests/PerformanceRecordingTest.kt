@@ -59,6 +59,7 @@ class PerformanceRecordingTest {
         assertEquals(300.0,s.getDouble("receivedBytes"),0.001)
         assertEquals("device",s.getString("networkScope"))
         assertEquals("unavailable",s.getString("appNetworkStatus"))
+        assertEquals("trackedTarget",s.getString("appEventScope"))
         assertEquals(1L,s.getLong("discardedSamples"))
         assertNull(t.currentId())
         t.sample("a",4500,raw("batteryPowerW" to -999.0))

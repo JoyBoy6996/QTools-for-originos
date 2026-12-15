@@ -167,7 +167,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
         return JSONObject().put("version",2).put("bucketMs",width).put("series",data).put("metadata",metadata)
             .put("clusters",JSONObject(clusters.mapKeys { it.key.toString() })).put("failedReads",failures).put("discardedSamples",dropped).put("appEvents",events)
             .put("receivedBytes",if(rxPairs>0)rxTotal else JSONObject.NULL).put("sentBytes",if(txPairs>0)txTotal else JSONObject.NULL)
-            .put("networkScope","device").put("appNetworkStatus","unavailable")
+            .put("networkScope","device").put("appNetworkStatus","unavailable").put("appEventScope","trackedTarget")
             .put("energyWh",if(dischargeTime>0)energy else JSONObject.NULL).put("chargingWh",if(powerTime>0)chargingEnergy else JSONObject.NULL)
             .put("dischargeMs",dischargeTime).put("powerCoverageMs",powerTime)
             .put("averageDischargeW",if(dischargeTime>0)energy*3600000/dischargeTime else JSONObject.NULL)

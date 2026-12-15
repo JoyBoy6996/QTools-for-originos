@@ -41,7 +41,9 @@ export type Launchable = {packageName: string; label: string; game: boolean};
 export type Snapshot = {
   recording?: {id: string; active: boolean; recordingElapsedMs: number; durationMinutes: number; historyStatus: string} | null;
   automatic?: boolean;
+  /** Resolved primary application; raw focus is diagnostic only. */
   foregroundPackage?: string | null;
+  focusedPackage?: string | null;
   gameSwitches?: number;
   lastRenderingLayer?: string | null;
   overlayError?: string | null;
@@ -262,7 +264,7 @@ function useController() {
     setSnapshot(old=>detail||old.state!==next.state||old.recording?.id!==next.recording?.id||old.recording?.active!==next.recording?.active||old.error!==next.error||old.overlayError!==next.overlayError||old.historyError!==next.historyError?next:old);
     if(!active(next.state)){lastSample.current=null;setLive(old=>old.length?[]:old);return;}
     if(visible.current!=='FPS')return;
-    const now=Date.now(),pkg=next.foregroundPackage??'',key=String(next.sampledAtNs??0)+':'+next.state+':'+pkg;
+    const now=Date.now(),pkg=next.packageName??'',key=String(next.sampledAtNs??0)+':'+next.state+':'+pkg;
     const last=lastSample.current;
     if(last?.key===key)return;
     const reset=!last||last.pkg!==pkg||now<=last.at||now-last.at>30000;

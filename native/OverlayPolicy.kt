@@ -26,6 +26,8 @@ internal object OverlayPolicy {
         return java.lang.Math.round(metric.value).toString() + if (usage) "%" else "°C"
     }
 
+    // The foreground argument is the resolved primary window. Keep the matching
+    // target and freshness checks; raw mini-window focus is not visibility proof.
     fun displayMode(enabled: Boolean, permitted: Boolean, screenOn: Boolean, state: String,
                     target: String?, foreground: String?, ageMs: Long): DisplayMode {
         if (!enabled || !permitted || !screenOn ||
