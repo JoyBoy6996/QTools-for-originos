@@ -101,6 +101,19 @@ class TweaksTransactionTest {
         assertTrue(runCatching{TweaksPolicy.animation(listOf("0.25","1","2"))}.isSuccess)
         assertTrue(runCatching{TweaksPolicy.animation(listOf("NaN","1","2"))}.isFailure)
     }
+    @Test fun failedEditPreservesEarlierProfileAndBackup(){
+        val key=TweaksPolicy.Key.ICONS;val s=Settings();val j=Store()
+        s.values[key]="future"
+        TweaksTransaction.apply(s,j,mapOf(key to "future,wifi"))
+        val prior=j.record
+        s.failing=key
+        val error=runCatching{TweaksTransaction.apply(s,j,mapOf(key to "future,wifi,alarm_clock"))}.exceptionOrNull()
+        assertTrue(error!!.message!!.contains("previous settings restored"))
+        assertTrue(error.message!!.contains("injected failure"))
+        assertEquals(prior,j.record);assertEquals("future,wifi",s.read(key))
+        s.failing=null
+        assertTrue(TweaksTransaction.restore(s,j));assertEquals("future",s.read(key))
+    }
     @Test fun externalValuePreserved(){
         val s=Settings();val j=Store()
         TweaksTransaction.apply(s,j,mapOf(clock to "1"))

@@ -60,8 +60,30 @@ internal object TweaksTransaction {
             check(entries.all{settings.read(it.key)==it.requested}){"Settings changed during apply"}
             journal.save(Record(entries,false))
         }catch(e:Exception){
-            val restored=runCatching{restore(settings,journal)}.getOrDefault(false)
-            throw IllegalStateException(if(restored)"Apply failed; original settings restored" else "Apply failed; recovery required",e)
+            // Undo only this failed edit. Do not deactivate an earlier successful
+            // profile or discard its original backup.
+            val restored=runCatching{
+                var complete=true
+                for(entry in entries.asReversed()){
+                    try{
+                        val actual=settings.read(entry.key)
+                        when{
+                            actual==entry.previous->Unit
+                            actual==entry.requested->{
+                                settings.writeChecked(entry.key,actual,entry.previous)
+                                if(settings.read(entry.key)!=entry.previous)complete=false
+                            }
+                            else->complete=false
+                        }
+                    }catch(_:Exception){complete=false}
+                }
+                if(complete){
+                    if(old==null)journal.clear() else journal.save(old)
+                }
+                complete
+            }.getOrDefault(false)
+            val summary=if(restored)"Apply failed; previous settings restored" else "Apply failed; recovery required"
+            throw IllegalStateException(summary+" · "+(e.message?:e.javaClass.simpleName).take(500),e)
         }
     }
 }

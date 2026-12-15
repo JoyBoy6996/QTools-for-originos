@@ -6,7 +6,7 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {Chip,ToolConnection,ToolInput,errorText,useToolVisible} from './ToolCommon';
 import {RangeSlider} from './RangeSlider';
-import {animationKeys,animationNames,durationText,featureIds,hiddenSlots,iconSlots,timeoutMs,toggleState,validScale,type Feature,type ToggleFeature,type TweaksState} from './TweaksModel';
+import {animationKeys,animationNames,durationText,featureIds,hiddenSlots,iconSlots,timeoutMs,toggleState,validScale,verifiedProviderUid,type Feature,type ToggleFeature,type TweaksState} from './TweaksModel';
 
 const native=NativeModules.QToolsTweaks;
 type Request={feature:Feature;enabled?:boolean;values?:string[];ms?:string;slot?:string;hide?:boolean};
@@ -22,6 +22,7 @@ export function SystemTweaksPage(){
  useToolVisible('SystemTweaks');
  const q=useQ(),{p,showDialog}=useUI();
  const [state,setState]=useState<TweaksState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [technical,setTechnical]=useState(''),[detailsOpen,setDetailsOpen]=useState(false);
  const [iconsOpen,setIconsOpen]=useState(false),[animationOpen,setAnimationOpen]=useState(false),[timeoutOpen,setTimeoutOpen]=useState(false),[drag,setDrag]=useState(false);
  const [scales,setScales]=useState<string[]>(['1','1','1']),[minutes,setMinutes]=useState('0'),[seconds,setSeconds]=useState('30');
  const live=useRef(false),working=useRef(false);
@@ -36,16 +37,32 @@ export function SystemTweaksPage(){
   const raw=next.values.TIMEOUT,ms=raw==null?NaN:Number(raw);
   if(Number.isFinite(ms)&&ms>0){setMinutes(String(Math.floor(ms/60000)));setSeconds(String(Math.floor(ms/1000)%60));}else{setMinutes('');setSeconds('');}
  },[]);
- const execute=useCallback(async(action:()=>Promise<string>,message='',isRead=false)=>{
+ const refreshProvider=q.refreshProviderStatus;
+ const execute=useCallback(async(action:()=>Promise<string>,message='',isRead=false,featureName='System Tweaks')=>{
   if(working.current||!live.current||AppState.currentState!=='active'||!authorizedRef.current)return;
-  working.current=true;setBusy(true);setError('');setNotice('');
+  working.current=true;setBusy(true);setError('');setNotice('');setTechnical('');setDetailsOpen(false);
   const provider=providerRef.current;
   try{
    const next=JSON.parse(await action()) as TweaksState;
    if(live.current&&providerRef.current===provider&&next.daemon===(provider==='daemon')){applyState(next);setNotice(message);}
-  }catch(e){if(live.current&&providerRef.current===provider){setState(null);setError(errorText(e)+(isRead?'':' · Refresh to review current settings and recovery.'));}}
+  }catch(e){
+   if(live.current&&providerRef.current===provider){
+    const detail=errorText(e);
+    setState(null);setTechnical(detail);
+    const summary=detail.includes('previous settings restored')?'Previous settings restored.':detail.includes('recovery required')?'Recovery required.':'';
+    setError(isRead?'Unable to read settings.':'Unable to apply '+featureName+'.'+(summary?' '+summary:''));
+    if(!isRead&&AppState.currentState==='active'&&authorizedRef.current){
+     try{
+      const next=JSON.parse(await native.status()) as TweaksState;
+      if(live.current&&providerRef.current===provider&&next.daemon===(provider==='daemon'))applyState(next);
+     }catch(refreshError){
+      if(live.current&&providerRef.current===provider){setTechnical(detail+'\nRefresh: '+errorText(refreshError));void refreshProvider(true);}
+     }
+    }else if(isRead){void refreshProvider(true);}
+   }
+  }
   finally{working.current=false;if(live.current)setBusy(false);}
- },[applyState]);
+ },[applyState,refreshProvider]);
  const read=useCallback(()=>execute(()=>native.status(),'',true),[execute]);
  const refresh=useCallback(()=>{void q.refreshProviderStatus(true).then(ok=>{if(ok)void read();});},[q.refreshProviderStatus,read]);
  useFocusEffect(useCallback(()=>{
@@ -57,7 +74,10 @@ export function SystemTweaksPage(){
  useEffect(()=>{setState(null);setNotice('');if(authorized&&live.current)void read();},[selected,authorized,read]);
  const available=authorized&&!!state&&state.daemon===(selected==='daemon')&&!busy;
  function allowed(id:Feature){const f=state?.features[id];return available&&!!f?.supported&&!f.pending&&!f.external&&!f.journalError;}
- function request(data:Request){void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.');}
+ function request(data:Request){
+  const name=data.feature==='icons'?'Status Bar Icons':data.feature==='animation'?'Animation Speed':data.feature==='timeout'?'Screen Timeout':descriptions[data.feature][0];
+  void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.',false,name);
+ }
  function restore(id:Feature|'all'){
   showDialog('Restore original settings?','Only settings changed by System Tweaks will be restored. External changes will not be overwritten.',[
    {text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void execute(()=>native.restore(id),'Original settings restored.')}
@@ -74,7 +94,7 @@ export function SystemTweaksPage(){
  function issue(id:Feature){
   const f=state?.features[id];
   if(!f)return null;
-  const message=f.journalError??(f.pending?'Recovery required. Restore original settings before editing.':f.external?'Settings changed externally. Restore only if ownership can be confirmed.':!f.supported?'Setting unavailable or incompatible on this firmware.':null);
+  const message=f.journalError??(f.pending?'Recovery required. Restore original settings before editing.':f.external?'Settings changed externally. Restore only if ownership can be confirmed.':!f.supported?(f.reason??'Setting unavailable or incompatible on this firmware.'):null);
   return message?<Copy muted style={{fontSize:12,lineHeight:17}}>{message}</Copy>:null;
  }
  function restoreRow(id:Feature){
@@ -96,10 +116,15 @@ export function SystemTweaksPage(){
  const updateScale=(i:number,v:string)=>setScales(old=>old.map((x,n)=>n===i?v:x));
  const preset=(v:string)=>{if(allowed('animation'))setScales([v,v,v]);};
  return <PageScroll scrollEnabled={!drag}>
-  <ToolConnection uid={state?.uid} daemon={selected==='daemon'} checking={busy&&!state} reason={q.providerStatus?.reason} detail={q.providerStatus?.detail||q.providerStatusError} onRefresh={refresh}/>
+  <ToolConnection uid={verifiedProviderUid(q.providerStatus,selected)} daemon={selected==='daemon'} checking={busy&&!state} reason={q.providerStatus?.reason} detail={q.providerStatus?.detail||q.providerStatusError} onRefresh={refresh}/>
   <Action title="Refresh settings" icon="refresh" disabled={!authorized||busy} onPress={()=>void read()}/>
   {busy?<Loading text="Reading or applying settings…"/>:null}
-  <ErrorText text={error}/>{notice?<Copy muted style={{fontSize:13}}>{notice}</Copy>:null}
+  <ErrorText text={error}/>
+  {technical?<Surface style={{padding:10}}>
+    <Row title="Technical details" onPress={()=>setDetailsOpen(v=>!v)}/>
+    {detailsOpen?<><Copy muted style={{fontSize:12}}>Provider: {selected==='daemon'?'Domain':'Shizuku'}</Copy><Copy style={{fontSize:12,lineHeight:18}}>{technical}</Copy></>:null}
+  </Surface>:null}
+  {notice?<Copy muted style={{fontSize:13}}>{notice}</Copy>:null}
   <Section>Gaming &amp; performance</Section>
   <Surface>{toggleRow('boost')}<Divider/>{toggleRow('touch')}</Surface>
   <Section>System customization</Section>

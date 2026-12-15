@@ -1,6 +1,6 @@
 export const featureIds=['boost','touch','clock','icons','rotation','animation','brightness','timeout'] as const;
 export type Feature=typeof featureIds[number];
-export type FeatureState={supported:boolean;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string};
+export type FeatureState={supported:boolean;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string;reason?:string};
 export type TweaksState={uid:number;daemon:boolean;values:Record<string,string|null>;features:Record<Feature,FeatureState>};
 export const iconSlots=[['performance_mode','Boost Mode'],['monster_mode','Monster Mode'],['mute','Silent Mode'],['volume','Vibration'],['wifi','Wi-Fi'],['alarm_clock','Alarm'],['vpn','VPN'],['vivo_headset','Wired Headset'],['no_sim','No SIM'],['zen','Do Not Disturb'],['hd','HD / VoLTE']] as const;
 export const animationKeys=['WINDOW','TRANSITION','ANIMATOR'] as const;
@@ -28,4 +28,9 @@ export function durationText(raw:string|null|undefined):string{
  if(seconds<60)return seconds+' sec';
  const min=Math.floor(seconds/60),rest=seconds%60;
  return min+' min'+(rest?' '+rest+' sec':'');
+}
+
+/** Provider connection is independent of a settings operation or its snapshot. */
+export function verifiedProviderUid(provider:{connected:boolean;authorized:boolean;uid?:number|null;provider:string}|null|undefined,selected:string|undefined):number|undefined{
+ return provider?.connected&&provider.authorized&&provider.provider===selected&&provider.uid===2000?2000:undefined;
 }

@@ -17,6 +17,8 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     private fun submit(p:Promise,work:(Backend)->String){
         try{worker.execute{
             var held=false
+            var result:String?=null
+            var failure:Exception?=null
             try{
                 foreground()
                 DaemonProvider.beginGame();held=true
@@ -30,9 +32,16 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
                     val invoke:(String)->String={raw->service.exchange(raw)}
                     invoke
                 }
-                p.resolve(work(Backend(daemon,send)))
-            }catch(e:Exception){p.reject("SYSTEM_TWEAKS",e)}
-            finally{try{access.idleAfter()}finally{if(held)DaemonProvider.endGame()}}
+                result=work(Backend(daemon,send))
+            }catch(e:Exception){failure=e}
+            finally{
+                try{try{access.idleAfter()}finally{if(held)DaemonProvider.endGame()}}
+                catch(e:Exception){if(failure==null)failure=e}
+            }
+            // Release the provider gate before resolving/rejecting: the UI can
+            // immediately refresh after a failure without racing this operation.
+            val error=failure
+            if(error!=null)p.reject("SYSTEM_TWEAKS",error)else p.resolve(result)
         }}catch(e:Exception){p.reject("SYSTEM_TWEAKS",e)}
     }
     private class Backend(val daemon:Boolean,private val send:(String)->String):TweaksTransaction.Settings{
@@ -53,7 +62,12 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         for((feature,keys) in TweaksPolicy.features){
             val row=JSONObject()
             fun read(key:TweaksPolicy.Key):String?{require(values.has(key.name));return if(values.isNull(key.name))null else values.getString(key.name)}
-            row.put("supported",keys.all{(!it.vendor||vendor)&&TweaksPolicy.baseline(it,read(it))})
+            val invalid=keys.firstOrNull{(!vendor&&it.vendor)||!TweaksPolicy.baseline(it,read(it))}
+            row.put("supported",invalid==null)
+            if(invalid!=null){
+                val reason=if(invalid.vendor&&!vendor)"Unsupported device vendor" else if(read(invalid)==null)"Required row is absent" else "Unexpected stored value"
+                row.put("reason",reason+": "+invalid.table+"/"+invalid.row)
+            }
             try{
                 val record=journal(feature).load()
                 row.put("backup",record!=null).put("pending",record?.pending==true)

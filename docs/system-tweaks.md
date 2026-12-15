@@ -9,3 +9,7 @@ Validation: run the existing Android workflow (TypeScript, Kotlin unit tests, re
 ## Compatibility notes
 
 All vendor keys must exist and have compatible original formats. If the firmware ignores a confirmed setting, restore the original; do not repeatedly reapply. If another app changes a backed-up setting, the current value is preserved and the journal is retained for manual recovery. System Tweaks does not change stay-on-while-plugged-in, auto-rotation, the frame-engine touch-rate key, or the Ultra Monster prank. The 13 keys include separate system and secure power-save rows.
+
+## Device feedback fixes
+
+The touch-profile write path prefers the typed SettingsProvider Binder INSERT, then content insert, then settings put. Standard controls start with settings put. Every retry requires a fresh unchanged baseline; a lost readback or unexpected value stops the chain. SettingsProvider reflection is best effort and device support remains unverified. Null-like SystemUI rows are preserved as listed text, separate from absent rows; the shell listing does not prove internal database null representation. No vendor profile is created when its baseline is missing. The connection display uses independent verified provider status; failed writes trigger a single settings refresh and expose diagnostic details. A failed edit restores its pre-operation configuration and retains a previous successful backup.

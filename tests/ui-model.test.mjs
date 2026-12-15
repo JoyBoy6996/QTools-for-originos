@@ -86,7 +86,7 @@ for(const mode of modes)for(const accent of accents)for(const systemLight of [fa
 }
 console.log('PASS: Tools responsive grid, odd/empty rows, search and semantic badge contrast');
 
-import {featureIds,hiddenSlots,timeoutMs,validScale,durationText,toggleState} from '../src/TweaksModel.ts';
+import {featureIds,hiddenSlots,timeoutMs,validScale,durationText,toggleState,verifiedProviderUid} from '../src/TweaksModel.ts';
 assert.equal(featureIds.length,8);
 assert.deepEqual([...hiddenSlots('future,wifi,wifi')],['future','wifi']);
 assert.equal(timeoutMs('10','0'),600000);
@@ -99,3 +99,9 @@ assert.equal(toggleState({features:{boost:{supported:true}},values:{POWER_TYPE:'
 assert.equal(toggleState({features:{rotation:{supported:true}},values:{ROTATION:'0'}},'rotation'),'on');
 assert.equal(quickShortcuts(['SystemTweaks'])[0],'SystemTweaks');
 console.log('PASS: System Tweaks model, input validation, icon parsing and shortcut');
+
+assert.deepEqual([...hiddenSlots('null')],[]);
+assert.equal(verifiedProviderUid({provider:'daemon',connected:true,authorized:true,uid:2000},'daemon'),2000);
+assert.equal(verifiedProviderUid({provider:'daemon',connected:false,authorized:true,uid:2000},'daemon'),undefined);
+assert.equal(verifiedProviderUid({provider:'daemon',connected:true,authorized:true,uid:2000},'shizuku'),undefined);
+console.log('PASS: independent System Tweaks connection state and null-like icon row');
