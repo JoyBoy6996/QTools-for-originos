@@ -29,6 +29,11 @@ class CpuAppsPolicyTest {
         val crossing=CpuAppsPolicy.parse(raw.replace("6000ms to 1000ms ago","4000ms to -1000ms ago"))
         assertEquals(5000L,crossing.intervalMs);assertEquals(0L,crossing.ageMs)
     }
+    @Test fun historicalFallbackIsExplicitAndBounded(){
+        val sample=CpuAppsPolicy.parse(raw.replace("6000ms to 1000ms","210000ms to 20000ms"),allowHistorical=true)
+        assertEquals(190000L,sample.intervalMs);assertEquals(20000L,sample.ageMs)
+        try{CpuAppsPolicy.parse(raw.replace("6000ms to 1000ms","400000ms to 310000ms"),allowHistorical=true);fail("too old")}catch(_:IllegalStateException){}
+    }
     @Test fun staleOrIncompleteRejected(){
         for(input in listOf(raw.replace("6000ms to 1000ms","22000ms to 17000ms"),raw.substringBefore("  22% TOTAL"),"Permission Denial")){
             try{CpuAppsPolicy.parse(input);fail("expected invalid CPU output")}catch(_:IllegalStateException){}

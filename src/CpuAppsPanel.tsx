@@ -4,7 +4,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Divider,Section,Surface,useUI} from './Design';
 import {GameIcon} from './GameIcon';
 import {adaptivePollPeriod,visiblePolling} from './VisiblePolling';
-import {cpuAppPage,cpuAppPercent,cpuAppSample} from './CpuAppsModel';
+import {cpuAppPage,cpuAppPercent,cpuAppSample,cpuAppSource} from './CpuAppsModel';
 import type {CpuApp,CpuAppSample} from './CpuAppsModel';
 const native=NativeModules.QToolsCpuApps as {readApps():Promise<string>;release():void};
 const CpuAppRow=React.memo(function CpuAppRow({app}:{app:CpuApp}){
@@ -45,14 +45,15 @@ export function CpuAppsPanel(){
  return <>
   <Section>CPU usage by apps</Section>
   <Surface style={{gap:10}}>
-   <Copy muted style={{fontSize:12}}>{sample?`${sample.provider} · ${(sample.intervalMs/1000).toFixed(1)}s OS sample · ${sample.cores} logical cores`:'Android CPU accounting · 5-second refresh'}</Copy>
+   <Copy muted style={{fontSize:12}}>{sample?cpuAppSource(sample):'CPU process sampling · 5-second refresh'}</Copy>
    {sample?<>
+    {sample.source==='cpuinfo'&&(sample.ageMs>15000||sample.intervalMs>15000)?<Copy muted style={{fontSize:12}}>Historical OS average — not current live usage.</Copy>:null}
     {shown.map((app,i)=><React.Fragment key={app.packageName}>{i>0?<Divider/>:null}<CpuAppRow app={app}/></React.Fragment>)}
     {rows.length===0?<Copy muted>No active apps could be attributed in this sample.</Copy>:null}
     {rows.length>limit?<Action title={`More apps (${rows.length-shown.length} remaining)`} onPress={()=>setLimit(v=>v+20)}/>:null}
     {limit>10?<Action title="Show less" onPress={()=>setLimit(10)}/>:null}
    </>:error?<><Copy muted>{error}</Copy><Action title="Retry" onPress={()=>retry(v=>v+1)}/></>:<Copy muted>Reading app CPU usage…</Copy>}
-   <Copy muted style={{fontSize:11}}>Share of total logical-core capacity, based on the OS accounting interval. Only identified installed apps are included; totals may differ from the CPU utilization graph.</Copy>
+   <Copy muted style={{fontSize:11}}>Share of total logical-core capacity during the displayed sample. OS accounting is a fallback and may be older. Only identified installed apps are included; totals may differ from the CPU utilization graph.</Copy>
   </Surface>
  </>;
 }

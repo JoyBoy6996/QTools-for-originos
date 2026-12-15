@@ -37,7 +37,7 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
                 check(generation.get()==token){"CPU app reading expired; retry"}
                 check(Process.myUid()/100000==0){"Android owner profile required"}
                 val daemon=DaemonProvider.selected(react)
-                val raw=if(daemon)DaemonClient(react).call("cpu.apps",timeoutOverrideMs=6500)
+                val raw=if(daemon)DaemonClient(react).call("cpu.apps",timeoutOverrideMs=10000)
                     else access.get().readApps()
                 foreground()
                 check(generation.get()==token&&daemon==DaemonProvider.selected(react)){"CPU app reading expired; retry"}
@@ -68,7 +68,7 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
                 }
                 check(generation.get()==token){"CPU app reading expired; retry"}
                 promise.resolve(JSONObject().put("rows",out).put("intervalMs",obj.getLong("intervalMs"))
-                    .put("ageMs",obj.getLong("ageMs")).put("cores",obj.getInt("cores")).put("provider",if(daemon)"Domain" else "Shizuku").toString())
+                    .put("ageMs",obj.getLong("ageMs")).put("cores",obj.getInt("cores")).put("source",obj.getString("source")).put("provider",if(daemon)"Domain" else "Shizuku").toString())
             }catch(e:Exception){promise.reject("CPU_APPS",e)}
             finally{
                 if(generation.get()!=token||closed){clear();access.disconnect()}else access.idleAfter()

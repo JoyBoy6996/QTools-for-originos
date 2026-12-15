@@ -11,7 +11,7 @@ internal object CpuAppsPolicy {
     private val header=Regex("""^\s*CPU usage from (\d{1,12})ms to (-?\d{1,12})ms (ago|later)\b.*$""")
     private val process=Regex("""^\s*([+-]?)\s*(\d+(?:\.\d+)?)%\s+(\d+)/(.{1,256}?):\s+.*$""")
     private val total=Regex("""^\s*\d+(?:\.\d+)?%\s+TOTAL:\s+.*$""")
-    fun parse(raw:String):Sample{
+    fun parse(raw:String,allowHistorical:Boolean=false):Sample{
         val lines=raw.lineSequence()
         val window=lines.mapNotNull{header.matchEntire(it)}.firstOrNull()?:error("CPU accounting interval unavailable")
         val first=window.groupValues[1].toLongOrNull()?:error("Invalid CPU interval")
@@ -21,7 +21,9 @@ internal object CpuAppsPolicy {
         val ago=window.groupValues[3]=="ago"
         val from=if(ago)first else -first
         val to=if(ago)last else -last
-        check(from>to&&from-to<=120000&&to in -120000L..15000L){"CPU accounting is stale; waiting for a recent sample"}
+        val maxWindow=if(allowHistorical)600000L else 120000L
+        val maxAge=if(allowHistorical)300000L else 15000L
+        check(from>to&&from-to<=maxWindow&&to in -maxWindow..maxAge){"CPU accounting interval unavailable or too old"}
         check(raw.lineSequence().any{total.matches(it)}){"Incomplete CPU accounting output"}
         val seen=HashSet<Int>()
         val rows=raw.lineSequence().mapNotNull{line->

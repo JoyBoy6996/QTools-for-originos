@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {cpuAppSample,cpuAppPage,cpuAppPercent} from '../src/CpuAppsModel.ts';
+import {cpuAppSample,cpuAppPage,cpuAppPercent,cpuAppSource} from '../src/CpuAppsModel.ts';
 const rows=Array.from({length:35},(_,i)=>({packageName:'app'+i,label:'App '+i,percent:i+0.05}));
-const input={rows:[...rows,{...rows[0]},{packageName:'bad',label:'Bad',percent:Infinity}],intervalMs:5000,ageMs:1000,cores:8,provider:'Domain'};
+const input={rows:[...rows,{...rows[0]},{packageName:'bad',label:'Bad',percent:Infinity}],intervalMs:5000,ageMs:1000,cores:8,provider:'Domain',source:'cpuinfo'};
 const sample=cpuAppSample(input);
 assert.equal(sample.rows.length,35);
 assert.equal(sample.rows[0].packageName,'app34');
@@ -10,7 +10,13 @@ assert.equal(cpuAppPage(sample.rows,30).length,30);
 assert.equal(cpuAppPage(sample.rows,50).length,35);
 assert.equal(cpuAppPercent(0.05),'<0.1%');
 assert.equal(cpuAppPercent(15), '15.0%');
-assert.throws(()=>cpuAppSample({...input,ageMs:16000}));
+assert.throws(()=>cpuAppSample({...input,ageMs:300001}));
 assert.throws(()=>cpuAppSample({...input,cores:0}));
 assert.throws(()=>cpuAppSample({...input,provider:'unknown'}));
 console.log('PASS: CPU app validation, sorting, top ten, expandable rows and precision');
+
+assert.match(cpuAppSource(cpuAppSample({...input,ageMs:20000,intervalMs:190000})),/190.0s window · 20s old/);
+const live=cpuAppSample({...input,source:'top',ageMs:0,intervalMs:1000});
+assert.match(cpuAppSource(live),/Live CPU sample/);
+assert.throws(()=>cpuAppSample({...input,source:'top'}));
+assert.throws(()=>cpuAppSample({...input,source:'other'}));
