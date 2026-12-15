@@ -70,6 +70,31 @@ class TweaksTransactionTest {
         }catch(_:IllegalStateException){}
         assertEquals("future",s.read(key));assertNull(j.record)
     }
+    @Test fun writeFallbackOnlyWhenUnchanged(){
+        val key=TweaksPolicy.Key.TOUCH
+        var actual:String?="0,3,3,3";val desired="1,7,7,7"
+        var attempts=0
+        val result=TweaksWritePath.apply(key,actual,desired,{actual},listOf(
+            TweaksWritePath.Method("provider"){attempts++;error("rejected")},
+            TweaksWritePath.Method("content"){attempts++;actual=desired},
+            TweaksWritePath.Method("settings"){fail("Unexpected fallback")}
+        ))
+        assertEquals("content",result);assertEquals(2,attempts)
+        actual="0,3,3,3"
+        assertTrue(runCatching{TweaksWritePath.apply(key,actual,desired,{actual},listOf(
+            TweaksWritePath.Method("provider"){actual="0,2,2,2"},
+            TweaksWritePath.Method("content"){fail("External edit must stop fallback")}
+        ))}.isFailure)
+        assertEquals("0,2,2,2",actual)
+    }
+    @Test fun lostReadbackStopsFallback(){
+        var reads=0;var writes=0
+        val failure=runCatching{TweaksWritePath.apply(clock,"0","1",{
+            if(++reads>=3)error("connection lost");"0"
+        },listOf(TweaksWritePath.Method("settings"){writes++},TweaksWritePath.Method("content"){writes++}))}.exceptionOrNull()
+        assertNotNull(failure);assertEquals(1,writes)
+        assertTrue(failure!!.message!!.contains("stop retries"))
+    }
     @Test fun numericBounds(){
         assertEquals("600000",TweaksPolicy.timeout("600000")[TweaksPolicy.Key.TIMEOUT])
         assertTrue(runCatching{TweaksPolicy.timeout("2147483648")}.isFailure)

@@ -17,9 +17,10 @@ class TweaksService(private val context:Context):ITweaksService.Stub(){
 
 internal class TweaksShell(private val owner:Int):AutoCloseable {
     private val runner=DumpRunner(4000,2_000_000)
+    private val provider=TweaksProvider()
     private fun command(vararg args:String):String {
         val output=runner.run(args.toList()).removeSuffix("\n").removeSuffix("\r")
-        check(!Regex("(?im)^\\s*(Error|Exception|SecurityException|Permission denial|Permission denied|Failed to)\\b").containsMatchIn(output)){"Settings request rejected"}
+        check(!Regex("(?im)^\\s*(Error|Exception|SecurityException|Permission denial|Permission denied|Failed to)\\b").containsMatchIn(output)){"Settings request rejected: "+output.take(180)}
         return output
     }
     private fun guard(){
@@ -67,18 +68,29 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
                 val expected=nullable(j,"expected");val desired=nullable(j,"desired")
                 require(TweaksPolicy.baseline(key,expected)&&TweaksPolicy.baseline(key,desired)){"Invalid settings value"}
                 check(!key.vendor||TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
-                check(read(key)==expected){"Setting changed externally"}
-                if(expected!=desired){
-                    guard()
+                val cli=TweaksWritePath.Method("settings"){guard()
                     if(desired==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)
                     else command("/system/bin/settings","--user","0","put",key.table,key.row,desired)
                 }
+                val content=TweaksWritePath.Method("content"){guard()
+                    if(desired==null)command("/system/bin/content","delete","--user","0","--uri","content://settings/"+key.table,"--where","name='"+key.row+"'")
+                    else command("/system/bin/content","insert","--user","0","--uri","content://settings/"+key.table,
+                        "--bind","name:s:"+key.row,"--bind","value:s:"+desired.replace(":","\\:"))
+                }
+                val binder=TweaksWritePath.Method("provider"){guard();provider.write(key,requireNotNull(desired))}
+                // Vendor profiles prefer INSERT, as in the existing frame engine.
+                val methods=when{
+                    desired==null->listOf(cli,content)
+                    key.vendor||desired=="null"||desired.isEmpty()->listOf(binder,content,cli)
+                    else->listOf(cli,binder,content)
+                }
+                val transport=TweaksWritePath.apply(key,expected,desired,{read(key)},methods)
                 val actual=read(key)
-                check(actual==desired){"Setting readback mismatch: "+key.row}
-                JSONObject().put("value",actual?:JSONObject.NULL).toString()
+                check(actual==desired){"Setting readback mismatch: "+key.table+"/"+key.row}
+                JSONObject().put("value",actual?:JSONObject.NULL).put("transport",transport).toString()
             }
             else->error("Unknown settings operation")
         }
     }
-    override fun close(){runner.close()}
+    override fun close(){try{provider.close()}finally{runner.close()}}
 }
