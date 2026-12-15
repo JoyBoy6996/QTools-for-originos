@@ -153,7 +153,11 @@ assert.ok(daemonClient.includes('Proxy.NO_PROXY')&&daemonClient.includes('Daemon
 assert.ok(daemonMain.includes('DaemonWire.open(key,"request"')&&daemonMain.includes('SynchronousQueue<Runnable>()')&&!daemonMain.includes('LocalServerSocket'));
 assert.ok(!daemonWire.includes('"exec"')&&!daemonWire.includes('"shell"'));
 assert.ok(module.includes('remoteReady(remote)')&&module.includes('monitorConnectionStatus')&&module.includes('selectDaemon'));
-assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.QToolsDaemonMain'));
+const sizeKeepRules=read('native-res/qtools-size.pro');
+assert.ok(read('scripts/bootstrap.sh').includes("Path('../native-res/qtools-size.pro').read_text()"),'Size keep rules must be appended to generated Android project');
+assert.ok(sizeKeepRules.includes('-keep class com.qtools.QToolsDaemonMain { public static void main(java.lang.String[]); }'),'Domain app_process entry must survive shrinking');
+assert.ok(sizeKeepRules.includes('-keep class com.qtools.DaemonActivationService { public <init>(android.content.Context); }'),'Domain activation constructor must survive shrinking');
+assert.ok(sizeKeepRules.includes('-keep class com.qtools.** { *; }'),'Native engine and Shizuku user services must survive shrinking');
 console.log('PASS: opt-in daemon route, loopback binding, authenticated operation allowlist and provider checks');
 
 const activationService=read('native/DaemonActivationService.kt'), activationPolicy=read('native/DaemonActivationPolicy.kt'), providerUI=read('src/PrivilegeProviderScreen.tsx');
