@@ -1,0 +1,56 @@
+package com.qtools.originos
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class TweaksTransactionTest {
+    private val clock=TweaksPolicy.Key.CLOCK
+    private val rotation=TweaksPolicy.Key.ROTATION
+    private class Store: TweaksTransaction.Journal{
+        var record:TweaksTransaction.Record?=null
+        override fun load()=record
+        override fun save(record:TweaksTransaction.Record){this.record=record}
+        override fun clear(){record=null}
+    }
+    private class Settings: TweaksTransaction.Settings{
+        val values=mutableMapOf<TweaksPolicy.Key,String?>()
+        var failing:TweaksPolicy.Key?=null
+        override fun read(key:TweaksPolicy.Key)=values[key]
+        override fun writeChecked(key:TweaksPolicy.Key,expected:String?,desired:String?){
+            check(read(key)==expected)
+            if(key==failing)error("injected failure")
+            values[key]=desired
+        }
+    }
+    @Test fun mappings(){
+        assertEquals(13,TweaksPolicy.Key.entries.size)
+        assertEquals(8,TweaksPolicy.features.size)
+        assertEquals("0",TweaksPolicy.toggle("rotation",true)[rotation])
+        assertEquals("1",TweaksPolicy.toggle("clock",true)[clock])
+        assertEquals("8",TweaksPolicy.toggle("boost",true)[TweaksPolicy.Key.POWER_SECURE])
+        assertFalse(TweaksPolicy.baseline(TweaksPolicy.Key.TOUCH,null))
+        assertFalse(TweaksPolicy.baseline(TweaksPolicy.Key.TOUCH,"1,7,7"))
+        assertEquals("future,wifi",TweaksPolicy.changeIcon("future","wifi",true))
+        assertEquals("future",TweaksPolicy.changeIcon("future,wifi","wifi",false))
+    }
+    @Test fun absentAndRepeatedActivation(){
+        val s=Settings();val j=Store()
+        TweaksTransaction.apply(s,j,mapOf(clock to "1"))
+        TweaksTransaction.apply(s,j,mapOf(clock to "1"))
+        assertNull(j.record!!.entries.single().original)
+        assertTrue(TweaksTransaction.restore(s,j))
+        assertNull(s.read(clock));assertNull(j.record)
+    }
+    @Test fun partialFailureRestores(){
+        val s=Settings();val j=Store();s.values[clock]="0";s.values[rotation]="1";s.failing=rotation
+        try{TweaksTransaction.apply(s,j,linkedMapOf(clock to "1",rotation to "0"));fail("Expected failure")}catch(_:IllegalStateException){}
+        assertEquals("0",s.read(clock));assertEquals("1",s.read(rotation));assertNull(j.record)
+    }
+    @Test fun externalValuePreserved(){
+        val s=Settings();val j=Store()
+        TweaksTransaction.apply(s,j,mapOf(clock to "1"))
+        s.values[clock]="0"
+        assertFalse(TweaksTransaction.restore(s,j))
+        assertEquals("0",s.read(clock));assertNotNull(j.record)
+    }
+}
