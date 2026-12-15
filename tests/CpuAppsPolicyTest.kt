@@ -23,6 +23,12 @@ class CpuAppsPolicyTest {
         assertEquals(15.0,result[0].percent,0.001);assertEquals(15.0,result[1].percent,0.001)
         assertTrue(CpuAppsPolicy.aggregate(sample,listOf(RamProcessParser.Row(10,10001,"different",null)),apps,8).isEmpty())
     }
+    @Test fun alternateAndroidTimestamps(){
+        val later=CpuAppsPolicy.parse(raw.replace("6000ms to 1000ms ago","0ms to 5000ms later"))
+        assertEquals(5000L,later.intervalMs);assertEquals(0L,later.ageMs)
+        val crossing=CpuAppsPolicy.parse(raw.replace("6000ms to 1000ms ago","4000ms to -1000ms ago"))
+        assertEquals(5000L,crossing.intervalMs);assertEquals(0L,crossing.ageMs)
+    }
     @Test fun staleOrIncompleteRejected(){
         for(input in listOf(raw.replace("6000ms to 1000ms","22000ms to 17000ms"),raw.substringBefore("  22% TOTAL"),"Permission Denial")){
             try{CpuAppsPolicy.parse(input);fail("expected invalid CPU output")}catch(_:IllegalStateException){}

@@ -8,15 +8,20 @@ internal object CpuAppsPolicy {
     data class Sample(val intervalMs:Long,val ageMs:Long,val processes:List<ProcessCpu>)
     data class App(val pkg:String,val uid:Int)
     data class Usage(val pkg:String,val percent:Double)
-    private val header=Regex("""^\s*CPU usage from (\d+)ms to (\d+)ms ago\b.*$""")
+    private val header=Regex("""^\s*CPU usage from (\d{1,12})ms to (-?\d{1,12})ms (ago|later)\b.*$""")
     private val process=Regex("""^\s*([+-]?)\s*(\d+(?:\.\d+)?)%\s+(\d+)/(.{1,256}?):\s+.*$""")
     private val total=Regex("""^\s*\d+(?:\.\d+)?%\s+TOTAL:\s+.*$""")
     fun parse(raw:String):Sample{
         val lines=raw.lineSequence()
         val window=lines.mapNotNull{header.matchEntire(it)}.firstOrNull()?:error("CPU accounting interval unavailable")
-        val from=window.groupValues[1].toLongOrNull()?:error("Invalid CPU interval")
-        val to=window.groupValues[2].toLongOrNull()?:error("Invalid CPU interval")
-        check(from>to&&from-to<=120000&&to<=15000){"CPU accounting is stale; waiting for a recent sample"}
+        val first=window.groupValues[1].toLongOrNull()?:error("Invalid CPU interval")
+        val last=window.groupValues[2].toLongOrNull()?:error("Invalid CPU interval")
+        // AOSP prints either relative-to-reference "ago" or "later". The reference
+        // can precede the end of a completed sample; a negative age is then normal.
+        val ago=window.groupValues[3]=="ago"
+        val from=if(ago)first else -first
+        val to=if(ago)last else -last
+        check(from>to&&from-to<=120000&&to in -120000L..15000L){"CPU accounting is stale; waiting for a recent sample"}
         check(raw.lineSequence().any{total.matches(it)}){"Incomplete CPU accounting output"}
         val seen=HashSet<Int>()
         val rows=raw.lineSequence().mapNotNull{line->
@@ -28,7 +33,7 @@ internal object CpuAppsPolicy {
             if(!seen.add(pid))return@mapNotNull null
             ProcessCpu(pid,name,pct)
         }.toList()
-        return Sample(from-to,to,rows)
+        return Sample(from-to,to.coerceAtLeast(0L),rows)
     }
     fun aggregate(sample:Sample,ps:List<RamProcessParser.Row>,apps:List<App>,cores:Int):List<Usage>{
         require(cores in 1..256)
