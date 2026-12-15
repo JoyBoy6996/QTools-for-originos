@@ -66,11 +66,14 @@ s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:juni
 # Explicit size modes permit same-source staged release APK comparisons.
 needle='def enableProguardInReleaseBuilds = false'
 assert s.count(needle)==1, 'React Native release shrinker template changed'
-s=s.replace(needle,'''def qtoolsSizeMode = (project.findProperty("qtoolsSizeMode") ?: "code").toString()
-if (!(qtoolsSizeMode in ["plain", "code"])) {
+s=s.replace(needle,'''def qtoolsSizeMode = (project.findProperty("qtoolsSizeMode") ?: "full").toString()
+if (!(qtoolsSizeMode in ["plain", "code", "full"])) {
     throw new GradleException("Unknown QTools APK size mode: " + qtoolsSizeMode)
 }
 def enableProguardInReleaseBuilds = qtoolsSizeMode != "plain"''',1)
+needle='minifyEnabled enableProguardInReleaseBuilds'
+assert s.count(needle)==1, 'React Native release build type changed'
+s=s.replace(needle,needle+'\n            shrinkResources (qtoolsSizeMode == "full")',1)
 s=s.replace('android {','android {\n    buildFeatures { aidl true; compose true }',1)
 s=s.replace('apply plugin: "org.jetbrains.kotlin.android"','apply plugin: "org.jetbrains.kotlin.android"\napply plugin: "org.jetbrains.kotlin.plugin.compose"',1)
 assert 'org.jetbrains.kotlin.plugin.compose' in s, 'Kotlin plugin template changed'
@@ -85,6 +88,9 @@ p.write_text(s)
 rules=Path('android/app/proguard-rules.pro')
 with rules.open('a') as out:
     out.write('\n'+Path('../native-res/qtools-size.pro').read_text()+'\n')
+keep=Path('android/app/src/main/res/raw/qtools_size_keep.xml')
+keep.parent.mkdir(parents=True,exist_ok=True)
+keep.write_text(Path('../native-res/qtools_size_keep.xml').read_text())
 p=Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon').replace(
     '<application',

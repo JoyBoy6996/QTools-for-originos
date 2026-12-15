@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RN may resolve drawable/raw resources by name rather than a Java R reference.
+     Retain these types conservatively, plus strings used by native UI/notifications.
+     Never discard assets, native libraries or manifest/SAF provider metadata. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/*,@mipmap/*,@raw/*,@string/*" />
