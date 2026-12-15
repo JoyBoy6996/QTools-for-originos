@@ -24,6 +24,11 @@ Tasks: 4 total
         assertEquals("com.example:worker",rows.last().name)
         assertEquals(10001,rows.last().uid)
     }
+    @Test fun bracketedSortHeaderWithoutSpaces(){
+        val rows=CpuAppsTopPolicy.parse(raw.replace("PID UID [%CPU] NAME","PID UID[%CPU]NAME"))
+        assertEquals(4,rows.size)
+        assertEquals(12.5,rows.first().corePercent,0.001)
+    }
     @Test fun rejectIncompleteAndRestricted(){
         for(input in listOf(raw.substringBefore("Tasks: 4"),raw.replace("10001","2000").replace("10002","2000"),"Permission denied")){
             try{CpuAppsTopPolicy.parse(input);fail("expected unavailable")}catch(_:IllegalStateException){}

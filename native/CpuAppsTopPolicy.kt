@@ -9,7 +9,7 @@ internal object CpuAppsTopPolicy {
         var frames=0
         val rows=linkedMapOf<Int,Row>()
         for(line in raw.lineSequence()){
-            val header=line.trim().replace("[","").replace("]","").split(spaces)
+            val header=line.replace("["," ").replace("]"," ").trim().split(spaces)
             if(header==listOf("PID","UID","%CPU","NAME")||header==listOf("PID","UID","CPU%","NAME")){
                 frames++;rows.clear();continue
             }
