@@ -29,6 +29,65 @@ class MultiWindowPolicyTest {
         assertEquals("chat.example", ForegroundParser.observation("topResumedActivity=ActivityRecord{def u0 chat.example/.Chat t11}").primaryPackage)
     }
 
+    @Test fun focusChangesDoNotResetPrimaryEpoch() {
+        val gate = ForegroundGate(100L)
+        gate.updateObservation(ForegroundObservation("game.example"), 10L)
+        val first = gate.current(11L)
+        gate.updateObservation(ForegroundObservation("chat.example", "game.example"), 20L)
+        val floating = gate.current(21L)
+        assertEquals(first.epoch, floating.epoch)
+        assertEquals(first.changedAt, floating.changedAt)
+        assertEquals("chat.example", floating.focusedPackage)
+        assertEquals("game.example", floating.packageName)
+        gate.updateObservation(ForegroundObservation("chat.example"), 30L)
+        assertTrue(gate.current(31L).epoch > first.epoch)
+        assertEquals("chat.example", gate.current(31L).packageName)
+        assertNull(gate.current(131L).focusedPackage)
+    }
+
+    @Test fun systemMonitorKeepsGameThroughFloatingFocusAndSwitchesFullscreen() {
+        val focus = java.util.concurrent.atomic.AtomicReference(ForegroundObservation("game.example"))
+        val origin = System.nanoTime()
+        val monitor = LiveMonitor(
+            { pkg -> listOf("SurfaceView-" + pkg) },
+            { layer ->
+                val step = if (layer.endsWith("game.example")) 16_666_667L else 33_333_333L
+                val last = (System.nanoTime() - origin) / step
+                (maxOf(0L, last-60)..last).map { origin + it * step }
+            }, initialDelayMs = 0, intervalMs = 10, foregroundIntervalMs = 10,
+            windowProbe = { focus.get() }
+        )
+        fun await(predicate: (MonitorSnapshot) -> Boolean): MonitorSnapshot {
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (System.nanoTime() < deadline) {
+                val s = monitor.current()
+                if (predicate(s)) return s
+                Thread.sleep(5)
+            }
+            error("Timed out: " + monitor.current())
+        }
+        try {
+            monitor.startSystem()
+            val first = await { it.state == "monitoring" && it.frames >= 4 }
+            monitor.recordingStart(0)
+            focus.set(ForegroundObservation("chat.example", "game.example"))
+            val floating = await { it.focusedPackage == "chat.example" && it.state == "monitoring" && it.frames > first.frames + 4 }
+            assertEquals("game.example", floating.packageName)
+            assertEquals("game.example", floating.foregroundPackage)
+            assertEquals(first.gameSwitches, floating.gameSwitches)
+            assertEquals(first.layerChanges, floating.layerChanges)
+            assertEquals(60.0, floating.average!!, 0.001)
+            assertEquals(listOf("game.example"), monitor.recordingSnapshot()!!.apps)
+            focus.set(ForegroundObservation("game.example"))
+            val closed = await { it.focusedPackage == "game.example" && it.frames > floating.frames }
+            assertEquals(first.gameSwitches, closed.gameSwitches)
+            focus.set(ForegroundObservation("chat.example"))
+            val switched = await { it.packageName == "chat.example" && it.state == "monitoring" }
+            assertEquals(first.gameSwitches + 1, switched.gameSwitches)
+            assertEquals(30.0, switched.average!!, 0.001)
+        } finally { monitor.close() }
+    }
+
     @Test fun ambiguousVisibleFullscreenTasksFailClosed() {
         val extra = """
             * Task{xyz #12 type=standard visible=true mode=fullscreen}

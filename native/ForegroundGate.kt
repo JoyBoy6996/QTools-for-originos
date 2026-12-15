@@ -45,7 +45,7 @@ internal object ForegroundParser {
      * without an unambiguous primary task is unavailable rather than misattributed.
      */
     fun observation(dump: String): ForegroundObservation {
-        if (keyguard.containsMatchIn(dump)) return ForegroundObservation(null)
+        if (keyguard.containsMatchIn(dump)) return ForegroundObservation(null, screenBlocked = true)
         val focus = packageName(dump) ?: return ForegroundObservation(null)
         val tasks = linkedMapOf<String, TaskInfo>()
         val top = linkedMapOf<String, String>()
@@ -84,24 +84,29 @@ internal object ForegroundParser {
 
 }
 
-internal data class ForegroundObservation(val focusedPackage: String?, val primaryPackage: String? = focusedPackage)
+internal data class ForegroundObservation(val focusedPackage: String?, val primaryPackage: String? = focusedPackage, val screenBlocked: Boolean = false)
 
-internal data class ForegroundReading(val packageName: String?, val changedAt: Long, val checkedAt: Long, val epoch: Long)
+internal data class ForegroundReading(val packageName: String?, val changedAt: Long, val checkedAt: Long, val epoch: Long,
+    val focusedPackage: String? = packageName, val screenBlocked: Boolean = false)
 
 /** The probe is a single writer. Consumers receive immutable, atomically published readings. */
 internal class ForegroundGate(private val maxAgeNs: Long = 2_500_000_000L) {
     @Volatile private var reading = ForegroundReading(null, 0L, 0L, 0L)
 
-    fun update(packageName: String?, now: Long) {
+    fun update(packageName: String?, now: Long) = updateObservation(ForegroundObservation(packageName), now)
+
+    fun updateObservation(observation: ForegroundObservation, now: Long) {
         val old = reading
-        val changed = old.packageName != packageName || now - old.checkedAt > maxAgeNs
-        reading = ForegroundReading(packageName, if (changed) now else old.changedAt, now,
-            if (changed) old.epoch + 1 else old.epoch)
+        val primary = observation.primaryPackage.takeUnless { observation.screenBlocked }
+        val changed = old.packageName != primary || old.screenBlocked != observation.screenBlocked ||
+            now - old.checkedAt > maxAgeNs
+        reading = ForegroundReading(primary, if (changed) now else old.changedAt, now,
+            if (changed) old.epoch + 1 else old.epoch, observation.focusedPackage, observation.screenBlocked)
     }
 
     fun current(now: Long): ForegroundReading {
         val value = reading
         return if (value.checkedAt == 0L || now - value.checkedAt > maxAgeNs)
-            value.copy(packageName = null, epoch = -1L) else value
+            value.copy(packageName = null, focusedPackage = null, epoch = -1L) else value
     }
 }

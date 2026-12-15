@@ -32,7 +32,8 @@ internal data class MonitorSnapshot(
     val bufferSpanMs: Double = 0.0,
     val nextDelayMs: Long = 0,
     val idleSamples: Long = 0,
-    val slowReads: Long = 0
+    val slowReads: Long = 0,
+    val focusedPackage: String? = foregroundPackage
 )
 
 /** Samples in the privileged process, not the React Native event loop. */
@@ -44,12 +45,16 @@ internal class LiveMonitor(
     private val foregroundProbe: (() -> String?)? = null,
     private val foregroundIntervalMs: Long = 750,
     private val adaptive: Boolean = intervalMs == 200L,
-    private val recordingClock: () -> Long = System::nanoTime
+    private val recordingClock: () -> Long = System::nanoTime,
+    private val windowProbe: (() -> ForegroundObservation)? = null
 ) {
+    private val hasForegroundProbe = foregroundProbe != null || windowProbe != null
     private val recorder = RecordingEngine(timerClock = recordingClock, fineDetail=true)
     @Synchronized fun recordingStart(minutes: Int): RecordingSnapshot {
         check(task != null) { "Start FPS monitoring first" }
-        return recorder.start(snapshot.foregroundPackage ?: snapshot.packageName, minutes)
+        val current = snapshot
+        val target = current.packageName.takeUnless { current.automatic && current.foregroundPackage != it }
+        return recorder.start(target, minutes)
     }
     fun recordingStop(): RecordingSnapshot? = recorder.stop()
     fun recordingSnapshot(): RecordingSnapshot? = recorder.snapshot()
@@ -68,12 +73,12 @@ internal class LiveMonitor(
 
     @Synchronized fun startAuto(gamePackages: Set<String>): MonitorSnapshot {
         require(gamePackages.isNotEmpty()) { "No games found. Select an app to add to automatic monitoring." }
-        check(foregroundProbe != null) { "Foreground detection unavailable" }
+        check(hasForegroundProbe) { "Foreground detection unavailable" }
         return startSession(null, gamePackages.toSet())
     }
 
     @Synchronized fun startSystem(): MonitorSnapshot {
-        check(foregroundProbe != null) { "Foreground detection unavailable" }
+        check(hasForegroundProbe) { "Foreground detection unavailable" }
         return startSession(null, emptySet(), true)
     }
 
@@ -88,6 +93,8 @@ internal class LiveMonitor(
         val automatic = autoGames != null
         val gate = ForegroundGate()
         var foreground: String? = null
+        var focused: String? = null
+        var manualBlocked = false
         var lastEpoch = Long.MIN_VALUE
         var foregroundSince = 0L
         var gameSwitches = 0
@@ -123,13 +130,14 @@ internal class LiveMonitor(
             return values
         }
         snapshot = MonitorSnapshot(if (automatic) "waiting_game" else "searching", packageName, automatic = automatic)
-        if (foregroundProbe != null) {
+        if (hasForegroundProbe) {
             foregroundTask = foregroundExecutor.scheduleWithFixedDelay({
                 val probeStart = System.nanoTime()
-                val found = try { foregroundProbe?.invoke() } catch (_: Exception) { null }
+                val found = try { windowProbe?.invoke() ?: ForegroundObservation(foregroundProbe?.invoke()) }
+                catch (_: Exception) { ForegroundObservation(null) }
                 val now = System.nanoTime()
                 // Slow probes cannot establish a fresh foreground observation.
-                gate.update(if (now - probeStart <= 2_000_000_000L) found else null, now)
+                gate.updateObservation(if (now - probeStart <= 2_000_000_000L) found else ForegroundObservation(null), now)
             }, 0, foregroundIntervalMs, TimeUnit.MILLISECONDS)
         }
         fun publishCurrent(state: String, error: String? = null) {
@@ -139,17 +147,29 @@ internal class LiveMonitor(
                 (System.nanoTime() - tickStart) / 1_000_000, recoveryReads>0) else intervalMs
             publish(token, tracker, selectedPackage, layer, state, error, bufferFrames, maxReadMs,
                 automatic, foreground, gameSwitches, lastRenderingLayer, readCount,
-                if (readCount == 0L) 0.0 else totalReadMs / readCount, bufferSpanMs, nextDelay, slowReads)
+                if (readCount == 0L) 0.0 else totalReadMs / readCount, bufferSpanMs, nextDelay, slowReads, focused)
         }
         lateinit var sample: Runnable
         sample = Runnable {
             tickStart = System.nanoTime()
             overlapBefore = tracker.overlapLosses
             try {
-                if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
+                val reading = gate.current(System.nanoTime())
+                foreground = reading.packageName
+                focused = reading.focusedPackage
+                if (!automatic && reading.screenBlocked) {
+                    if (!manualBlocked) {
+                        tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
+                        layer = null; latest = 0L; stale = 0; manualBlocked = true
+                    }
+                    publishCurrent("paused")
+                    return@Runnable
+                }
+                if (!automatic && manualBlocked) {
+                    manualBlocked = false
+                    foregroundSince = reading.changedAt
+                }
                 if (automatic) {
-                    val reading = gate.current(System.nanoTime())
-                    foreground = reading.packageName
                     foregroundSince = reading.changedAt
                     val eligible = foreground?.takeIf { systemWide || it in autoGames.orEmpty() }
                     if (reading.epoch != lastEpoch || (eligible != null && eligible != selectedPackage)) {
@@ -229,8 +249,10 @@ internal class LiveMonitor(
                         publishCurrent("unavailable",error.message?:"Sampling failed")
                         return@Runnable
                     }
+                    val latestReading = gate.current(System.nanoTime())
+                    foreground = latestReading.packageName
+                    focused = latestReading.focusedPackage
                     if (automatic) {
-                        val latestReading = gate.current(System.nanoTime())
                         if (latestReading.epoch != lastEpoch || latestReading.packageName != pkg) {
                             tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
                             layer = null
@@ -239,10 +261,15 @@ internal class LiveMonitor(
                             return@Runnable
                         }
                     }
-                    if (!automatic && foregroundProbe != null) foreground = gate.current(System.nanoTime()).packageName
+                    if (!automatic && latestReading.screenBlocked) {
+                        tracker.resetLayer(); if(token==generation)recorder.breakTimeline()
+                        layer = null; latest = 0L; stale = 0; manualBlocked = true
+                        publishCurrent("paused")
+                        return@Runnable
+                    }
                     if (token != generation) return@Runnable
                     // A newly foregrounded app may still expose old frames. Do not bridge its inactive history.
-                    val eligibleTimes = if (systemWide) times.filter { it >= foregroundSince } else times
+                    val eligibleTimes = if (systemWide || (!automatic && foregroundSince > 0L)) times.filter { it >= foregroundSince } else times
                     tracker.accept(eligibleTimes, if (recorder.active) { from, to ->
                         if (token == generation) recorder.accept(pkg, from, to)
                     } else null)
@@ -314,7 +341,7 @@ internal class LiveMonitor(
         foregroundExecutor.shutdownNow()
     }
 
-    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String?, layer: String?, state: String, error: String? = null, bufferFrames: Int = 0, maxReadMs: Long = 0, automatic: Boolean = false, foreground: String? = null, gameSwitches: Int = 0, lastRenderingLayer: String? = null, readCount: Long = 0, meanReadMs: Double = 0.0, bufferSpanMs: Double = 0.0, nextDelayMs: Long = 0, slowReads: Long = 0) {
+    @Synchronized private fun publish(token: Long, tracker: FrameTracker, pkg: String?, layer: String?, state: String, error: String? = null, bufferFrames: Int = 0, maxReadMs: Long = 0, automatic: Boolean = false, foreground: String? = null, gameSwitches: Int = 0, lastRenderingLayer: String? = null, readCount: Long = 0, meanReadMs: Double = 0.0, bufferSpanMs: Double = 0.0, nextDelayMs: Long = 0, slowReads: Long = 0, focused: String? = foreground) {
         if (token != generation) return
         snapshot = MonitorSnapshot(
             state, pkg, layer,
@@ -323,7 +350,7 @@ internal class LiveMonitor(
             tracker.frames, tracker.gaps, tracker.graph, error,
             tracker.overlapLosses, tracker.layerChanges, bufferFrames, maxReadMs,
             (System.nanoTime() - startedNs) / 1_000_000, tracker.observedMs, automatic, foreground, gameSwitches, lastRenderingLayer, System.nanoTime(),
-            readCount, meanReadMs, bufferSpanMs, nextDelayMs, tracker.idleSamples, slowReads
+            readCount, meanReadMs, bufferSpanMs, nextDelayMs, tracker.idleSamples, slowReads, focused
         )
     }
 }

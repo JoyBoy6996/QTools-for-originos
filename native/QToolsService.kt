@@ -15,7 +15,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("cliReads",cliReads.get())
     @Volatile private var cpuStartMs = 0L
     @Volatile private var cpuEndMs: Long? = null
-    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, foregroundProbe = ::foregroundPackage, foregroundIntervalMs = PerformanceCadence.FOREGROUND_MS, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
+    private val monitor = LiveMonitor(::findLayers, ::presentationTimes, windowProbe = ::foregroundObservation, foregroundIntervalMs = PerformanceCadence.FOREGROUND_MS, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
     override fun startMonitoring(packageName: String): String {
         require(PACKAGE_NAME.matches(packageName)) { "Enter a valid game package name." }
         val started = monitor.start(packageName)
@@ -38,20 +38,18 @@ class QToolsService : IQToolsService.Stub() {
         return started.asJson()
     }
 
-    private fun foregroundPackage(): String? {
+    private fun foregroundObservation(): ForegroundObservation {
         val start=android.os.SystemClock.elapsedRealtime()
         val raw=activityBinder.read(arrayOf("activities"),PerformanceDumpPolicy::foreground)
             ?:run{
                 if(Thread.currentThread().isInterrupted)throw InterruptedException()
                 // A slow failed direct probe must not be followed by another long
                 // probe in the same freshness window. Retry CLI next scheduled cycle.
-                if(android.os.SystemClock.elapsedRealtime()-start>PerformanceCadence.FOREGROUND_FALLBACK_BUDGET_MS)return null
+                if(android.os.SystemClock.elapsedRealtime()-start>PerformanceCadence.FOREGROUND_FALLBACK_BUDGET_MS)return ForegroundObservation(null)
                 cliReads.incrementAndGet()
-                foregroundRunner.select(listOf("/system/bin/dumpsys","-t","1","activity","activities")){line->
-                    line.takeIf{it.contains("ResumedActivity")}
-                }
+                foregroundRunner.select(listOf("/system/bin/dumpsys","-t","1","activity","activities"), ForegroundParser::retainedLine)
             }
-        return ForegroundParser.packageName(raw)
+        return if (PerformanceDumpPolicy.foreground(raw)) ForegroundParser.observation(raw) else ForegroundObservation(null)
     }
 
     override fun recordingStart(minutes: Int): String = monitor.recordingStart(minutes).asJson().toString()
@@ -152,6 +150,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("observedMs", observedMs)
         .put("automatic", automatic)
         .put("foregroundPackage", foregroundPackage ?: JSONObject.NULL)
+        .put("focusedPackage", focusedPackage ?: JSONObject.NULL)
         .put("gameSwitches", gameSwitches)
         .put("lastRenderingLayer", lastRenderingLayer ?: JSONObject.NULL)
         .put("sampledAtNs", sampledAtNs)
