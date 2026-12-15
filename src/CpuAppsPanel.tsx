@@ -12,7 +12,7 @@ const CpuAppRow=React.memo(function CpuAppRow({app}:{app:CpuApp}){
  return <View style={{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:5}}>
   <GameIcon pkg={app.packageName} label={app.label} size={34}/>
   <View style={{flex:1,gap:5}}>
-   <Copy numberOfLines={1} style={{fontWeight:'500'}}>{app.label}</Copy>
+   <Copy style={{fontWeight:'500'}}>{app.label}</Copy>
    <View style={{height:4,borderRadius:4,backgroundColor:p.raised}}><View style={{height:4,borderRadius:4,backgroundColor:p.accent,width:(app.percent+'%') as `${number}%`}}/></View>
   </View>
   <Copy style={{fontVariant:['tabular-nums'],fontWeight:'600'}}>{cpuAppPercent(app.percent)}</Copy>
@@ -39,7 +39,7 @@ export function CpuAppsPanel(){
    epoch++;active=next;loop.setActive(active);
    if(!active){native.release();setSample(null);setError('');setLimit(10);}
   });
-  return()=>{live=false;epoch++;loop.dispose();sub.remove();native.release();};
+  return()=>{live=false;epoch++;loop.dispose();sub.remove();native.release();setSample(null);};
  },[attempt]));
  const rows=sample?.rows??[],shown=cpuAppPage(rows,limit);
  return <>

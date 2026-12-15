@@ -20,6 +20,7 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
     private val worker=Executors.newSingleThreadExecutor()
     private val busy=AtomicBoolean(false)
     private val generation=AtomicInteger()
+    private val releaseQueued=AtomicBoolean(false)
     private val access=ToolsAccess(react,CpuAppsService::class.java,"cpu_apps_v1"){ICpuAppsService.Stub.asInterface(it)}
     @Volatile private var closed=false
     private var apps:List<ApplicationInfo> = emptyList()
@@ -33,6 +34,7 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
         try{worker.execute{
             try{
                 foreground()
+                check(generation.get()==token){"CPU app reading expired; retry"}
                 check(Process.myUid()/100000==0){"Android owner profile required"}
                 val daemon=DaemonProvider.selected(react)
                 val raw=if(daemon)DaemonClient(react).call("cpu.apps",timeoutOverrideMs=6500)
@@ -76,10 +78,10 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
     }
     @ReactMethod fun release(){
         generation.incrementAndGet()
-        // The in-flight operation releases its own state; do not queue repeated cleanup.
-        if(!busy.compareAndSet(false,true))return
-        try{worker.execute{try{clear();access.disconnect()}finally{busy.set(false)}}}
-        catch(_:Exception){busy.set(false)}
+        // Serial cleanup also covers release racing with the read's finally block.
+        if(closed||!releaseQueued.compareAndSet(false,true))return
+        try{worker.execute{try{clear();access.disconnect()}finally{releaseQueued.set(false)}}}
+        catch(_:Exception){releaseQueued.set(false)}
     }
     override fun invalidate(){closed=true;generation.incrementAndGet();access.close();worker.shutdown();super.invalidate()}
 }
