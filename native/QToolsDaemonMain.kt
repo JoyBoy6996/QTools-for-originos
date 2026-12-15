@@ -64,6 +64,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var fps:QToolsService?=null
     private var hardware:HardwareService?=null
     private val hardwareLane=PerformanceSingleFlight()
+    private val cpuAppsLane=PerformanceSingleFlight()
     private var game:GameModeEngine?=null
     private var frame:FrameEngineController?=null
     private val packageContext=DaemonPackageContext(owner,apk)
@@ -187,6 +188,10 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         service.snapshotBatch(Array(groups.length()){groups.getString(it)})
                     }
                 }
+            }else if(op=="cpu.apps"){
+                synchronized(lock){validate();renewExpiry()}
+                require(request.getJSONObject("args").length()==0)
+                cpuAppsLane.run{validate();CpuAppsEngine.read()}
             }else if(op=="battery.usage"){
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==0)
