@@ -212,8 +212,8 @@ assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPol
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
 console.log('PASS: Alpha 6 provider status, direct OEM activities, recovery compatibility and background-only opacity');
 
-assert.ok(controller.includes('await current.promise')&&controller.includes('providerGeneration.current')&&controller.includes("['Home','GameMode','PrivilegeProvider','RamMonitor'].includes(tab)"));
-assert.ok(controller.includes("tab==='RamMonitor'||tab==='PrivilegeProvider'?null:visiblePolling"));
+assert.ok(controller.includes('await current.promise')&&controller.includes('providerGeneration.current')&&controller.includes("['Home','GameMode','PrivilegeProvider'].includes(tab)"));
+assert.ok(controller.includes("tab==='PrivilegeProvider'?null:visiblePolling"));
 assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
 assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
 assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("onPress:()=>void run(target)"));
@@ -222,8 +222,8 @@ assert.ok(controller.includes('const invalidateProviderStatus=useCallback')&&pro
 assert.ok(!controller.includes('providerGeneration.current++;providerPending.current=false;setProviderStatus(null);\n    providerVisible.current='),'Navigation must not erase verified provider status');
 const ramLoading=read('src/RamMonitorScreen.tsx');
 assert.ok(ramLoading.includes('summaryGeneration=useRef(0)')&&ramLoading.includes('token===summaryGeneration.current')&&ramLoading.includes("summaryError?'Unavailable':'Loading…'"));
-assert.ok(ramLoading.includes('q.providerStatus?.provider??q.connection?.provider')&&gameModeUI.includes('provider?.provider??q.connection?.provider'));
-assert.ok(ramLoading.includes('Checking selected access method…'));
+assert.ok(!ramLoading.includes('q.providerStatus')&&!ramLoading.includes('q.refreshProviderStatus')&&gameModeUI.includes('provider?.provider??q.connection?.provider'));
+assert.ok(ramLoading.includes('Checking Domain…')&&ramLoading.includes('updateReady(true)'));
 assert.ok(read('src/ToolCommon.tsx').includes('uid!==2000&&!checking'));
 assert.ok(read('src/ReportCharts.tsx').includes('tooltipPointAt(s,cursor)')&&read('src/ReportCharts.tsx').includes('gaps are not measured values'));
 assert.ok(read('native/VisualReport.kt').includes('s.unit=="FPS"->true'));
@@ -235,6 +235,10 @@ assert.ok(read('native/QToolsPackage.kt').includes('RamMonitorModule(context)'))
 assert.ok(daemonWire.includes('"ram.processes","ram.boost"')&&daemonMain.includes('"ram.boost"->'));
 assert.ok(ramEngine.includes('listOf("/system/bin/am","kill-all")')&&!ramEngine.includes('force-stop')&&!ramEngine.includes('trim-caches'));
 assert.ok(ramModule.includes('check(consent)')&&ramModule.includes('foreground();idleMonitor()')&&ramModule.includes('DaemonProvider.beginGame()'));
+assert.ok(ramModule.includes('check(DaemonProvider.selected(react))')&&!ramModule.includes('ToolsAccess(')&&ramModule.includes('DaemonClient(react).call("ram.processes")')&&ramModule.includes('DaemonClient(react).call("ram.boost")'));
+assert.ok(daemonMain.includes('ramReadBusy.compareAndSet(false,true)')&&daemonMain.includes('try{RamEngine.processes()}finally{ramReadBusy.set(false)}'));
+assert.ok(daemonClient.includes('"ram.processes"->ramReadPool'));
+assert.ok(ramUI.includes("navigation.navigate('PrivilegeProvider')")&&ramUI.includes('!domainReady||q.running||working!==null'));
 assert.ok(ramUI.includes('memLoop.dispose()')&&ramUI.includes('procLoop.dispose()')&&ramUI.includes('native.quickBoost(true)'));
 assert.ok(ramUI.includes('memLoop.setActive(state===\'active\')')&&ramUI.includes('procLoop.setActive(state===\'active\')'));
 const visiblePollingSource=read('src/VisiblePolling.ts');

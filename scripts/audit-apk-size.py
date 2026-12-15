@@ -14,7 +14,7 @@ REQUIRED_CLASSES = {
     "MainApplication", "MainActivity", "QToolsDaemonMain", "DaemonActivationService",
     "QToolsPackage", "QToolsModule", "QToolsUtilities", "QpeStateProvider",
     "QToolsService", "HardwareService", "PackageService", "ShellService",
-    "GameModeService", "RamMonitorService", "BatteryUsageService", "FrameEngineService",
+    "GameModeService", "RamMonitorModule", "BatteryUsageService", "FrameEngineService",
     "FpsOverlayService", "BatteryMonitorService", "FrameEngineMonitorService",
     "FrameEngineBootReceiver", "RefreshRateReceiver", "ToolInstallReceiver",
     "FileManagerActivity", "DomainFileProvider", "ApkEditorModule", "ApkSetModule",

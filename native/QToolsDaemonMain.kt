@@ -65,6 +65,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var hardware:HardwareService?=null
     private val hardwareLane=PerformanceSingleFlight()
     private val cpuAppsLane=PerformanceSingleFlight()
+    private val ramReadBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private var game:GameModeEngine?=null
     private var frame:FrameEngineController?=null
     private val packageContext=DaemonPackageContext(owner,apk)
@@ -188,6 +189,14 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         service.snapshotBatch(Array(groups.length()){groups.getString(it)})
                     }
                 }
+            }else if(op=="ram.processes"){
+                synchronized(lock){
+                    validate();require(request.getJSONObject("args").length()==0)
+                    check(!monitoring){"Stop FPS monitoring before sampling processes"}
+                    check(ramReadBusy.compareAndSet(false,true)){"RAM process scan already in progress"}
+                    try{renewExpiry()}catch(e:Exception){ramReadBusy.set(false);throw e}
+                }
+                try{RamEngine.processes()}finally{ramReadBusy.set(false)}
             }else if(op=="cpu.apps"){
                 synchronized(lock){validate();renewExpiry()}
                 require(request.getJSONObject("args").length()==0)
@@ -220,6 +229,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun game()=game?:GameModeEngine(0).also{game=it}
     private fun start(action:()->String):String {
         check(!monitoring){"Stop the active monitor first"}
+        check(!ramReadBusy.get()){"RAM process scan in progress; retry monitoring"}
         val userCheck=DumpRunner(2000,4096)
         try{check(userCheck.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}finally{userCheck.close()}
         monitoring=true;monitorId=java.util.UUID.randomUUID().toString();renewMonitor()
@@ -293,8 +303,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             "Accepted"
         }
         "package.dbCommit"->{val service=packageService();val upload=databaseUpload?:error("No database upload");databaseUpload=null;service.loadRawDatabase(upload.finish(),upload.revision)}
-        "ram.processes"->{check(!monitoring){"Stop FPS monitoring before sampling processes"};require(a.length()==0);RamEngine.processes()}
-        "ram.boost"->{check(!monitoring){"Stop FPS monitoring before Quick Boost"};require(a.length()==0);RamEngine.boost()}
+        "ram.boost"->{check(!monitoring){"Stop FPS monitoring before Quick Boost"};check(!ramReadBusy.get()){"RAM process scan in progress; retry Quick Boost"};require(a.length()==0);RamEngine.boost()}
         "network.grant","network.assist"->network(op)
         else->error("Unsupported operation")
     }

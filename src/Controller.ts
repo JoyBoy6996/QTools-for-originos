@@ -202,8 +202,8 @@ function useController() {
     return()=>{sub.remove();providerGeneration.current++;};
   },[invalidateProviderStatus]);
   useEffect(()=>{
-    if(!['Home','GameMode','PrivilegeProvider','RamMonitor'].includes(tab))return;
-    const loop=tab==='RamMonitor'||tab==='PrivilegeProvider'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
+    if(!['Home','GameMode','PrivilegeProvider'].includes(tab))return;
+    const loop=tab==='PrivilegeProvider'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
     if(!loop)void refreshProviderStatus();
     const sub=AppState.addEventListener('change',s=>{
       loop?.setActive(s==='active');

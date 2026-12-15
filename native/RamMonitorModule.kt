@@ -20,7 +20,6 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     private val worker=Executors.newSingleThreadExecutor()
     private val busy=AtomicBoolean(false)
     private val releaseQueued=AtomicBoolean(false)
-    private val access=ToolsAccess(react,RamMonitorService::class.java,"ram_monitor_v1"){IRamMonitorService.Stub.asInterface(it)}
     @Volatile private var closed=false
     private var appsAt:Long?=null
     private var apps:Map<String,ApplicationInfo> = emptyMap()
@@ -51,11 +50,12 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
             try{
                 foreground()
                 check(Process.myUid()/100000==0){"Android owner profile required"}
+                check(DaemonProvider.selected(react)){"Select and start Domain in Access to use RAM Monitor"}
                 DaemonProvider.checkMonitorStart(react)
                 idleMonitor()
                 value=work()
             }catch(e:Exception){failure=e}
-            finally{try{access.idleAfter()}finally{DaemonProvider.endGame();busy.set(false)}}
+            finally{DaemonProvider.endGame();busy.set(false)}
             if(failure!=null)p.reject("RAM_MONITOR",failure)else p.resolve(value)
         }}catch(e:Exception){DaemonProvider.endGame();busy.set(false);p.reject("RAM_MONITOR",e)}
     }
@@ -94,17 +94,14 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
         return data.toString()
     }
     @ReactMethod fun processes(p:Promise)=submit(p){
-        val raw=if(DaemonProvider.selected(react))DaemonClient(react).call("ram.processes")
-            else access.get().processes()
-        decorate(raw)
+        decorate(DaemonClient(react).call("ram.processes"))
     }
     @ReactMethod fun quickBoost(consent:Boolean,p:Promise)=submit(p){
         check(consent){"Quick Boost requires explicit consent"}
-        val daemon=DaemonProvider.selected(react)
-        val service=if(daemon)null else access.get()
         foreground();idleMonitor()
+        check(DaemonProvider.selected(react)){"Select Domain in Access before Quick Boost"}
         val before=memory().getLong("availableBytes")
-        val accepted=if(daemon)DaemonClient(react).call("ram.boost")else checkNotNull(service).boost()
+        val accepted=DaemonClient(react).call("ram.boost")
         check(accepted=="Accepted"){"Unexpected Quick Boost response; refresh to review outcome"}
         Thread.sleep(750)
         val after=memory().getLong("availableBytes")
@@ -119,7 +116,6 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     }
     override fun invalidate(){
         closed=true
-        access.close()
         // Finish the one already-dispatched bounded request so the provider gate is released.
         worker.shutdown()
         super.invalidate()
