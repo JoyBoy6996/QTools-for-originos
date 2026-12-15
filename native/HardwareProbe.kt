@@ -293,6 +293,12 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
         r.put("batteryMa",batteryCurrent,listOf("$base/current_now"))
         r.put("batteryPowerW",if(batteryVoltage!=null&&batteryCurrent!=null)batteryVoltage*batteryCurrent/1000 else null,listOf("$base/voltage_now","$base/current_now"),label="$source · same-supply voltage × current")
         r.put("batteryCurrentAverageMa",n("$base/current_avg",1000.0,-30000.0,30000.0),listOf("$base/current_avg"))
-        r.put("batteryStatus",read("$base/status")?.takeIf { it in setOf("Charging","Discharging","Full","Not charging","Unknown") },listOf("$base/status"))
+        val batteryStatus=read("$base/status")?.takeIf { it in setOf("Charging","Discharging","Full","Not charging","Unknown") }
+        r.put("batteryStatus",batteryStatus,listOf("$base/status"))
+        // Capacity used by hourly drain must be from the same system battery as current_now,
+        // even when the health pair above was found on a different cell. Reuse the static cache.
+        val baseFull=n("$base/charge_full",1000.0,1.0,100000.0,true)
+        r.put("batteryDrainRatePctH",HourlyDrain.rate(batteryCurrent,baseFull,batteryStatus),
+            listOf("$base/current_now","$base/charge_full"),label="$source · same-supply current / full capacity")
     }
 }

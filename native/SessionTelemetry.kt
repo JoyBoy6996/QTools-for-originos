@@ -27,6 +27,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     private var dropped=0L
     private val lastQueued=mutableMapOf<String,Long>()
     private var previousPower:Pair<Long,Double>?=null
+    private val hourlyDrain=HourlyDrain()
     private var metadata=JSONObject()
     private var events=JSONArray()
     private var lastApp=""
@@ -37,7 +38,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     @Synchronized fun begin(recordId:String,startMs:Long,meta:JSONObject){
         if(id==recordId)return
         id=recordId;start=startMs;watermark=0;active=true;width=500
-        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();energy=0.0;chargingEnergy=0.0;dischargeTime=0;powerTime=0;failures=0;dropped=0;previousPower=null
+        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();energy=0.0;chargingEnergy=0.0;dischargeTime=0;powerTime=0;failures=0;dropped=0;previousPower=null;hourlyDrain.reset()
         metadata=JSONObject(meta.toString());events=JSONArray();lastApp="";rxTotal=0.0;txTotal=0.0;rxPairs=0;txPairs=0
     }
     @Synchronized fun updateMetadata(recordId:String,meta:JSONObject){if(id==recordId&&active)for(k in meta.keys())metadata.put(k,meta.get(k))}
@@ -60,7 +61,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
                 provenance[key]=source.take(100);lastQueued[key]=sampled
             }
         }
-        for(key in listOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","batteryPercent","batteryC","batteryMa","batteryVoltage","batteryPowerW","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")){
+        for(key in listOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","batteryPercent","batteryC","batteryMa","batteryVoltage","batteryPowerW","batteryDrainRatePctH","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")){
             add(key,values.optDouble(key,Double.NaN).takeIf { it.isFinite() },sources.optString(key,"Unknown"))
         }
         val cores=values.optJSONArray("cores")
@@ -112,6 +113,10 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     private fun accept(s:Sample){
         coarsen(s.at)
         for((key,value) in s.values){
+            if(key=="batteryDrainRatePctH"){
+                hourlyDrain.add(s.at,value,if(recordingCadence)PerformanceCadence.POWER_MAX_GAP_MS else 2500L)
+                continue
+            }
             if(key !in tracks&&tracks.size>=120)continue
             val t=tracks.getOrPut(key){Track()}
             if(s.at<=t.lastAt)continue
@@ -145,7 +150,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     @Synchronized fun releaseSaved(recordId:String){
         if(id!=recordId||active)return
         tracks.clear();pending.clear();clusters.clear();lastQueued.clear()
-        metadata=JSONObject();events=JSONArray();previousPower=null;id=""
+        metadata=JSONObject();events=JSONArray();previousPower=null;hourlyDrain.reset();id=""
     }
     @Synchronized fun snapshot(recordId:String):JSONObject?{
         if(id!=recordId)return null
@@ -165,5 +170,6 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
             .put("energyWh",if(dischargeTime>0)energy else JSONObject.NULL).put("chargingWh",if(powerTime>0)chargingEnergy else JSONObject.NULL)
             .put("dischargeMs",dischargeTime).put("powerCoverageMs",powerTime)
             .put("averageDischargeW",if(dischargeTime>0)energy*3600000/dischargeTime else JSONObject.NULL)
+            .put("hourlyDrainPct",hourlyDrain.estimate(watermark)?:JSONObject.NULL).put("hourlyDrainCoverageMs",hourlyDrain.coveredMs)
     }
 }

@@ -124,6 +124,12 @@ internal object VisualReport {
                 Metric("5% LOW",fmt(value(stats,"low5")),"FPS"),Metric("AVG",fmt(value(series.optJSONObject("cpuTemperature"),"avg")),"CPU °C"),
                 Metric("MAX",fmt(value(series.optJSONObject("batteryC"),"max")),"Battery °C"),Metric("AVG",fmt(value(telemetry,"averageDischargeW"),2),"Discharge W"))
         }
+        private fun hourlyDrain():Double{
+            val elapsed=value(item,"recordingElapsedMs")
+            val covered=value(telemetry,"hourlyDrainCoverageMs")
+            val rate=value(telemetry,"hourlyDrainPct")
+            return if(elapsed.isFinite()&&elapsed>0&&covered.isFinite()&&covered>0&&covered<=elapsed&&covered/elapsed>=.8&&rate.isFinite()&&rate>=0)rate else Double.NaN
+        }
         fun summary():Summary{
             val avg=value(item,"average").takeIf{it.isFinite()&&it>0}
             val low=value(stats,"low5").takeIf{it.isFinite()}
@@ -146,7 +152,7 @@ internal object VisualReport {
             val unit=if(sampled!=null)"1s FPS"else if(item.optString("minimumKind")=="interval")"Interval FPS"else "FPS"
             return Summary(title,parts.joinToString(" "),fmt(avg?:Double.NaN),avg!=null,avg!=null&&low!=null&&low<avg*.8,
                 listOf(Metric("Max",fmt(value(sampled?:item,"maximum")),unit),Metric("Min",fmt(value(sampled?:item,"minimum")),unit),Metric("5% low",fmt(low?:Double.NaN),"FPS"),Metric("Jitter",fmt(value(sampled?:stats,"jitter")),if(sampled!=null)"1s FPS %"else "Interval %")),
-                listOf(Metric("CPU avg",fmt(value(cpu,"avg")),"°C"),Metric("Battery max",fmt(value(series.optJSONObject("batteryC"),"max")),"°C"),Metric("Avg discharge",fmt(value(telemetry,"averageDischargeW"),2),"W")))
+                listOf(Metric("CPU avg",fmt(value(cpu,"avg")),"°C"),Metric("Battery max",fmt(value(series.optJSONObject("batteryC"),"max")),"°C"),Metric("Avg discharge",fmt(value(telemetry,"averageDischargeW"),2),"W"),Metric("Est. hourly drain",fmt(hourlyDrain()),"%/h")))
         }
         fun warnings():List<String>{
             val out=mutableListOf<String>()

@@ -66,6 +66,9 @@ class HardwareProbeTest {
         assertEquals(98.0,v.getDouble("batteryHealthPercent"),0.001)
         assertEquals("bms",v.getString("batterySupply"))
         assertEquals(-1.3475,v.getDouble("batteryPowerW"),0.0001)
+        assertEquals(350.0/3430*100,v.getDouble("batteryDrainRatePctH"),0.001)
+        f.data.remove("$base/charge_full")
+        assertTrue(HardwareProbe({1000L},"Fixture",f).collect("battery").getJSONObject("values").isNull("batteryDrainRatePctH"))
         assertTrue(v.isNull("batteryCycles"))
         assertEquals("Permission denied",result.getJSONObject("status").getString("batteryCycles"))
     }
