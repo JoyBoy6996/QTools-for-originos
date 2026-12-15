@@ -21,7 +21,70 @@ internal object ForegroundParser {
         for(i in prefixes.indices)if(seen[i])return matches[i].singleOrNull()
         return null
     }
+    private val taskHeader = Regex("""^\s*\*?\s*Task\{[^}]*?#(\d+)\b[^}]*\}""")
+    private val taskId = Regex("""\bt(\d+)\b""")
+    private val history = Regex("""^\s*\*?\s*Hist #\d+:""")
+    private val mode = Regex("""\b(?:mode|windowingMode)=([a-zA-Z0-9_-]+)""")
+    private val visible = Regex("""\b(?:visible|isVisible)=true\b""")
+    private val hidden = Regex("""\b(?:visible|isVisible)=false\b""")
+    private val keyguard = Regex("""\b(?:mKeyguardShowing|mAodShowing)=true\b""")
+    private data class TaskInfo(val mode: String?, val visible: Boolean)
+
+    /** CLI fallback retains the same task/activity evidence as the Binder route. */
+    fun retainedLine(line: String): String? = line.takeIf {
+        taskHeader.containsMatchIn(it) || history.containsMatchIn(it) ||
+            prefixes.any { marker -> marker.containsMatchIn(it) } ||
+            keyguard.containsMatchIn(it) || it.contains("ACTIVITY MANAGER ACTIVITIES", true)
+    }
+
+    /**
+     * Resolve focus separately from the primary rendering target. Only an explicitly
+     * visible fullscreen task is proof that a freeform/PiP window is secondary.
+     * Never select a task from affinity, layer existence, or a stale task list.
+     * Unrecognized OEM formats retain legacy focus behavior; known floating focus
+     * without an unambiguous primary task is unavailable rather than misattributed.
+     */
+    fun observation(dump: String): ForegroundObservation {
+        if (keyguard.containsMatchIn(dump)) return ForegroundObservation(null)
+        val focus = packageName(dump) ?: return ForegroundObservation(null)
+        val tasks = linkedMapOf<String, TaskInfo>()
+        val top = linkedMapOf<String, String>()
+        val resumed = Array(prefixes.size) { linkedSetOf<String>() }
+        var incomplete = false
+        for (line in dump.lineSequence()) {
+            if (line.endsWith("[line clipped]")) { incomplete = true; continue }
+            val task = taskHeader.find(line)
+            if (task != null) {
+                val info = TaskInfo(mode.find(task.value)?.groupValues?.get(1)?.lowercase(),
+                    visible.containsMatchIn(task.value) && !hidden.containsMatchIn(task.value))
+                val id = task.groupValues[1]
+                if (tasks[id] != null && tasks[id] != info) return ForegroundObservation(focus, null)
+                tasks[id] = info
+            }
+            val record = component.find(line)
+            if (record != null) {
+                val id = taskId.find(line.substring(record.range.last + 1).substringBefore('}'))?.groupValues?.get(1)
+                if (id != null) {
+                    if (history.containsMatchIn(line)) top.putIfAbsent(id, record.groupValues[1])
+                    for (i in prefixes.indices) {
+                        if (prefixes[i].containsMatchIn(line) && record.groupValues[1] == focus) resumed[i].add(id)
+                    }
+                }
+            }
+        }
+        val focusedId = resumed.firstOrNull { it.isNotEmpty() }?.singleOrNull()
+        val focusedMode = tasks[focusedId]?.mode
+        if (focusedMode !in setOf("freeform", "pinned", "5", "2")) return ForegroundObservation(focus)
+        if (incomplete) return ForegroundObservation(focus, null)
+        val primary = tasks.filter { (id, info) ->
+            id != focusedId && info.visible && info.mode in setOf("fullscreen", "1")
+        }.keys.mapNotNull { top[it] }.distinct().singleOrNull()
+        return ForegroundObservation(focus, primary)
+    }
+
 }
+
+internal data class ForegroundObservation(val focusedPackage: String?, val primaryPackage: String? = focusedPackage)
 
 internal data class ForegroundReading(val packageName: String?, val changedAt: Long, val checkedAt: Long, val epoch: Long)
 
