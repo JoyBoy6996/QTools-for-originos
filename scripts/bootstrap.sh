@@ -63,6 +63,14 @@ with p.open('a') as out:
 p=Path('android/app/build.gradle')
 s=p.read_text()
 s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"\n    implementation "io.github.reandroid:ARSCLib:1.4.0"\n    implementation "com.github.MuntashirAkon:apksig-android:4.4.0"',1)
+# Explicit size modes permit same-source staged release APK comparisons.
+needle='def enableProguardInReleaseBuilds = false'
+assert s.count(needle)==1, 'React Native release shrinker template changed'
+s=s.replace(needle,'''def qtoolsSizeMode = (project.findProperty("qtoolsSizeMode") ?: "code").toString()
+if (!(qtoolsSizeMode in ["plain", "code"])) {
+    throw new GradleException("Unknown QTools APK size mode: " + qtoolsSizeMode)
+}
+def enableProguardInReleaseBuilds = qtoolsSizeMode != "plain"''',1)
 s=s.replace('android {','android {\n    buildFeatures { aidl true; compose true }',1)
 s=s.replace('apply plugin: "org.jetbrains.kotlin.android"','apply plugin: "org.jetbrains.kotlin.android"\napply plugin: "org.jetbrains.kotlin.plugin.compose"',1)
 assert 'org.jetbrains.kotlin.plugin.compose' in s, 'Kotlin plugin template changed'
@@ -76,7 +84,7 @@ s = s.replace('versionName "1.0"', 'versionName "0.1.70-beta"', 1)
 p.write_text(s)
 rules=Path('android/app/proguard-rules.pro')
 with rules.open('a') as out:
-    out.write('\n-keep class com.qtools.QToolsDaemonMain { public static void main(java.lang.String[]); }\n-keep class com.qtools.DaemonActivationService { public <init>(android.content.Context); }\n')
+    out.write('\n'+Path('../native-res/qtools-size.pro').read_text()+'\n')
 p=Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon').replace(
     '<application',
