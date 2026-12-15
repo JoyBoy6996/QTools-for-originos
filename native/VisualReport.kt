@@ -146,7 +146,7 @@ internal object VisualReport {
             val unit=if(sampled!=null)"1s FPS"else if(item.optString("minimumKind")=="interval")"Interval FPS"else "FPS"
             return Summary(title,parts.joinToString(" "),fmt(avg?:Double.NaN),avg!=null,avg!=null&&low!=null&&low<avg*.8,
                 listOf(Metric("Max",fmt(value(sampled?:item,"maximum")),unit),Metric("Min",fmt(value(sampled?:item,"minimum")),unit),Metric("5% low",fmt(low?:Double.NaN),"FPS"),Metric("Jitter",fmt(value(sampled?:stats,"jitter")),if(sampled!=null)"1s FPS %"else "Interval %")),
-                listOf(Metric("CPU avg",fmt(value(cpu,"avg")),"°C"),Metric("Battery avg",fmt(value(series.optJSONObject("batteryC"),"avg")),"°C"),Metric("Avg discharge",fmt(value(telemetry,"averageDischargeW"),2),"W")))
+                listOf(Metric("CPU avg",fmt(value(cpu,"avg")),"°C"),Metric("Battery max",fmt(value(series.optJSONObject("batteryC"),"max")),"°C"),Metric("Avg discharge",fmt(value(telemetry,"averageDischargeW"),2),"W")))
         }
         fun warnings():List<String>{
             val out=mutableListOf<String>()

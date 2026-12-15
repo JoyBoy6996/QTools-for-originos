@@ -297,5 +297,5 @@ export function sessionSummary(s:ReportSession){
  const result=insight(avg,low,minimum,n(t?.cpuTemperature?.max),coverage);
  const fpsUnit=stats?'1s FPS':s.minimumKind==='interval'?'Interval FPS':'FPS';
  const metric=(label:string,value:unknown,unit:string,d=1)=>({label,value:fmt(value,d),unit});
- return {...result,average:fmt(avg),hasAverage:avg!==null,performance:[metric('Max',stats?stats.maximum:s.maximum,fpsUnit),metric('Min',stats?stats.minimum:s.minimum,fpsUnit),metric('5% low',low,'FPS'),metric('Jitter',stats?stats.jitter:frame?.jitter,stats?'1s FPS %':'Interval %')],thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery avg',t?.batteryC?.avg,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2)]};
+ return {...result,average:fmt(avg),hasAverage:avg!==null,performance:[metric('Max',stats?stats.maximum:s.maximum,fpsUnit),metric('Min',stats?stats.minimum:s.minimum,fpsUnit),metric('5% low',low,'FPS'),metric('Jitter',stats?stats.jitter:frame?.jitter,stats?'1s FPS %':'Interval %')],thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery max',t?.batteryC?.max,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2)]};
 }
