@@ -37,7 +37,8 @@ If a previous test APK has a different signing certificate, export important rep
 
 ## Limitations and safety
 
-- FPS measures observed presentation intervals, not guaranteed game-engine FPS. Unsupported readings are marked unavailable (√−1).
+- FPS measures observed presentation intervals, not guaranteed game-engine FPS. Supported floating-window task evidence keeps the visible fullscreen primary application selected; unrecognized OEM task formats retain legacy focus behavior. Unsupported readings are marked unavailable (√−1).
+- Network rates and recording traffic totals are device-wide. Real-time per-app network counters are not verified and are marked unavailable. See [multi-window tracking validation](docs/v1-multi-window-tracking.md).
 - Game Mode cannot unlock FPS beyond the game itself; supported interventions vary by Android and firmware. Reset may clear overrides created outside QTools.
 - Network Lock opens the OEM interface; changing bands or RAT can affect calls, messages and emergency connectivity. Use the native UI to restore settings.
 - Force Refresh Rate is limited to supported Vivo RMS interfaces. Reset QTools' votes before uninstalling. Higher rates can increase battery consumption.

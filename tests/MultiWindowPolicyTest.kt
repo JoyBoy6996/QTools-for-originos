@@ -90,6 +90,59 @@ class MultiWindowPolicyTest {
         } finally { monitor.close() }
     }
 
+    @Test fun topResumedDisambiguatesMultiResumeAndClippedEvidenceFailsClosed() {
+        val extra = """
+            ResumedActivity: ActivityRecord{abc u0 game.example/.Main t10}
+            ResumedActivity: ActivityRecord{def u0 chat.example/.Chat t11}
+        """.trimIndent()
+        assertEquals(ForegroundObservation("chat.example", "game.example"), ForegroundParser.observation(dump(extra = extra)))
+        val clipped = dump().replace("visible=true mode=fullscreen}", "visible=true mode=fullscreen[line clipped]")
+        val retained = clipped.lineSequence().mapNotNull(ForegroundParser::retainedLine).joinToString("\n")
+        assertNull(ForegroundParser.observation(retained).primaryPackage)
+        val requestedOnly = dump().replace("visible=true mode=fullscreen", "visibleRequested=true mode=fullscreen")
+        assertNull(ForegroundParser.observation(requestedOnly).primaryPackage)
+    }
+
+    @Test fun automaticGameModeRetainsOnlyVerifiedVisibleTarget() {
+        val focus = java.util.concurrent.atomic.AtomicReference(ForegroundObservation("game.example"))
+        val origin = System.nanoTime()
+        val m = LiveMonitor(
+            { pkg -> listOf("SurfaceView-" + pkg) },
+            {
+                val step = 16_666_667L
+                val last = (System.nanoTime()-origin)/step
+                (maxOf(0L,last-60)..last).map { origin + it*step }
+            }, initialDelayMs=0, intervalMs=10, foregroundIntervalMs=10,
+            windowProbe={focus.get()}
+        )
+        fun await(predicate:(MonitorSnapshot)->Boolean):MonitorSnapshot {
+            val deadline=System.nanoTime()+5_000_000_000L
+            while(System.nanoTime()<deadline){
+                val s=m.current()
+                if(predicate(s))return s
+                Thread.sleep(5)
+            }
+            error("Timed out: "+m.current())
+        }
+        try {
+            m.startAuto(setOf("game.example"))
+            val first=await{it.state=="monitoring"&&it.frames>=3}
+            focus.set(ForegroundParser.observation(dump()))
+            val floating=await{it.focusedPackage=="chat.example"&&it.state=="monitoring"&&it.frames>first.frames}
+            assertEquals("game.example",floating.packageName)
+            assertEquals(0,floating.gameSwitches)
+            focus.set(ForegroundParser.observation(dump(gameVisible=false)))
+            val paused=await{it.state=="paused"}
+            assertNull(paused.fps)
+            focus.set(ForegroundObservation(null,screenBlocked=true))
+            assertNull(await{it.state=="paused"&&it.focusedPackage==null}.fps)
+            focus.set(ForegroundObservation("game.example"))
+            val resumed=await{it.state=="monitoring"&&it.frames>paused.frames}
+            assertEquals(0,resumed.gameSwitches)
+            assertEquals("game.example",resumed.packageName)
+        } finally {m.close()}
+    }
+
     @Test fun ambiguousVisibleFullscreenTasksFailClosed() {
         val extra = """
             * Task{xyz #12 type=standard visible=true mode=fullscreen}

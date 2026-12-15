@@ -21,6 +21,7 @@ internal object ForegroundParser {
         for(i in prefixes.indices)if(seen[i])return matches[i].singleOrNull()
         return null
     }
+    private val taskStart = Regex("""^\s*\*?\s*Task\{""")
     private val taskHeader = Regex("""^\s*\*?\s*Task\{[^}]*?#(\d+)\b[^}]*\}""")
     private val taskId = Regex("""\bt(\d+)\b""")
     private val history = Regex("""^\s*\*?\s*Hist #\d+:""")
@@ -32,7 +33,7 @@ internal object ForegroundParser {
 
     /** CLI fallback retains the same task/activity evidence as the Binder route. */
     fun retainedLine(line: String): String? = line.takeIf {
-        taskHeader.containsMatchIn(it) || history.containsMatchIn(it) ||
+        taskStart.containsMatchIn(it) || history.containsMatchIn(it) ||
             prefixes.any { marker -> marker.containsMatchIn(it) } ||
             keyguard.containsMatchIn(it) || it.contains("ACTIVITY MANAGER ACTIVITIES", true)
     }
@@ -46,7 +47,13 @@ internal object ForegroundParser {
      */
     fun observation(dump: String): ForegroundObservation {
         if (keyguard.containsMatchIn(dump)) return ForegroundObservation(null, screenBlocked = true)
-        val focus = packageName(dump) ?: return ForegroundObservation(null)
+        // Prefer an explicit top-resumed record in multi-resume dumps. The
+        // legacy packageName API retains its historical precedence for callers
+        // that do not request window evidence.
+        val topResumed = dump.lineSequence().filter { prefixes[1].containsMatchIn(it) }.toList()
+        val focus = (if (topResumed.isNotEmpty())
+            topResumed.map { component.find(it)?.groupValues?.get(1) }.distinct().singleOrNull()
+            else packageName(dump)) ?: return ForegroundObservation(null)
         val tasks = linkedMapOf<String, TaskInfo>()
         val top = linkedMapOf<String, String>()
         val resumed = Array(prefixes.size) { linkedSetOf<String>() }
@@ -72,10 +79,11 @@ internal object ForegroundParser {
                 }
             }
         }
-        val focusedId = resumed.firstOrNull { it.isNotEmpty() }?.singleOrNull()
+        if (incomplete) return ForegroundObservation(focus, null)
+        val focusedId = (if (topResumed.isNotEmpty()) resumed[1]
+            else resumed.firstOrNull { it.isNotEmpty() })?.singleOrNull()
         val focusedMode = tasks[focusedId]?.mode
         if (focusedMode !in setOf("freeform", "pinned", "5", "2")) return ForegroundObservation(focus)
-        if (incomplete) return ForegroundObservation(focus, null)
         val primary = tasks.filter { (id, info) ->
             id != focusedId && info.visible && info.mode in setOf("fullscreen", "1")
         }.keys.mapNotNull { top[it] }.distinct().singleOrNull()
