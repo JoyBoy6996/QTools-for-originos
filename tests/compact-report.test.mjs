@@ -47,10 +47,11 @@ assert.equal(reportColor('#83B9F5',false,'#000000'),'#83B9F5');
 console.log('PASS: compact summary, ordered graphs, legacy omission, cluster colors, real spikes, signed power, dual-axis toggles, warning, comparison and theme');
 
 const redesigned=sessionSummary({...s,average:116.1,observedMs:9500,sampleStatistics:{count:9,minimum:55.1,maximum:120.3,jitter:6.7},frameStatistics:{low5:69.6},points:[{ms:500,fps:15}],telemetry:{...s.telemetry,hourlyDrainPct:18,hourlyDrainCoverageMs:9000,series:{...s.telemetry.series,cpuTemperature:t(62.2,50,78),batteryC:t(38.7,35,40)}}});
-assert.equal(redesigned.title,'Near 120 FPS');
+assert.equal(redesigned.title,'Needs optimization');
 assert.equal(redesigned.description,'Lowest plotted FPS: 15.0. CPU peaked at 78.0°C.');
 assert.equal(redesigned.lowWarning,true);
-assert.equal(redesigned.performance[1].value,'55.1');
+assert.equal(redesigned.performance[0].value,'55.1');
+assert.equal(redesigned.performance[1].value,'120.3');
 assert.deepEqual(redesigned.thermal[1],{label:'Battery max',value:'40.0',unit:'°C'});
 assert.equal(redesigned.thermal[0].value,'62.2');
 assert.equal(redesigned.thermal[2].value,'3.74');
@@ -64,3 +65,48 @@ assert.equal(sessionSummary({...legacy,average:null}).title,'FPS unavailable');
 assert.equal(sessionSummary({...legacy,observedMs:100}).description.includes('Limited FPS coverage'),true);
 assert.equal(sessionSummary(legacy).thermal[0].value,'-');
 console.log('PASS: redesigned session insights, sampled metrics, battery maximum and missing data');
+
+
+// Cap inference and threshold grading use valid sampled FPS, not interval spikes or display Hz.
+const {inferFpsCap,fpsColorThresholds,averageCpuFrequency}=await import('../src/ReportModel.ts');
+const sampled=(max,average=118.6,low5=112.4,jitter=2.1)=>({...s,average,observedMs:9500,
+ sampleStatistics:{count:9,minimum:80,maximum:max,jitter},frameStatistics:{low5,jitter:9}});
+for(const [max,cap] of [[28,30],[31.8,30],[45.9,45],[58,60],[61.7,60],[88,90],[92,90],[117,120],[123,120],[141,144],[147,144]]){
+ assert.equal(inferFpsCap(sampled(max)),cap);
+}
+for(const max of [0,NaN,Infinity,27.9,33,50,75,92.1,116.9,123.1,148])assert.equal(inferFpsCap(sampled(max)),null);
+assert.equal(inferFpsCap({...s,maximum:120,telemetry:{...s.telemetry,series:{...s.telemetry.series,dashboardDisplayHz:t(120)}}}),null);
+assert.equal(inferFpsCap({...sampled(120),sampleStatistics:{count:0,maximum:120}}),null);
+assert.equal(inferFpsCap({...sampled(120),apps:['game','chat']}),null);
+assert.equal(inferFpsCap({...sampled(120),appStats:[{packageName:'game',frames:100},{packageName:'chat',frames:10}]}),null);
+for(const [cap,a,b,l,m] of [[30,29,27,27,25],[45,43,41,41,37],[60,58,55,55,50],[90,87,82,82,75],[120,117,110,110,100],[144,140,132,132,120]]){
+ assert.deepEqual(fpsColorThresholds(cap),{avgGreen:a,avgOrange:b,lowGreen:l,lowOrange:m});
+ for(const [avg,low,jitter,expected] of [
+  [a,l,2.99,['green','green','green']],
+  [a-.01,l-.01,3,['orange','orange','orange']],
+  [b,m,5,['orange','orange','orange']],
+  [b-.01,m-.01,5.01,['red','red','red']],
+  [a,m-.01,3,['green','red','orange']]
+ ])assert.deepEqual(sessionSummary(sampled(cap,avg,low,jitter)).circles.map(x=>x.status),expected);
+}
+assert.equal(sessionSummary(sampled(120)).title,'Excellent stability');
+assert.equal(sessionSummary(sampled(120,114,105,4)).title,'Good performance');
+assert.equal(sessionSummary(sampled(120,118,112,6)).title,'Needs optimization');
+assert.equal(sessionSummary({...sampled(120),observedMs:500}).status,'neutral');
+const unknown=sessionSummary(sampled(105,100,90,4));
+assert.deepEqual(unknown.circles.map(x=>x.status),['neutral','neutral','orange']);
+assert.equal(unknown.status,'neutral');
+const missing=sessionSummary({...sampled(120),average:null,frameStatistics:{},sampleStatistics:{count:1,maximum:120}});
+assert.deepEqual(missing.circles.map(x=>[x.value,x.status]),[['-','neutral'],['-','neutral'],['-','neutral']]);
+assert.equal(sessionSummary({...sampled(120),sampleStatistics:{count:1,maximum:120},frameStatistics:{low5:110,jitter:2}}).circles[2].unit,'Frame interval jitter');
+assert.equal(sessionSummary(sampled(120)).circles[2].unit,'1s FPS jitter');
+assert.equal(sessionSummary(sampled(120)).circles[2].value,'2.1%');
+assert.equal(sessionSummary(sampled(120)).performance[2].value,'54.0');
+assert.equal(averageCpuFrequency(s),1400);
+assert.equal(averageCpuFrequency(legacy),null);
+const freqOnly={...s,telemetry:{...s.telemetry,series:{core0MHz:{...t(1000),count:2},core1MHz:{...t(2000),count:6},core2MHz:{...t(3000),count:0},core3MHz:t(-1),core4MHz:t(NaN),core0Limit:t(4000)}}};
+assert.equal(averageCpuFrequency(freqOnly),1750);
+assert.equal(sessionSummary(freqOnly).performance[3].value,'1750');
+assert.equal(sessionSummary(freqOnly).performance[2].value,'-');
+assert.equal(sessionSummary(legacy).performance[3].value,'-');
+console.log('PASS: inferred cap, floor thresholds, boundary colors, unknown/mixed/legacy data, jitter source and CPU averages');

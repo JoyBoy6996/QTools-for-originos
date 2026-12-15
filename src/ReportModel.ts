@@ -291,16 +291,72 @@ export function hourlyDrain(s:ReportSession):number|null{
  const t=s.telemetry,d=s.recordingElapsedMs,v=t?.hourlyDrainPct,c=t?.hourlyDrainCoverageMs;
  return finite(d)&&d>0&&finite(c)&&c>0&&c<=d&&c/d>=.8&&finite(v)&&v>=0?v:null;
 }
+export type SummaryStatus='green'|'orange'|'red'|'neutral';
+export type SummaryCircle={label:string;value:string;unit:string;status:SummaryStatus};
+const fpsCaps=[30,45,60,90,120,144] as const;
+
+/** Infer a standard cap from the maximum valid one-second FPS sample only.
+ * A recorded maximum is evidence, not proof of the configured game limit. */
+export function inferFpsCap(s:ReportSession):number|null{
+ const stats=s.sampleStatistics,maximum=stats?.maximum;
+ if(!stats||!Number.isInteger(stats.count)||stats.count<1||!finite(maximum)||maximum<=0)return null;
+ // Full-session sample stats can mix applications; do not assign a game cap to them.
+ const measured=new Set((s.appStats??[]).filter(a=>finite(a.frames)&&a.frames>0&&typeof a.packageName==='string'&&a.packageName.length>0).map(a=>a.packageName));
+ if(measured.size>1||new Set((s.apps??[]).filter(a=>typeof a==='string'&&a.length>0)).size>1)return null;
+ const match=fpsCaps.find(cap=>Math.abs(maximum-cap)<=(cap>=120?3:2));
+ return match??null;
+}
+
+/** Scale the approved 120 FPS thresholds, rounding each down to a whole FPS. */
+export function fpsColorThresholds(cap:number){
+ return {avgGreen:Math.floor(cap*117/120),avgOrange:Math.floor(cap*110/120),
+  lowGreen:Math.floor(cap*110/120),lowOrange:Math.floor(cap*100/120)};
+}
+function fpsStatus(value:number|null,green:number,orange:number):SummaryStatus{
+ return value===null?'neutral':value>=green?'green':value>=orange?'orange':'red';
+}
+function jitterStatus(value:number|null):SummaryStatus{
+ return value===null?'neutral':value<3?'green':value<=5?'orange':'red';
+}
+
+/** Sample-count-weighted mean of recorded online-core frequency readings.
+ * Not a peak, policy limit, or an imputed frequency for unobserved cores. */
+export function averageCpuFrequency(s:ReportSession):number|null{
+ let count=0,sum=0;
+ for(const [key,t] of Object.entries(s.telemetry?.series??{})){
+  if(!/^core\d+MHz$/.test(key)||!finite(t?.avg)||t.avg<=0||!Number.isSafeInteger(t.count)||t.count<=0)continue;
+  count+=t.count;sum+=t.avg*t.count;
+ }
+ return count>0&&finite(sum)&&finite(count)?sum/count:null;
+}
+
 export function sessionSummary(s:ReportSession){
  const n=(v:unknown)=>finite(v)?v:null;
- const avg=finite(s.average)&&s.average>0?s.average:null;
- const stats=s.sampleStatistics,frame=s.frameStatistics,t=s.telemetry?.series;
- const low=n(frame?.low5);
+ const positive=(v:unknown)=>finite(v)&&v>0?v:null;
+ const nonnegative=(v:unknown)=>finite(v)&&v>=0?v:null;
+ const avg=positive(s.average),stats=s.sampleStatistics,frame=s.frameStatistics,t=s.telemetry?.series;
+ const low=positive(frame?.low5);
+ const sampleJitter=stats&&Number.isInteger(stats.count)&&stats.count>=2?nonnegative(stats.jitter):null;
+ const jitter=sampleJitter??nonnegative(frame?.jitter);
+ const cap=inferFpsCap(s),limits=cap===null?null:fpsColorThresholds(cap);
+ const circles:SummaryCircle[]=[
+  {label:'Avg FPS',value:fmt(avg),unit:'FPS',status:limits?fpsStatus(avg,limits.avgGreen,limits.avgOrange):'neutral'},
+  {label:'5% Low',value:fmt(low),unit:'FPS',status:limits?fpsStatus(low,limits.lowGreen,limits.lowOrange):'neutral'},
+  {label:'Jitter',value:jitter===null?'-':fmt(jitter)+'%',unit:sampleJitter!==null?'1s FPS jitter':'Frame interval jitter',status:jitterStatus(jitter)}
+ ];
  const points=fpsSeries(s).points;
  const minimum=points.reduce<number|null>((min,p)=>min===null||p.avg<min?p.avg:min,null);
  const coverage=finite(s.observedMs)&&s.observedMs>=0&&finite(s.recordingElapsedMs)&&s.recordingElapsedMs>0?s.observedMs/s.recordingElapsedMs:null;
  const result=insight(avg,low,minimum,n(t?.cpuTemperature?.max),coverage);
+ const statuses=circles.map(c=>c.status);
+ // Do not claim excellent stability with incomplete data or an unknown cap.
+ const status:SummaryStatus=cap===null||avg===null?'neutral':statuses.includes('red')?'red':statuses.includes('neutral')||coverage===null||coverage<.8?'neutral':statuses.includes('orange')?'orange':'green';
+ const title=status==='green'?'Excellent stability':status==='orange'?'Good performance':status==='red'?'Needs optimization':result.title;
  const fpsUnit=stats?'1s FPS':s.minimumKind==='interval'?'Interval FPS':'FPS';
  const metric=(label:string,value:unknown,unit:string,d=1)=>({label,value:fmt(value,d),unit});
- return {...result,average:fmt(avg),hasAverage:avg!==null,performance:[metric('Max',stats?stats.maximum:s.maximum,fpsUnit),metric('Min',stats?stats.minimum:s.minimum,fpsUnit),metric('5% low',low,'FPS'),metric('Jitter',stats?stats.jitter:frame?.jitter,stats?'1s FPS %':'Interval %')],thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery max',t?.batteryC?.max,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2),metric('Est. hourly drain',hourlyDrain(s),'%/h')]};
+ const cpuUsage=t?.cpuUsage;
+ const usage=cpuUsage&&finite(cpuUsage.count)&&cpuUsage.count>0&&finite(cpuUsage.avg)&&cpuUsage.avg>=0&&cpuUsage.avg<=100?cpuUsage.avg:null;
+ return {...result,title,status,cap,circles,average:fmt(avg),hasAverage:avg!==null,
+  performance:[metric('Min FPS',stats?stats.minimum:s.minimum,fpsUnit),metric('Max FPS',stats?stats.maximum:s.maximum,fpsUnit),metric('CPU usage',usage,'% · Avg'),metric('CPU freq.',averageCpuFrequency(s),'MHz · Avg',0)],
+  thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery max',t?.batteryC?.max,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2),metric('Est. hourly drain',hourlyDrain(s),'%/h')]};
 }
