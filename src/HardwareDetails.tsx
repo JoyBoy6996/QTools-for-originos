@@ -8,6 +8,7 @@ import {PageScroll} from './HistoryScreen';
 import type {Routes,HardwareGroup} from './Routes';
 import {useQ} from './Controller';
 import {hardwarePeriod} from './QualityModel';
+import {CpuAppsPanel} from './CpuAppsPanel';
 import {duration,numberText,percent} from './UIModel';
 import {appendHardware,finite,validCores,seriesValues,sparkPath,Core,HardwarePoint,HardwareSample,Series,Sensor} from './HardwareModel';
 type Field=[label:string,key:string,unit:string,digits?:number];
@@ -123,6 +124,7 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  {group==='processor'?<>
  <Surface><Copy muted>Processor</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{typeof values.soc==='string'?values.soc:'CPU'}</Copy><Copy muted>{cores.length?cores.length+' detected cores':'Core topology unavailable'}</Copy>
  <MetricGraph label="CPU utilization" value={values.cpuUsage} unit="%" points={series.cpuUsage??[]} end={end} max={100}/></Surface>
+ <CpuAppsPanel/>
  <Section>Live core frequencies</Section><Copy muted style={{fontSize:12}}>30-second history · MHz · shared policies may match</Copy>
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{cores.map(c=><CoreTile key={c.id} core={c} points={series['core'+c.id]??[]} end={end}/>)}</View>
  <Section>GPU</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('Frequency','gpuFrequency',' MHz',{digits:0,max:finite(values.gpuMaxFrequency)?values.gpuMaxFrequency:undefined})}{graph('Utilization','gpuUsage','%',{max:100})}</View>

@@ -18,6 +18,7 @@ REQUIRED_CLASSES = {
     "FpsOverlayService", "BatteryMonitorService", "FrameEngineMonitorService",
     "FrameEngineBootReceiver", "RefreshRateReceiver", "ToolInstallReceiver",
     "FileManagerActivity", "DomainFileProvider", "ApkEditorModule", "ApkSetModule",
+    "CpuAppsModule", "CpuAppsService",
 }
 REQUIRED_ASSETS = {
     "assets/index.android.bundle", "assets/uad/uad_lists.json", "assets/uad/LICENSE",
