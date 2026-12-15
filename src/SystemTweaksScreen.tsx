@@ -1,0 +1,142 @@
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {AppState,NativeModules,View} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
+import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI} from './Design';
+import {PageScroll} from './HistoryScreen';
+import {useQ} from './Controller';
+import {Chip,ToolConnection,ToolInput,errorText,useToolVisible} from './ToolCommon';
+import {RangeSlider} from './RangeSlider';
+import {animationKeys,animationNames,durationText,featureIds,hiddenSlots,iconSlots,timeoutMs,toggleState,validScale,type Feature,type ToggleFeature,type TweaksState} from './TweaksModel';
+
+const native=NativeModules.QToolsTweaks;
+type Request={feature:Feature;enabled?:boolean;values?:string[];ms?:string;slot?:string;hide?:boolean};
+const vendorToggles:ToggleFeature[]=['boost','touch','brightness'];
+const descriptions:Record<ToggleFeature,[string,string,string]>={
+ boost:['BOOST+','Request the OriginOS performance profile','flame'],
+ touch:['Enhanced Touch Response','Apply the Vivo touch profile','sliders'],
+ clock:['Clock Seconds','Show seconds in the status bar','clock'],
+ rotation:['Disable Rotation Suggestions','Hide the rotation suggestion button','display'],
+ brightness:['Full Brightness','Request the vendor brightness override','display']
+};
+export function SystemTweaksPage(){
+ useToolVisible('SystemTweaks');
+ const q=useQ(),{p,showDialog}=useUI();
+ const [state,setState]=useState<TweaksState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [iconsOpen,setIconsOpen]=useState(false),[animationOpen,setAnimationOpen]=useState(false),[timeoutOpen,setTimeoutOpen]=useState(false),[drag,setDrag]=useState(false);
+ const [scales,setScales]=useState<string[]>(['1','1','1']),[minutes,setMinutes]=useState('0'),[seconds,setSeconds]=useState('30');
+ const live=useRef(false),working=useRef(false);
+ const selected=q.providerStatus?.provider??q.connection?.provider;
+ const authorized=!!q.providerStatus?.connected&&!!q.providerStatus?.authorized&&q.providerStatus.provider===selected;
+ const providerRef=useRef(selected);providerRef.current=selected;
+ const authorizedRef=useRef(authorized);authorizedRef.current=authorized;
+ const applyState=useCallback((next:TweaksState)=>{
+  if(next.uid!==2000||!next.features||!next.values)throw Error('Invalid settings response');
+  setState(next);
+  setScales(animationKeys.map(k=>next.values[k]??'1'));
+  const raw=next.values.TIMEOUT,ms=raw==null?NaN:Number(raw);
+  if(Number.isFinite(ms)&&ms>0){setMinutes(String(Math.floor(ms/60000)));setSeconds(String(Math.floor(ms/1000)%60));}
+ },[]);
+ const execute=useCallback(async(action:()=>Promise<string>,message='',isRead=false)=>{
+  if(working.current||!live.current||AppState.currentState!=='active'||!authorizedRef.current)return;
+  working.current=true;setBusy(true);setError('');setNotice('');
+  const provider=providerRef.current;
+  try{
+   const next=JSON.parse(await action()) as TweaksState;
+   if(live.current&&providerRef.current===provider&&next.daemon===(provider==='daemon')){applyState(next);setNotice(message);}
+  }catch(e){if(live.current&&providerRef.current===provider){setState(null);setError(errorText(e)+(isRead?'':' · Refresh to review current settings and recovery.'));}}
+  finally{working.current=false;if(live.current)setBusy(false);}
+ },[applyState]);
+ const read=useCallback(()=>execute(()=>native.status(),'',true),[execute]);
+ const refresh=useCallback(()=>{void q.refreshProviderStatus(true).then(ok=>{if(ok)void read();});},[q.refreshProviderStatus,read]);
+ useFocusEffect(useCallback(()=>{
+  live.current=true;setBusy(working.current);void q.refreshProviderStatus();
+  if(authorizedRef.current)void read();
+  const sub=AppState.addEventListener('change',s=>{if(s==='active'){void q.refreshProviderStatus();if(authorizedRef.current)void read();}});
+  return()=>{live.current=false;sub.remove();};
+ },[q.refreshProviderStatus,read]));
+ useEffect(()=>{setState(null);setNotice('');if(authorized&&live.current)void read();},[selected,authorized,read]);
+ const available=authorized&&!!state&&!busy;
+ function allowed(id:Feature){const f=state?.features[id];return available&&!!f?.supported&&!f.pending&&!f.external&&!f.journalError;}
+ function request(data:Request){void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.');}
+ function restore(id:Feature|'all'){
+  showDialog('Restore original settings?','Only settings changed by System Tweaks will be restored. External changes will not be overwritten.',[
+   {text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void execute(()=>native.restore(id),'Original settings restored.')}
+  ]);
+ }
+ function toggle(id:ToggleFeature,on:boolean){
+  if(!allowed(id))return;
+  if(vendorToggles.includes(id)&&!on&&!state?.features[id].backup)return;
+  if(on&&(id==='boost'||id==='touch'||id==='brightness')){
+   const messages={boost:'This vendor profile may increase heat and power use. Performance improvements are not guaranteed.',touch:'Touch response depends on your firmware. A faster sampling rate or lower latency is not guaranteed.',brightness:'High brightness can increase heat, power consumption and OLED wear. Use briefly and restore when finished.'};
+   showDialog('Enable '+descriptions[id][0]+'?',messages[id],[{text:'Cancel',style:'cancel'},{text:'Enable',onPress:()=>request({feature:id,enabled:true})}]);
+  }else request({feature:id,enabled:on});
+ }
+ function issue(id:Feature){
+  const f=state?.features[id];
+  if(!f)return null;
+  const message=f.journalError??(f.pending?'Recovery required. Restore original settings before editing.':f.external?'Settings changed externally. Restore only if ownership can be confirmed.':!f.supported?'Setting unavailable or incompatible on this firmware.':null);
+  return message?<Copy muted style={{fontSize:12,lineHeight:17}}>{message}</Copy>:null;
+ }
+ function restoreRow(id:Feature){
+  return state?.features[id]?.backup?<Action title="Restore original" disabled={!available||!!state.features[id].journalError} onPress={()=>restore(id)}/>:null;
+ }
+ function toggleRow(id:ToggleFeature){
+  const [title,subtitle,icon]=descriptions[id];const status=toggleState(state,id);
+  const externalOn=vendorToggles.includes(id)&&status==='on'&&!state?.features[id]?.backup;
+  return <View style={{gap:5}}>
+   <Row title={title} subtitle={status==='partial'?subtitle+' · Partial profile':externalOn?subtitle+' · No original backup':subtitle} icon={icon}
+    tail={<ThemedSwitch accessibilityLabel={title} value={status==='on'} disabled={!allowed(id)||externalOn} onValueChange={on=>toggle(id,on)}/>}/>
+   {issue(id)}{restoreRow(id)}
+  </View>;
+ }
+ const hidden=hiddenSlots(state?.values.ICONS);
+ const timeout=timeoutMs(minutes,seconds);
+ const anyBackup=!!state&&featureIds.some(id=>state.features[id]?.backup);
+ const animationSummary=state?animationKeys.map(k=>state.values[k]===null?'Not set':state.values[k]+'×').join(' / '):'Adjust system animations';
+ const updateScale=(i:number,v:string)=>setScales(old=>old.map((x,n)=>n===i?v:x));
+ const preset=(v:string)=>{if(allowed('animation'))setScales([v,v,v]);};
+ return <PageScroll scrollEnabled={!drag}>
+  <ToolConnection uid={state?.uid} daemon={selected==='daemon'} checking={busy&&!state} reason={q.providerStatus?.reason} detail={q.providerStatus?.detail||q.providerStatusError} onRefresh={refresh}/>
+  <Action title="Refresh settings" icon="refresh" disabled={!authorized||busy} onPress={()=>void read()}/>
+  {busy?<Loading text="Reading or applying settings…"/>:null}
+  <ErrorText text={error}/>{notice?<Copy muted style={{fontSize:13}}>{notice}</Copy>:null}
+  <Section>Gaming &amp; performance</Section>
+  <Surface>{toggleRow('boost')}<Divider/>{toggleRow('touch')}</Surface>
+  <Section>System customization</Section>
+  <Surface>
+   {toggleRow('clock')}<Divider/>
+   <Row title="Status Bar Icons" subtitle={state?iconSlots.filter(([slot])=>hidden.has(slot)).length+' icons hidden':'Manage icon visibility'} icon="display" onPress={()=>setIconsOpen(v=>!v)}/>
+   {issue('icons')}
+   {iconsOpen?<View style={{gap:8}}>
+    {iconSlots.map(([slot,title])=><Row key={slot} title={title} tail={<ThemedSwitch accessibilityLabel={'Show '+title} value={!!state&&!hidden.has(slot)} disabled={!allowed('icons')} onValueChange={on=>request({feature:'icons',slot,hide:!on})}/>}/>)}
+    {restoreRow('icons')}
+   </View>:null}
+   <Divider/>{toggleRow('rotation')}<Divider/>
+   <Row title="Animation Speed" subtitle={animationSummary} icon="sliders" onPress={()=>setAnimationOpen(v=>!v)}/>
+   {issue('animation')}
+   {animationOpen?<View style={{gap:10}}>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{['0','0.25','0.5','0.75','1','1.5','2'].map(v=><Chip key={v} title={v==='0'?'Off':v+'×'} active={scales.every(s=>Number(s)===Number(v))} onPress={()=>preset(v)}/>)}</View>
+    {animationNames.map((name,i)=><View key={name} style={{gap:4}}>
+      <RangeSlider label={name} value={Math.max(0,Math.min(100,Math.round((Number(scales[i])||0)*50)))} disabled={!allowed('animation')} formatValue={n=>(n/50).toFixed(2)+'×'} onDrag={setDrag} onPreview={n=>updateScale(i,String(n/50))} onCommit={n=>updateScale(i,String(n/50))}/>
+      <ToolInput value={scales[i]??''} onChangeText={v=>{if(allowed('animation'))updateScale(i,v);}} placeholder={name+' (0–10)'}/>
+    </View>)}
+    <Action title="Apply animation speed" primary disabled={!allowed('animation')||!scales.every(validScale)} onPress={()=>request({feature:'animation',values:scales})}/>
+    <Action title="Reset to 1×" disabled={!allowed('animation')} onPress={()=>request({feature:'animation',values:['1','1','1']})}/>
+    {restoreRow('animation')}
+   </View>:null}
+  </Surface>
+  <Section>Display</Section>
+  <Surface>
+   {toggleRow('brightness')}<Divider/>
+   <Row title="Screen Timeout" subtitle={state?durationText(state.values.TIMEOUT):'Screen inactivity duration'} icon="clock" onPress={()=>setTimeoutOpen(v=>!v)}/>
+   {issue('timeout')}
+   {timeoutOpen?<View style={{gap:10}}>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{[15,30,60,120,300,600,1800].map(s=><Chip key={s} title={durationText(String(s*1000))} active={timeout===s*1000} onPress={()=>{if(allowed('timeout')){setMinutes(String(Math.floor(s/60)));setSeconds(String(s%60));}}}/>)}</View>
+    <View style={{flexDirection:'row',gap:8}}><View style={{flex:1,gap:4}}><Copy muted>Minutes</Copy><ToolInput value={minutes} onChangeText={v=>{if(allowed('timeout'))setMinutes(v);}} placeholder="Minutes"/></View><View style={{flex:1,gap:4}}><Copy muted>Seconds</Copy><ToolInput value={seconds} onChangeText={v=>{if(allowed('timeout'))setSeconds(v);}} placeholder="Seconds"/></View></View>
+    <Action title="Apply screen timeout" primary disabled={!allowed('timeout')||timeout===null} onPress={()=>{if(timeout!==null)request({feature:'timeout',ms:String(timeout)});}}/>
+    {restoreRow('timeout')}
+   </View>:null}
+  </Surface>
+  <Action title="Restore Original Settings" icon="reset" disabled={!available||!anyBackup} onPress={()=>restore('all')}/>
+ </PageScroll>;
+}

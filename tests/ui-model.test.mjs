@@ -85,3 +85,17 @@ for(const mode of modes)for(const accent of accents)for(const systemLight of [fa
  for(const color of [p.danger,p.warning])assert.ok(contrast(color,blend(color,p.surface))>=4.5);
 }
 console.log('PASS: Tools responsive grid, odd/empty rows, search and semantic badge contrast');
+
+import {featureIds,hiddenSlots,timeoutMs,validScale,durationText,toggleState} from '../src/TweaksModel.ts';
+assert.equal(featureIds.length,8);
+assert.deepEqual([...hiddenSlots('future,wifi,wifi')],['future','wifi']);
+assert.equal(timeoutMs('10','0'),600000);
+assert.equal(timeoutMs('1','60'),null);
+assert.equal(timeoutMs('99999999','0'),null);
+assert.equal(validScale('0.25'),true);
+assert.equal(validScale('1e2'),false);
+assert.equal(durationText('600000'),'10 min');
+assert.equal(toggleState({features:{boost:{supported:true}},values:{POWER_TYPE:'5',POWER_SECURE:'8'}},'boost'),'partial');
+assert.equal(toggleState({features:{rotation:{supported:true}},values:{ROTATION:'0'}},'rotation'),'on');
+assert.equal(quickShortcuts(['SystemTweaks'])[0],'SystemTweaks');
+console.log('PASS: System Tweaks model, input validation, icon parsing and shortcut');
