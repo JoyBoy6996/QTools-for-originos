@@ -9,7 +9,7 @@ import {duration} from './UIModel';
 type Metric={label:string;value:string;unit:string};
 
 function statusColor(status:SummaryStatus,light:boolean,muted:string){
- return status==='green'?(light?'#08783D':'#22C55E'):status==='orange'?(light?'#A14C00':'#F59E0B'):status==='red'?(light?'#B91C1C':'#F87171'):muted;
+ return status==='green'?(light?'#267454':'#79D9B0'):status==='orange'?(light?'#A04B20':'#FFAD80'):status==='red'?(light?'#B33642':'#FF7F7F'):muted;
 }
 
 function SummaryCircle({metric,size}:{metric:CircleMetric;size:number}){
