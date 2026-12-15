@@ -65,6 +65,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var hardware:HardwareService?=null
     private val hardwareLane=PerformanceSingleFlight()
     private val cpuAppsLane=PerformanceSingleFlight()
+    private val tweaksLane=PerformanceSingleFlight()
     private val ramReadBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private var game:GameModeEngine?=null
     private var frame:FrameEngineController?=null
@@ -201,6 +202,10 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 synchronized(lock){validate();renewExpiry()}
                 require(request.getJSONObject("args").length()==0)
                 cpuAppsLane.run{validate();CpuAppsEngine.read()}
+            }else if(op=="tweaks.exchange"){
+                synchronized(lock){validate();renewExpiry()}
+                val args=request.getJSONObject("args");require(args.length()==1)
+                tweaksLane.run{validate();TweaksShell(owner).use{it.exchange(args.getString("raw"))}}
             }else if(op=="battery.usage"){
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==0)
@@ -260,7 +265,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
-            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine"))).toString()
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks"))).toString()
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}

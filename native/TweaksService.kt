@@ -1,0 +1,85 @@
+package com.qtools.originos
+
+import android.content.Context
+import android.os.Binder
+import android.os.Build
+import android.os.Process
+import org.json.JSONObject
+
+/** An authenticated, bounded, typed settings endpoint for both providers. */
+class TweaksService(private val context:Context):ITweaksService.Stub(){
+    @Synchronized override fun exchange(raw:String):String{
+        check(Binder.getCallingUid()==context.applicationInfo.uid){"Unauthorized caller"}
+        return TweaksShell(context.applicationInfo.uid).use{it.exchange(raw)}
+    }
+    override fun destroy(){kotlin.system.exitProcess(0)}
+}
+
+internal class TweaksShell(private val owner:Int):AutoCloseable {
+    private val runner=DumpRunner(4000,2_000_000)
+    private fun command(vararg args:String):String {
+        val output=runner.run(args.toList()).removeSuffix("\n").removeSuffix("\r")
+        check(!Regex("(?im)^\\s*(Error:|Exception|SecurityException|Permission denial|Permission denied|Failed to)\\b").containsMatchIn(output)){"Settings request rejected"}
+        return output
+    }
+    private fun guard(){
+        check(Process.myUid()==2000&&owner in 10000..99999){"Authorized owner shell required"}
+        check(command("/system/bin/am","get-current-user").trim()=="0"){"Android owner profile must be active"}
+    }
+    private fun list(table:String):Map<TweaksPolicy.Key,String?> {
+        val rows=command("/system/bin/settings","--user","0","list",table)
+        check(rows.isNotBlank()){"Settings table unavailable"}
+        val keys=TweaksPolicy.Key.entries.filter{it.table==table}
+        return keys.associateWith{key->
+            val matches=rows.lineSequence().filter{it.startsWith(key.row+"=")}.toList()
+            check(matches.size<=1){"Ambiguous setting: "+key.row}
+            matches.firstOrNull()?.substringAfter('=')
+        }
+    }
+    private fun read(key:TweaksPolicy.Key):String? {
+        val raw=command("/system/bin/settings","--user","0","get",key.table,key.row)
+        if(raw=="null"){
+            val listed=list(key.table)[key]
+            check(listed==null){"Ambiguous null setting"}
+            return null
+        }
+        return raw
+    }
+    private fun nullable(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
+    fun exchange(raw:String):String {
+        require(raw.length<=16000)
+        guard()
+        val j=JSONObject(raw)
+        return when(j.getString("action")){
+            "snapshot"->{
+                require(j.length()==1)
+                val values=JSONObject()
+                for(table in listOf("system","secure","global"))for((key,value) in list(table))values.put(key.name,value?:JSONObject.NULL)
+                JSONObject().put("values",values).put("uid",Process.myUid()).toString()
+            }
+            "read"->{
+                require(j.length()==2)
+                val key=TweaksPolicy.Key.valueOf(j.getString("key"))
+                JSONObject().put("value",read(key)?:JSONObject.NULL).toString()
+            }
+            "write"->{
+                require(j.length()==4)
+                val key=TweaksPolicy.Key.valueOf(j.getString("key"))
+                val expected=nullable(j,"expected");val desired=nullable(j,"desired")
+                require(TweaksPolicy.baseline(key,expected)&&TweaksPolicy.baseline(key,desired)){"Invalid settings value"}
+                check(!key.vendor||TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
+                check(read(key)==expected){"Setting changed externally"}
+                if(expected!=desired){
+                    guard()
+                    if(desired==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)
+                    else command("/system/bin/settings","--user","0","put",key.table,key.row,desired)
+                }
+                val actual=read(key)
+                check(actual==desired){"Setting readback mismatch: "+key.row}
+                JSONObject().put("value",actual?:JSONObject.NULL).toString()
+            }
+            else->error("Unknown settings operation")
+        }
+    }
+    override fun close(){runner.close()}
+}

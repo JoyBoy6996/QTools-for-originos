@@ -33,11 +33,12 @@ internal object TweaksTransaction {
         if(complete)journal.clear()
         return complete
     }
-    fun apply(settings:Settings,journal:Journal,desired:Map<TweaksPolicy.Key,String?>){
+    fun apply(settings:Settings,journal:Journal,desired:Map<TweaksPolicy.Key,String?>,expected:Map<TweaksPolicy.Key,String?>?=null){
         require(desired.isNotEmpty())
         val old=journal.load()
         check(old?.pending!=true){"Restore the previous incomplete operation first"}
         val before=desired.keys.associateWith{settings.read(it)}
+        check(expected==null||expected.all{(key,value)->before.containsKey(key)&&before[key]==value}){"Setting changed before apply"}
         check(before.all{(key,value)->TweaksPolicy.baseline(key,value)}){"Missing or incompatible setting"}
         check(desired.all{(key,value)->TweaksPolicy.baseline(key,value)}){"Invalid requested value"}
         val prior=old?.entries.orEmpty().associateBy{it.key}
