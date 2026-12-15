@@ -28,6 +28,7 @@ export function RamMonitorPage(){
  function updateReady(next:boolean){ready.current=next;setDomainReady(next);}
  const allowed=useRef(false);allowed.current=!q.running;
  const monitoring=useRef(q.running);monitoring.current=q.running;
+ const previousMonitoring=useRef(q.running);
  const lastRows=useRef<RamProcess[]|null>(null),failures=useRef(0),unchanged=useRef(0);
  const visible=()=>live.current&&AppState.currentState==='active';
  const readSummary=useCallback(async function readMemory():Promise<void>{
@@ -55,7 +56,7 @@ export function RamMonitorPage(){
   finally{task.current=null;if(live.current){setWorking(null);if(token!==generation.current&&allowed.current&&AppState.currentState==='active')void readRows();}}
  },[]);
  useFocusEffect(useCallback(()=>{
-  live.current=true;generation.current++;summaryGeneration.current++;failures.current=0;unchanged.current=0;setWorking(task.current);
+  live.current=true;generation.current++;summaryGeneration.current++;failures.current=0;unchanged.current=0;setProcessError('');setWorking(task.current);
   const releaseRows=()=>{lastRows.current=null;setRows(null);setExpanded(new Set());updateReady(false);native.releaseCache();};
   const memLoop=visiblePolling(readSummary,memPeriod,AppState.currentState==='active');
   const procLoop=visiblePolling(async()=>{
@@ -68,6 +69,8 @@ export function RamMonitorPage(){
   return()=>{live.current=false;confirming.current=false;generation.current++;summaryGeneration.current++;memLoop.dispose();procLoop.dispose();sub.remove();releaseRows();};
  },[readSummary,readProcesses,memPeriod,processPeriod]));
  React.useEffect(()=>{
+  if(previousMonitoring.current===q.running)return;
+  previousMonitoring.current=q.running;
   generation.current++;lastRows.current=null;unchanged.current=0;setRows(null);setExpanded(new Set());setProcessError('');setResult(null);setBoostError('');
   updateReady(false);
   if(!q.running)void readProcesses();
@@ -113,7 +116,7 @@ export function RamMonitorPage(){
    </View>
    <ErrorText text={summaryError}/>
    <Surface style={{padding:9,gap:6}}>
-    <Copy style={{fontSize:13,color:domainReady?p.good:p.muted}}>{domainReady?'Domain connected':q.running?'Domain · paused during FPS monitoring':working==='read'?'Checking Domain…':'Domain required'}</Copy>
+    <Copy style={{fontSize:13,color:domainReady?p.good:p.muted}}>{domainReady?'Domain connected':q.running?'Domain · paused during FPS monitoring':working==='read'?'Checking Domain…':/busy|in progress/i.test(processError)?'Domain temporarily busy':processError?'Domain reading unavailable':'Domain required'}</Copy>
     {!domainReady?<><Copy muted style={{fontSize:12}}>Select and start Domain in Access. Shizuku is not supported for RAM Monitor.</Copy><Action title="Open Access" onPress={()=>navigation.navigate('PrivilegeProvider')}/><Action title="Retry connection" disabled={working!==null||q.running} onPress={refresh}/></>:null}
    </Surface>
    <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!domainReady||q.running||working!==null} onPress={confirmBoost}/>

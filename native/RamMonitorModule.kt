@@ -55,7 +55,7 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
                 idleMonitor()
                 value=work()
             }catch(e:Exception){failure=e}
-            finally{DaemonProvider.endGame();busy.set(false)}
+            finally{try{DaemonProvider.endGame()}finally{busy.set(false)}}
             if(failure!=null)p.reject("RAM_MONITOR",failure)else p.resolve(value)
         }}catch(e:Exception){DaemonProvider.endGame();busy.set(false);p.reject("RAM_MONITOR",e)}
     }
