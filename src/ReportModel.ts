@@ -300,9 +300,8 @@ const fpsCaps=[30,45,60,90,120,144] as const;
 export function inferFpsCap(s:ReportSession):number|null{
  const stats=s.sampleStatistics,maximum=stats?.maximum;
  if(!stats||!Number.isInteger(stats.count)||stats.count<1||!finite(maximum)||maximum<=0)return null;
- // Full-session sample stats can mix applications; do not assign a game cap to them.
- const measured=new Set((s.appStats??[]).filter(a=>finite(a.frames)&&a.frames>0&&typeof a.packageName==='string'&&a.packageName.length>0).map(a=>a.packageName));
- if(measured.size>1||new Set((s.apps??[]).filter(a=>typeof a==='string'&&a.length>0)).size>1)return null;
+ // Infer from session-wide measured FPS, regardless of application history.
+ // In multi-app sessions this describes the observed session peak, not a per-app cap.
  const match=fpsCaps.find(cap=>Math.abs(maximum-cap)<=(cap>=120?3:2));
  return match??null;
 }
@@ -342,7 +341,7 @@ export function sessionSummary(s:ReportSession){
  const circles:SummaryCircle[]=[
   {label:'Avg FPS',value:fmt(avg),unit:'FPS',status:limits?fpsStatus(avg,limits.avgGreen,limits.avgOrange):'neutral'},
   {label:'5% Low',value:fmt(low),unit:'FPS',status:limits?fpsStatus(low,limits.lowGreen,limits.lowOrange):'neutral'},
-  {label:'Jitter',value:jitter===null?'-':fmt(jitter)+'%',unit:sampleJitter!==null?'1s FPS jitter':'Frame interval jitter',status:cap===null?'neutral':jitterStatus(jitter)}
+  {label:'Jitter',value:jitter===null?'-':fmt(jitter)+'%',unit:sampleJitter!==null?'1s FPS jitter':'Frame interval jitter',status:jitterStatus(jitter)}
  ];
  const points=fpsSeries(s).points;
  const minimum=points.reduce<number|null>((min,p)=>min===null||p.avg<min?p.avg:min,null);

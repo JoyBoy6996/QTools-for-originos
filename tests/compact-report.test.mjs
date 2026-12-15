@@ -77,8 +77,8 @@ for(const [max,cap] of [[28,30],[31.8,30],[45.9,45],[58,60],[61.7,60],[88,90],[9
 for(const max of [0,NaN,Infinity,27.9,33,50,75,92.1,116.9,123.1,148])assert.equal(inferFpsCap(sampled(max)),null);
 assert.equal(inferFpsCap({...s,maximum:120,telemetry:{...s.telemetry,series:{...s.telemetry.series,dashboardDisplayHz:t(120)}}}),null);
 assert.equal(inferFpsCap({...sampled(120),sampleStatistics:{count:0,maximum:120}}),null);
-assert.equal(inferFpsCap({...sampled(120),apps:['game','chat']}),null);
-assert.equal(inferFpsCap({...sampled(120),appStats:[{packageName:'game',frames:100},{packageName:'chat',frames:10}]}),null);
+assert.equal(inferFpsCap({...sampled(120),apps:['game','chat']}),120);
+assert.equal(inferFpsCap({...sampled(120),appStats:[{packageName:'game',frames:100},{packageName:'chat',frames:10}]}),120);
 for(const [cap,a,b,l,m] of [[30,29,27,27,25],[45,43,41,41,37],[60,58,55,55,50],[90,87,82,82,75],[120,117,110,110,100],[144,140,132,132,120]]){
  assert.deepEqual(fpsColorThresholds(cap),{avgGreen:a,avgOrange:b,lowGreen:l,lowOrange:m});
  for(const [avg,low,jitter,expected] of [
@@ -94,7 +94,7 @@ assert.equal(sessionSummary(sampled(120,114,105,4)).title,'Good performance');
 assert.equal(sessionSummary(sampled(120,118,112,6)).title,'Needs optimization');
 assert.equal(sessionSummary({...sampled(120),observedMs:500}).status,'neutral');
 const unknown=sessionSummary(sampled(105,100,90,4));
-assert.deepEqual(unknown.circles.map(x=>x.status),['neutral','neutral','neutral']);
+assert.deepEqual(unknown.circles.map(x=>x.status),['neutral','neutral','orange']);
 assert.equal(unknown.status,'neutral');
 const missing=sessionSummary({...sampled(120),average:null,frameStatistics:{},sampleStatistics:{count:1,maximum:120}});
 assert.deepEqual(missing.circles.map(x=>[x.value,x.status]),[['-','neutral'],['-','neutral'],['-','neutral']]);
@@ -113,5 +113,25 @@ const invalidStats=sessionSummary({...sampled(120),sampleStatistics:{count:0,min
 assert.equal(invalidStats.cap,null);
 assert.equal(invalidStats.performance[0].value,'-');
 assert.equal(invalidStats.performance[1].value,'-');
-assert.deepEqual(invalidStats.circles.map(x=>x.status),['neutral','neutral','neutral']);
+assert.deepEqual(invalidStats.circles.map(x=>x.status),['neutral','neutral','red']); // Valid interval jitter remains independently graded.
+
+// Regression: reported BGMI session, including multiple applications in history.
+const reported={...sampled(120.3,115.4,65.2,7.2),sampleStatistics:{count:300,minimum:24.1,maximum:120.3,jitter:7.2},
+ apps:['game','chat'],appStats:[{packageName:'game',frames:40000},{packageName:'chat',frames:100}]};
+const fixed=sessionSummary(reported);
+assert.equal(fixed.cap,120);
+assert.equal(fixed.performance[1].value,'120.3');
+assert.deepEqual(fixed.circles.map(x=>x.value),['115.4','65.2','7.2%']);
+assert.deepEqual(fixed.circles.map(x=>x.status),['orange','red','red']);
+assert.equal(fixed.title,'Needs optimization');
+for(const [jitter,expected] of [[0,'green'],[2.99,'green'],[3,'orange'],[5,'orange'],[5.01,'red']]){
+ const report=sessionSummary(sampled(105,100,90,jitter));
+ assert.equal(report.cap,null);
+ assert.deepEqual(report.circles.map(x=>x.status),['neutral','neutral',expected]);
+ assert.equal(report.status,'neutral');
+}
+const legacyJitter=sessionSummary({...legacy,frameStatistics:{jitter:7.2}});
+assert.equal(legacyJitter.cap,null);
+assert.deepEqual(legacyJitter.circles.map(x=>x.status),['neutral','neutral','red']);
+assert.equal(sessionSummary({...sampled(105),sampleStatistics:{count:1,maximum:105},frameStatistics:{}}).circles[2].status,'neutral');
 console.log('PASS: inferred cap, floor thresholds, boundary colors, unknown/mixed/legacy data, jitter source and CPU averages');
