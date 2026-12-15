@@ -33,6 +33,21 @@ class TweaksTransactionTest {
         assertEquals("future,wifi",TweaksPolicy.changeIcon("future","wifi",true))
         assertEquals("future",TweaksPolicy.changeIcon("future,wifi","wifi",false))
     }
+    @Test fun nullLikeSystemUiRowsRemainDistinct(){
+        val icons=TweaksPolicy.Key.ICONS
+        assertNull(TweaksPolicy.listedValue("unrelated=1",clock))
+        assertEquals("null",TweaksPolicy.listedValue("clock_seconds=null\r\nother=1",clock))
+        assertEquals("",TweaksPolicy.listedValue("icon_blacklist=\nother=1",icons))
+        assertTrue(TweaksPolicy.baseline(clock,"null"))
+        assertTrue(TweaksPolicy.baseline(clock,""))
+        assertTrue(TweaksPolicy.baseline(icons,"null"))
+        assertFalse(TweaksPolicy.baseline(TweaksPolicy.Key.TOUCH,"null"))
+        assertEquals("wifi",TweaksPolicy.changeIcon("null","wifi",true))
+        val s=Settings();val j=Store();s.values[clock]="null"
+        TweaksTransaction.apply(s,j,mapOf(clock to "1"))
+        assertTrue(TweaksTransaction.restore(s,j))
+        assertEquals("null",s.read(clock))
+    }
     @Test fun absentAndRepeatedActivation(){
         val s=Settings();val j=Store()
         TweaksTransaction.apply(s,j,mapOf(clock to "1"))

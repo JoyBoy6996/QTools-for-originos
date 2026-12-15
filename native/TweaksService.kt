@@ -30,18 +30,17 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
         val rows=command("/system/bin/settings","--user","0","list",table)
         check(rows.isNotBlank()){"Settings table unavailable"}
         val keys=TweaksPolicy.Key.entries.filter{it.table==table}
-        return keys.associateWith{key->
-            val matches=rows.lineSequence().filter{it.startsWith(key.row+"=")}.toList()
-            check(matches.size<=1){"Ambiguous setting: "+key.row}
-            matches.firstOrNull()?.substringAfter('=')
-        }
+        return keys.associateWith{key->TweaksPolicy.listedValue(rows,key)}
     }
     private fun read(key:TweaksPolicy.Key):String? {
         val raw=command("/system/bin/settings","--user","0","get",key.table,key.row)
-        if(raw=="null"){
+        if(raw=="null"||raw.isEmpty()||key==TweaksPolicy.Key.CLOCK||key==TweaksPolicy.Key.ICONS){
             val listed=list(key.table)[key]
-            check(listed==null){"Ambiguous null setting"}
-            return null
+            // Some OriginOS builds report null-like rows through settings get.
+            // Listing preserves presence and exact stored text; never turn a failed
+            // query into absence or substitute "null" for a missing row.
+            if(raw!="null"&&raw.isNotEmpty())check(listed==raw){"Setting changed during read: "+key.row}
+            return listed
         }
         return raw
     }

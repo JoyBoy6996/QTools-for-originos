@@ -27,7 +27,10 @@ internal object TweaksPolicy {
     fun vendorDevice(manufacturer:String,brand:String)=listOf(manufacturer,brand).any{it.equals("vivo",true)||it.equals("iqoo",true)}
     fun baseline(key:Key,value:String?):Boolean{
         if(value==null)return !key.vendor
-        if(value.length>4096||value.any{it=='\n'||it=='\r'||it=='\u0000'}||value=="null")return false
+        if(value.length>4096||value.any{it=='\n'||it=='\r'||it=='\u0000'})return false
+        // An existing null-like/empty SystemUI row is not the same as an absent row.
+        // Preserve the exact listed text for rollback. Vendor profiles remain strict.
+        if(value=="null"||value.isEmpty())return key==Key.CLOCK||key==Key.ICONS
         return when(key){
             Key.TOUCH->value.matches(Regex("[0-9]{1,4}(,[0-9]{1,4}){3}"))
             Key.ICONS->true
@@ -38,13 +41,19 @@ internal object TweaksPolicy {
             else->value.matches(Regex("[0-9]{1,6}"))
         }
     }
+    /** Parse only the exact key, preserving empty and literal null values. */
+    fun listedValue(rows:String,key:Key):String?{
+        val matches=rows.lineSequence().map{it.removeSuffix("\r")}.filter{it.startsWith(key.row+"=")}.toList()
+        check(matches.size<=1){"Ambiguous setting: "+key.row}
+        return matches.firstOrNull()?.substringAfter('=')
+    }
     fun changeIcon(current:String?,slot:String,hide:Boolean):String?{
         require(slot in slots)
-        val original=current?.split(',').orEmpty()
+        val original=current?.takeUnless{it=="null"||it.isEmpty()}?.split(',').orEmpty()
         val already=original.any{it.trim()==slot}
         if(already==hide)return current
         val kept=original.filter{it.trim()!=slot}
-        return if(hide) (if(current.isNullOrEmpty())slot else current+","+slot) else kept.joinToString(",")
+        return if(hide) (if(current.isNullOrEmpty()||current=="null")slot else current+","+slot) else kept.joinToString(",")
     }
     fun toggle(feature:String,on:Boolean):Map<Key,String?> = when(feature){
         "boost"->{require(on);linkedMapOf(Key.POWER_TYPE to "5",Key.GAME_PLUS to "1",Key.POWER_SYSTEM to "8",Key.POWER_SECURE to "8")}

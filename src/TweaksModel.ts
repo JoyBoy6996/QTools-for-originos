@@ -14,7 +14,7 @@ export function toggleState(state:TweaksState|null,id:ToggleFeature):'on'|'off'|
  if(matched===entries.length)return 'on';
  return matched>0?'partial':'off';
 }
-export function hiddenSlots(value:string|null|undefined):Set<string>{return new Set((value??'').split(',').map(x=>x.trim()).filter(Boolean));}
+export function hiddenSlots(value:string|null|undefined):Set<string>{return new Set((value==null||value==='null'?'':value).split(',').map(x=>x.trim()).filter(Boolean));}
 export function validScale(s:string){return /^[0-9]{1,2}(\.[0-9]{1,2})?$/.test(s)&&Number(s)>=0&&Number(s)<=10;}
 export function timeoutMs(minutes:string,seconds:string):number|null{
  if(!/^\d{1,8}$/.test(minutes)||!/^\d{1,2}$/.test(seconds))return null;
