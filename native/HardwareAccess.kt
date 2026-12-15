@@ -182,7 +182,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         for(key in fields){
             val item=publicMetrics.opt(key)
             if(item!=null&&item!=JSONObject.NULL){
-                values.put(key,item);sources.put(key,"Android API");statuses.remove(key)
+                values.put(key,item);sources.put(key,if(group=="network"&&key!="connection")"Android TrafficStats · device-wide" else "Android API");statuses.remove(key)
                 if(item is Number)times.put(key,publicAt)
             }
             else if(values.isNull(key)){values.put(key,JSONObject.NULL);if(!statuses.has(key))statuses.put(key,"Not exposed or unreadable")}

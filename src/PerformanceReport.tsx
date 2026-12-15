@@ -116,10 +116,10 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  
  <Copy muted style={{fontSize:12}}>Signed battery power is voltage × current; negative means discharge. Energy integrates adjacent valid readings only, excluding gaps and sign crossings. FPS/W requires at least 80% measured FPS and discharge coverage; it is a device-wide approximation.</Copy>
  </Fold>
- <Fold title="Network totals" subtitle="Valid adjacent counter deltas">
+ <Fold title="Device network totals" subtitle="Valid adjacent counter deltas">
  
  <Stats items={[[ 'Received',transferMiB(t?.receivedBytes)],['Sent',transferMiB(t?.sentBytes)]]}/>
- <Copy muted>Network and storage figures are device-wide or data-volume activity, not per-game attribution. Received/sent count valid adjacent counter deltas.</Copy>
+ <Copy muted>Per-app network traffic is unavailable. Device totals include background and floating apps; received/sent count valid adjacent counter deltas. Storage figures are also device-wide.</Copy>
  </Fold>
  <Fold title="Applications & measurement quality" subtitle="Observed application performance and source coverage">
  {(item.appStats??[]).map(a=><View key={a.packageName} style={{gap:4}}><Row title={labels[a.packageName]??a.packageName} subtitle={'Observed '+duration(a.observedMs)+' · '+a.frames+' intervals'} tail={<Copy>{fmt(a.average)} FPS</Copy>}/><Divider/></View>)}

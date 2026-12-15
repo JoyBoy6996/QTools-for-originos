@@ -57,6 +57,8 @@ class PerformanceRecordingTest {
         assertEquals(2000L,s.getLong("dischargeMs"))
         // Network is sampled at 2-second intervals, so the middle counter is intentionally skipped.
         assertEquals(300.0,s.getDouble("receivedBytes"),0.001)
+        assertEquals("device",s.getString("networkScope"))
+        assertEquals("unavailable",s.getString("appNetworkStatus"))
         assertEquals(1L,s.getLong("discardedSamples"))
         assertNull(t.currentId())
         t.sample("a",4500,raw("batteryPowerW" to -999.0))

@@ -110,7 +110,7 @@ internal object VisualReport {
                 Triple("gpuFrequency","GPU frequency","MHz"),Triple("gpuUsage","GPU utilization","%"),Triple("gpuTemperature","GPU temperature","°C"),
                 Triple("batteryC","Battery temperature","°C"),Triple("batteryMa","Battery current","mA"),Triple("batteryVoltage","Battery voltage","V"),
                 Triple("ramUsed","RAM used","GiB"),Triple("ramAvailable","RAM available","GiB"),Triple("swapUsed","Swap used","GiB"),Triple("memoryFrequency","DDR frequency","MHz"),
-                Triple("rxKBps","Network receive","kB/s"),Triple("txKBps","Network send","kB/s"),Triple("diskReadMiBs","Storage read","MiB/s"),Triple("diskWriteMiBs","Storage write","MiB/s"),
+                Triple("rxKBps","Device network receive","kB/s"),Triple("txKBps","Device network send","kB/s"),Triple("diskReadMiBs","Storage read","MiB/s"),Triple("diskWriteMiBs","Storage write","MiB/s"),
                 Triple("thermalStatus","Thermal severity","level"),Triple("thermalHeadroom","Thermal headroom","ratio"),Triple("dashboardDisplayHz","Display refresh","Hz")
             )
             return extras.mapNotNull{(k,l,u)->track(k,l,u,BLUE)?.let{Chart(l,listOf(it),footer=footer(k,u))}}+
