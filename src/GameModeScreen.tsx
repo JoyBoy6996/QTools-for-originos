@@ -70,7 +70,7 @@ export function GameModePage(){
  const w=Math.round(Math.max(window.width,window.height)*window.scale),h=Math.round(Math.min(window.width,window.height)*window.scale);
  return <PageScroll scrollEnabled={!drag}>
   <ScreenContext icon="games">Select a game to review the modes and interventions supported by your device.</ScreenContext>
-  <ToolConnection uid={authorized?2000:undefined} daemon={daemon} checking={!provider} onRefresh={()=>{void q.refreshProviderStatus();if(target.current&&authorized)void read(target.current,true);}}/>
+  <ToolConnection uid={authorized?2000:undefined} daemon={daemon} checking={!provider&&!q.providerStatusError} reason={provider?.reason} detail={provider?.detail||q.providerStatusError} onRefresh={()=>{void q.refreshProviderStatus(true).then(()=>{if(target.current&&readyRef.current)void read(target.current,true);});}}/>
   <Surface><Pressable accessibilityRole="button" disabled={busy} onPress={()=>{tap();void q.loadApps();setPicker(true);}} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:50}}>
    {selected?<GameIcon pkg={selected.packageName} label={selected.label} size={48}/>:<Glyph name="games" size={38}/>}
    <View style={{flex:1,gap:3}}><Copy style={{fontWeight:'600'}}>{selected?.label??'Select a game'}</Copy><Copy muted style={{fontSize:12}}>{selected?.packageName??'From your QTools game library'}</Copy></View><Glyph name="next"/>

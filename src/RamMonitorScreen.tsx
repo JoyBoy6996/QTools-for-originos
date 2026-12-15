@@ -61,7 +61,7 @@ export function RamMonitorPage(){
   generation.current++;setRows(null);setProcessError('');setResult(null);setBoostError('');
   if(authorized&&!q.running)void readProcesses();
  },[selected,authorized,q.running,readProcesses]);
- function refresh(){void readSummary();if(allowed.current)void readProcesses();else if(!task.current)void q.refreshProviderStatus();}
+ function refresh(){void readSummary();if(task.current)return;void q.refreshProviderStatus(true).then(()=>{if(visible()&&allowed.current)void readProcesses();});}
  function confirmBoost(){
   if(!visible()||!allowed.current||task.current||confirming.current)return;
   confirming.current=true;
@@ -101,7 +101,7 @@ export function RamMonitorPage(){
     <View style={{flex:1}}><Surface><Copy muted>Available RAM</Copy><Copy style={{fontSize:21,fontWeight:'600',color:p.good}}>{summary?sizeText(summary.availableBytes):summaryError?'Unavailable':'Loading…'}</Copy></Surface></View>
    </View>
    <ErrorText text={summaryError}/>
-   <ToolConnection uid={authorized?2000:undefined} daemon={selected==='daemon'} checking={!q.providerStatus} onRefresh={refresh}/>
+   <ToolConnection uid={authorized?2000:undefined} daemon={selected==='daemon'} checking={!q.providerStatus&&!q.providerStatusError} reason={q.providerStatus?.reason} detail={q.providerStatus?.detail||q.providerStatusError} onRefresh={refresh}/>
    <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!authorized||q.running||working!==null} onPress={confirmBoost}/>
    {result?<Surface><Copy style={{fontWeight:'600',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
    <ErrorText text={boostError}/>

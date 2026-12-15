@@ -1060,12 +1060,15 @@ internal class QToolsRuntime private constructor(private val context: android.co
             var failure:Exception?=null
             try{
                 val daemon=DaemonProvider.selected(context)
-                val connected=if(daemon)try{DaemonClient(context).status(2500);true}catch(_:Exception){false}
+                var statusFailure:ProviderProbePolicy.Failure?=null
+                val connected=if(daemon)try{DaemonClient(context).status(5000);true}catch(e:Exception){statusFailure=ProviderProbePolicy.classify(e);false}
                     else try{Shizuku.pingBinder()}catch(_:Exception){false}
                 val authorized=connected&&(daemon||try{isAuthorized()&&Shizuku.getUid()==2000}catch(_:Exception){false})
                 check(!closed&&daemon==DaemonProvider.selected(context)){"Provider changed or module closed; refresh status"}
-                result=JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected)
-                    .put("authorized",authorized).put("uid",if(authorized)2000 else JSONObject.NULL).toString()
+                val out=JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected)
+                    .put("authorized",authorized).put("uid",if(authorized)2000 else JSONObject.NULL)
+                statusFailure?.let{out.put("reason",it.reason).put("detail",it.detail)}
+                result=out.toString()
             }catch(e:Exception){failure=e}
             finally{providerStatusBusy.set(false)}
             if(failure!=null)promise.reject("PROVIDER_STATUS",failure)else promise.resolve(result)

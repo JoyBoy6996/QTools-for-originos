@@ -74,6 +74,7 @@ export type Snapshot = {
   frameTimes?: number[];
   error?: string | null;
 };
+type ProviderStatus={connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null;reason?:string;detail?:string};
 const active = (s: string) => !['stopped', 'error', 'disconnected'].includes(s);
 export const native = NativeModules.QTools as Diagnostics | undefined;
 
@@ -157,41 +158,56 @@ function useController() {
     catch (error) { setOverlayError(String(error)); }
   }
   const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
-  const [providerStatus,setProviderStatus]=useState<{connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null}|null>(null);
-  const providerProbe=useRef(false),providerGeneration=useRef(0),providerPending=useRef(false),providerVisible=useRef(false);
-  const refreshProviderStatus=useCallback(async function probe():Promise<void>{
-    if(!native||AppState.currentState!=='active')return;
-    if(providerProbe.current){providerPending.current=true;return;}
-    providerProbe.current=true;
+  const [providerStatus,setProviderStatus]=useState<ProviderStatus|null>(null);
+  const [providerStatusError,setProviderStatusError]=useState('');
+  const providerProbe=useRef<{generation:number;promise:Promise<void>}|null>(null),providerGeneration=useRef(0);
+  const lastProviderProbe=useRef({generation:-1,at:0});
+  const refreshProviderStatus=useCallback(async function probe(force=false):Promise<void>{
+    const bridge=native;
+    if(!bridge||AppState.currentState!=='active')return;
     const generation=providerGeneration.current;
-    try{
-      const next=JSON.parse(await native.selectedProviderStatus()) as {connected:boolean;authorized:boolean;provider:'daemon'|'shizuku';uid?:number|null};
-      if(generation===providerGeneration.current)setProviderStatus(old=>old?.provider===next.provider&&old.connected===next.connected&&old.authorized===next.authorized&&old.uid===next.uid?old:next);
-    }catch{if(generation===providerGeneration.current)setProviderStatus(null);}
-    finally{
-      providerProbe.current=false;
-      const pending=providerPending.current;providerPending.current=false;
-      if(pending&&providerVisible.current&&AppState.currentState==='active')void probe();
+    const current=providerProbe.current;
+    if(current){
+      await current.promise;
+      if(current.generation!==providerGeneration.current&&AppState.currentState==='active')return probe(force);
+      return;
     }
+    if(!force&&lastProviderProbe.current.generation===generation&&Date.now()-lastProviderProbe.current.at<750)return;
+    const promise=Promise.resolve().then(async()=>{
+      try{
+        const next=JSON.parse(await bridge.selectedProviderStatus()) as ProviderStatus;
+        if((next.provider!=='daemon'&&next.provider!=='shizuku')||typeof next.connected!=='boolean'||typeof next.authorized!=='boolean'||(next.authorized&&(!next.connected||next.uid!==2000)))throw Error('Invalid provider status');
+        if(generation===providerGeneration.current){
+          setProviderStatus(old=>old?.provider===next.provider&&old.connected===next.connected&&old.authorized===next.authorized&&old.uid===next.uid&&old.reason===next.reason&&old.detail===next.detail?old:next);
+          setProviderStatusError('');
+        }
+      }catch{
+        if(generation===providerGeneration.current){setProviderStatus(null);setProviderStatusError('Provider status check failed. Retry connection.');}
+      }finally{
+        lastProviderProbe.current={generation,at:Date.now()};
+        providerProbe.current=null;
+      }
+    });
+    providerProbe.current={generation,promise};
+    await promise;
   },[]);
   // Global status belongs to the selected provider, not to the current route.
   const invalidateProviderStatus=useCallback(()=>{
-    providerGeneration.current++;providerPending.current=false;setProviderStatus(null);
+    providerGeneration.current++;setProviderStatus(null);setProviderStatusError('');
   },[]);
   useEffect(()=>{
     const sub=AppState.addEventListener('change',s=>{if(s!=='active')invalidateProviderStatus();});
-    return()=>{sub.remove();providerGeneration.current++;providerPending.current=false;};
+    return()=>{sub.remove();providerGeneration.current++;};
   },[invalidateProviderStatus]);
   useEffect(()=>{
-    providerVisible.current=['Home','GameMode','PrivilegeProvider'].includes(tab)||tab==='RamMonitor';
-    if(!providerVisible.current)return;
+    if(!['Home','GameMode','PrivilegeProvider','RamMonitor'].includes(tab))return;
     const loop=tab==='RamMonitor'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
     if(!loop)void refreshProviderStatus();
     const sub=AppState.addEventListener('change',s=>{
       loop?.setActive(s==='active');
       if(s==='active'&&!loop)void refreshProviderStatus();
     });
-    return()=>{providerVisible.current=false;providerPending.current=false;sub.remove();loop?.dispose();};
+    return()=>{sub.remove();loop?.dispose();};
   },[tab,connection?.provider,refreshProviderStatus,statusMs]);
   useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
@@ -413,7 +429,7 @@ function useController() {
   }
 
   return {device,deviceError,refreshDevice,deviceRefreshing,cpuTrend,ramTrend,cpuLoading,tab,setTab,overlay,overlayBusy,overlayError,changeOverlay,refreshOverlay,overlayPermission,
-  connection,providerStatus,refreshProviderStatus,invalidateProviderStatus,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
+  connection,providerStatus,providerStatusError,refreshProviderStatus,invalidateProviderStatus,connectionError,notificationAllowed,connectionBusy,requestConnection,apps,labels,included,unclassified,search,setSearch,
   extraGames,toggleExtra,appsLoading,appsError,gamesBusy,loadApps,snapshot,running,busy,output,actionError,diagnosticOutput,gamePackage,setGamePackage,control,record,run,live};
 }
 type Controller=ReturnType<typeof useController>;
