@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,6 +52,8 @@ jobs:
           node --experimental-strip-types tests/apk-set-model.test.mjs
           node --experimental-strip-types tests/apk-compatibility-model.test.mjs
           node --experimental-strip-types tests/monster-model.test.mjs
+          python3 tests/apk-size-audit-test.py
+          if git grep -n 'androidx.compose.material.icons' -- native; then echo 'Extended icon imports remain'; exit 1; fi
           # Pure models are type-checked before expensive Android generation below.
       - name: Validate bootstrap script syntax
         run: |
@@ -102,9 +104,22 @@ jobs:
       - name: Run Kotlin regression tests
         working-directory: generated/android
         run: ./gradlew testReleaseUnitTest -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: Build and audit icon-only and code-shrunk APKs
+        working-directory: generated/android
+        run: |
+          set -euo pipefail
+          mkdir -p ../../apk-size-work ../../apk-size-audit
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          for mode in plain code; do
+            ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -PqtoolsSizeMode="$mode" --no-daemon
+            apk=app/build/outputs/apk/release/app-release.apk
+            "$apksigner" verify "$apk"
+            cp "$apk" "../../apk-size-work/$mode.apk"
+            python3 ../../scripts/audit-apk-size.py inspect "$apk" "../../apk-size-audit/$mode.json"
+          done
       - name: Build standalone ARM64 APK
         working-directory: generated/android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -PqtoolsSizeMode=full --no-daemon
       - name: Verify APK contents and signature
         env:
           APK_PATH: generated/android/app/build/outputs/apk/release/app-release.apk
@@ -139,6 +154,21 @@ jobs:
           grep -E "^package: name='com.qtools.originos' versionCode='11' versionName='0.1.70-beta'" apk-badging.txt
           # Check that the APK declares a launcher icon, regardless of its format.
           grep -Eq "^application(-icon-[0-9]+:|:.* icon=)" apk-badging.txt
+      - name: Compare APK size phases and protected payload
+        run: |
+          python3 scripts/audit-apk-size.py inspect generated/android/app/build/outputs/apk/release/app-release.apk apk-size-audit/full.json
+          python3 scripts/audit-apk-size.py compare apk-size-audit/plain.json apk-size-audit/code.json apk-size-audit/full.json apk-size-audit/comparison.json | tee apk-size-audit/summary.md
+          cat apk-size-audit/summary.md >> "$GITHUB_STEP_SUMMARY"
+          cp audit/android-runtime-dependencies.txt apk-size-audit/
+          if [ -d generated/android/app/build/outputs/mapping/release ]; then
+            cp generated/android/app/build/outputs/mapping/release/*.txt apk-size-audit/ || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: QTools-apk-size-audit
+          path: apk-size-audit/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: QTools-arm64
