@@ -67,6 +67,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val cpuAppsLane=PerformanceSingleFlight()
     private val tweaksLane=PerformanceSingleFlight()
     private val ramReadBusy=java.util.concurrent.atomic.AtomicBoolean(false)
+    private var compiler:AppCompilerEngine?=null
+    private fun compiler()=compiler?:AppCompilerEngine().also{compiler=it}
     private var game:GameModeEngine?=null
     private var frame:FrameEngineController?=null
     private val packageContext=DaemonPackageContext(owner,apk)
@@ -139,6 +141,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         stopping=true;lease?.cancel(false);expiry?.cancel(false)
         try{fps?.closeForDaemon()}catch(_:Exception){}
         try{hardware?.closeForDaemon()}catch(_:Exception){}
+        try{compiler?.close()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
         try{frame?.close()}catch(_:Exception){}
         try{packageEngine?.closeForDaemon()}catch(_:Exception){}
@@ -196,6 +199,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                     validate()
                     require(args.length()==if(op=="ram.processes")0 else 1)
                     check(!monitoring){"Stop FPS monitoring before RAM operations"}
+                    check(compiler?.busy()!=true){"ART job in progress"}
                     check(ramReadBusy.compareAndSet(false,true)){"RAM operation already in progress"}
                     try{renewExpiry()}catch(e:Exception){ramReadBusy.set(false);throw e}
                 }
@@ -210,6 +214,12 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         }finally{packages.closeForDaemon()}
                     }
                 }finally{ramReadBusy.set(false)}
+            }else if(op in setOf("compiler.capabilities","compiler.inspect")){
+                val service=synchronized(lock){validate();renewExpiry();compiler()}
+                val args=request.getJSONObject("args")
+                validate()
+                if(op=="compiler.capabilities"){require(args.length()==0);service.capabilities()}
+                else{require(args.length()==1);service.inspect(args.getString("pkg"))}
             }else if(op=="cpu.apps"){
                 synchronized(lock){validate();renewExpiry()}
                 require(request.getJSONObject("args").length()==0)
@@ -247,6 +257,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun start(action:()->String):String {
         check(!monitoring){"Stop the active monitor first"}
         check(!ramReadBusy.get()){"RAM process scan in progress; retry monitoring"}
+        check(compiler?.busy()!=true){"ART job in progress"}
         val userCheck=DumpRunner(2000,4096)
         try{check(userCheck.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}finally{userCheck.close()}
         monitoring=true;monitorId=java.util.UUID.randomUUID().toString();renewMonitor()
@@ -277,10 +288,13 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
-            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks"))).toString()
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","App Compiler"))).toString()
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
-        "stop"->{check(!monitoring){"Stop FPS monitoring first"};check(!ramReadBusy.get()){"RAM operation in progress"};stopping=true;"Stopped"}
+        "compiler.start"->{require(a.length()==3);check(!monitoring&&!ramReadBusy.get()){"Stop monitoring and RAM operations first"};compiler().start(a.getString("id"),a.getString("pkg"),a.getString("mode"))}
+        "compiler.poll"->{require(a.length()==1);compiler().poll(a.getString("id"))}
+        "compiler.cancel"->{require(a.length()==1);compiler().cancel(a.getString("id"))}
+        "stop"->{check(compiler?.busy()!=true){"ART job in progress"};check(!monitoring){"Stop FPS monitoring first"};check(!ramReadBusy.get()){"RAM operation in progress"};stopping=true;"Stopped"}
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
         "fps.auto"->{
             val arr=a.getJSONArray("packages");require(arr.length() in 1..500)
@@ -320,7 +334,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             "Accepted"
         }
         "package.dbCommit"->{val service=packageService();val upload=databaseUpload?:error("No database upload");databaseUpload=null;service.loadRawDatabase(upload.finish(),upload.revision)}
-        "ram.boost"->{check(!monitoring){"Stop FPS monitoring before Quick Boost"};check(!ramReadBusy.get()){"RAM process scan in progress; retry Quick Boost"};require(a.length()==0);RamEngine.boost()}
+        "ram.boost"->{check(compiler?.busy()!=true){"ART job in progress"};check(!monitoring){"Stop FPS monitoring before Quick Boost"};check(!ramReadBusy.get()){"RAM process scan in progress; retry Quick Boost"};require(a.length()==0);RamEngine.boost()}
         "network.grant","network.assist"->network(op)
         else->error("Unsupported operation")
     }

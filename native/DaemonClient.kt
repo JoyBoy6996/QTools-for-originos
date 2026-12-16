@@ -120,6 +120,8 @@ internal class DaemonClient(private val context:Context) {
             {r->Thread(r,"qtools-daemon-cpu-apps-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
         val tweaksPool=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-tweaks-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
+        val compilerPool=ThreadPoolExecutor(0,2,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
+            {r->Thread(r,"qtools-daemon-compiler-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
         val ramReadPool=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-ram-read-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
     }
@@ -131,7 +133,7 @@ internal class DaemonClient(private val context:Context) {
         val sendBy=DaemonSocketIO.deadline(minOf(5000L,timeout))
         val end=DaemonSocketIO.deadline(timeout)
         val socket=Socket(Proxy.NO_PROXY)
-        val executor=when(op){"hardware","hardware.batch"->hardwarePool;"cpu.apps"->cpuAppsPool;"ram.processes","ram.scan","ram.clean"->ramReadPool;"tweaks.exchange"->tweaksPool;else->pool}
+        val executor=when(op){"hardware","hardware.batch"->hardwarePool;"cpu.apps"->cpuAppsPool;"ram.processes","ram.scan","ram.clean"->ramReadPool;"tweaks.exchange"->tweaksPool;"compiler.capabilities","compiler.inspect","compiler.start","compiler.poll","compiler.cancel"->compilerPool;else->pool}
         val task=try{executor.submit<String>{socket.use{exchange(it,op,args,sendBy,end)}}}catch(e:Exception){socket.close();throw e}
         try{return task.get(timeout,TimeUnit.MILLISECONDS)}
         catch(e:ExecutionException){throw (e.cause?:e)}
