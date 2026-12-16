@@ -6,10 +6,10 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {Chip,ToolConnection,ToolInput,errorText,useToolVisible} from './ToolCommon';
 import {RangeSlider} from './RangeSlider';
-import {animationKeys,animationNames,durationText,featureIds,hiddenSlots,iconSlots,timeoutMs,toggleState,validScale,verifiedProviderUid,type SettingFeature,type ToggleFeature,type TweaksState} from './TweaksModel';
+import {animationKeys,animationNames,durationText,featureIds,timeoutMs,toggleState,validScale,verifiedProviderUid,type SettingFeature,type ToggleFeature,type TweaksState} from './TweaksModel';
 
 const native=NativeModules.QToolsTweaks;
-type Request={feature:SettingFeature;enabled?:boolean;values?:string[];ms?:string;slot?:string;hide?:boolean};
+type Request={feature:SettingFeature;enabled?:boolean;values?:string[];ms?:string};
 const vendorToggles:ToggleFeature[]=['boost','brightness'];
 const descriptions:Record<ToggleFeature,[string,string,string]>={
  boost:['BOOST+','Request the OriginOS performance profile','flame'],
@@ -22,7 +22,7 @@ export function SystemTweaksPage(){
  const q=useQ(),{p,showDialog}=useUI();
  const [state,setState]=useState<TweaksState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [technical,setTechnical]=useState(''),[detailsOpen,setDetailsOpen]=useState(false);
- const [iconsOpen,setIconsOpen]=useState(false),[animationOpen,setAnimationOpen]=useState(false),[timeoutOpen,setTimeoutOpen]=useState(false),[drag,setDrag]=useState(false);
+ const [animationOpen,setAnimationOpen]=useState(false),[timeoutOpen,setTimeoutOpen]=useState(false),[drag,setDrag]=useState(false);
  const [scales,setScales]=useState<string[]>(['1','1','1']),[minutes,setMinutes]=useState('0'),[seconds,setSeconds]=useState('30');
  const live=useRef(false),working=useRef(false);
  const selected=q.providerStatus?.provider??q.connection?.provider;
@@ -74,7 +74,7 @@ export function SystemTweaksPage(){
  const available=authorized&&!!state&&state.daemon===(selected==='daemon')&&!busy;
  function allowed(id:SettingFeature){const f=state?.features[id];return available&&!!f?.supported&&!f.pending&&!f.external&&!f.journalError;}
  function request(data:Request){
-  const name=data.feature==='icons'?'Status Bar Icons':data.feature==='animation'?'Animation Speed':data.feature==='timeout'?'Screen Timeout':descriptions[data.feature][0];
+  const name=data.feature==='animation'?'Animation Speed':data.feature==='timeout'?'Screen Timeout':descriptions[data.feature][0];
   void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.',false,name);
  }
  function restore(id:SettingFeature|'all'|'touch'|'retiredTouch'){
@@ -116,7 +116,6 @@ export function SystemTweaksPage(){
   if(on)showDialog('Enable Enhanced Touch?','Requests the supported high-rate mode with no time limit. Higher power use is possible. OriginOS may override the request. Turn it off when finished.',[{text:'Cancel',style:'cancel'},{text:'Enable',onPress:change}]);
   else change();
  }
- const hidden=hiddenSlots(state?.values.ICONS);
  const timeout=timeoutMs(minutes,seconds);
  const anyBackup=!!state&&(featureIds.some(id=>state.features[id]?.backup)||!!state.legacyTouch?.backup||!!state.retiredTouchBackup);
  const animationSummary=state?animationKeys.map(k=>state.values[k]===null?'Not set':state.values[k]+'×').join(' / '):'Adjust system animations';
@@ -142,14 +141,7 @@ export function SystemTweaksPage(){
   </Surface>
   <Section>System customization</Section>
   <Surface>
-   {toggleRow('clock')}<Divider/>
-   <Row title="Status Bar Icons" subtitle={state?iconSlots.filter(([slot])=>hidden.has(slot)).length+' icons hidden':'Manage icon visibility'} icon="display" onPress={()=>setIconsOpen(v=>!v)}/>
-   {issue('icons')}
-   {iconsOpen?<View style={{gap:8}}>
-    {iconSlots.map(([slot,title])=><Row key={slot} title={title} tail={<ThemedSwitch accessibilityLabel={'Show '+title} value={!!state&&!hidden.has(slot)} disabled={!allowed('icons')} onValueChange={on=>request({feature:'icons',slot,hide:!on})}/>}/>)}
-    {restoreRow('icons')}
-   </View>:null}
-   <Divider/>{toggleRow('rotation')}<Divider/>
+   {toggleRow('clock')}<Divider/>{toggleRow('rotation')}<Divider/>
    <Row title="Animation Speed" subtitle={animationSummary} icon="sliders" onPress={()=>setAnimationOpen(v=>!v)}/>
    {issue('animation')}
    {animationOpen?<View style={{gap:10}}>

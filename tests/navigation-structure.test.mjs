@@ -375,3 +375,6 @@ assert.ok(read('scripts/bootstrap.sh').includes('android.permission.BIND_QUICK_S
 console.log('PASS: RAM targeted operations, review-only quick access and tile (static checks)');
 
 assert.ok(!ramUI.includes('Boost history')&&!ramModule.includes('appendHistory')&&ramUI.includes('RAM usage')&&ramUI.includes('Swap usage'));
+
+assert.ok(!gameModeUI.includes('title="Current configuration"')&&!main.includes('label="Share report image"'));
+assert.ok(!read('src/SystemTweaksScreen.tsx').includes('title="Status Bar Icons"')&&read('native/TweaksModule.kt').includes('require(feature!="icons")')&&read('native/TweaksModule.kt').includes('TweaksPolicy.features.keys.toList()'));

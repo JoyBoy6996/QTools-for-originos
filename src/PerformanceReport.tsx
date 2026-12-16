@@ -66,7 +66,7 @@ export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,
  const renameMenu=useCallback(()=>{setError('');setNameDraft(customName);setRenaming(true);},[customName]);
  const actions=useRef({onCompare,onMore,exportFile,exportMenu,renameMenu});actions.current={onCompare,onMore,exportFile,exportMenu,renameMenu};
  // Stable native header callback avoids repeated navigation option updates on preference or cursor changes.
- useEffect(()=>{setHeader(()=> <View style={{flexDirection:'row',alignItems:'center'}}><ReportIcon name="compare" label="Compare sessions" disabled={busy} onPress={()=>actions.current.onCompare()}/><ReportIcon name="share" label="Share report image" disabled={busy} onPress={()=>void actions.current.exportFile('png','share',false,false)}/><ReportIcon name="download" label="Export report" disabled={busy} onPress={()=>actions.current.exportMenu()}/><ReportIcon name="menu" label="Session actions" disabled={busy} onPress={()=>showDialog('Session actions','',[
+ useEffect(()=>{setHeader(()=> <View style={{flexDirection:'row',alignItems:'center'}}><ReportIcon name="compare" label="Compare sessions" disabled={busy} onPress={()=>actions.current.onCompare()}/><ReportIcon name="download" label="Export report" disabled={busy} onPress={()=>actions.current.exportMenu()}/><ReportIcon name="menu" label="Session actions" disabled={busy} onPress={()=>showDialog('Session actions','',[
  {text:'Rename session',icon:'note',onPress:()=>actions.current.renameMenu()},
  {text:'More metrics',icon:'FPS',onPress:()=>actions.current.onMore()},
  {text:'Delete session',icon:'trash',style:'destructive',onPress:()=>deleteRef.current()},

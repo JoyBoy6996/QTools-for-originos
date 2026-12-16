@@ -134,10 +134,9 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     @ReactMethod fun enhancedTouch(enabled:Boolean,p:Promise)=submit(p){backend->setEnhanced(backend,enabled);decorate(backend)}
     @ReactMethod fun apply(raw:String,p:Promise)=submit(p){backend->
         require(raw.length<=4096)
-        val j=JSONObject(raw);val feature=j.getString("feature");val keys=TweaksPolicy.keys(feature)
+        val j=JSONObject(raw);val feature=j.getString("feature");require(feature!="icons"){"Icon hiding is retired; use Restore all to recover original settings"};val keys=TweaksPolicy.keys(feature)
         check(keys.none{it.vendor}||TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
         val store=journal(feature)
-        var expected:Map<TweaksPolicy.Key,String?>?=null
         val desired=when(feature){
             "boost","brightness"->{
                 if(!j.getBoolean("enabled")){
@@ -151,15 +150,10 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
             "clock","rotation"->TweaksPolicy.toggle(feature,j.getBoolean("enabled"))
             "animation"->{val a=j.getJSONArray("values");require(a.length()==3);TweaksPolicy.animation(List(3){a.getString(it)})}
             "timeout"->TweaksPolicy.timeout(j.getString("ms"))
-            "icons"->{
-                val key=TweaksPolicy.Key.ICONS;val current=backend.read(key)
-                expected=mapOf(key to current)
-                mapOf(key to TweaksPolicy.changeIcon(current,j.getString("slot"),j.getBoolean("hide")))
-            }
             else->error("Unknown feature")
         }
         foreground()
-        TweaksTransaction.apply(backend,store,desired,expected)
+        TweaksTransaction.apply(backend,store,desired)
         decorate(backend)
     }
     @ReactMethod fun restore(feature:String,p:Promise)=submit(p){backend->

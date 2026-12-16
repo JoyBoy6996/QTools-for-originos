@@ -21,7 +21,7 @@ const toScale=(n:number)=>scales[Math.max(0,Math.min(scales.length-1,Math.round(
 const toSlider=(n:number)=>Math.round(Math.max(0,scales.indexOf(n))*100/(scales.length-1));
 export function GameModePage(){
  useToolVisible('GameMode');const q=useQ(),{p,tap,showDialog}=useUI(),window=useWindowDimensions();
- const [selected,setSelected]=useState<PickApp|null>(null),[picker,setPicker]=useState(false),[state,setState]=useState<Status|null>(null),[mode,setMode]=useState<Mode>('standard'),[fps,setFps]=useState(0),[scale,setScale]=useState(100),[busy,setBusy]=useState(false),[drag,setDrag]=useState(false),[details,setDetails]=useState(false),[error,setError]=useState(''),[technical,setTechnical]=useState(false),[notice,setNotice]=useState('');
+ const [selected,setSelected]=useState<PickApp|null>(null),[picker,setPicker]=useState(false),[state,setState]=useState<Status|null>(null),[mode,setMode]=useState<Mode>('standard'),[fps,setFps]=useState(0),[scale,setScale]=useState(100),[busy,setBusy]=useState(false),[drag,setDrag]=useState(false),[error,setError]=useState(''),[technical,setTechnical]=useState(false),[notice,setNotice]=useState('');
  const live=useRef(false),working=useRef(false),target=useRef<string|null>(null);
  const provider=q.providerStatus;
  const selectedProvider=provider?.provider??q.connection?.provider;
@@ -48,7 +48,7 @@ export function GameModePage(){
  React.useEffect(()=>{
   if(authorized&&live.current&&target.current&&!working.current)void read(target.current,true);
  },[authorized,selectedProvider,read]);
- function pick(app:PickApp){if(working.current)return;setPicker(false);target.current=app.packageName;setSelected(app);setState(null);setNotice('');setError('');setDetails(false);setTechnical(false);if(authorized)void read(app.packageName,true);}
+ function pick(app:PickApp){if(working.current)return;setPicker(false);target.current=app.packageName;setSelected(app);setState(null);setNotice('');setError('');setTechnical(false);if(authorized)void read(app.packageName,true);}
  async function perform(reset:boolean,launch:boolean){
   const pkg=target.current;
   if(!pkg||working.current||!live.current||!authorized||AppState.currentState!=='active')return;
@@ -58,7 +58,7 @@ export function GameModePage(){
    const next=JSON.parse(await(reset?native.reset(pkg):native.apply(pkg,mode,fps,scale))) as Status;
    if(live.current&&target.current===pkg&&providerRef.current===startedProvider){
     setState(next);if(reset&&next.verified){setMode('standard');setFps(0);setScale(100);}
-    if(!next.verified||next.pending)setError('Command outcome is not verified. Review current configuration before retrying.');
+    if(!next.verified||next.pending)setError('Command outcome is not verified. Refresh configuration before retrying.');
     else{setNotice(reset?'Reset submitted; Standard mode confirmed.':mode==='custom'?'Custom mode and requested limits confirmed by Game Manager.':'Requested mode confirmed.');
      if(launch&&AppState.currentState==='active')await NativeModules.QTools.launchApp(pkg);}
    }
@@ -93,7 +93,6 @@ export function GameModePage(){
   <Action title="Apply & launch game" icon="play" disabled={!canApply} onPress={()=>void perform(false,true)}/>
   <Action title="Reset to default" disabled={!resetAllowed} onPress={()=>showDialog('Reset game interventions?','QTools will request neutral Custom limits, clear supported Game Mode overrides (including external changes), and select Standard. A raw pre-change snapshot is retained for reference; exact restoration of OEM overrides is not guaranteed.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void perform(true,false)}])}/>
   {busy?<Loading text="Reading or applying Game Mode…"/>:null}{error?<Surface style={{padding:12,gap:6}}><Copy style={{color:p.danger,fontSize:13}}>Game Mode could not complete or verify the request. Refresh configuration and check supported modes.</Copy><Row title={technical?'Hide technical details':'Technical details'} onPress={()=>setTechnical(v=>!v)}/>{technical?<Copy style={{fontSize:12}}>{error.slice(0,8000)}</Copy>:null}</Surface>:null}{notice?<Copy style={{color:p.good,fontSize:13}}>{notice}</Copy>:null}
-  {state?<Surface><Row title="Current configuration" subtitle="Firmware readback and original snapshot" onPress={()=>setDetails(v=>!v)}/>{details?<><Copy muted style={{fontSize:12}}>{state.rawModes}</Copy><Copy style={{fontSize:12}}>{state.configs||'No interventions reported'}</Copy>{state.help?<><Divider/><Copy muted style={{fontSize:12}}>Detected command help</Copy><Copy style={{fontSize:12}}>{state.help}</Copy></>:null}{state.snapshot?<><Divider/><Copy muted style={{fontSize:12}}>Original configuration (reference)</Copy><Copy style={{fontSize:12}}>{state.snapshot}</Copy></>:null}</>:null}</Surface>:null}
   <Divider/><Copy muted style={{fontSize:12,fontWeight:'600'}}>Notes</Copy><View style={{gap:4}}>{notes.map(n=><Copy key={n} muted style={{fontSize:12}}>• {n}</Copy>)}</View>
   <ToolAppPicker visible={picker} apps={q.included} title="Select a game" onClose={()=>setPicker(false)} onPick={pick}/>
  </PageScroll>;
