@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const module=read('native/AppCompilerModule.kt'), engine=read('native/AppCompilerEngine.kt'), policy=read('native/CompilerPolicy.kt'), server=read('native/QToolsDaemonMain.kt'), wire=read('native/DaemonWire.kt'), client=read('native/DaemonClient.kt'), screen=read('src/AppCompilerScreen.tsx');
+for(const op of ['capabilities','inspect','start','poll','cancel'])assert.ok(wire.includes('"compiler.'+op+'"')&&server.includes('"compiler.'+op+'"'));
+assert.ok(client.includes('compilerPool')&&client.includes('"compiler.cancel"->compilerPool'));
+assert.ok(module.includes('if(provider=="daemon")DaemonClient(react).call("compiler."+op')&&module.includes('else{')&&module.includes('access.get()'));
+assert.ok(module.includes('DaemonProvider.beginGame()')&&module.includes('DaemonProvider.endGame()')&&module.includes('QpeProcess.call(react,"monitor.active")'));
+assert.ok(module.includes('putString("pending",journal.toString()).commit()')&&module.includes('check(pending()==null)')&&module.includes('oldBoot!=newBoot'));
+assert.ok(engine.includes('worker.execute{execute(j)}')&&engine.includes('run("/system/bin/pm","art","cancel",id)')&&engine.includes('else->"unknown"'));
+assert.ok(policy.includes('"--primary-dex","-v",pkg')&&!policy.includes('"--include-dependencies"')&&!policy.includes('"-f"'));
+assert.ok(screen.includes("useToolVisible('AppCompiler')")&&screen.includes('Recover pending job')&&screen.includes("['All','Games','Updated']"));
+assert.ok(read('native/QToolsPackage.kt').includes('AppCompilerModule(context)')&&read('src/App.tsx').includes('<Stack.Screen name="AppCompiler"'));
+console.log('PASS: App Compiler route, typed Domain-first transport, fixed ART commands, queue journal, cancellation and recovery');

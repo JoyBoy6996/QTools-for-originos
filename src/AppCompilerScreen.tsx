@@ -25,7 +25,7 @@ export function AppCompilerPage(){
  const refresh=useCallback(async()=>{if(!live.current||reading.current)return;reading.current=true;try{const next=JSON.parse(await native.state()) as State;if(live.current)setState(next);}catch(e){if(live.current)setError(errorText(e));}finally{reading.current=false;}},[]);
  const load=useCallback(async()=>{try{const rows=JSON.parse(await native.inventory()) as App[];if(live.current)setApps(rows);}catch(e){if(live.current)setError(errorText(e));}},[]);
  const action=useCallback(async(fn:()=>Promise<unknown>)=>{if(task.current)return;task.current=true;setWorking(true);setError('');try{await fn();}catch(e){if(live.current)setError(errorText(e));}finally{task.current=false;if(live.current){setWorking(false);void refresh();}}},[refresh]);
- useFocusEffect(useCallback(()=>{live.current=true;void refresh();void load();const timer=setInterval(()=>void refresh(),1000);return()=>{live.current=false;clearInterval(timer);void native.cancel().catch(()=>{});};},[refresh,load]));
+ useFocusEffect(useCallback(()=>{live.current=true;setWorking(task.current);void refresh();void load();const timer=setInterval(()=>void refresh(),1000);return()=>{live.current=false;clearInterval(timer);void native.cancel().catch(()=>{});};},[refresh,load]));
  const latest=useMemo(()=>{const map=new Map<string,Result>();for(const r of state.history)if(!map.has(r.pkg))map.set(r.pkg,r);return map;},[state.history]);
  const updated=(a:App)=>{const r=latest.get(a.pkg);return !!r&&(r.version!==a.version||r.updated!==a.updated);};
  const games=new Set(q.included.map(a=>a.packageName));
@@ -36,7 +36,7 @@ export function AppCompilerPage(){
  function confirm(targets:string[],chosen:Mode){
   if(!targets.length||blocked)return;
   const detail=chosen==='reset'?'Reset local ART optimization and profiles for the selected app. This is not a restoration of its previous compilation state.':('Compile '+targets.length+' selected app(s) in '+chosen+' mode. Speed can use substantial storage. Jobs may take time and heat the device.');
-  showDialog(chosen==='reset'?'Reset ART optimization?':'Start ART compilation?',detail,[{text:'Cancel'},{text:chosen==='reset'?'Reset':'Compile',onPress:()=>void action(async()=>{await native.start(JSON.stringify(targets),chosen,true);})}]);
+  showDialog(chosen==='reset'?'Reset ART optimization?':'Start ART compilation?',detail,[{text:'Cancel',style:'cancel'},{text:chosen==='reset'?'Reset':'Compile',style:chosen==='reset'?'destructive':'default',onPress:()=>void action(async()=>{await native.start(JSON.stringify(targets),chosen,true);})}]);
  }
  return <FlatList data={visible} keyExtractor={a=>a.pkg} contentContainerStyle={{padding:16,paddingBottom:inset.bottom+30,gap:10}}
  ListHeaderComponent={<View style={{gap:12}}>

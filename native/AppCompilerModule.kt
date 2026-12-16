@@ -75,8 +75,9 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
         }
         return JSONObject(raw)
     }
-    private fun launch(p:Promise,work:()->String){
+    private fun launch(p:Promise,resetCancel:Boolean=false,work:()->String){
         if(closed||!busy.compareAndSet(false,true)){p.reject("BUSY","Compiler operation already active");return}
+        if(resetCancel)cancelled.set(false)
         try{DaemonProvider.beginGame()}catch(e:Exception){busy.set(false);p.reject("BUSY",e);return}
         try{worker.execute{
             var result:String?=null;var failure:Exception?=null
@@ -124,16 +125,18 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
         }
         return result
     }
-    @ReactMethod fun start(raw:String,mode:String,consent:Boolean,p:Promise)=launch(p){
+    @ReactMethod fun start(raw:String,mode:String,consent:Boolean,p:Promise)=launch(p,true){
         check(consent){"Explicit consent required"}
         check(pending()==null){"Review the unfinished ART job first"}
         require(mode in CompilerPolicy.modes)
         val input=JSONArray(raw);require(input.length() in 1..50&&(mode!="reset"||input.length()==1))
         val packages=(0 until input.length()).map{input.getString(it)}.distinct()
         val reviewed=packages.map{app(it)}
-        cancelled.set(false);completed=0;total=packages.size;note=""
+        completed=0;total=packages.size;note=""
         val provider=selected()
-        check(rpc(provider,"capabilities").optBoolean("supported")){"ART command set unsupported"}
+        val caps=rpc(provider,"capabilities")
+        check(caps.optBoolean("supported")){"ART command set unsupported"}
+        check(caps.isNull("safety")){caps.optString("safety","Compilation safety check failed")}
         for((index,pkg) in packages.withIndex()){
             if(cancelled.get()||!foreground())break
             guard()

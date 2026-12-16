@@ -29,7 +29,7 @@ internal class AppCompilerEngine:AutoCloseable{
     }
     private var job:Job?=null
     private var closed=false
-    init{control.scheduleWithFixedDelay({runCatching{watch()}},5,5,TimeUnit.SECONDS)}
+    private var watchdog:java.util.concurrent.ScheduledFuture<*>?=null
     private fun run(vararg args:String)=DumpRunner(7000,256000).use{it.run(args.toList())}
     private fun owner(){check(Process.myUid()==2000&&run("/system/bin/am","get-current-user").trim()=="0"){"Owner shell required"}}
     private fun packageCheck(pkg:String){
@@ -65,6 +65,8 @@ internal class AppCompilerEngine:AutoCloseable{
                 check(!active(it)&&it.state!="unknown"){"Previous ART job active or outcome unknown"}
             }
             val j=Job(id,pkg,mode);job=j
+            watchdog?.cancel(false)
+            watchdog=control.scheduleWithFixedDelay({runCatching{watch()}},5,5,TimeUnit.SECONDS)
             worker.execute{execute(j)}
             return snapshot(j)
         }
@@ -147,10 +149,10 @@ internal class AppCompilerEngine:AutoCloseable{
             }
         }catch(e:Exception){
             synchronized(lock){j.state=if(j.launched)"unknown" else if(j.cancel)"cancelled" else "failed";j.detail=(e.message?:"ART operation failed").take(300)}
-        }finally{synchronized(lock){j.process?.destroy();j.process=null}}
+        }finally{synchronized(lock){j.process?.destroy();j.process=null;if(job===j){watchdog?.cancel(false);watchdog=null}}}
     }
     override fun close(){
         synchronized(lock){closed=true;job?.takeIf{active(it)}?.let{requestCancel(it,"Provider closing")}}
-        worker.shutdown();control.shutdown()
+        watchdog?.cancel(false);worker.shutdown();control.shutdown()
     }
 }
