@@ -1,6 +1,6 @@
 import {accessMessage} from './UIModel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,TextInput,View} from 'react-native';
+import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,TextInput,ToastAndroid,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ScreenContext,ModalFrame} from './Design';
 import {PageScroll} from './HistoryScreen';
@@ -11,13 +11,13 @@ import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
 const wireless: {status:()=>Promise<string>;beginPairing:()=>Promise<boolean>;cancelPairing:()=>Promise<boolean>;openSettings:(step:number)=>Promise<boolean>;resetPairing:()=>Promise<boolean>}=NativeModules.QToolsWirelessAdb;
 type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
-type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;saved:boolean;running:boolean;phase:string;message:string;pairPort:number;notifications:boolean};
+type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;developerPage?:'developer'|'deviceInfo';saved:boolean;running:boolean;phase:string;message:string;pairPort:number;notifications:boolean};
 type Operation='start'|'wirelessStart'|'wirelessRecover'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop'|'resetPairing';
 type Setup='pair'|'activate'|'recover';
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
  const q=useQ(),{p,showDialog,quality,reduce}=useUI(),[state,setState]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[manualPort,setManualPort]=useState(''),[showPort,setShowPort]=useState(false);
+ const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false),[manualPort,setManualPort]=useState(''),[showPort,setShowPort]=useState(false);
  const period=qualityStatusPeriod(quality.efficiencyMode);
  const live=useRef(false),working=useRef(false),openedStep=useRef(0),setupLaunching=useRef(false),seenPairing=useRef(false);
  const refreshWireless=useCallback(async()=>{
@@ -55,7 +55,8 @@ export function PrivilegeProviderPage(){
     const s=JSON.parse(kind==='wirelessStart'?await bridge.startWirelessDaemon(true,portValue()):await bridge.startDaemon()) as Status;
     if(live.current){
      setState(s);if(kind==='wirelessStart')setManualPort('');
-     setNotice(kind==='wirelessStart'?(s.cleanupRequested?(s.cleanupComplete?'Domain active · debugging disabled · ADB disconnected.':'Domain active. ADB disconnected, but Android did not confirm both debugging settings are off. Disable them manually and verify Domain.'):'Domain active · ADB disconnected.'):'Domain started.');
+     if(kind==='wirelessStart')ToastAndroid.show('Domain connected successfully.',ToastAndroid.SHORT);
+      setNotice(kind==='wirelessStart'?(s.cleanupRequested?(s.cleanupComplete?'Domain active · debugging disabled · ADB disconnected.':'Domain active. ADB disconnected, but Android did not confirm both debugging settings are off. Disable them manually and verify Domain.'):'Domain active · ADB disconnected.'):'Domain started.');
     }
    }else if(kind==='permission'){
     await q.requestConnection('shizuku');
@@ -75,13 +76,13 @@ export function PrivilegeProviderPage(){
  async function openStep(step:number){
   if(setupLaunching.current)return;
   setupLaunching.current=true;setSetupBusy(true);
-  try{await wireless.openSettings(step);openedStep.current=step;}
+  try{openedStep.current=step;await wireless.openSettings(step);}
   catch(e){setError(errorText(e));}
   finally{setupLaunching.current=false;if(live.current)setSetupBusy(false);}
  }
  async function beginSetup(mode:Setup){
   if(setupLaunching.current||!live.current||working.current)return;
-  setupLaunching.current=true;setSetupBusy(true);setError('');setNotice('');openedStep.current=0;seenPairing.current=false;
+  setupLaunching.current=true;setSetupBusy(true);setError('');setNotice('');setModalShown(false);openedStep.current=0;seenPairing.current=false;
   try{
    let next=await refreshWireless();
    if(!next.supported)throw Error('Wireless ADB requires Android 11 or newer and the Android owner profile.');
@@ -97,28 +98,30 @@ export function PrivilegeProviderPage(){
     if(!next.saved)throw Error('Pair Wireless ADB first.');
     setSetup(mode);
    }
-   if(!next.developer){await wireless.openSettings(1);openedStep.current=1;}
-   else if(!next.debugging||mode==='pair'){await wireless.openSettings(2);openedStep.current=2;}
+   // Wait until the two-step modal is shown before navigating.
   }catch(e){setError(errorText(e));}
   finally{setupLaunching.current=false;if(live.current)setSetupBusy(false);}
  }
  async function cancelSetup(){
   if(setupLaunching.current)return;
   if(setup==='pair')try{await wireless.cancelPairing();}catch(e){setError(errorText(e));}
-  setSetup(null);openedStep.current=0;seenPairing.current=false;
+  setSetup(null);setModalShown(false);openedStep.current=0;seenPairing.current=false;
   void refreshWireless().catch(()=>{});
  }
  useEffect(()=>{
-  if(!setup||!adb||setupBusy||AppState.currentState!=='active'||!live.current)return;
+  if(!setup||!adb||!modalShown||setupBusy||AppState.currentState!=='active'||!live.current)return;
   if(setup==='pair'){
    if(adb.running)seenPairing.current=true;
-   if(adb.saved&&adb.phase==='paired'&&!adb.running){setSetup(null);setNotice('Successfully paired. Tap Start Domain.');return;}
+   if(adb.saved&&adb.phase==='paired'&&!adb.running){setSetup(null);setModalShown(false);setNotice('Successfully paired. Tap Start Domain.');ToastAndroid.show('Successfully paired.',ToastAndroid.SHORT);return;}
    if(!adb.running&&(seenPairing.current||['error','timeout','cancelled'].includes(adb.phase))){setSetup(null);if(adb.message)setNotice(adb.message);return;}
   }
   // Only open Android Settings from a foreground, user-initiated setup. Android
   // prohibits silently launching another Activity while its Settings UI is foreground.
-  if(adb.developer&&openedStep.current===1)void openStep(2);
- },[setup,adb,setupBusy]);
+  if(openedStep.current===0){
+   if(!adb.developer)void openStep(1);
+   else if(!adb.debugging||setup==='pair')void openStep(2);
+  }else if(adb.developer&&(openedStep.current===1||openedStep.current===3))void openStep(2);
+ },[setup,adb,setupBusy,modalShown]);
  const selected=state?.selected===true,active=state?.connected===true;
  const blocked=!!busy||q.running||state?.monitoring===true||q.connectionBusy||setupBusy||!!setup||adb?.running===true;
  const activation=state?.activationBridge;
@@ -167,14 +170,14 @@ export function PrivilegeProviderPage(){
    <Action title={!selected?'Selected':'Switch to Shizuku'} disabled={blocked||!state||!selected} onPress={()=>void action('shizuku')}/>
   </Surface>
   {notice?<Copy style={{color:p.good}}>{accessMessage(notice)}</Copy>:null}<ErrorText text={error||q.connectionError}/>
-  <Modal transparent visible={setup!==null} animationType={reduce?'none':'fade'} onRequestClose={()=>void cancelSetup()}>
+  <Modal transparent visible={setup!==null} animationType={reduce?'none':'fade'} onShow={()=>setModalShown(true)} onRequestClose={()=>void cancelSetup()}>
    {setup?<ModalFrame><Surface style={{gap:12}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="wifi" size={25} color={p.accent}/><Copy style={{fontSize:20,fontWeight:'600',flex:1}}>Wireless ADB setup</Copy></View>
-    <Row title="1. Enable Developer Options" subtitle={adb?.developer?'Enabled · complete':'Turn on Developer Options. If unavailable, unlock them from About phone.'} tail={<Glyph name={adb?.developer?'check':'Settings'} color={adb?.developer?p.good:p.accent}/>}/>
-    {!adb?.developer?<Action primary title="Open Developer Options" disabled={setupBusy} onPress={()=>void openStep(1)}/>:null}
-    <Divider/><Row title="2. Enable Wireless Debugging" subtitle={!adb?.developer?'Complete Step 1 first':adb.debugging?'Enabled · complete':'Connect to Wi-Fi and enable Wireless Debugging.'} tail={<Glyph name={adb?.debugging&&adb.developer?'check':adb?.developer?'wifi':'shield'} color={adb?.debugging&&adb.developer?p.good:p.muted}/>}/>
+    <Row title="1. Enable Developer Options" tail={<Glyph name={adb?.developer?'check':'Settings'} color={adb?.developer?p.good:p.accent}/>}/>
+    {!adb?.developer?<><Action primary title={adb?.developerPage==='deviceInfo'?'Open Device Info':'Open Developer Options'} disabled={setupBusy} onPress={()=>void openStep(1)}/>{adb?.developerPage==='developer'?<Action title="Open Device Info" disabled={setupBusy} onPress={()=>void openStep(3)}/>:null}</>:null}
+    <Divider/><Row title="2. Enable Wireless Debugging" tail={<Glyph name={adb?.debugging&&adb.developer?'check':adb?.developer?'wifi':'shield'} color={adb?.debugging&&adb.developer?p.good:p.muted}/>}/>
     {adb?.developer&&(!adb.debugging||setup==='pair')?<Action primary title="Open Wireless Debugging" disabled={setupBusy} onPress={()=>void openStep(2)}/>:null}
-    {adb?.developer&&adb.debugging?setup==='pair'?<Copy muted>Open Android’s “Pair device with pairing code” dialog. Enter the six digits in the QTools notification. {adb.message}</Copy>:<Action primary title={setup==='activate'?'Start Domain':'Recover Domain'} disabled={setupBusy||!!busy} onPress={()=>{const mode=setup;setSetup(null);void action(mode==='activate'?'wirelessStart':'wirelessRecover');}}/>:null}
+    {adb?.developer&&adb.debugging?setup==='pair'?null:<Action primary title={setup==='activate'?'Start Domain':'Recover Domain'} disabled={setupBusy||!!busy} onPress={()=>{const mode=setup;setSetup(null);void action(mode==='activate'?'wirelessStart':'wirelessRecover');}}/>:null}
     <ErrorText text={error}/><Action title="Cancel" disabled={setupBusy} onPress={()=>void cancelSetup()}/>
    </Surface></ModalFrame>:null}
   </Modal>

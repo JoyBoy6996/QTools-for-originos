@@ -306,7 +306,7 @@ console.log('PASS: directory toolbar stays outside the list and each directory h
 
 const wirelessService=read('native/WirelessAdbPairingService.kt'),wirelessTransport=read('native/WirelessAdbTransport.kt'),wirelessCredentials=read('native/WirelessAdbCredentials.kt'),wirelessLauncher=read('native/QToolsAdbLauncher.kt'),wirelessPolicy=read('native/WirelessAdbPolicy.kt');
 assert.ok(providerUI.indexOf('title="QTools Domain"')<providerUI.indexOf('title="Wireless ADB"')&&providerUI.indexOf('title="Wireless ADB"')<providerUI.indexOf('title="Shizuku"'));
-assert.ok(providerUI.includes("await wireless.beginPairing()")&&providerUI.includes('openedStep.current===1')&&providerUI.includes('bridge.startWirelessDaemon(true,portValue())'));
+assert.ok(providerUI.includes("await wireless.beginPairing()")&&providerUI.includes('openedStep.current===1||openedStep.current===3')&&providerUI.includes('bridge.startWirelessDaemon(true,portValue())'));
 assert.ok(wirelessService.includes('RemoteInput.Builder(CODE)')&&wirelessService.includes('SERVICE_TYPE_TLS_PAIRING')&&wirelessService.includes('START_NOT_STICKY')&&wirelessService.includes('stopForeground(STOP_FOREGROUND_REMOVE)'));
 assert.ok(wirelessService.includes('WirelessAdbTransport.exclusive')&&wirelessService.includes('client.start()')&&wirelessService.indexOf('client.start()')<wirelessService.indexOf('WirelessAdbCredentials.save(this,identity)'));
 assert.ok(wirelessTransport.includes('WirelessAdbPolicy.LOOPBACK')&&wirelessTransport.includes('SERVICE_TYPE_TLS_CONNECT')&&wirelessTransport.includes('uid=="2000"'));
@@ -317,8 +317,10 @@ assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPol
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingService" android:exported="false"')&&read('scripts/prepare-wireless-adb.sh').includes('c849886ebc6d48e7b46d967e78a6bb65c90c3b74'));
 console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity, fixed launch/recovery and Shizuku fallback');
 
-const wirelessModule=read('native/WirelessAdbModule.kt');
-assert.ok(wirelessModule.includes('if(step==1)listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))'));
-assert.ok(wirelessService.includes('val developer=Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)')&&wirelessService.includes('val candidates=listOf(developer,Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))')&&wirelessService.includes('settingsIntent(this,step)'));
-assert.ok(providerUI.includes('title="Open Developer Options"')&&providerUI.includes('if(!next.developer){await wireless.openSettings(1)')&&providerUI.includes('if(adb.developer&&openedStep.current===1)void openStep(2)'));
-console.log('PASS: Developer Options direct settings action, About phone fallback and existing step transition');
+const wirelessModule=read('native/WirelessAdbModule.kt'),wirelessSettings=read('native/WirelessAdbSettings.kt');
+assert.ok(wirelessModule.includes('WirelessAdbSettings.candidates(react,step)')&&wirelessModule.includes('Toast.makeText'));
+assert.ok(wirelessSettings.includes('DevelopmentSettingsDisabled')&&wirelessSettings.includes('ACTION_DEVICE_INFO_SETTINGS')&&wirelessSettings.includes('QS_TILE_PREFERENCES')&&wirelessSettings.includes('FLAG_SYSTEM'));
+assert.ok(wirelessService.includes('WirelessAdbSettings.notificationIntent(c,step)'));
+assert.ok(providerUI.includes('onShow={()=>setModalShown(true)}')&&providerUI.includes('if(!adb.developer)void openStep(1)')&&providerUI.includes('openedStep.current===1||openedStep.current===3'));
+assert.ok(!providerUI.includes('title="1. Enable Developer Options" subtitle=')&&!providerUI.includes('title="2. Enable Wireless Debugging" subtitle='));
+console.log('PASS: two-step modal first, system Settings routing, Device Info fallback, Toast instructions and foreground transition');

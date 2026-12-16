@@ -45,14 +45,10 @@ class WirelessAdbPairingService:Service(){
         internal fun markCancelled(){if(!running){phase="cancelled";message="Pairing cancelled.";port=0}}
         internal fun status(c:Context)=JSONObject().put("supported",WirelessAdbTransport.supported())
             .put("developer",WirelessAdbTransport.developer(c)).put("debugging",WirelessAdbTransport.debugging(c))
+            .put("developerPage",WirelessAdbSettings.developerPage(c))
             .put("saved",WirelessAdbCredentials.saved(c)).put("running",running).put("phase",phase)
             .put("message",message).put("pairPort",port).put("notifications",notifications(c))
-        internal fun settingsIntent(c:Context,step:Int):Intent {
-            val developer=Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-            if(step!=1)return developer
-            val candidates=listOf(developer,Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))
-            return candidates.firstOrNull{it.resolveActivity(c.packageManager)!=null}?:developer
-        }
+        internal fun settingsIntent(c:Context,step:Int):Intent=WirelessAdbSettings.notificationIntent(c,step)
     }
     private val main=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadExecutor()

@@ -3,7 +3,7 @@ package com.qtools.originos
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
+import android.widget.Toast
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -31,12 +31,12 @@ class WirelessAdbModule(private val react:ReactApplicationContext):ReactContextB
     @ReactMethod fun openSettings(step:Int,promise:Promise)=main.post{
         try{
             val activity=checkNotNull(currentActivity){"Open QTools first"}
-            require(step==1||step==2)
-            val intents=if(step==1)listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),Intent(Settings.ACTION_SETTINGS))
-                else listOf(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"),Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),Intent(Settings.ACTION_SETTINGS))
-            var opened=false
-            for(intent in intents)try{activity.startActivity(intent);opened=true;break}catch(_:Exception){}
-            check(opened){"Open Android settings manually"}
+            check(react.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED){"Open QTools first"}
+            require(step in 1..3)
+            val target=WirelessAdbSettings.candidates(react,step).firstOrNull{candidate->
+                try{activity.startActivity(candidate.intent);true}catch(_:Exception){false}
+            }?:error("Open Android Settings manually")
+            Toast.makeText(react,target.instruction,Toast.LENGTH_LONG).show()
             promise.resolve(true)
         }catch(e:Exception){promise.reject("WIRELESS_SETTINGS",e)}
     }.let{}
