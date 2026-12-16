@@ -18,6 +18,7 @@ internal object TouchEngineTransaction {
         check(old?.pending!=true){"Restore incomplete edit first"}
         check(settings.read(key)==expected){"Setting changed externally"}
         check(old==null||old.requested==expected){"Setting changed externally; original backup retained"}
+        if(key==TouchEnginePolicy.Key.GAMES)TouchEnginePolicy.preserveOriginalGames(if(old==null)expected else old.original,desired)
         if(expected==desired)return
         val next=Record(if(old==null)expected else old.original,desired,expected,true)
         store.save(next)

@@ -1,6 +1,8 @@
 package com.qtools.originos
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.Intent
 import android.os.Build
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -66,6 +68,27 @@ class TouchEngineModule(private val react:ReactApplicationContext):ReactContextB
         }}catch(e:Exception){p.reject("TOUCH_ENGINE",e)}
     }
     private fun journal(key:TouchEnginePolicy.Key)=TouchEngineJournal(react,key)
+    private fun homePackages():Set<String>{
+        @Suppress("DEPRECATION")
+        return react.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0).map{it.activityInfo.packageName}.toSet()
+    }
+    private fun eligible(info:ApplicationInfo,homes:Set<String>):Boolean=
+        info.enabled&&info.packageName!=react.packageName&&info.packageName !in homes&&
+            (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0&&
+            TouchEnginePolicy.validPackage(info.packageName)&&react.packageManager.getLaunchIntentForPackage(info.packageName)!=null
+    @ReactMethod fun installedApps(p:Promise){
+        try{worker.execute{
+            try{
+                foreground()
+                val pm=react.packageManager;val homes=homePackages()
+                @Suppress("DEPRECATION")
+                val apps=pm.getInstalledApplications(0)
+                p.resolve(JSONArray(apps.filter{eligible(it,homes)}.map{
+                    JSONObject().put("packageName",it.packageName).put("label",runCatching{it.loadLabel(pm).toString()}.getOrDefault(it.packageName))
+                }.sortedBy{it.getString("label").lowercase()}).toString())
+            }catch(e:Exception){p.reject("TOUCH_ENGINE",e)}
+        }}catch(e:Exception){p.reject("TOUCH_ENGINE",e)}
+    }
     private fun decorate(backend:Backend,state:JSONObject=backend.action("status")):String{
         val values=state.getJSONObject("values")
         val features=JSONObject()
@@ -89,11 +112,15 @@ class TouchEngineModule(private val react:ReactApplicationContext):ReactContextB
         }
         val games=JSONArray()
         val raw=if(values.isNull("GAMES"))null else values.getString("GAMES")
+        val custom=runCatching{
+            val record=journal(TouchEnginePolicy.Key.GAMES).load()
+            if(record!=null&&!record.pending&&record.requested==raw)TouchEnginePolicy.customGames(record.original,raw)else emptySet()
+        }.getOrDefault(emptySet())
         if(TouchEnginePolicy.valid(TouchEnginePolicy.Key.GAMES,raw)){
             for((pkg,enabled) in TouchEnginePolicy.games(raw)){
                 @Suppress("DEPRECATION")
                 val label=runCatching{react.packageManager.getApplicationInfo(pkg,0).loadLabel(react.packageManager).toString()}.getOrDefault(pkg)
-                games.put(JSONObject().put("pkg",pkg).put("label",label).put("enabled",enabled))
+                games.put(JSONObject().put("pkg",pkg).put("label",label).put("enabled",enabled).put("custom",pkg in custom))
             }
         }
         if(rateOwner()==backend.name&&state.getString("rateStatus")=="0"&&!state.getBoolean("owned"))clearRate()
@@ -108,10 +135,25 @@ class TouchEngineModule(private val react:ReactApplicationContext):ReactContextB
         val j=JSONObject(raw);require(j.has("expected"))
         val expected=if(j.isNull("expected"))null else j.getString("expected")
         val key:TouchEnginePolicy.Key
-        val desired:String
+        val desired:String?
         when(j.getString("action")){
             "default"->{require(j.length()==3);key=TouchEnginePolicy.Key.DEFAULT;desired=if(j.getBoolean("enabled"))"1" else "0"}
             "game"->{require(j.length()==4);key=TouchEnginePolicy.Key.GAMES;desired=TouchEnginePolicy.game(expected,j.getString("pkg"),j.getBoolean("enabled"))}
+            "addGame"->{
+                require(j.length()==3);key=TouchEnginePolicy.Key.GAMES
+                val pkg=j.getString("pkg")
+                require(TouchEnginePolicy.validPackage(pkg)){"Invalid package"}
+                @Suppress("DEPRECATION")
+                val info=react.packageManager.getApplicationInfo(pkg,0)
+                check(eligible(info,homePackages())){"Choose an enabled installed user app"}
+                desired=TouchEnginePolicy.addGame(expected,pkg)
+            }
+            "removeGame"->{
+                require(j.length()==3);key=TouchEnginePolicy.Key.GAMES
+                val record=journal(key).load()?:error("No QTools-owned game entry")
+                check(!record.pending&&record.requested==expected){"Game configuration changed; review the backup"}
+                desired=TouchEnginePolicy.removeGame(expected,record.original,j.getString("pkg"))
+            }
             "tune"->{require(j.length()==4);key=TouchEnginePolicy.Key.TUNING;desired=TouchEnginePolicy.tune(expected,j.getInt("field"),j.getInt("level"))}
             else->error("Unknown touch edit")
         }

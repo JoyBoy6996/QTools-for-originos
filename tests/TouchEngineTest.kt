@@ -34,8 +34,31 @@ class TouchEngineTest{
             assertFalse(TouchEnginePolicy.valid(games,raw))
         }
         reject{TouchEnginePolicy.game("a.bc#0","a.b",true)}
-        reject{TouchEnginePolicy.checkedChange(games,"a.b#0","a.b#1,c.d#1")}
+        reject{TouchEnginePolicy.preserveOriginalGames("a.b#0","c.d#1")}
         reject{TouchEnginePolicy.checkedChange(games,"a.b#0,c.d#0","c.d#1,a.b#0")}
+    }
+    @Test fun customGamesPreserveOriginalEntriesAndRestoreAbsentRows(){
+        val original="a.b#1,c.d#0"
+        val added=TouchEnginePolicy.addGame(original,"e.f")
+        assertEquals("a.b#1,c.d#0,e.f#0",added)
+        assertEquals(setOf("e.f"),TouchEnginePolicy.customGames(original,added))
+        reject{TouchEnginePolicy.addGame(added,"e.f")}
+        reject{TouchEnginePolicy.addGame(added,"bad;cmd")}
+        reject{TouchEnginePolicy.removeGame(added,original,"a.b")}
+        assertEquals(original,TouchEnginePolicy.removeGame(added,original,"e.f"))
+        val io=Settings(null);val store=Store()
+        TouchEngineTransaction.apply(io,store,games,null,TouchEnginePolicy.addGame(null,"e.f"))
+        assertEquals("e.f#0",io.value)
+        assertNull(TouchEnginePolicy.removeGame(io.value,store.record!!.original,"e.f"))
+        TouchEngineTransaction.restore(io,store,games)
+        assertNull(io.value);assertNull(store.record)
+        val existing=Settings(original);val backup=Store()
+        TouchEngineTransaction.apply(existing,backup,games,original,added)
+        reject{TouchEngineTransaction.apply(existing,backup,games,added,"c.d#0,e.f#0")}
+        existing.value="a.b#1,c.d#0,e.f#0,g.h#0"
+        reject{TouchEngineTransaction.restore(existing,backup,games)}
+        assertEquals("a.b#1,c.d#0,e.f#0,g.h#0",existing.value)
+        assertNotNull(backup.record)
     }
     @Test fun parcelChecksUseActualDeviceReplyShape(){
         assertEquals(1,TouchEnginePolicy.capability("Result: Parcel(\t00000000 00000001   '........')"))

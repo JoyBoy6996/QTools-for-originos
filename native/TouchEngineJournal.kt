@@ -22,6 +22,10 @@ internal class TouchEngineJournal(context:Context,private val key:TouchEnginePol
         val original=value(j,"original");val requested=value(j,"requested");val previous=value(j,"previous")
         TouchEnginePolicy.checkedChange(key,original,requested)
         TouchEnginePolicy.checkedChange(key,previous,requested)
+        if(key==TouchEnginePolicy.Key.GAMES){
+            TouchEnginePolicy.preserveOriginalGames(original,requested)
+            TouchEnginePolicy.preserveOriginalGames(original,previous)
+        }
         return TouchEngineTransaction.Record(original,requested,previous,j.getBoolean("pending"))
     }
     override fun save(record:TouchEngineTransaction.Record){

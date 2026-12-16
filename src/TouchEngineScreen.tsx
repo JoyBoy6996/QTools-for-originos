@@ -6,10 +6,11 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {ToolConnection,errorText,useToolVisible} from './ToolCommon';
 import {GameIcon} from './GameIcon';
+import {ToolAppPicker,type PickApp} from './ToolAppPicker';
 
 type Key='DEFAULT'|'GAMES'|'TUNING';
 type Feature={supported:boolean;reason?:string;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string};
-type State={uid:number;daemon:boolean;vendor:boolean;fingerprint:string;superSupport:boolean;values:Record<Key,string|null>;features:Record<Key,Feature>;games:{pkg:string;label:string;enabled:boolean}[];capability:number|null;rateStatus:string;rateError:string|null;owned:boolean;remainingMs:number;currentGame:string;last:string;ratePending:boolean;rateBackend:string|null;rateFingerprintMatch:boolean};
+type State={uid:number;daemon:boolean;vendor:boolean;fingerprint:string;superSupport:boolean;values:Record<Key,string|null>;features:Record<Key,Feature>;games:{pkg:string;label:string;enabled:boolean;custom:boolean}[];capability:number|null;rateStatus:string;rateError:string|null;owned:boolean;remainingMs:number;currentGame:string;last:string;ratePending:boolean;rateBackend:string|null;rateFingerprintMatch:boolean};
 const native=NativeModules.QToolsTouchEngine;
 const Tester=requireNativeComponent<ViewProps&{phase:'baseline'|'optimized';resetToken:number}>('QToolsTouchTester');
 const keys:Key[]=['DEFAULT','GAMES','TUNING'];
@@ -23,6 +24,7 @@ export function TouchEnginePage(){
  const [state,setState]=useState<State|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [diagnostics,setDiagnostics]=useState(false),[policy,setPolicy]=useState(''),[phase,setPhase]=useState<'baseline'|'optimized'>('baseline'),[resetToken,setResetToken]=useState(0);
  const [gameLimit,setGameLimit]=useState(20);
+ const [picker,setPicker]=useState(false),[apps,setApps]=useState<PickApp[]>([]);
  const selected=q.providerStatus?.provider??q.connection?.provider;
  const authorized=!!q.providerStatus?.connected&&!!q.providerStatus?.authorized&&q.providerStatus.provider===selected&&q.providerStatus.uid===2000;
  const live=useRef(false),working=useRef(false),provider=useRef(selected),auth=useRef(authorized);
@@ -73,6 +75,29 @@ export function TouchEnginePage(){
   if(!allowed(key)||!state)return;
   void execute(()=>native.apply(JSON.stringify({...data,expected:state.values[key]})),'Stored setting readback confirmed. Touch response depends on firmware.');
  }
+ async function openPicker(){
+  if(!allowed('GAMES')||working.current||!state)return;
+  const before=provider.current;
+  const existing=new Set(state.games.map(g=>g.pkg));
+  working.current=true;setBusy(true);setError('');
+  try{
+   const list=JSON.parse(await native.installedApps()) as PickApp[];
+   if(!Array.isArray(list))throw Error('Invalid app list');
+   if(live.current&&provider.current===before&&auth.current){setApps(list.filter(a=>!existing.has(a.packageName)));setPicker(true);}
+  }catch(e){if(live.current)setError(errorText(e));}
+  finally{working.current=false;if(live.current)setBusy(false);}
+ }
+ function addGame(app:PickApp){
+  setPicker(false);
+  showDialog('Add '+app.label+'?','Creates a custom Super Touch preference, initially disabled. OriginOS may ignore apps that are not eligible.',[
+   {text:'Cancel',style:'cancel'},{text:'Add',onPress:()=>edit('GAMES',{action:'addGame',pkg:app.packageName})}
+  ]);
+ }
+ function removeGame(pkg:string,label:string){
+  showDialog('Remove '+label+'?','Only the QTools-added entry will be removed. Original GameCube entries are kept.',[
+   {text:'Cancel',style:'cancel'},{text:'Remove',onPress:()=>edit('GAMES',{action:'removeGame',pkg})}
+  ]);
+ }
  function restore(key:Key|'all'){
   showDialog('Restore original touch settings?','Only Touch Engine backups are used. External changes will not be overwritten.',[
    {text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void execute(()=>native.restore(key),'Original settings restored where ownership was verified.')}
@@ -105,19 +130,22 @@ export function TouchEnginePage(){
   {busy?<Loading text="Reading or applying touch settings…"/>:null}
   <ErrorText text={error}/>
   {notice?<Copy muted>{notice}</Copy>:null}
+  <ToolAppPicker visible={picker&&available} apps={apps} title="Add Super Touch game" onClose={()=>setPicker(false)} onPick={addGame}/>
   <Section>Super Touch Control</Section>
   <Surface>
    <Row title="Default for eligible games" subtitle="Applies only when no game-specific choice exists." icon="sliders" tail={<ThemedSwitch accessibilityLabel="Super Touch default" value={state?.values.DEFAULT==='1'} disabled={!allowed('DEFAULT')} onValueChange={enabled=>edit('DEFAULT',{action:'default',enabled})}/>}/>
    {issue('DEFAULT')}{restoreRow('DEFAULT')}<Divider/>
-   <Copy muted>Existing GameCube game entries</Copy>
-   {state?.games.length===0?<Copy muted>No configured games. Open a supported game in GameCube first.</Copy>:null}
+   <Copy muted>Game preferences</Copy>
+   {state?.games.length===0?<Copy muted>No configured games. Add an installed app below.</Copy>:null}
    {state?.games.slice(0,gameLimit).map(g=><View key={g.pkg} style={{flexDirection:'row',alignItems:'center',gap:8}}>
-    <GameIcon pkg={g.pkg} label={g.label} size={36}/><View style={{flex:1,minWidth:0}}><Copy>{g.label}</Copy><Copy muted style={{fontSize:11}}>{g.pkg}</Copy></View>
+    <GameIcon pkg={g.pkg} label={g.label} size={36}/><View style={{flex:1,minWidth:0}}><Copy>{g.label}</Copy><Copy muted style={{fontSize:11}}>{g.pkg}{g.custom?' · Custom':''}</Copy></View>
     <ThemedSwitch accessibilityLabel={'Super Touch for '+g.label} value={g.enabled} disabled={!allowed('GAMES')} onValueChange={enabled=>edit('GAMES',{action:'game',pkg:g.pkg,enabled})}/>
+    {g.custom?<Action title="Remove" disabled={!allowed('GAMES')} onPress={()=>removeGame(g.pkg,g.label)}/>:null}
    </View>)}
    {state&&state.games.length>gameLimit?<Action title="Show more games" onPress={()=>setGameLimit(n=>n+20)}/>:null}
+   <Action title="Add games" icon="plus" disabled={!allowed('GAMES')} onPress={()=>void openPicker()}/>
    {issue('GAMES')}{restoreRow('GAMES')}
-   <Copy muted style={{fontSize:12}}>Existing game choices override the default. Reopen the game to let GameCube recalculate its policy.</Copy>
+   <Copy muted style={{fontSize:12}}>Game-specific choices override the default. Custom entries are stored preferences; actual Super Touch eligibility is controlled by OriginOS. Reopen the game to let GameCube recalculate its policy.</Copy>
   </Surface>
   <Section>Touch Sampling Rate</Section>
   <Surface>
