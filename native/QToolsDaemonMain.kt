@@ -193,27 +193,17 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         service.snapshotBatch(Array(groups.length()){groups.getString(it)})
                     }
                 }
-            }else if(op in setOf("ram.processes","ram.scan","ram.clean")){
+            }else if(op=="ram.processes"){
                 val args=request.getJSONObject("args")
                 synchronized(lock){
                     validate()
-                    require(args.length()==if(op=="ram.processes")0 else 1)
+                    require(args.length()==0)
                     check(!monitoring){"Stop FPS monitoring before RAM operations"}
                     check(compiler?.busy()!=true){"ART job in progress"}
                     check(ramReadBusy.compareAndSet(false,true)){"RAM operation already in progress"}
                     try{renewExpiry()}catch(e:Exception){ramReadBusy.set(false);throw e}
                 }
-                try{
-                    if(op=="ram.processes")RamEngine.processes()
-                    else{
-                        val packages=PackageService.forDaemon(packageContext.get())
-                        try{
-                            check(!stopping&&!s.isClosed){"Domain stopping"}
-                            if(op=="ram.scan")RamCleanerEngine.scan(packages,args.getString("raw"))
-                            else RamCleanerEngine.clean(packages,args.getString("raw"))
-                        }finally{packages.closeForDaemon()}
-                    }
-                }finally{ramReadBusy.set(false)}
+                try{RamEngine.processes()}finally{ramReadBusy.set(false)}
             }else if(op in setOf("compiler.capabilities","compiler.inspect")){
                 val service=synchronized(lock){validate();renewExpiry();compiler()}
                 val args=request.getJSONObject("args")

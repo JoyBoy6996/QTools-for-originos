@@ -16,7 +16,6 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.common.LifecycleState
 import org.json.JSONObject
-import org.json.JSONArray
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -31,7 +30,6 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     private var appsAt:Long?=null
     private var apps:Map<String,ApplicationInfo> = emptyMap()
     private var labels=HashMap<String,String>()
-    private val cleanerPrefs=react.getSharedPreferences("qtools_ram_cleaner",Context.MODE_PRIVATE)
     private val main=Handler(Looper.getMainLooper())
     private val events=object:BaseActivityEventListener(){
         override fun onNewIntent(intent:Intent){
@@ -48,70 +46,6 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
             intent?.removeExtra(RamBoostTileService.EXTRA)
             p.resolve(open)
         }
-    }
-    private fun protectedSet():Set<String> = cleanerPrefs.getStringSet("protected",emptySet())?.toSet().orEmpty()
-    private fun validPackage(pkg:String)=pkg.length in 1..300&&PackagePolicy.validPackage.matches(pkg)
-    private fun local(p:Promise,work:()->String){
-        try{worker.execute{try{check(!closed);p.resolve(work())}catch(e:Exception){p.reject("RAM_CLEANER",e)}}}
-        catch(e:Exception){p.reject("RAM_CLEANER",e)}
-    }
-    @ReactMethod fun cleanerState(p:Promise)=local(p){
-        @Suppress("DEPRECATION")
-        val inventory=react.packageManager.getInstalledApplications(0)
-            .filter{it.uid in 10000..19999&&(it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0&&it.packageName!=react.packageName}
-            .map{JSONObject().put("pkg",it.packageName).put("label",runCatching{it.loadLabel(react.packageManager).toString()}.getOrDefault(it.packageName))}
-            .sortedBy{it.getString("label").lowercase()}
-        if(cleanerPrefs.contains("history"))cleanerPrefs.edit().remove("history").apply()
-        JSONObject().put("apps",JSONArray(inventory)).put("protected",JSONArray(protectedSet().sorted())).toString()
-    }
-    @ReactMethod fun setProtected(pkg:String,value:Boolean,p:Promise)=local(p){
-        foreground();require(validPackage(pkg))
-        val next=protectedSet().toMutableSet()
-        if(value){
-            @Suppress("DEPRECATION")
-            val info=react.packageManager.getApplicationInfo(pkg,0)
-            check(info.uid in 10000..19999&&(info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0){"Select a user application"}
-            next.add(pkg)
-        }else next.remove(pkg)
-        require(next.size<=512)
-        check(cleanerPrefs.edit().putStringSet("protected",next).commit()){"Could not save protected apps"}
-        JSONArray(next.sorted()).toString()
-    }
-    private fun targeted(mode:String,pkg:String?=null):String{
-        require(mode in setOf("smart","deep"))
-        val a=JSONObject().put("mode",mode).put("protected",JSONArray(protectedSet().sorted()))
-        if(pkg!=null){require(validPackage(pkg));a.put("pkg",pkg)}
-        return a.toString()
-    }
-    @ReactMethod fun scan(mode:String,p:Promise)=submit(p){
-        foreground();idleMonitor()
-        val raw=targeted(mode)
-        val domain=DaemonProvider.selected(react)
-        val result=JSONObject(if(domain)DaemonClient(react).call("ram.scan",JSONObject().put("raw",raw),60000L)else access.get().scan(raw))
-        val rows=result.getJSONArray("rows")
-        for(i in 0 until rows.length()){
-            val item=rows.getJSONObject(i);val pkg=item.getString("pkg")
-            @Suppress("DEPRECATION")
-            val label=runCatching{react.packageManager.getApplicationInfo(pkg,0).loadLabel(react.packageManager).toString()}.getOrDefault(pkg)
-            item.put("label",label)
-        }
-        result.toString()
-    }
-    @ReactMethod fun clean(pkg:String,mode:String,consent:Boolean,p:Promise)=submit(p){
-        check(consent){"Explicit cleaning consent required"}
-        foreground();idleMonitor()
-        check(!FrameEngineRuntime.config(react).enabled){"Stop Frame Interpolation & Super Resolution before targeted cleaning"}
-        require(pkg !in protectedSet()){"Application protected"}
-        val raw=targeted(mode,pkg)
-        val domain=DaemonProvider.selected(react)
-        val before=memory().getLong("availableBytes")
-        val result=try{
-            foreground()
-            JSONObject(if(domain)DaemonClient(react).call("ram.clean",JSONObject().put("raw",raw),60000L)else access.get().clean(raw))
-        }catch(e:Exception){throw IllegalStateException("Cleaning outcome may be uncertain; refresh before retrying",e)}
-        val after=memory().getLong("availableBytes")
-        result.put("beforeBytes",before).put("afterBytes",after).put("pkg",pkg)
-        result.toString()
     }
     private fun memory():JSONObject{
         val am=react.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

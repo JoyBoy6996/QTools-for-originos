@@ -239,8 +239,8 @@ assert.ok(daemonWire.includes('"ram.processes","ram.boost"')&&daemonMain.include
 assert.ok(ramEngine.includes('listOf("/system/bin/am","kill-all")')&&!ramEngine.includes('force-stop')&&!ramEngine.includes('trim-caches'));
 assert.ok(ramModule.includes('check(consent)')&&ramModule.includes('foreground();idleMonitor()')&&ramModule.includes('DaemonProvider.beginGame()'));
 assert.ok(ramModule.includes('val domain=DaemonProvider.selected(react)')&&ramModule.includes('ToolsAccess(react,RamMonitorService::class.java')&&ramModule.includes('if(domain)DaemonClient(react).call("ram.processes")else access.get().processes()')&&ramModule.includes('if(domain)DaemonClient(react).call("ram.boost")else access.get().boost()'));
-assert.ok(daemonMain.includes('ramReadBusy.compareAndSet(false,true)')&&daemonMain.includes('if(op=="ram.processes")RamEngine.processes()')&&daemonMain.includes('finally{ramReadBusy.set(false)}'));
-assert.ok(daemonClient.includes('"ram.processes","ram.scan","ram.clean"->ramReadPool'));
+assert.ok(daemonMain.includes('ramReadBusy.compareAndSet(false,true)')&&daemonMain.includes('try{RamEngine.processes()}')&&daemonMain.includes('finally{ramReadBusy.set(false)}'));
+assert.ok(daemonClient.includes('"ram.processes"->ramReadPool'));
 assert.ok(ramUI.includes("navigation.navigate('PrivilegeProvider')")&&ramUI.includes('!domainReady||q.running||working!==null'));
 assert.ok(ramUI.includes('memLoop.dispose()')&&ramUI.includes('procLoop.dispose()')&&ramUI.includes('native.quickBoost(true)'));
 assert.ok(ramUI.includes('memLoop.setActive(state===\'active\')')&&ramUI.includes('procLoop.setActive(state===\'active\')'));
@@ -367,11 +367,10 @@ assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE =
 assert.ok(screens.includes('fontSize:(visibleAddons.length>0?19:23)*scale')&&screens.includes('fontSize:19*scale'));
 
 // RAM targeted operations retain the provider gate and are never executed directly by a tile.
-const ramClean=read('native/RamCleanerEngine.kt'),ramTile=read('native/RamBoostTileService.kt');
-assert.ok(daemonWire.includes('"ram.scan","ram.clean"')&&ramModule.includes('require(pkg !in protectedSet())'));
-assert.ok(ramClean.includes('RamCleanPolicy.eligible')&&ramClean.includes('Preflight expired; no cleaning request sent')&&!ramClean.includes('/system/bin/sh'));
+const ramTile=read('native/RamBoostTileService.kt');
+assert.ok(!daemonWire.includes('"ram.scan"')&&!daemonWire.includes('"ram.clean"')&&!ramModule.includes('fun clean('));
 assert.ok(ramTile.includes('unlockAndRun')&&ramTile.includes('startActivityAndCollapse')&&!ramTile.includes('RamEngine')&&!ramTile.includes('DaemonClient'));
-assert.ok(app.includes('consumeOpenRamBoost')&&ramUI.includes('native.clean(pkg,mode,true)')&&ramUI.includes('showDialog(mode==='));
+assert.ok(app.includes('consumeOpenRamBoost')&&ramUI.includes('navigation.setParams({boost:false});confirmBoost();')&&!ramUI.includes('Smart Boost')&&!ramUI.includes('Deep Boost')&&!ramUI.includes('Protected apps'));
 assert.ok(read('scripts/bootstrap.sh').includes('android.permission.BIND_QUICK_SETTINGS_TILE'));
 console.log('PASS: RAM targeted operations, review-only quick access and tile (static checks)');
 
