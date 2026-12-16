@@ -18,6 +18,7 @@ mkdir -p android/app/src/main/assets/uad
 cp "$ROOT"/assets/uad/* android/app/src/main/assets/uad/
 mkdir -p android/app/src/main/assets/fonts
 cp "$ROOT"/assets/fonts/*.ttf android/app/src/main/assets/fonts/
+python3 "$ROOT/scripts/prepare-personal-fonts.py" "$ROOT/Fonts.zip" android/app/src/main/assets/fonts
 mkdir -p android/app/src/main/assets/licenses
 cp "$ROOT"/assets/licenses/*.txt android/app/src/main/assets/licenses/
 mkdir -p android/app/src/main/res/values

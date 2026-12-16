@@ -10,7 +10,11 @@ internal object AppFontPolicy {
     const val MAX_FILES=24
     const val MAX_ENTRIES=64
     const val SYSTEM="system"
-    val builtins=linkedMapOf("qtf_librecaslon" to "Libre Caslon Text","qtf_splash" to "Splash")
+    val builtins=linkedMapOf("qtf_arial" to "Arial MT Pro","qtf_billionthine" to "Billionthine","qtf_itcsymbol" to "ITC Symbol","qtf_lavineta" to "Lavineta","qtf_librecaslon" to "Libre Caslon Text","qtf_splash" to "Splash","qtf_times" to "Times New Roman MT Pro","qtf_soda" to "Soda","qtf_splashpoint" to "Splashpoint","qtf_vodka" to "Vodka","qtf_wingdings" to "Wingdings")
+    val builtinAssets=mapOf("qtf_arial" to "fonts/ArialMTPro.otf","qtf_billionthine" to "fonts/Billionthine.otf","qtf_itcsymbol" to "fonts/ITCSymbol.otf","qtf_lavineta" to "fonts/Lavineta.ttf","qtf_librecaslon" to "fonts/LibreCaslonText.ttf","qtf_splash" to "fonts/Splash.ttf","qtf_times" to "fonts/TimesNRMTPro.ttf","qtf_soda" to "fonts/Soda.ttf","qtf_splashpoint" to "fonts/Splashpoint.otf","qtf_vodka" to "fonts/Vodka.ttf","qtf_wingdings" to "fonts/Wingdings.ttf")
+    // These exact archive fonts do not provide ordinary letters/digits/punctuation.
+    val previewOnly=setOf("qtf_soda","qtf_wingdings")
+    fun selectable(id:String)=validId(id)&&id !in previewOnly
     private val required=("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?%+-/:()[]").map{it.code}.distinct()
     fun localId(bytes:ByteArray)="qtf_"+MessageDigest.getInstance("SHA-256").digest(bytes).take(16).joinToString(""){"%02x".format(it.toInt() and 255)}
     fun isLocal(id:String)=id.matches(Regex("qtf_[0-9a-f]{32}"))

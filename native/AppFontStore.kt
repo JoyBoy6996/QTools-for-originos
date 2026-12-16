@@ -17,7 +17,14 @@ internal object AppFontStore {
     private fun prefs(c:Context)=c.getSharedPreferences("qtools_app_fonts",Context.MODE_PRIVATE)
     private fun directory(c:Context)=File(c.noBackupFilesDir,"fonts").apply{mkdirs()}
     private fun file(c:Context,id:String):File{require(AppFontPolicy.isLocal(id));return File(directory(c),id+".font")}
-    private fun asset(id:String)=when(id){"qtf_librecaslon"->"fonts/LibreCaslonText.ttf";"qtf_splash"->"fonts/Splash.ttf";else->null}
+    private fun asset(id:String)=AppFontPolicy.builtinAssets[id]
+    private val bundledPdf=HashMap<String,Boolean>()
+    @Synchronized private fun canEmbed(c:Context,id:String,path:String):Boolean{
+        if(id in AppFontPolicy.previewOnly)return false
+        return bundledPdf.getOrPut(id){
+            runCatching{c.assets.open(path).use{AppFontPolicy.inspect(readBounded(it,AppFontPolicy.MAX_FONT)).pdfAllowed}}.getOrDefault(false)
+        }
+    }
     private fun entry(c:Context,id:String):JSONObject?{
         val raw=prefs(c).getString("font:"+id,null)?:return null
         return runCatching{JSONObject(raw)}.getOrNull()
@@ -27,7 +34,10 @@ internal object AppFontStore {
         if(id==AppFontPolicy.SYSTEM)return null
         require(AppFontPolicy.validId(id)){"Unknown font"}
         val bundled=asset(id)
-        if(bundled!=null)return Typeface.createFromAsset(c.assets,bundled)
+        if(bundled!=null){
+            if(forPdf&&!canEmbed(c,id,bundled))return null
+            return Typeface.createFromAsset(c.assets,bundled)
+        }
         val meta=entry(c,id)?:error("Font is not installed")
         if(forPdf&&!meta.optBoolean("pdfAllowed",false))return null
         val f=file(c,id);require(f.isFile&&f.length() in 1L..AppFontPolicy.MAX_FONT.toLong()){"Imported font unavailable"}
@@ -41,10 +51,10 @@ internal object AppFontStore {
     }
     @Synchronized fun restore(c:Context):String{
         val id=prefs(c).getString("selected",AppFontPolicy.SYSTEM)?:AppFontPolicy.SYSTEM
-        return try{register(c,id);id}catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM).apply();AppFontPolicy.SYSTEM}
+        return try{require(AppFontPolicy.selectable(id));register(c,id);id}catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM).apply();AppFontPolicy.SYSTEM}
     }
     @Synchronized fun select(c:Context,id:String):String{
-        require(AppFontPolicy.validId(id))
+        require(AppFontPolicy.selectable(id)){"This font is preview-only because it cannot display ordinary UI text"}
         register(c,id)
         check(prefs(c).edit().putString("selected",id).commit()){"Font preference could not be saved"}
         return id
@@ -52,11 +62,14 @@ internal object AppFontStore {
     fun selection(c:Context,id:String):String {
         val meta=entry(c,id)
         return JSONObject().put("id",id).put("label",AppFontPolicy.builtins[id]?:meta?.optString("label")?: "System Default")
-            .put("pdfAllowed",meta?.optBoolean("pdfAllowed",false)?:true).toString()
+            .put("pdfAllowed",asset(id)?.let{canEmbed(c,id,it)}?:meta?.optBoolean("pdfAllowed",false)?:true).toString()
     }
     @Synchronized fun catalog(c:Context):String{
         val rows=JSONArray().put(JSONObject().put("id",AppFontPolicy.SYSTEM).put("label","System Default").put("pdfAllowed",true).put("builtIn",true))
-        for((id,label) in AppFontPolicy.builtins)if(runCatching{register(c,id)}.isSuccess)rows.put(JSONObject().put("id",id).put("label",label).put("pdfAllowed",true).put("builtIn",true))
+        for((id,label) in AppFontPolicy.builtins){
+            val path=asset(id)?:continue
+            if(runCatching{register(c,id)}.isSuccess)rows.put(JSONObject().put("id",id).put("label",label).put("pdfAllowed",canEmbed(c,id,path)).put("builtIn",true).put("previewOnly",id in AppFontPolicy.previewOnly))
+        }
         for(id in localIds(c)){
             val meta=entry(c,id)?:continue
             if(runCatching{register(c,id)}.isSuccess)rows.put(meta)

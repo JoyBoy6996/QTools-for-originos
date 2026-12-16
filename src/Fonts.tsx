@@ -2,7 +2,7 @@ import React,{createContext,useContext,useEffect,useState,useCallback} from 'rea
 import {NativeModules,Text as NativeText,TextInput as NativeTextInput,type TextProps,type TextInputProps} from 'react-native';
 import {Text as NativeSvgText} from 'react-native-svg';
 
-export type AppFont={id:string;label:string;pdfAllowed:boolean;builtIn:boolean};
+export type AppFont={id:string;label:string;pdfAllowed:boolean;builtIn:boolean;previewOnly?:boolean};
 export type FontSelection={id:string;label:string;pdfAllowed:boolean};
 const system:FontSelection={id:'system',label:'System Default',pdfAllowed:true};
 type FontContextValue={ready:boolean;selected:FontSelection;fontFamily:string|undefined;selectFont:(id:string)=>Promise<void>};

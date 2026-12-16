@@ -23,12 +23,12 @@ export function FontPickerPage(){
  }
  return <PageScroll>
   <Copy muted>Choose a font for QTools. The phone's system font stays unchanged.</Copy>
-  {rows.map(font=><Pressable key={font.id} accessibilityRole="radio" accessibilityLabel={font.label} accessibilityState={{checked:selected.id===font.id,disabled:busy}} disabled={busy} onPress={()=>{tap();void select(font.id);}}>
+  {rows.map(font=><Pressable key={font.id} accessibilityRole="radio" accessibilityLabel={font.label} accessibilityState={{checked:selected.id===font.id,disabled:busy||!!font.previewOnly}} disabled={busy||!!font.previewOnly} onPress={()=>{tap();void select(font.id);}}>
    <Surface style={{padding:13,borderColor:selected.id===font.id?p.accent:p.line}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,minWidth:0,gap:6}}>
      <Copy style={{fontWeight:'600'}}>{font.label}</Copy>
-     <Copy style={{fontFamily:font.id==='system'?'sans-serif':font.id,fontSize:17}}>The quick brown fox jumps over the lazy dog. 0123456789</Copy>
-     {!font.pdfAllowed?<Copy muted style={{fontSize:12}}>PDF uses the system font (embedding restricted).</Copy>:null}
+     <Copy style={{fontFamily:font.id==='system'?'sans-serif':font.id,fontSize:17}}>{font.id==='qtf_wingdings'?'\uF041\uF042\uF043\uF044\uF045':font.id==='qtf_soda'?'The quick brown fox jumps over the lazy dog':'The quick brown fox jumps over the lazy dog. 0123456789'}</Copy>
+     {font.previewOnly?<Copy muted style={{fontSize:12}}>Preview only · Incomplete or symbol-only text coverage.</Copy>:!font.pdfAllowed?<Copy muted style={{fontSize:12}}>PDF uses the system font (embedding restricted).</Copy>:null}
     </View>{selected.id===font.id?<Glyph name="check" color={p.accent}/>:null}</View>
    </Surface>
   </Pressable>)}
