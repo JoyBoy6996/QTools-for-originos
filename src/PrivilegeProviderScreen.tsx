@@ -1,6 +1,6 @@
 import {accessMessage} from './UIModel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,TextInput,ToastAndroid,View} from 'react-native';
+import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,ToastAndroid,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ScreenContext,ModalFrame} from './Design';
 import {PageScroll} from './HistoryScreen';
@@ -17,7 +17,7 @@ type Setup='pair'|'activate'|'recover';
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
  const q=useQ(),{p,showDialog,quality,reduce}=useUI(),[state,setState]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false),[manualPort,setManualPort]=useState(''),[showPort,setShowPort]=useState(false);
+ const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false);
  const period=qualityStatusPeriod(quality.efficiencyMode);
  const live=useRef(false),working=useRef(false),openedStep=useRef(0),setupLaunching=useRef(false),seenPairing=useRef(false);
  const refreshWireless=useCallback(async()=>{
@@ -41,32 +41,26 @@ export function PrivilegeProviderPage(){
   });
   return()=>{live.current=false;sub.remove();loop.dispose();};
  },[refresh,refreshWireless,period]));
- function portValue(){
-  if(!manualPort.trim())return 0;
-  const port=Number(manualPort);
-  if(!Number.isInteger(port)||port<1||port>65535)throw Error('Enter a valid Wireless Debugging connection port (not the pairing port).');
-  return port;
- }
  async function action(kind:Operation){
   if(working.current||!live.current)return;
   working.current=true;setBusy(kind);setError('');setNotice('');
   try{
    if(kind==='start'||kind==='wirelessStart'){
-    const s=JSON.parse(kind==='wirelessStart'?await bridge.startWirelessDaemon(true,portValue()):await bridge.startDaemon()) as Status;
+    const s=JSON.parse(kind==='wirelessStart'?await bridge.startWirelessDaemon(true):await bridge.startDaemon()) as Status;
     if(live.current){
-     setState(s);if(kind==='wirelessStart')setManualPort('');
+     setState(s);
      if(kind==='wirelessStart')ToastAndroid.show('Domain connected successfully.',ToastAndroid.SHORT);
       setNotice(kind==='wirelessStart'?(s.cleanupRequested?(s.cleanupComplete?'Domain active · debugging disabled · ADB disconnected.':'Domain active. ADB disconnected, but Android did not confirm both debugging settings are off. Disable them manually and verify Domain.'):'Domain active · ADB disconnected.'):'Domain started.');
     }
    }else if(kind==='permission'){
     await q.requestConnection('shizuku');
    }else if(kind==='stop'){await bridge.stopDaemon();setNotice('Stop requested.');}
-   else if(kind==='wirelessRecover')setNotice(await bridge.recoverWirelessDaemon(true,portValue()));
+   else if(kind==='wirelessRecover')setNotice(await bridge.recoverWirelessDaemon(true));
    else if(kind==='forceStop')setNotice(await bridge.forceStopDaemons(true));
    else if(kind==='rotate')setNotice(await bridge.rotateDaemonKey());
-   else if(kind==='resetPairing'){await wireless.resetPairing();setManualPort('');setNotice('Local pairing credentials removed. Forget QTools in Android Wireless Debugging to revoke the saved host authorization.');}
+   else if(kind==='resetPairing'){await wireless.resetPairing();setNotice('Local pairing credentials removed. Forget QTools in Android Wireless Debugging to revoke the saved host authorization.');}
    else setNotice(await bridge.selectDaemon(kind==='daemon'));
-  }catch(e){if(live.current){const message=errorText(e);setError(message);if(/connection port/i.test(message))setShowPort(true);}}
+  }catch(e){if(live.current){const message=errorText(e);setError(message);if(kind==='wirelessStart'||kind==='wirelessRecover')ToastAndroid.show(message,ToastAndroid.LONG);}}
   finally{
    try{if(live.current){await refreshWireless();const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(kind==='stop'&&!s.connected)setNotice('Domain stopped.');}}}catch{}
    working.current=false;if(live.current)setBusy(null);
@@ -159,8 +153,6 @@ export function PrivilegeProviderPage(){
    <Action title={adb.running?'Cancel pairing':adb.saved?'Manage pairing':'Pair device'} disabled={!!busy||setupBusy||q.running||!!setup} onPress={()=>adb.running?void wireless.cancelPairing().then(()=>refreshWireless()).catch((e:unknown)=>setError(errorText(e))):adb.saved?manage():void beginSetup('pair')}/>
    {adb.message&&adb.phase!=='idle'?<Copy muted style={{fontSize:12}}>{adb.message}</Copy>:null}
    {!adb.notifications?<Action title="Notification settings" onPress={()=>void Linking.openSettings().catch(e=>setError(errorText(e)))}/>:null}
-   <Row title={showPort?'Hide manual connection port':'Manual connection port'} subtitle="Confirm the Settings port if Android hides the verified port" onPress={()=>setShowPort(v=>!v)}/>
-   {showPort?<TextInput accessibilityLabel="Wireless Debugging connection port" placeholder="Automatic discovery" placeholderTextColor={p.muted} value={manualPort} onChangeText={v=>setManualPort(v.replace(/\D/g,'').slice(0,5))} keyboardType="number-pad" maxLength={5} style={{minHeight:48,borderRadius:10,backgroundColor:p.raised,color:p.ink,paddingHorizontal:12}}/>:null}
    <Copy muted style={{fontSize:12}}>Used only during pairing, activation and recovery. No permanent ADB connection.</Copy></>:<Copy muted>Available on Android 11+ in the owner profile.</Copy>}
   </Surface>
   <Surface><Row title="Shizuku" icon="shield" subtitle={shizukuStatus+(!selected&&state?' · Selected':' · Alternative provider')}/>

@@ -88,8 +88,8 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun rotateDaemonKey(promise:Promise) { runtime.rotateDaemonKey(promise) }
     @ReactMethod fun forceStopDaemons(consent:Boolean,promise:Promise) { runtime.forceStopDaemons(consent, promise) }
     @ReactMethod fun startDaemon(promise:Promise) { runtime.startDaemon(promise) }
-    @ReactMethod fun startWirelessDaemon(cleanup:Boolean,port:Int,promise:Promise){runtime.startDaemon(promise,port,cleanup)}
-    @ReactMethod fun recoverWirelessDaemon(consent:Boolean,port:Int,promise:Promise){runtime.forceStopDaemons(consent,promise,port)}
+    @ReactMethod fun startWirelessDaemon(cleanup:Boolean,promise:Promise){runtime.startDaemon(promise,true,cleanup)}
+    @ReactMethod fun recoverWirelessDaemon(consent:Boolean,promise:Promise){runtime.forceStopDaemons(consent,promise,true)}
     @ReactMethod fun backgroundStatus(promise:Promise){runtime.backgroundStatus(promise)}
     @ReactMethod fun openBatterySettings(promise:Promise){runtime.openBatterySettings(promise)}
 }
@@ -1006,15 +1006,15 @@ internal class QToolsRuntime private constructor(private val context: android.co
     }
     fun stopDaemon(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(false)}
     fun rotateDaemonKey(promise:Promise)=submitCheckpoint(promise){stopDaemonInternal(true)}
-    fun forceStopDaemons(consent:Boolean,promise:Promise,wirelessPort:Int?=null)=submitCheckpoint(promise){
+    fun forceStopDaemons(consent:Boolean,promise:Promise,viaWireless:Boolean=false)=submitCheckpoint(promise){
         check(consent){"Explicit force-stop consent required"}
         activationForeground()
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
-        if(wirelessPort==null)check(activationBridgeState()=="ready"){"Start and authorize Shizuku in ADB shell mode first"}
+        if(!viaWireless)check(activationBridgeState()=="ready"){"Start and authorize Shizuku in ADB shell mode first"}
         DaemonProvider.beginGame()
         try{
             // This is intentionally independent of the daemon protocol and key.
-            val result=if(wirelessPort!=null)WirelessAdbTransport.connected(context,wirelessPort){conn->
+            val result=if(viaWireless)WirelessAdbTransport.connected(context){conn->
                 activationForeground();WirelessAdbTransport.recover(context,conn)
             }else{
                 val service=activationAccess.get()
@@ -1038,7 +1038,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun activationForeground(){
         check(!closed&&bridge?.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground to activate"}
     }
-    fun startDaemon(promise:Promise,wirelessPort:Int?=null,cleanup:Boolean=false)=submitCheckpoint(promise){
+    fun startDaemon(promise:Promise,viaWireless:Boolean=false,cleanup:Boolean=false)=submitCheckpoint(promise){
         activationForeground()
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
         check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
@@ -1053,8 +1053,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 activationForeground()
                 DaemonProvider.selectActivated(context)
                 return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState())
-                    .put("cleanupRequested",wirelessPort!=null&&cleanup)
-                    .put("cleanupComplete",wirelessPort!=null&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
+                    .put("cleanupRequested",viaWireless&&cleanup)
+                    .put("cleanupComplete",viaWireless&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
             }
             val now=SystemClock.elapsedRealtime()
             check(lastDaemonLaunch==Long.MIN_VALUE||now-lastDaemonLaunch>=DaemonActivationPolicy.START_TIMEOUT_MS){"Previous activation is still settling; refresh status"}
@@ -1072,8 +1072,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 }
                 return checkNotNull(verified){"Daemon startup failed: "+lastFailure.take(200)+". Refresh status or use Recovery before retrying."}
             }
-            if(wirelessPort!=null){
-                WirelessAdbTransport.connected(context,wirelessPort){conn->
+            if(viaWireless){
+                WirelessAdbTransport.connected(context){conn->
                     activationForeground()
                     val key=DaemonKey.getOrCreate(context)
                     try{lastDaemonLaunch=SystemClock.elapsedRealtime();WirelessAdbTransport.launch(context,conn,key)}
@@ -1108,9 +1108,9 @@ internal class QToolsRuntime private constructor(private val context: android.co
             activationForeground()
             DaemonProvider.selectActivated(context)
             ready.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState())
-                .put("wirelessActivation",wirelessPort!=null)
-                .put("cleanupRequested",wirelessPort!=null&&cleanup)
-                .put("cleanupComplete",wirelessPort!=null&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
+                .put("wirelessActivation",viaWireless)
+                .put("cleanupRequested",viaWireless&&cleanup)
+                .put("cleanupComplete",viaWireless&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
         }finally{
             activationAccess.disconnect()
             DaemonProvider.endGame()

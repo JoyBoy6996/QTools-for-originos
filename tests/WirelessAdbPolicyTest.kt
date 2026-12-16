@@ -8,19 +8,20 @@ class WirelessAdbPolicyTest {
         assertTrue(WirelessAdbPolicy.validCode("012345"))
         for(code in listOf("12345","1234567","abcdef","123 45","１２３４５６",""))assertFalse(WirelessAdbPolicy.validCode(code))
         assertEquals(37123 to "012345",WirelessAdbPolicy.reply("012345",37123))
-        assertEquals(37123 to "012345",WirelessAdbPolicy.reply("37123 012345",0))
+        assertEquals(37123 to "012345",WirelessAdbPolicy.reply(" 012345 ",37123))
     }
     @Test fun badPortsAndEndpointsRejected(){
-        for(raw in listOf("0 123456","65536 123456","192.168.1.1 123456","123456","1 12","1 123456 extra")) {
-            try{WirelessAdbPolicy.reply(raw,0);fail("Invalid reply accepted")}catch(_:IllegalArgumentException){}
+        for(raw in listOf("0 123456","65536 123456","192.168.1.1 123456","1 12","1 123456 extra","37123 012345","abcdef")) {
+            try{WirelessAdbPolicy.reply(raw,37123);fail("Invalid reply accepted")}catch(_:IllegalArgumentException){}
         }
+        try{WirelessAdbPolicy.reply("123456",0);fail("Undiscovered pairing endpoint accepted")}catch(_:IllegalArgumentException){}
         assertFalse(WirelessAdbPolicy.validPort(0));assertTrue(WirelessAdbPolicy.validPort(65535))
     }
     @Test fun authenticatedEndpointSelection(){
-        assertEquals(37123,WirelessAdbPolicy.connectionPort(37123,0,0))
-        assertEquals(37123,WirelessAdbPolicy.connectionPort(0,37123,0))
-        try{WirelessAdbPolicy.connectionPort(37123,37124,0);fail("Mismatched port accepted")}catch(_:IllegalArgumentException){}
-        try{WirelessAdbPolicy.connectionPort(0,0,37123);fail("Unverified discovery accepted")}catch(_:IllegalStateException){}
+        assertEquals(37123,WirelessAdbPolicy.connectionPort(37123))
+        for(port in listOf(0,-1,65536)){
+            try{WirelessAdbPolicy.connectionPort(port);fail("Unverified port accepted")}catch(_:IllegalStateException){}
+        }
     }
     @Test fun launcherCommandIsFixed(){
         val apk="/data/app/~~AbCd==/com.qtools.originos-EfGh==/base.apk"

@@ -306,13 +306,13 @@ console.log('PASS: directory toolbar stays outside the list and each directory h
 
 const wirelessService=read('native/WirelessAdbPairingService.kt'),wirelessTransport=read('native/WirelessAdbTransport.kt'),wirelessCredentials=read('native/WirelessAdbCredentials.kt'),wirelessLauncher=read('native/QToolsAdbLauncher.kt'),wirelessPolicy=read('native/WirelessAdbPolicy.kt');
 assert.ok(providerUI.indexOf('title="QTools Domain"')<providerUI.indexOf('title="Wireless ADB"')&&providerUI.indexOf('title="Wireless ADB"')<providerUI.indexOf('title="Shizuku"'));
-assert.ok(providerUI.includes("await wireless.beginPairing()")&&providerUI.includes('openedStep.current===1||openedStep.current===3')&&providerUI.includes('bridge.startWirelessDaemon(true,portValue())'));
+assert.ok(providerUI.includes("await wireless.beginPairing()")&&providerUI.includes('openedStep.current===1||openedStep.current===3')&&providerUI.includes('bridge.startWirelessDaemon(true)'));
 assert.ok(wirelessService.includes('RemoteInput.Builder(CODE)')&&wirelessService.includes('SERVICE_TYPE_TLS_PAIRING')&&wirelessService.includes('START_NOT_STICKY')&&wirelessService.includes('stopForeground(STOP_FOREGROUND_REMOVE)'));
 assert.ok(wirelessService.includes('WirelessAdbTransport.exclusive')&&wirelessService.includes('client.start()')&&wirelessService.indexOf('client.start()')<wirelessService.indexOf('WirelessAdbCredentials.save(this,identity)'));
 assert.ok(wirelessTransport.includes('WirelessAdbPolicy.LOOPBACK')&&wirelessTransport.includes('SERVICE_TYPE_TLS_CONNECT')&&wirelessTransport.includes('uid=="2000"'));
 assert.ok(wirelessCredentials.includes('AndroidKeyStore')&&wirelessCredentials.includes('AES/GCM/NoPadding')&&wirelessCredentials.includes('noBackupFilesDir'));
 assert.ok(wirelessLauncher.includes('readFully(key)')&&wirelessLauncher.includes('child.outputStream.use')&&wirelessLauncher.includes('DaemonRecovery.stopAll()'));
-assert.ok(module.includes('WirelessAdbTransport.connected(context,wirelessPort)')&&module.includes('cleanupComplete')&&module.includes('val verified=awaitDaemon()'));
+assert.ok(module.includes('WirelessAdbTransport.connected(context)')&&module.includes('cleanupComplete')&&module.includes('val verified=awaitDaemon()'));
 assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover","--cleanup"))'));
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingService" android:exported="false"')&&read('scripts/prepare-wireless-adb.sh').includes('c849886ebc6d48e7b46d967e78a6bb65c90c3b74'));
 console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity, fixed launch/recovery and Shizuku fallback');
@@ -324,3 +324,8 @@ assert.ok(wirelessService.includes('WirelessAdbSettings.notificationIntent(c,ste
 assert.ok(providerUI.includes('onShow={()=>setModalShown(true)}')&&providerUI.includes('if(!adb.developer)void openStep(1)')&&providerUI.includes('openedStep.current===1||openedStep.current===3'));
 assert.ok(!providerUI.includes('title="1. Enable Developer Options" subtitle=')&&!providerUI.includes('title="2. Enable Wireless Debugging" subtitle='));
 console.log('PASS: two-step modal first, system Settings routing, Device Info fallback, Toast instructions and foreground transition');
+
+assert.ok(!providerUI.includes('manualPort')&&!providerUI.includes('Manual connection port')&&!providerUI.includes('portValue()'));
+assert.ok(!wirelessPolicy.includes('manual:Int')&&!wirelessService.includes('Enter port + code')&&wirelessService.includes('phase=="code"&&WirelessAdbPolicy.validPort(port)'));
+assert.ok(wirelessTransport.includes('platformPort()==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(port)'));
+console.log('PASS: code-only pairing, bounded rediscovery, verified automatic connection, no manual port input');

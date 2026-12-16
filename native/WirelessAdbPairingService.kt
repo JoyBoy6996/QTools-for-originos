@@ -54,6 +54,9 @@ class WirelessAdbPairingService:Service(){
     private val worker=Executors.newSingleThreadExecutor()
     private lateinit var manager:NotificationManager
     private var discovery:AdbMdns?=null
+    private var discoveryEpoch=0
+    private var discoveryRetries=0
+    private val retryDiscovery=Runnable{if(running&&phase=="discovering"&&port==0&&discoveryRetries<3){discoveryRetries++;stopDiscovery();updateSteps()}}
     private var observerRegistered=false
     private var session=""
     @Volatile private var generation=0
@@ -98,28 +101,33 @@ class WirelessAdbPairingService:Service(){
         if(!running||phase=="pairing")return
         try{
             if(!WirelessAdbTransport.developer(this)){
-                stopDiscovery();port=0;phase="developer";message="Enable Developer Options. If unavailable, tap Build number or Software version seven times in About phone.";publish();return
+                stopDiscovery();discoveryRetries=0;port=0;phase="developer";message="Enable Developer Options. If unavailable, tap Build number or Software version seven times in About phone.";publish();return
             }
             if(!WirelessAdbTransport.debugging(this)){
-                stopDiscovery();port=0;phase="debugging";message="Enable Wireless Debugging in Developer Options.";publish();return
+                stopDiscovery();discoveryRetries=0;port=0;phase="debugging";message="Enable Wireless Debugging in Developer Options.";publish();return
             }
             if(discovery!=null){publish();return}
             phase="discovering";message="Open Wireless Debugging and tap Pair device with pairing code.";port=0
-            val epoch=generation
+            val epoch=++discoveryEpoch
             val d=AdbMdns(this,AdbMdns.SERVICE_TYPE_TLS_PAIRING){address,p->main.post{
-                if(!running||generation!=epoch||phase=="pairing")return@post
+                if(!running||discoveryEpoch!=epoch||phase=="pairing"||!WirelessAdbTransport.developer(this)||!WirelessAdbTransport.debugging(this))return@post
                 if(WirelessAdbTransport.local(address)&&WirelessAdbPolicy.validPort(p)){
+                    main.removeCallbacks(retryDiscovery)
                     if(port!=p||phase!="code"){port=p;phase="code";message="Enter the six-digit pairing code shown by Android.";publish()}
-                }else if(p<0){port=0;phase="discovering";message="Open Android's pairing code dialog again.";publish()}
+                }else if(p<0){port=0;phase="discovering";message="Open Android's pairing code dialog again.";publish();scheduleRetry()}
             }}
-            discovery=d;d.start();publish()
-        }catch(_:Exception){stopDiscovery();port=0;phase="discovering";message="Discovery unavailable. Open the pairing dialog and reply with its port and code.";publish()}
+            discovery=d;d.start();publish();scheduleRetry()
+        }catch(_:Exception){stopDiscovery();port=0;phase="discovering";message="Discovery unavailable. Reopen the pairing code dialog to retry.";publish();scheduleRetry()}
     }
-    private fun stopDiscovery(){val d=discovery;discovery=null;try{d?.stop()}catch(_:Exception){}}
+    private fun scheduleRetry(){
+        main.removeCallbacks(retryDiscovery)
+        if(running&&phase=="discovering"&&discoveryRetries<3)main.postDelayed(retryDiscovery,8000)
+    }
+    private fun stopDiscovery(){discoveryEpoch++;main.removeCallbacks(retryDiscovery);val d=discovery;discovery=null;try{d?.stop()}catch(_:Exception){}}
     private fun submit(raw:String){
-        if(phase!="code"&&phase!="discovering")return
+        if(phase!="code"||!WirelessAdbPolicy.validPort(port))return
         if(!WirelessAdbTransport.developer(this)||!WirelessAdbTransport.debugging(this)){updateSteps();return}
-        val pair=try{WirelessAdbPolicy.reply(raw,port)}catch(_:Exception){message="Enter six digits, or the local pairing port followed by the six-digit code.";publish();return}
+        val pair=try{WirelessAdbPolicy.reply(raw,port)}catch(_:Exception){message="Enter only the six-digit pairing code.";publish();return}
         val epoch=++generation
         phase="pairing";message="Authenticating with Android…";stopDiscovery();publish()
         worker.execute{
@@ -147,7 +155,7 @@ class WirelessAdbPairingService:Service(){
             main.post{
                 if(!running||generation!=epoch)return@post
                 if(success)finish("paired","Successfully paired. Return to QTools and tap Start Domain.")
-                else{phase="retry";port=0;updateSteps();message="Pairing failed. Reopen the pairing code dialog and try the new code.";publish()}
+                else{phase="retry";port=0;discoveryRetries=0;updateSteps();message="Pairing failed. Reopen the pairing code dialog and try the new code.";publish()}
             }
         }
     }
@@ -163,10 +171,9 @@ class WirelessAdbPairingService:Service(){
         val b=Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title).setContentText(message.ifBlank{"Preparing pairing…"}).setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(settings).setVisibility(Notification.VISIBILITY_SECRET).setOngoing(true).setOnlyAlertOnce(phase!="code")
-        if(phase=="code"||phase=="discovering"){
-            val label=if(port>0)"Six-digit pairing code" else "Pairing port and code"
-            val remote=RemoteInput.Builder(CODE).setLabel(label).build()
-            b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_send,if(port>0)"Enter pairing code" else "Enter port + code",intentFor(REPLY,12,true))
+        if(phase=="code"&&WirelessAdbPolicy.validPort(port)){
+            val remote=RemoteInput.Builder(CODE).setLabel("Six-digit pairing code").build()
+            b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_send,"Enter pairing code",intentFor(REPLY,12,true))
                 .addRemoteInput(remote).setAllowGeneratedReplies(false).build())
         }
         b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_manage,"Open settings",settings).build())
