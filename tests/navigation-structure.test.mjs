@@ -366,13 +366,13 @@ assert.ok(overlayView.includes('text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, Ove
 assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE = 19f')&&overlayView.includes('text(fps, baseW / 2f, 27f, 23f, accent, true)'));
 assert.ok(screens.includes('fontSize:(visibleAddons.length>0?19:23)*scale')&&screens.includes('fontSize:19*scale'));
 
-// RAM targeted operations retain the provider gate and are never executed directly by a tile.
+// Quick Boost retains the provider gate and is never executed directly by a tile.
 const ramTile=read('native/RamBoostTileService.kt');
 assert.ok(!daemonWire.includes('"ram.scan"')&&!daemonWire.includes('"ram.clean"')&&!ramModule.includes('fun clean('));
 assert.ok(ramTile.includes('unlockAndRun')&&ramTile.includes('startActivityAndCollapse')&&!ramTile.includes('RamEngine')&&!ramTile.includes('DaemonClient'));
 assert.ok(app.includes('consumeOpenRamBoost')&&ramUI.includes('navigation.setParams({boost:false});confirmBoost();')&&!ramUI.includes('Smart Boost')&&!ramUI.includes('Deep Boost')&&!ramUI.includes('Protected apps'));
 assert.ok(read('scripts/bootstrap.sh').includes('android.permission.BIND_QUICK_SETTINGS_TILE'));
-console.log('PASS: RAM targeted operations, review-only quick access and tile (static checks)');
+console.log('PASS: Quick Boost, retired targeted operations, review-only quick access and tile (static checks)');
 
 assert.ok(!ramUI.includes('Boost history')&&!ramModule.includes('appendHistory')&&ramUI.includes('RAM usage')&&ramUI.includes('Swap usage'));
 

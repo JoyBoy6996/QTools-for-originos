@@ -107,22 +107,6 @@ class PackageService private constructor(private val context:Context,private val
         return JSONObject().put("pkg",p).put("system",system).put("installed",installed).put("enabled",enabled)
             .put("risk",classify(p,system,info,uids,active)).put("upstreamRisk",db().optJSONObject(p)?.optString("removal")?:JSONObject.NULL)
     }
-    /** Reuse existing role, administrator, system and dependency protections for targeted RAM cleaning. */
-    @Synchronized internal fun ramEligible():Map<String,Int>{
-        guard(0)
-        val all=installed();val sys=systems();val off=disabled();val uids=uidMap()
-        check(all.all{it in uids}){"Incomplete package UID inventory"}
-        val active=activeProtection()
-        val counts=uids.values.groupingBy{it}.eachCount()
-        return all.asSequence().filter{it !in sys&&it !in off}.mapNotNull{p->
-            val info=appInfo(p)?:return@mapNotNull null
-            val uid=uids[p]?:return@mapNotNull null
-            if(uid !in 10000..19999||counts[uid]!=1||info.uid!=uid||!info.enabled||
-                (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0||
-                isProtected(p,info,uids,active)||classify(p,false,info,uids,active) !in setOf("Recommended","Unclassified")||
-                dependencies(p,all).isNotEmpty())null else p to uid
-        }.toMap()
-    }
     @Synchronized override fun inventory(user:Int):String{
         guard(user);val all=installed();val sys=systems();val off=disabled()
         val active=try{activeProtection()}catch(_:Exception){all+sys};val uids=uidMap()
