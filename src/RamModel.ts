@@ -32,3 +32,8 @@ export function sameRamProcesses(a:RamProcess[]|null,b:RamProcess[]):boolean{
 }
 
 export type RamDiagnostics={swapTotalKiB:number|null;swapUsedKiB:number|null;zramPhysicalKiB:number|null;zramLogicalKiB:number|null;zramTotalKiB:number|null;factor:string|null;counters:Record<string,number>;sampledElapsedMs:number};
+
+export type RamCleanMode='smart'|'deep';
+export type RamCandidate={pkg:string;label:string;uid:number;rssKiB:number};
+export type RamCleanRecord={pkg:string|null;mode:'quick'|RamCleanMode;at:number;status:string;message:string;beforeBytes?:number;afterBytes?:number};
+export type RamCleanerState={apps:{pkg:string;label:string}[];protected:string[];history:RamCleanRecord[]};

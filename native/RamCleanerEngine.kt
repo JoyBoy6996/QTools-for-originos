@@ -40,6 +40,7 @@ internal object RamCleanerEngine {
         val a=JSONObject(raw);require(a.length()==3)
         val pkg=a.getString("pkg");require(validPackage(pkg))
         val mode=mode(a.getString("mode"));val protected=protected(a.getJSONArray("protected"))
+        val started=android.os.SystemClock.elapsedRealtime()
         val uid=packages.ramEligible()[pkg]?:return JSONObject().put("status","skipped").put("message","Protected or ineligible package").toString()
         return DumpRunner(6000,1_000_000).use{r->
             owner(r);val s=snapshot(r)
@@ -48,9 +49,13 @@ internal object RamCleanerEngine {
             owner(r)
             // Recheck the complete running PID/UID/name set immediately before sending the package request.
             val prior=s.rows.filter{it.uid==uid}
-            val live=ps(r).filter{it.uid==uid}
-            if(live.map{it.pid to it.name}.toSet()!=prior.map{it.pid to it.name}.toSet())
-                return@use JSONObject().put("status","skipped").put("message","Process identity changed; scan again").toString()
+            val latest=snapshot(r)
+            val live=latest.rows.filter{it.uid==uid}
+            if(live.map{it.pid to it.name}.toSet()!=prior.map{it.pid to it.name}.toSet()||
+                !RamCleanPolicy.eligible(pkg,uid,mode,latest.rows,latest.oom,latest.services,protected))
+                return@use JSONObject().put("status","skipped").put("message","Process identity or eligibility changed; scan again").toString()
+            owner(r)
+            check(android.os.SystemClock.elapsedRealtime()-started<30000L){"Preflight expired; no cleaning request sent"}
             val cmd=if(mode=="deep")"force-stop" else "kill"
             val output=r.run(listOf("/system/bin/am",cmd,"--user","0",pkg))
             check(!output.contains("Error:",true)&&!output.contains("Exception",true)&&!output.contains("Permission Denial",true)){"Cleaning request rejected"}
