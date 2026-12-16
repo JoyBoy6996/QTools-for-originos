@@ -36,4 +36,4 @@ export type RamDiagnostics={swapTotalKiB:number|null;swapUsedKiB:number|null;zra
 export type RamCleanMode='smart'|'deep';
 export type RamCandidate={pkg:string;label:string;uid:number;rssKiB:number|null};
 export type RamCleanRecord={pkg:string|null;mode:'quick'|RamCleanMode;at:number;status:string;message:string;beforeBytes?:number;afterBytes?:number};
-export type RamCleanerState={apps:{pkg:string;label:string}[];protected:string[];history:RamCleanRecord[]};
+export type RamCleanerState={apps:{pkg:string;label:string}[];protected:string[]};

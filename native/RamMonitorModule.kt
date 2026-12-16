@@ -51,13 +51,6 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     }
     private fun protectedSet():Set<String> = cleanerPrefs.getStringSet("protected",emptySet())?.toSet().orEmpty()
     private fun validPackage(pkg:String)=pkg.length in 1..300&&PackagePolicy.validPackage.matches(pkg)
-    private fun readHistory():JSONArray=runCatching{JSONArray(cleanerPrefs.getString("history","[]")!!)}.getOrDefault(JSONArray())
-    private fun appendHistory(mode:String,pkg:String?,result:JSONObject){
-        val record=JSONObject(result.toString()).put("mode",mode).put("pkg",pkg?:JSONObject.NULL).put("at",System.currentTimeMillis())
-        val old=readHistory();val next=JSONArray().put(record)
-        for(i in 0 until minOf(99,old.length()))next.put(old.getJSONObject(i))
-        check(cleanerPrefs.edit().putString("history",next.toString()).commit()){"Could not save boost history"}
-    }
     private fun local(p:Promise,work:()->String){
         try{worker.execute{try{check(!closed);p.resolve(work())}catch(e:Exception){p.reject("RAM_CLEANER",e)}}}
         catch(e:Exception){p.reject("RAM_CLEANER",e)}
@@ -68,7 +61,8 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
             .filter{it.uid in 10000..19999&&(it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0&&it.packageName!=react.packageName}
             .map{JSONObject().put("pkg",it.packageName).put("label",runCatching{it.loadLabel(react.packageManager).toString()}.getOrDefault(it.packageName))}
             .sortedBy{it.getString("label").lowercase()}
-        JSONObject().put("apps",JSONArray(inventory)).put("protected",JSONArray(protectedSet().sorted())).put("history",readHistory()).toString()
+        if(cleanerPrefs.contains("history"))cleanerPrefs.edit().remove("history").apply()
+        JSONObject().put("apps",JSONArray(inventory)).put("protected",JSONArray(protectedSet().sorted())).toString()
     }
     @ReactMethod fun setProtected(pkg:String,value:Boolean,p:Promise)=local(p){
         foreground();require(validPackage(pkg))
@@ -114,13 +108,9 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
         val result=try{
             foreground()
             JSONObject(if(domain)DaemonClient(react).call("ram.clean",JSONObject().put("raw",raw),60000L)else access.get().clean(raw))
-        }catch(e:Exception){
-            runCatching{appendHistory(mode,pkg,JSONObject().put("status","unknown").put("message","Request outcome unverified: "+(e.message?:"provider error").take(200)).put("beforeBytes",before))}
-            throw e
-        }
+        }catch(e:Exception){throw IllegalStateException("Cleaning outcome may be uncertain; refresh before retrying",e)}
         val after=memory().getLong("availableBytes")
         result.put("beforeBytes",before).put("afterBytes",after).put("pkg",pkg)
-        appendHistory(mode,pkg,result)
         result.toString()
     }
     private fun memory():JSONObject{
@@ -206,7 +196,6 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
         Thread.sleep(750)
         val after=memory().getLong("availableBytes")
         val result=JSONObject().put("beforeBytes",before).put("afterBytes",after).put("status","accepted").put("message","Android-managed cleanup requested")
-        appendHistory("quick",null,result)
         result.toString()
     }
     /** Release tool-owned package objects on the same serial worker as decoration. */

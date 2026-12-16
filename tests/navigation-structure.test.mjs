@@ -226,7 +226,7 @@ assert.ok(!controller.includes('providerGeneration.current++;providerPending.cur
 const ramLoading=read('src/RamMonitorScreen.tsx');
 assert.ok(ramLoading.includes('summaryGeneration=useRef(0)')&&ramLoading.includes('token===summaryGeneration.current')&&ramLoading.includes("summaryError?'Unavailable':'Loading…'"));
 assert.ok(!ramLoading.includes('q.providerStatus')&&!ramLoading.includes('q.refreshProviderStatus')&&gameModeUI.includes('provider?.provider??q.connection?.provider'));
-assert.ok(ramLoading.includes('Checking provider…')&&ramLoading.includes('updateReady(true)'));
+assert.ok(ramLoading.includes('Checking provider…')&&ramLoading.includes('updateReady(true)')&&ramLoading.includes('async function reserve')&&ramLoading.includes("while(task.current==='read'")&&!ramLoading.includes("setWorking('read')"));
 assert.ok(read('src/ToolCommon.tsx').includes('uid!==2000&&!checking'));
 assert.ok(read('src/ReportCharts.tsx').includes('tooltipPointAt(s,cursor)')&&read('src/ReportCharts.tsx').includes('gaps are not measured values'));
 assert.ok(read('native/VisualReport.kt').includes('s.unit=="FPS"->true'));
@@ -374,3 +374,5 @@ assert.ok(ramTile.includes('unlockAndRun')&&ramTile.includes('startActivityAndCo
 assert.ok(app.includes('consumeOpenRamBoost')&&ramUI.includes('native.clean(pkg,mode,true)')&&ramUI.includes('showDialog(mode==='));
 assert.ok(read('scripts/bootstrap.sh').includes('android.permission.BIND_QUICK_SETTINGS_TILE'));
 console.log('PASS: RAM targeted operations, review-only quick access and tile (static checks)');
+
+assert.ok(!ramUI.includes('Boost history')&&!ramModule.includes('appendHistory')&&ramUI.includes('RAM usage')&&ramUI.includes('Swap usage'));
