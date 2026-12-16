@@ -33,7 +33,7 @@ export function plotMargins(cpuFrequency:boolean,dual:boolean){return {left:cpuF
 const round=(n:number)=>Math.round(n*10000)/10000;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 
-export function buildReportPresentation(item:ReportSession,game:string,label:string,customName:string,note:string,theme:ReportTheme,quality:QualityPreferences,width:number,fontScale:number){
+export function buildReportPresentation(item:ReportSession,game:string,label:string,customName:string,note:string,theme:ReportTheme,quality:QualityPreferences,width:number,fontScale:number,fontId='system'){
  const w=Math.round(Math.max(280,Math.min(600,width))),scale=Math.max(0.85,Math.min(2,fontScale));
  const summary=sessionSummary(item),window:Window={start:0,end:elapsed(item)},span=Math.max(1,window.end);
  const charts=primaryKinds.filter(k=>compactSeries(item,k).length>0).map(kind=>{
@@ -52,7 +52,7 @@ export function buildReportPresentation(item:ReportSession,game:string,label:str
    x(((point.sampleStart??point.start)+(point.sampleEnd??point.end))/2),y(point.avg,s.unit),y(point.min,s.unit),y(point.max,s.unit),x(point.start),x(point.end)]))}));
   return {title:chart.title,footer:chart.footer??'',height,m,axes,spikes:kind==='interval',labels:Array.from({length:6},(_,i)=>chartTimeLabel(span*i/5,span)),rendered,legend:chart.series.filter(s=>s.points.length).map(s=>({label:s.label,color:reportColor(s.color,theme.light,theme.ink),visible:!hidden.includes(s.id)})),fpsNote:active.some(s=>s.unit==='FPS')?'FPS line connects valid samples; gaps are not measured values.':'',otherScales:units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')};
  });
- return {version:1,sessionId:item.id,startedAt:item.startedAt,width:w,fontScale:scale,theme:{bg:theme.bg,surface:theme.surface,raised:theme.raised,ink:theme.ink,muted:theme.muted,line:theme.line,warning:theme.warning},
+ return {version:1,sessionId:item.id,startedAt:item.startedAt,width:w,fontScale:scale,fontId,theme:{bg:theme.bg,surface:theme.surface,raised:theme.raised,ink:theme.ink,muted:theme.muted,line:theme.line,warning:theme.warning},
   heading:sessionHeading(item,game,label,customName,summary),warning:thermalHeadline(item)??'',note,
   summary:{...summary,color:summaryStatusColor(summary.status,theme.light,theme.muted),circles:summary.circles.map(m=>({...m,color:summaryStatusColor(m.status,theme.light,theme.muted)}))},charts};
 }

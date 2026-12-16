@@ -49,6 +49,11 @@ internal object AppFontStore {
         check(prefs(c).edit().putString("selected",id).commit()){"Font preference could not be saved"}
         return id
     }
+    fun selection(c:Context,id:String):String {
+        val meta=entry(c,id)
+        return JSONObject().put("id",id).put("label",AppFontPolicy.builtins[id]?:meta?.optString("label")?: "System Default")
+            .put("pdfAllowed",meta?.optBoolean("pdfAllowed",false)?:true).toString()
+    }
     @Synchronized fun catalog(c:Context):String{
         val rows=JSONArray().put(JSONObject().put("id",AppFontPolicy.SYSTEM).put("label","System Default").put("pdfAllowed",true).put("builtIn",true))
         for((id,label) in AppFontPolicy.builtins)if(runCatching{register(c,id)}.isSuccess)rows.put(JSONObject().put("id",id).put("label",label).put("pdfAllowed",true).put("builtIn",true))
@@ -82,7 +87,7 @@ internal object AppFontStore {
             return meta.getString("label")
         }finally{temp.delete()}
     }
-    @Synchronized fun import(c:Context,displayName:String,input:InputStream):String{
+    @Synchronized fun importArchive(c:Context,displayName:String,input:InputStream):String{
         val imported=JSONArray();val skipped=JSONArray()
         val bytes=input.use{readBounded(it,AppFontPolicy.MAX_ARCHIVE)}
         fun add(name:String,b:ByteArray){

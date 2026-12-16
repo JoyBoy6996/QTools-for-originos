@@ -24,9 +24,9 @@ class AppFontsModule(private val react:ReactApplicationContext):ReactContextBase
         try{worker.execute{try{check(!closed);p.resolve(work())}catch(e:Exception){p.reject("FONT",e)}catch(e:OutOfMemoryError){p.reject("FONT_MEMORY","Not enough memory to load these fonts",e)}}}
         catch(e:Exception){p.reject("FONT",e)}
     }
-    @ReactMethod fun restore(p:Promise)=submit(p){AppFontStore.restore(react)}
+    @ReactMethod fun restore(p:Promise)=submit(p){AppFontStore.selection(react,AppFontStore.restore(react))}
     @ReactMethod fun catalog(p:Promise)=submit(p){AppFontStore.catalog(react)}
-    @ReactMethod fun select(id:String,p:Promise)=submit(p){AppFontStore.select(react,id)}
+    @ReactMethod fun select(id:String,p:Promise)=submit(p){AppFontStore.selection(react,AppFontStore.select(react,id))}
     @ReactMethod fun importFonts(p:Promise){
         main.post{
             if(closed||picker!=null){p.reject("FONT","Font picker is busy");return@post}
@@ -46,7 +46,7 @@ class AppFontsModule(private val react:ReactApplicationContext):ReactContextBase
             if(uri.scheme!="content"){p.reject("FONT","Select a file through Android storage");return}
             submit(p){
                 val name=react.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}?: "Imported font"
-                AppFontStore.import(react,name,checkNotNull(react.contentResolver.openInputStream(uri)){"Selected file unavailable"})
+                AppFontStore.importArchive(react,name,checkNotNull(react.contentResolver.openInputStream(uri)){"Selected file unavailable"})
             }
         }
     }

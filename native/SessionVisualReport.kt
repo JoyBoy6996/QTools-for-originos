@@ -48,7 +48,8 @@ internal object SessionVisualReport {
     private fun number(v:Double):Float{require(v.isFinite()&&v in -100000.0..100000.0);return v.toFloat()}
     private fun frac(v:Double):Float{require(v.isFinite()&&v in 0.0..1.0);return v.toFloat()}
     private data class Block(val height:Float,val draw:(Canvas,Float)->Unit)
-    private class Layout(val context:Context,val item:JSONObject,val data:JSONObject){
+    private class Layout(val context:Context,val item:JSONObject,val data:JSONObject,format:String){
+        private val customFace=runCatching{AppFontStore.typeface(context,data.optString("fontId",AppFontPolicy.SYSTEM),format=="pdf")}.getOrNull()
         val width=number(data.getDouble("width")).also{require(it in 280f..600f)}
         private val fontScale=number(data.getDouble("fontScale")).also{require(it in .85f..2f)}
         private val theme=data.getJSONObject("theme")
@@ -63,7 +64,7 @@ internal object SessionVisualReport {
         private val cardW=width-32
         private fun font(size:Float,bold:Boolean=false,scaled:Boolean=true){
             paint.textSize=size*(if(scaled)fontScale else 1f)
-            paint.typeface=if(bold)Typeface.create("sans-serif-medium",Typeface.NORMAL)else Typeface.create("sans-serif",Typeface.NORMAL)
+            paint.typeface=customFace?.let{Typeface.create(it,if(bold)Typeface.BOLD else Typeface.NORMAL)}?:if(bold)Typeface.create("sans-serif-medium",Typeface.NORMAL)else Typeface.create("sans-serif",Typeface.NORMAL)
         }
         private fun text(canvas:Canvas,s:String,x:Float,y:Float,size:Float,c:Int=ink,bold:Boolean=false,align:Paint.Align=Paint.Align.LEFT,scaled:Boolean=true){
             font(size,bold,scaled);paint.style=Paint.Style.FILL;paint.color=c;paint.textAlign=align
@@ -291,7 +292,7 @@ internal object SessionVisualReport {
         try{
             val data=JSONObject(raw)
             require(data.getInt("version")==1&&data.getString("sessionId")==item.getString("id")&&data.getLong("startedAt")==item.getLong("startedAt")){"Session changed; reopen report"}
-            val layout=Layout(context,item,data)
+            val layout=Layout(context,item,data,format)
             if(format=="pdf"){
                 val scale=2f
                 val pages=pageGroups(layout.blocks.map{it.height},7000f)

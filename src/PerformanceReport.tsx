@@ -1,7 +1,8 @@
 import React,{useMemo,useState,useEffect,useRef,useCallback} from 'react';
-import {NativeModules,TextInput,View,Pressable,Modal,FlatList,DeviceEventEmitter,ScrollView,useWindowDimensions} from 'react-native';
+import {NativeModules,View,Pressable,Modal,FlatList,DeviceEventEmitter,ScrollView,useWindowDimensions} from 'react-native';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ThemedSwitch,ModalFrame} from './Design';
 import {SessionSummary} from './SessionSummary';
+import {TextInput,useAppFont} from './Fonts';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ReportChart} from './ReportCharts';
 import {sessionChart,buildReportPresentation} from './ReportPresentation';
@@ -26,7 +27,7 @@ const ChartBlock=React.memo(function ChartBlock({item,kind,cursor,setCursor,wind
 });
 type MainProps={item:ReportSession;labels:Record<string,string>;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;onMore:()=>void;onCompare:()=>void;onDelete:()=>void;setHeader:(actions:()=>React.ReactNode)=>void};
 export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,setHeader}:MainProps){
- const {p,quality,saveQuality,error:preferencesError,showDialog}=useUI(),inset=useSafeAreaInsets(),total=elapsed(item),screen=useWindowDimensions();
+ const {p,quality,saveQuality,error:preferencesError,showDialog}=useUI(),inset=useSafeAreaInsets(),total=elapsed(item),screen=useWindowDimensions(),{selected:font}=useAppFont();
  const [cursor,setCursor]=useState<number|null>(null),[window,setWindow]=useState<Window>({start:0,end:total}),[dragging,setDragging]=useState(false);
  const drag=setDragging;
  const [note,setNote]=useState(item.note??''),[draft,setDraft]=useState(item.note??''),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -49,7 +50,7 @@ export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,
    if(lock.current)return;lock.current=true;setBusy(true);setError('');
    try{
      const visual=chosen==='pdf'||chosen==='png';
-     const layout=visual?JSON.stringify(buildReportPresentation(item,game,label,customName,note,p,quality,Math.min(screen.width,screen.height),screen.fontScale)):'';
+     const layout=visual?JSON.stringify(buildReportPresentation(item,game,label,customName,note,p,quality,Math.min(screen.width,screen.height),screen.fontScale,font.id)):'';
      if(layout.length>12000000)throw Error('Report is too large for safe visual export. JSON and CSV remain available.');
      if(destination==='save'){
        let folder=await native.getReportFolder();
@@ -60,7 +61,7 @@ export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,
      if(fromDialog)saveQuality(store?{exportFormat:chosen,exportDestination:destination,rememberExport:true}:{rememberExport:false,exportFormat:'pdf',exportDestination:'save'});
    }catch(e){setError(String(e));if(!fromDialog)showDialog('Export failed',String(e));}
    finally{lock.current=false;setBusy(false);}
- },[item,game,label,customName,note,p,quality,screen.width,screen.height,screen.fontScale,notify,saveQuality,showDialog]);
+ },[item,game,label,customName,note,p,quality,screen.width,screen.height,screen.fontScale,font.id,notify,saveQuality,showDialog]);
  const changeFolder=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const folder=await native.chooseReportFolder();if(folder)notify('QTools folder authorized');}catch(e){setError(String(e));}finally{lock.current=false;setBusy(false);}};
  const exportMenu=useCallback(()=>{setError('');setFormat(quality.rememberExport?quality.exportFormat:'pdf');setDest(quality.rememberExport?quality.exportDestination:'save');setRemember(quality.rememberExport);setExporting(true);},[quality.rememberExport,quality.exportFormat,quality.exportDestination]);
  const renameMenu=useCallback(()=>{setError('');setNameDraft(customName);setRenaming(true);},[customName]);

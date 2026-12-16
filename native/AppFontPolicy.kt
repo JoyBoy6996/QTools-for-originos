@@ -37,7 +37,7 @@ internal object AppFontPolicy {
             if(platform==0||platform==3&&enc in setOf(1,10)){
                 require(rel<=len-2);val sub=cmap+rel
                 val format=u16(sub)
-                if(format==4||format==12){val size=if(format==4)u16(sub+2)else int(u32(sub+4));require(size>=if(format==4)16 else 16);require(sub<=end-size);unicode.add(sub to size)}
+                if(format==4||format==12){val size=if(format==4)u16(sub+2)else int(u32(sub+4));require(size>=16);require(sub<=end-size);unicode.add(sub to size)}
             }
         }
         fun has(sub:Int,size:Int,cp:Int):Boolean{

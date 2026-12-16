@@ -4,6 +4,8 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NavigationContainer,DefaultTheme,DarkTheme,createNavigationContainerRef} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {DesignProvider,useUI,Loading,Copy} from './Design';
+import {FontProvider,useAppFont} from './Fonts';
+import {FontPickerPage} from './FontPickerScreen';
 import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
 import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage,AboutPage} from './Screens';
@@ -27,7 +29,7 @@ import {PrivilegeProviderPage} from './PrivilegeProviderScreen';
 const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
 function Navigator(){
- const {p,ready,reduce,showDialog}=useUI();
+ const {p,ready,reduce,showDialog}=useUI(),{fontFamily,ready:fontReady}=useAppFont();
  const checking=useRef(false),pending=useRef(false),recoverySeen=useRef(false),recoveryReading=useRef(false);
  const checkNetworkRecovery=useCallback(async()=>{if(recoveryReading.current||!navigationRef.isReady())return;recoveryReading.current=true;try{const state=JSON.parse(await NativeModules.QToolsNetworkLock.status());if(state.busy)return;if(!state.recovery){recoverySeen.current=false;return;}if(navigationRef.getCurrentRoute()?.name==='NetworkLock'||recoverySeen.current)return;recoverySeen.current=true;showDialog('Assistant recovery required','A previous Network Lock request may have left your assistant configuration changed. Open Network Lock to review and restore it. No network settings will be changed.',[{text:'Later',style:'cancel'},{text:'Open recovery',onPress:()=>{if(navigationRef.isReady())navigationRef.navigate('NetworkLock');}}]);}catch{}finally{recoveryReading.current=false;}},[showDialog]);
  const openRamBoost=useCallback(async()=>{if(!navigationRef.isReady())return;try{if(await NativeModules.QToolsRamMonitor.consumeOpenRamBoost()&&navigationRef.isReady())navigationRef.navigate('RamMonitor',{boost:true});}catch{}},[]);
@@ -37,12 +39,12 @@ function Navigator(){
  const openCompleted=useCallback(async function drain(){if(!navigationRef.isReady())return;if(checking.current){pending.current=true;return;}checking.current=true;try{const id=await NativeModules.QTools.consumeCompletedSession();if(typeof id==='string'&&id&&navigationRef.isReady()){const route=navigationRef.getCurrentRoute();if(route?.name!=='Session'||(route.params as {id?:string}|undefined)?.id!==id)navigationRef.navigate('Session',{id});}}catch{}finally{checking.current=false;if(pending.current){pending.current=false;void drain();}}},[]);
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
  useEffect(()=>{if(!ready)return;let alive=true;void Promise.resolve().then(()=>NativeModules.QTools.consumeUpgradeNotice()).then((updated:boolean)=>{if(alive&&updated&&AppState.currentState==='active')ToastAndroid.show('QTools updated',ToastAndroid.SHORT);}).catch(()=>{});return()=>{alive=false;};},[ready]);
- if(!ready)return <View style={{flex:1,backgroundColor:p.bg,justifyContent:'center'}}><StatusBar barStyle={p.light?'dark-content':'light-content'}/><Loading text="Opening QTools…"/></View>;
+ if(!ready||!fontReady)return <View style={{flex:1,backgroundColor:p.bg,justifyContent:'center'}}><StatusBar barStyle={p.light?'dark-content':'light-content'}/><Loading text="Opening QTools…"/></View>;
  const base=p.light?DefaultTheme:DarkTheme;
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>
  <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>{void openCompleted();void openBattery();void openRamBoost();void checkNetworkRecovery();}}>
- <Stack.Navigator screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600'}}}>
+ <Stack.Navigator screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
  <Stack.Screen name="AppManager" component={AppManagerPage} options={{title:"App Manager"}}/>
@@ -72,6 +74,7 @@ function Navigator(){
  <Stack.Screen name="Graph" component={GraphPage} options={{title:'Graph inspection'}}/>
  <Stack.Screen name="Overlay" component={OverlayPage} options={{title:'Overlay customization'}}/>
  <Stack.Screen name="Appearance" component={AppearancePage} options={{title:'Appearance'}}/>
+ <Stack.Screen name="Fonts" component={FontPickerPage} options={{title:'Fonts'}}/>
  <Stack.Screen name="Permissions" component={PermissionsPage}/>
  <Stack.Screen name="PrivilegeProvider" component={PrivilegeProviderPage} options={{title:'Access'}}/>
  <Stack.Screen name="Diagnostics" component={DiagnosticsPage} options={{title:'Advanced diagnostics'}}/>
@@ -79,4 +82,4 @@ function Navigator(){
  </Stack.Navigator>
  </NavigationContainer></>;
 }
-export default function App(){return <SafeAreaProvider><DesignProvider><ControllerProvider><Navigator/></ControllerProvider></DesignProvider></SafeAreaProvider>;}
+export default function App(){return <SafeAreaProvider><FontProvider><DesignProvider><ControllerProvider><Navigator/></ControllerProvider></DesignProvider></FontProvider></SafeAreaProvider>;}
