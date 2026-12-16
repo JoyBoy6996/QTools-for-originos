@@ -75,7 +75,16 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
             }catch(e:Exception){row.put("backup",true).put("pending",true).put("journalError",e.message?: "Backup unreadable")}
             features.put(feature,row)
         }
-        return result.put("daemon",backend.daemon).put("features",features).toString()
+        val legacy=JSONObject()
+        try{
+            val record=journal(TweaksPolicy.LEGACY_TOUCH).load()
+            legacy.put("backup",record!=null)
+            if(record!=null){
+                val actual=if(values.isNull("TOUCH"))null else values.getString("TOUCH")
+                legacy.put("external",record.entries.any{actual!=it.original&&actual!=it.requested&&(!record.pending||actual!=it.previous)})
+            }
+        }catch(e:Exception){legacy.put("backup",true).put("journalError",e.message?:"Legacy backup unreadable")}
+        return result.put("daemon",backend.daemon).put("features",features).put("legacyTouch",legacy).toString()
     }
     @ReactMethod fun status(p:Promise)=submit(p){decorate(it)}
     @ReactMethod fun apply(raw:String,p:Promise)=submit(p){backend->
@@ -85,7 +94,7 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         val store=journal(feature)
         var expected:Map<TweaksPolicy.Key,String?>?=null
         val desired=when(feature){
-            "boost","touch","brightness"->{
+            "boost","brightness"->{
                 if(!j.getBoolean("enabled")){
                     check(store.load()!=null){"No original backup; change this setting using the system UI"}
                     foreground()
@@ -110,7 +119,7 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     }
     @ReactMethod fun restore(feature:String,p:Promise)=submit(p){backend->
         foreground()
-        val requested=if(feature=="all")TweaksPolicy.features.keys.toList()else listOf(feature)
+        val requested=if(feature=="all")TweaksPolicy.features.keys.toList()+TweaksPolicy.LEGACY_TOUCH else listOf(feature)
         var complete=true
         for(id in requested){
             if(!runCatching{TweaksTransaction.restore(backend,journal(id))}.getOrDefault(false))complete=false

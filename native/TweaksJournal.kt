@@ -11,7 +11,7 @@ import java.io.FileNotFoundException
 
 /** Private, non-backed-up journal. Original values remain until verified restoration. */
 internal class TweaksJournal(context:Context,private val feature:String):TweaksTransaction.Journal {
-    private val keys=TweaksPolicy.keys(feature)
+    private val keys=TweaksPolicy.recoveryKeys(feature)
     private val user=Process.myUid()/100000
     private val file=AtomicFile(File(context.noBackupFilesDir,"system-tweak-v1-"+feature+".json"))
     private fun value(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}

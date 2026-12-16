@@ -19,11 +19,16 @@ internal object TweaksPolicy {
     }
     val features=linkedMapOf(
         "boost" to listOf(Key.POWER_TYPE,Key.GAME_PLUS,Key.POWER_SYSTEM,Key.POWER_SECURE),
-        "touch" to listOf(Key.TOUCH),"clock" to listOf(Key.CLOCK),"icons" to listOf(Key.ICONS),
+        "clock" to listOf(Key.CLOCK),"icons" to listOf(Key.ICONS),
         "rotation" to listOf(Key.ROTATION),"animation" to listOf(Key.WINDOW,Key.TRANSITION,Key.ANIMATOR),
         "brightness" to listOf(Key.BRIGHTNESS),"timeout" to listOf(Key.TIMEOUT))
     val slots=listOf("performance_mode","monster_mode","mute","volume","wifi","alarm_clock","vpn","vivo_headset","no_sim","zen","hd")
+    // Retired feature key is retained solely to decode and restore existing journals.
+    const val LEGACY_TOUCH="touch"
+    private const val LEGACY_TOUCH_TARGET="1,7,7,7"
     fun keys(feature:String)=features[feature]?:error("Unknown tweak")
+    fun recoveryKeys(feature:String)=if(feature==LEGACY_TOUCH)listOf(Key.TOUCH)else keys(feature)
+    fun writable(key:Key,expected:String?,desired:String?)=key!=Key.TOUCH||(expected==LEGACY_TOUCH_TARGET&&desired!=LEGACY_TOUCH_TARGET&&baseline(key,desired))
     fun vendorDevice(manufacturer:String,brand:String)=listOf(manufacturer,brand).any{it.equals("vivo",true)||it.equals("iqoo",true)}
     fun baseline(key:Key,value:String?):Boolean{
         if(value==null)return !key.vendor
@@ -57,7 +62,6 @@ internal object TweaksPolicy {
     }
     fun toggle(feature:String,on:Boolean):Map<Key,String?> = when(feature){
         "boost"->{require(on);linkedMapOf(Key.POWER_TYPE to "5",Key.GAME_PLUS to "1",Key.POWER_SYSTEM to "8",Key.POWER_SECURE to "8")}
-        "touch"->{require(on);mapOf(Key.TOUCH to "1,7,7,7")}
         "brightness"->{require(on);mapOf(Key.BRIGHTNESS to "9999")}
         "clock"->mapOf(Key.CLOCK to if(on)"1" else "0")
         "rotation"->mapOf(Key.ROTATION to if(on)"0" else "1")

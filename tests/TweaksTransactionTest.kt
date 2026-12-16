@@ -24,7 +24,14 @@ class TweaksTransactionTest {
     }
     @Test fun mappings(){
         assertEquals(13,TweaksPolicy.Key.entries.size)
-        assertEquals(8,TweaksPolicy.features.size)
+        assertEquals(7,TweaksPolicy.features.size)
+        assertFalse("touch" in TweaksPolicy.features)
+        assertTrue(runCatching{TweaksPolicy.keys("touch")}.isFailure)
+        assertTrue(runCatching{TweaksPolicy.toggle("touch",true)}.isFailure)
+        assertEquals(listOf(TweaksPolicy.Key.TOUCH),TweaksPolicy.recoveryKeys("touch"))
+        assertFalse(TweaksPolicy.writable(TweaksPolicy.Key.TOUCH,"0,3,3,3","1,7,7,7"))
+        assertTrue(TweaksPolicy.writable(TweaksPolicy.Key.TOUCH,"1,7,7,7","0,3,3,3"))
+        assertFalse(TweaksPolicy.writable(TweaksPolicy.Key.TOUCH,"0,3,3,3","0,5,3,3"))
         assertEquals("0",TweaksPolicy.toggle("rotation",true)[rotation])
         assertEquals("1",TweaksPolicy.toggle("clock",true)[clock])
         assertEquals("8",TweaksPolicy.toggle("boost",true)[TweaksPolicy.Key.POWER_SECURE])
@@ -113,6 +120,14 @@ class TweaksTransactionTest {
         assertEquals(prior,j.record);assertEquals("future,wifi",s.read(key))
         s.failing=null
         assertTrue(TweaksTransaction.restore(s,j));assertEquals("future",s.read(key))
+    }
+    @Test fun legacyTouchRecoveryPreservesConflicts(){
+        val key=TweaksPolicy.Key.TOUCH;val s=Settings();val j=Store()
+        j.record=TweaksTransaction.Record(listOf(TweaksTransaction.Entry(key,"0,3,3,3","1,7,7,7","0,3,3,3")),false)
+        s.values[key]="0,5,3,3"
+        assertFalse(TweaksTransaction.restore(s,j));assertEquals("0,5,3,3",s.read(key));assertNotNull(j.record)
+        s.values[key]="1,7,7,7"
+        assertTrue(TweaksTransaction.restore(s,j));assertEquals("0,3,3,3",s.read(key));assertNull(j.record)
     }
     @Test fun externalValuePreserved(){
         val s=Settings();val j=Store()

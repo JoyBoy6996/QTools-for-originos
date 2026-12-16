@@ -1,11 +1,11 @@
-export const featureIds=['boost','touch','clock','icons','rotation','animation','brightness','timeout'] as const;
+export const featureIds=['boost','clock','icons','rotation','animation','brightness','timeout'] as const;
 export type Feature=typeof featureIds[number];
 export type FeatureState={supported:boolean;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string;reason?:string};
-export type TweaksState={uid:number;daemon:boolean;values:Record<string,string|null>;features:Record<Feature,FeatureState>};
+export type TweaksState={uid:number;daemon:boolean;values:Record<string,string|null>;features:Record<Feature,FeatureState>;legacyTouch?:{backup:boolean;external?:boolean;journalError?:string}};
 export const iconSlots=[['performance_mode','Boost Mode'],['monster_mode','Monster Mode'],['mute','Silent Mode'],['volume','Vibration'],['wifi','Wi-Fi'],['alarm_clock','Alarm'],['vpn','VPN'],['vivo_headset','Wired Headset'],['no_sim','No SIM'],['zen','Do Not Disturb'],['hd','HD / VoLTE']] as const;
 export const animationKeys=['WINDOW','TRANSITION','ANIMATOR'] as const;
 export const animationNames=['Window animation','Transition animation','Animator duration'] as const;
-export const toggleTargets={boost:{POWER_TYPE:'5',GAME_PLUS:'1',POWER_SYSTEM:'8',POWER_SECURE:'8'},touch:{TOUCH:'1,7,7,7'},clock:{CLOCK:'1'},rotation:{ROTATION:'0'},brightness:{BRIGHTNESS:'9999'}} as const;
+export const toggleTargets={boost:{POWER_TYPE:'5',GAME_PLUS:'1',POWER_SYSTEM:'8',POWER_SECURE:'8'},clock:{CLOCK:'1'},rotation:{ROTATION:'0'},brightness:{BRIGHTNESS:'9999'}} as const;
 export type ToggleFeature=keyof typeof toggleTargets;
 export function toggleState(state:TweaksState|null,id:ToggleFeature):'on'|'off'|'partial'|'unknown'{
  if(!state||!state.features[id]?.supported)return 'unknown';

@@ -67,6 +67,7 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
                 val key=TweaksPolicy.Key.valueOf(j.getString("key"))
                 val expected=nullable(j,"expected");val desired=nullable(j,"desired")
                 require(TweaksPolicy.baseline(key,expected)&&TweaksPolicy.baseline(key,desired)){"Invalid settings value"}
+                require(TweaksPolicy.writable(key,expected,desired)){"Retired touch profile is recovery-only; use Touch Engine"}
                 check(!key.vendor||TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
                 val cli=TweaksWritePath.Method("settings"){guard()
                     if(desired==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)

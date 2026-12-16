@@ -10,10 +10,9 @@ import {animationKeys,animationNames,durationText,featureIds,hiddenSlots,iconSlo
 
 const native=NativeModules.QToolsTweaks;
 type Request={feature:Feature;enabled?:boolean;values?:string[];ms?:string;slot?:string;hide?:boolean};
-const vendorToggles:ToggleFeature[]=['boost','touch','brightness'];
+const vendorToggles:ToggleFeature[]=['boost','brightness'];
 const descriptions:Record<ToggleFeature,[string,string,string]>={
  boost:['BOOST+','Request the OriginOS performance profile','flame'],
- touch:['Enhanced Touch Response','Apply the Vivo touch profile','sliders'],
  clock:['Clock Seconds','Show seconds in the status bar','clock'],
  rotation:['Disable Rotation Suggestions','Hide the rotation suggestion button','display'],
  brightness:['Full Brightness','Request the vendor brightness override','display']
@@ -78,7 +77,7 @@ export function SystemTweaksPage(){
   const name=data.feature==='icons'?'Status Bar Icons':data.feature==='animation'?'Animation Speed':data.feature==='timeout'?'Screen Timeout':descriptions[data.feature][0];
   void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.',false,name);
  }
- function restore(id:Feature|'all'){
+ function restore(id:Feature|'all'|'touch'){
   showDialog('Restore original settings?','Only settings changed by System Tweaks will be restored. External changes will not be overwritten.',[
    {text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void execute(()=>native.restore(id),'Original settings restored.')}
   ]);
@@ -86,8 +85,8 @@ export function SystemTweaksPage(){
  function toggle(id:ToggleFeature,on:boolean){
   if(!allowed(id))return;
   if(vendorToggles.includes(id)&&!on&&!state?.features[id].backup)return;
-  if(on&&(id==='boost'||id==='touch'||id==='brightness')){
-   const messages={boost:'This vendor profile may increase heat and power use. Performance improvements are not guaranteed.',touch:'Touch response depends on your firmware. A faster sampling rate or lower latency is not guaranteed.',brightness:'High brightness can increase heat, power consumption and OLED wear. Use briefly and restore when finished.'};
+  if(on&&(id==='boost'||id==='brightness')){
+   const messages={boost:'This vendor profile may increase heat and power use. Performance improvements are not guaranteed.',brightness:'High brightness can increase heat, power consumption and OLED wear. Use briefly and restore when finished.'};
    showDialog('Enable '+descriptions[id][0]+'?',messages[id],[{text:'Cancel',style:'cancel'},{text:'Enable',onPress:()=>request({feature:id,enabled:true})}]);
   }else request({feature:id,enabled:on});
  }
@@ -111,7 +110,7 @@ export function SystemTweaksPage(){
  }
  const hidden=hiddenSlots(state?.values.ICONS);
  const timeout=timeoutMs(minutes,seconds);
- const anyBackup=!!state&&featureIds.some(id=>state.features[id]?.backup);
+ const anyBackup=!!state&&(featureIds.some(id=>state.features[id]?.backup)||!!state.legacyTouch?.backup);
  const animationSummary=state?animationKeys.map(k=>state.values[k]===null?'Not set':state.values[k]+'×').join(' / '):'Adjust system animations';
  const updateScale=(i:number,v:string)=>setScales(old=>old.map((x,n)=>n===i?v:x));
  const preset=(v:string)=>{if(allowed('animation'))setScales([v,v,v]);};
@@ -126,7 +125,7 @@ export function SystemTweaksPage(){
   </Surface>:null}
   {notice?<Copy muted style={{fontSize:13}}>{notice}</Copy>:null}
   <Section>Gaming &amp; performance</Section>
-  <Surface>{toggleRow('boost')}<Divider/>{toggleRow('touch')}</Surface>
+  <Surface>{toggleRow('boost')}</Surface>
   <Section>System customization</Section>
   <Surface>
    {toggleRow('clock')}<Divider/>
@@ -162,6 +161,11 @@ export function SystemTweaksPage(){
     {restoreRow('timeout')}
    </View>:null}
   </Surface>
+  {state?.legacyTouch?.backup?<Surface>
+   <Row title="Previous touch profile recovery" subtitle="Touch controls now live in Touch Engine. Restore the previous System Tweaks backup if needed."/>
+   {state.legacyTouch.journalError||state.legacyTouch.external?<Copy muted>{state.legacyTouch.journalError??'External changes detected; the old backup is retained.'}</Copy>:null}
+   <Action title="Restore previous touch profile" disabled={!available||!!state.legacyTouch.journalError||!!state.legacyTouch.external} onPress={()=>restore('touch')}/>
+  </Surface>:null}
   <Action title="Restore Original Settings" icon="reset" disabled={!available||!anyBackup} onPress={()=>restore('all')}/>
  </PageScroll>;
 }
