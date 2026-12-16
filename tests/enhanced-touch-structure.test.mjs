@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync,readdirSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const policy=read('native/EnhancedTouchPolicy.kt'),control=read('native/EnhancedTouchControl.kt'),backend=read('native/TweaksService.kt'),bridge=read('native/TweaksModule.kt'),ui=read('src/SystemTweaksScreen.tsx');
+assert.ok(!existsSync(new URL('../src/TouchEngineScreen.tsx',import.meta.url)));
+assert.ok(!readdirSync(new URL('../native/',import.meta.url)).some(n=>n.includes('TouchEngine')));
+for(const p of ['src/App.tsx','src/Routes.ts','src/Screens.tsx','native/QToolsPackage.kt'])assert.ok(!read(p).includes('TouchEngine'));
+assert.ok(!read('native/DaemonWire.kt').includes('"touch.exchange"')&&!read('native/QToolsDaemonMain.kt').includes('"touch.exchange"'));
+assert.ok(ui.includes('title="Enhanced Touch"')&&ui.includes('native.enhancedTouch(on)')&&read('src/TweaksModel.ts').includes("'enhancedTouch'"));
+assert.ok(bridge.includes('DaemonProvider.beginGame()')&&bridge.includes('DaemonProvider.endGame()')&&bridge.includes('"tweaks.exchange"'));
+assert.ok(backend.includes('Build.FINGERPRINT!=EnhancedTouchPolicy.FINGERPRINT')&&backend.includes('EnhancedTouchPolicy.checkSetter'));
+assert.ok(policy.includes('CAPABILITY=16')&&policy.includes('SET_MODE=17')&&control.includes('io.mode(if(enabled)capability else 0)'));
+assert.ok(!control.includes('schedule')&&!control.includes('deadline')&&!backend.includes('"/system/bin/setprop"'));
+assert.ok(bridge.includes('getSharedPreferences("touch_engine_rate_v1"')&&bridge.includes('rateOwner()==backend.name')&&bridge.includes('ratePrefs.getString("fingerprint",null)==Build.FINGERPRINT'));
+assert.ok(read('native/RetiredTouchRecovery.kt').includes('External change preserved')&&bridge.includes('retired.restoreAll(backend)'));
+assert.ok(!ui.includes('Super Touch Control')&&!ui.includes('Touch Tester')&&!ui.includes('Micro-Control Accuracy'));
+console.log('PASS: Enhanced Touch in System Tweaks, fixed Binder operations, manual recovery and complete standalone tool removal');
