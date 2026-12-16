@@ -31,8 +31,11 @@ internal object RamCleanerEngine {
         return DumpRunner(6000,1_000_000).use{r->
             owner(r);val s=snapshot(r)
             val candidates=eligible.entries.filter{(p,u)->RamCleanPolicy.eligible(p,u,mode,s.rows,s.oom,s.services,protected)}
-                .map{(p,u)->JSONObject().put("pkg",p).put("uid",u).put("rssKiB",s.rows.filter{it.uid==u}.sumOf{it.rssKiB?:0L})}
-                .sortedByDescending{it.getLong("rssKiB")}
+                .map{(p,u)->
+                    val rows=s.rows.filter{it.uid==u}
+                    val rss=if(rows.all{it.rssKiB!=null})rows.sumOf{it.rssKiB!!}else null
+                    JSONObject().put("pkg",p).put("uid",u).put("rssKiB",rss?:JSONObject.NULL)
+                }.sortedByDescending{it.optLong("rssKiB",-1)}
             JSONObject().put("rows",JSONArray(candidates.take(64))).put("eligibleCount",candidates.size).toString()
         }
     }

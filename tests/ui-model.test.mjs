@@ -106,3 +106,5 @@ assert.equal(verifiedProviderUid({provider:'daemon',connected:true,authorized:tr
 assert.equal(verifiedProviderUid({provider:'daemon',connected:false,authorized:true,uid:2000},'daemon'),undefined);
 assert.equal(verifiedProviderUid({provider:'daemon',connected:true,authorized:true,uid:2000},'shizuku'),undefined);
 console.log('PASS: independent System Tweaks connection state and null-like icon row');
+
+assert.deepEqual(quickShortcuts(['RamBoost','RamMonitor','RamBoost']),['RamBoost','RamMonitor']);

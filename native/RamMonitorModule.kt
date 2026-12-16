@@ -2,6 +2,11 @@ package com.qtools.originos
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import android.content.pm.ApplicationInfo
 import android.os.Process
 import android.os.SystemClock
@@ -27,6 +32,23 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     private var apps:Map<String,ApplicationInfo> = emptyMap()
     private var labels=HashMap<String,String>()
     private val cleanerPrefs=react.getSharedPreferences("qtools_ram_cleaner",Context.MODE_PRIVATE)
+    private val main=Handler(Looper.getMainLooper())
+    private val events=object:BaseActivityEventListener(){
+        override fun onNewIntent(intent:Intent){
+            if(intent.getBooleanExtra(RamBoostTileService.EXTRA,false))runCatching{
+                react.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("qtools.openRamBoost",null)
+            }
+        }
+    }
+    override fun initialize(){super.initialize();react.addActivityEventListener(events)}
+    @ReactMethod fun consumeOpenRamBoost(p:Promise){
+        main.post{
+            val intent=currentActivity?.intent
+            val open=intent?.getBooleanExtra(RamBoostTileService.EXTRA,false)==true
+            intent?.removeExtra(RamBoostTileService.EXTRA)
+            p.resolve(open)
+        }
+    }
     private fun protectedSet():Set<String> = cleanerPrefs.getStringSet("protected",emptySet())?.toSet().orEmpty()
     private fun validPackage(pkg:String)=pkg.length in 1..300&&PackagePolicy.validPackage.matches(pkg)
     private fun readHistory():JSONArray=runCatching{JSONArray(cleanerPrefs.getString("history","[]")!!)}.getOrDefault(JSONArray())
@@ -196,6 +218,7 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     }
     override fun invalidate(){
         closed=true
+        react.removeActivityEventListener(events)
         // Finish the one already-dispatched bounded request so the provider gate is released.
         try{worker.execute{access.close()}}catch(_:Exception){access.close()}
         worker.shutdown()

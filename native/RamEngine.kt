@@ -14,7 +14,7 @@ internal object RamEngine {
         }
         // OEM formatting or permissions may differ. RSS remains explicitly labelled.
         val dump=runCatching {
-            DumpRunner(5500,512000).use{runner->runner.run(listOf("/system/bin/dumpsys","-t","5","meminfo","--oom"))}
+            DumpRunner(3500,512000).use{runner->runner.run(listOf("/system/bin/dumpsys","-t","3","meminfo","--oom"))}
         }.getOrNull()
         val pss=dump?.let{RamProcessParser.parsePss(it,rows)}?:emptyMap()
         // Reuse the same bounded dump for physical ZRAM. Never use OEM Used/Lost RAM totals.

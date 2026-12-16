@@ -17,6 +17,8 @@ class RamCleanPolicyTest {
     @Test fun cachedEmptyOnly(){
         assertTrue(allowed())
         assertFalse(allowed(text.replace("cached=true","cached=false")))
+        assertFalse(allowed(text.replace("hasAboveClient=false","hasAboveClient=true")))
+        assertTrue(runCatching{RamCleanPolicy.oom(text+"\n cached=true empty=true hasAboveClient=false")}.isFailure)
         assertFalse(allowed(text.replace("925","435")))
         assertFalse(allowed(text.replace("empty=true","empty=false")))
         assertTrue(allowed(text.replace("empty=true","empty=false"),mode="deep"))

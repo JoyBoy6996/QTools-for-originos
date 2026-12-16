@@ -171,10 +171,14 @@ frame_service = '''        <service android:name="com.qtools.FrameEngineMonitorS
 qpe_provider = '''        <provider android:name="com.qtools.QpeStateProvider"
             android:authorities="${applicationId}.qpe" android:process=":engine" android:exported="false" />
 '''
+ram_tile = '''        <service android:name="com.qtools.RamBoostTileService" android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:label="RAM Boost" android:icon="@android:drawable/ic_menu_manage">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+'''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
 file_manager = '''        <activity android:name="com.qtools.FileManagerActivity" android:exported="false" />
         <provider android:name="com.qtools.DomainFileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true" />
 '''
-p.write_text(s.replace(closing_tag, provider + qpe_provider + overlay + battery_service + frame_service + export_provider + tool_receiver + refresh_receiver + file_manager + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + qpe_provider + overlay + battery_service + frame_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + closing_tag, 1))
 PY

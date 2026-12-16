@@ -1,6 +1,7 @@
 import React,{useCallback,useMemo,useRef,useState} from 'react';
 import {AppState,FlatList,NativeModules,Pressable,RefreshControl,View} from 'react-native';
-import {useFocusEffect,useNavigation} from '@react-navigation/native';
+import {useFocusEffect,useNavigation,useRoute} from '@react-navigation/native';
+import type {RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -20,6 +21,7 @@ const memoryText=(value:number|null,metric:RamGroup['metric'])=>value===null?'Un
 export function RamMonitorPage(){
  useToolVisible('RamMonitor');
  const q=useQ(),{p,tap,showDialog,quality}=useUI(),inset=useSafeAreaInsets(),navigation=useNavigation<NativeStackNavigationProp<Routes>>();
+ const route=useRoute<RouteProp<Routes,'RamMonitor'>>();
  const [summary,setSummary]=useState<RamSummary|null>(null),[rows,setRows]=useState<RamProcess[]|null>(null),[summaryError,setSummaryError]=useState(''),[processError,setProcessError]=useState(''),[boostError,setBoostError]=useState(''),[result,setResult]=useState<RamBoost|null>(null),[filter,setFilter]=useState<RamFilter>('All'),[search,setSearch]=useState(''),[expanded,setExpanded]=useState<Set<string>>(new Set()),[working,setWorking]=useState<'read'|'boost'|'scan'|'clean'|null>(null);
  const memPeriod=dashboardPeriod(quality.efficiencyMode),processPeriod=qualityStatusPeriod(quality.efficiencyMode);
  const live=useRef(false),generation=useRef(0),summaryGeneration=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|'scan'|'clean'|null>(null),confirming=useRef(false);
@@ -138,6 +140,12 @@ export function RamMonitorPage(){
   confirming.current=true;
   showDialog(mode==='deep'?'Deep Boost?':'Smart Boost?',(mode==='deep'?'Force-stop can interrupt notifications, jobs and alarms until an app is relaunched. ':'Only validated cached-empty apps will be targeted. ')+'Each app is checked again before the command. Selected: '+names,[{text:'Cancel',style:'cancel',onPress:()=>{confirming.current=false;}},{text:'Clean',onPress:()=>{confirming.current=false;void runCleaning(mode,packages);}}]);
  }
+ // Home and tile navigation initiate only a read-only review; the mutation still requires a second explicit confirmation.
+ React.useEffect(()=>{
+  if(route.params?.boost&&domainReady&&working===null&&!q.running&&visible()&&!task.current){
+   navigation.setParams({boost:false});void scan('smart');
+  }
+ },[route.params?.boost,domainReady,working,q.running]);
  const groups=useMemo(()=>ramGroups(rows??[],filter,search),[rows,filter,search]);
  const delta=result?result.afterBytes-result.beforeBytes:0;
  function toggle(key:string){tap();setExpanded(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});}
@@ -186,7 +194,7 @@ export function RamMonitorPage(){
     {!candidates.length?<Copy muted>No eligible cached applications found.</Copy>:null}
     {candidates.map(c=><Pressable key={c.pkg} disabled={working==='clean'} accessibilityRole="checkbox" accessibilityState={{checked:selected.includes(c.pkg)}} onPress={()=>setSelected(old=>old.includes(c.pkg)?old.filter(x=>x!==c.pkg):old.length<8?[...old,c.pkg]:old)} style={{paddingVertical:10,flexDirection:'row',gap:10,alignItems:'center'}}>
      <Glyph name={selected.includes(c.pkg)?'check':'plus'} size={18}/>
-     <View style={{flex:1}}><Copy>{c.label}</Copy><Copy muted style={{fontSize:11}}>{c.pkg} · {sizeText(c.rssKiB*1024)} RSS</Copy></View>
+     <View style={{flex:1}}><Copy>{c.label}</Copy><Copy muted style={{fontSize:11}}>{c.pkg} · {c.rssKiB==null?'RSS unavailable':sizeText(c.rssKiB*1024)+' RSS'}</Copy></View>
     </Pressable>)}
     <Action primary title={working==='clean'?'Cleaning…':'Review '+selected.length+' selected'} disabled={!selected.length||working!==null} onPress={confirmCleaning}/>
     <Action title="Close selection" disabled={working!==null} onPress={()=>{setCleanMode(null);setCandidates([]);setSelected([]);}}/>

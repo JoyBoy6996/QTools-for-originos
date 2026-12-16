@@ -335,7 +335,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         val mode = input.optString("mode", "AMOLED")
         val accent = input.optString("accent", "Monochrome")
         require(mode in setOf("AMOLED","Dark","Light","System") && accent in setOf("Monochrome","Ice","Mint","Violet","Amber","Rose"))
-        val allowed = setOf("Games","BatteryMonitor","RamMonitor","Shell","MonsterMode","NetworkLock","FileManager","AppManager","RefreshRate","GameMode","FrameEngine","ApkEditor","FPS")
+        val allowed = setOf("Games","BatteryMonitor","RamMonitor","Shell","MonsterMode","NetworkLock","FileManager","AppManager","RefreshRate","GameMode","FrameEngine","ApkEditor","FPS","RamBoost")
         val shortcuts = linkedSetOf<String>()
         val supplied = input.optJSONArray("quickAccess")
         if (supplied == null) shortcuts.addAll(listOf("Games","BatteryMonitor","RamMonitor","Shell"))
