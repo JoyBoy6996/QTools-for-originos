@@ -50,6 +50,8 @@ internal object SessionVisualReport {
     private data class Block(val height:Float,val draw:(Canvas,Float)->Unit)
     private class Layout(val context:Context,val item:JSONObject,val data:JSONObject,format:String){
         private val customFace=runCatching{AppFontStore.typeface(context,data.optString("fontId",AppFontPolicy.SYSTEM),format=="pdf")}.getOrNull()
+        private val regularFace=customFace?.let{Typeface.create(it,Typeface.NORMAL)}
+        private val boldFace=customFace?.let{Typeface.create(it,Typeface.BOLD)}
         val width=number(data.getDouble("width")).also{require(it in 280f..600f)}
         private val fontScale=number(data.getDouble("fontScale")).also{require(it in .85f..2f)}
         private val theme=data.getJSONObject("theme")
@@ -64,7 +66,7 @@ internal object SessionVisualReport {
         private val cardW=width-32
         private fun font(size:Float,bold:Boolean=false,scaled:Boolean=true){
             paint.textSize=size*(if(scaled)fontScale else 1f)
-            paint.typeface=customFace?.let{Typeface.create(it,if(bold)Typeface.BOLD else Typeface.NORMAL)}?:if(bold)Typeface.create("sans-serif-medium",Typeface.NORMAL)else Typeface.create("sans-serif",Typeface.NORMAL)
+            paint.typeface=(if(bold)boldFace else regularFace)?:if(bold)Typeface.create("sans-serif-medium",Typeface.NORMAL)else Typeface.create("sans-serif",Typeface.NORMAL)
         }
         private fun text(canvas:Canvas,s:String,x:Float,y:Float,size:Float,c:Int=ink,bold:Boolean=false,align:Paint.Align=Paint.Align.LEFT,scaled:Boolean=true){
             font(size,bold,scaled);paint.style=Paint.Style.FILL;paint.color=c;paint.textAlign=align
@@ -97,10 +99,19 @@ internal object SessionVisualReport {
             }
         }
         private data class TextLine(val value:String,val size:Float,val color:Int,val bold:Boolean=false)
-        private fun linesHeight(lines:List<TextLine>)=lines.sumOf{((it.size+5)*fontScale).toDouble()}.toFloat()
+        private fun lineBox(t:TextLine):Pair<Float,Float>{
+            val normal=(t.size+5)*fontScale
+            if(customFace==null)return normal to t.size*fontScale
+            font(t.size,t.bold)
+            val fm=paint.fontMetrics
+            val natural=fm.bottom-fm.top
+            val height=maxOf(normal,natural+2*fontScale)
+            return height to (-fm.top+(height-natural)/2)
+        }
+        private fun linesHeight(lines:List<TextLine>)=lines.sumOf{lineBox(it).first.toDouble()}.toFloat()
         private fun lines(canvas:Canvas,lines:List<TextLine>,x:Float,y:Float,align:Paint.Align=Paint.Align.LEFT):Float{
             var at=y
-            for(t in lines){text(canvas,t.value,x,at+t.size*fontScale,t.size,t.color,t.bold,align);at+=(t.size+5)*fontScale}
+            for(t in lines){val (height,baseline)=lineBox(t);text(canvas,t.value,x,at+baseline,t.size,t.color,t.bold,align);at+=height}
             return at
         }
         private fun textLines(value:String,w:Float,size:Float,c:Int,bold:Boolean=false)=wrap(value,w,size,bold).map{TextLine(it,size,c,bold)}

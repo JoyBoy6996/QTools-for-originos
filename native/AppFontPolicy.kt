@@ -65,7 +65,7 @@ internal object AppFontPolicy {
         require(required.all{cp->unicode.any{(sub,size)->has(sub,size,cp)}}){"Missing ordinary letters, digits or punctuation"}
         val os2=tables["OS/2"]
         val fsType=if(os2!=null&&os2.second>=10)u16(os2.first+8)else 0
-        // Restricted embedding / bitmap-only fonts must not be put into a vector PDF.
-        return Info((fsType and 0x0202)==0)
+        // Restricted embedding, no-subsetting and bitmap-only flags cannot be honored by the vector PDF writer.
+        return Info((fsType and 0x0302)==0)
     }
 }

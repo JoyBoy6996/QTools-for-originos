@@ -20,6 +20,7 @@ class AppFontPolicyTest {
         assertTrue(AppFontPolicy.inspect(font()).pdfAllowed)
         assertFalse(AppFontPolicy.inspect(font(flags=2)).pdfAllowed)
         assertFalse(AppFontPolicy.inspect(font(flags=512)).pdfAllowed)
+        assertFalse(AppFontPolicy.inspect(font(flags=256)).pdfAllowed)
         assertTrue(AppFontPolicy.inspect(font(flags=4)).pdfAllowed)
         assertTrue(runCatching{AppFontPolicy.inspect(font(65,90))}.isFailure)
         assertTrue(runCatching{AppFontPolicy.inspect(font().copyOf(80))}.isFailure)

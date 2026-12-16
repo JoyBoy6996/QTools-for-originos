@@ -9,7 +9,7 @@ import {RangeSlider} from './RangeSlider';
 import {animationKeys,animationNames,durationText,featureIds,timeoutMs,toggleState,validScale,verifiedProviderUid,type SettingFeature,type ToggleFeature,type TweaksState} from './TweaksModel';
 
 const native=NativeModules.QToolsTweaks;
-type Request={feature:SettingFeature;enabled?:boolean;values?:string[];ms?:string};
+type Request={feature:Exclude<SettingFeature,'icons'>;enabled?:boolean;values?:string[];ms?:string};
 const vendorToggles:ToggleFeature[]=['boost','brightness'];
 const descriptions:Record<ToggleFeature,[string,string,string]>={
  boost:['BOOST+','Request the OriginOS performance profile','flame'],
