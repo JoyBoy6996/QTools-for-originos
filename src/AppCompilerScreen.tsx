@@ -26,13 +26,15 @@ export function AppCompilerPage(){
  const [state,setState]=useState<State>({busy:false,current:'',note:''}),[working,setWorking]=useState<'read'|'apply'|'recover'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[technical,setTechnical]=useState(false),[supported,setSupported]=useState(false);
  const provider=q.providerStatus,selectedProvider=provider?.provider??q.connection?.provider,daemon=selectedProvider==='daemon';
  const authorized=!!provider?.connected&&!!provider.authorized&&provider.provider===selectedProvider;
- const live=useRef(false),generation=useRef(0),task=useRef(false),reading=useRef(false),target=useRef<string|null>(null),ready=useRef(authorized),providerRef=useRef(selectedProvider);
+ const live=useRef(false),generation=useRef(0),task=useRef(false),reading=useRef(false),target=useRef<string|null>(null),pendingInspect=useRef<string|null>(null),ready=useRef(authorized),providerRef=useRef(selectedProvider);
  ready.current=authorized;providerRef.current=selectedProvider;
  const visible=()=>live.current&&AppState.currentState==='active';
  const refresh=useCallback(async()=>{if(!visible()||reading.current)return;reading.current=true;try{const next=JSON.parse(await native.state()) as State;if(visible())setState(next);}catch(e){if(visible())setError(errorText(e));}finally{reading.current=false;}},[]);
- const inspect=useCallback(async(pkg:string)=>{
-  if(!visible()||!ready.current||task.current)return;
-  const token=generation.current,started=providerRef.current;task.current=true;setWorking('read');setError('');setInspection(null);setSupported(false);
+ const inspect=useCallback(async(pkg:string,clearError=true)=>{
+  if(!visible()||!ready.current)return;
+  if(task.current){pendingInspect.current=pkg;return;}
+  pendingInspect.current=null;
+  const token=generation.current,started=providerRef.current;task.current=true;setWorking('read');if(clearError)setError('');setInspection(null);setSupported(false);
   try{
    const cap=JSON.parse(await native.capabilities()) as {supported:boolean;provider:string};
    if(!visible()||token!==generation.current||started!==providerRef.current)return;
@@ -49,11 +51,12 @@ export function AppCompilerPage(){
   finally{task.current=false;setWorking(null);void refresh();}
  },[refresh]);
  useFocusEffect(useCallback(()=>{
-  live.current=true;generation.current++;void q.refreshProviderStatus();void refresh();
+  live.current=true;generation.current++;void q.refreshProviderStatus().then(ok=>{if(ok&&target.current&&ready.current&&visible())void inspect(target.current);});void refresh();
   const sub=AppState.addEventListener('change',s=>{if(s==='active'){void q.refreshProviderStatus();void refresh();if(target.current&&ready.current)void inspect(target.current);}else{generation.current++;void native.cancel().catch(()=>{});}});
   return()=>{live.current=false;generation.current++;sub.remove();void native.cancel().catch(()=>{});};
  },[q.refreshProviderStatus,inspect,refresh]));
  React.useEffect(()=>{generation.current++;setInspection(null);setSupported(false);if(authorized&&target.current&&visible())void inspect(target.current);},[authorized,selectedProvider,inspect]);
+ React.useEffect(()=>{const pkg=pendingInspect.current;if(working===null&&pkg&&authorized&&pkg===target.current&&visible()&&!task.current)void inspect(pkg,false);},[working,authorized,selectedProvider,inspect]);
  React.useEffect(()=>{if(working!=='apply'&&working!=='recover'&&!state.busy)return;const timer=setInterval(()=>void refresh(),700);return()=>clearInterval(timer);},[working,state.busy,refresh]);
  async function openPicker(){
   if(task.current||state.busy)return;task.current=true;setWorking('read');setError('');
@@ -73,7 +76,7 @@ export function AppCompilerPage(){
     else setError(result.detail||text[result.state]||'Outcome unavailable.');
    }
   }catch(e){if(visible()&&token===generation.current)setError(errorText(e));}
-  finally{task.current=false;setWorking(null);void refresh();if(visible()&&token===generation.current&&target.current===pkg&&ready.current)void inspect(pkg);}
+  finally{task.current=false;setWorking(null);void refresh();if(visible()&&token===generation.current&&target.current===pkg&&ready.current)void inspect(pkg,false);}
  }
  async function recover(){
   if(task.current||!authorized)return;task.current=true;setWorking('recover');setError('');
@@ -101,7 +104,7 @@ export function AppCompilerPage(){
   <Action title="Apply" primary disabled={!canApply} onPress={()=>confirm(mode)}/>
   <Action title="Reset compilation" disabled={!canApply} onPress={()=>confirm('reset')}/>
   {working==='read'?<Loading text="Reading application…"/>:null}
-  {working==='apply'||working==='recover'||state.busy?<Surface><Loading text={state.note||'Working…'}/><Action title="Cancel" onPress={()=>void native.cancel()}/></Surface>:null}
+  {working==='apply'||working==='recover'||(state.busy&&!!state.current)?<Surface><Loading text={state.note||'Working…'}/><Action title="Cancel" onPress={()=>void native.cancel()}/></Surface>:null}
   {state.pending&&!busy?<Surface><Copy>Unfinished compilation</Copy><Copy muted>Recover with the original provider. A reboot may be required if the outcome is unknown.</Copy><Action title="Recover" disabled={!authorized||q.running} onPress={()=>void recover()}/></Surface>:null}
   {notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}
   {error?<Surface><Copy style={{color:p.danger}}>Unable to complete or verify the request.</Copy><Row title={technical?'Hide technical details':'Technical details'} onPress={()=>setTechnical(v=>!v)}/>{technical?<Copy style={{fontSize:12}}>{error}</Copy>:null}{selected?<Action title="Refresh profile" disabled={busy||!authorized} onPress={()=>void inspect(selected.packageName)}/>:null}</Surface>:null}

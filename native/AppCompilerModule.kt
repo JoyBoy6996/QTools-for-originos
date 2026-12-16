@@ -88,8 +88,8 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
         if(busy.get()||closed){p.reject("BUSY","Compiler active");return}
         try{worker.execute{
             try{
-                @Suppress("DEPRECATION")
                 if(prefs.contains("history"))prefs.edit().remove("history").apply()
+                @Suppress("DEPRECATION")
                 val rows=react.packageManager.getInstalledApplications(0)
                     .filter{it.enabled&&it.uid in 10000..19999&&(it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0&&it.packageName!=react.packageName}
                     .mapNotNull{runCatching{app(it.packageName)}.getOrNull()}.sortedBy{it.getString("label").lowercase()}

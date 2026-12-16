@@ -79,8 +79,8 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
        }
        const selection=cursor==null?undefined:tooltipPointAt(s,cursor),value=selection?.point;
        return <React.Fragment key={s.id}>
-        {fill?<Path d={fill} fill={s.color} opacity={.65}/>:null}
-        {extrema?<Path d={extrema} stroke={s.color} strokeWidth={spikes?1.5:1} opacity={spikes?1:.5} fill="none"/>:null}
+        {fill?<Path d={fill} fill={s.color}/>:null}
+        {extrema?<Path d={extrema} stroke={s.color} strokeWidth={spikes?1.5:.7} fill="none"/>:null}
         {d?<Path d={d} stroke={s.color} strokeWidth={1.4} fill="none" strokeLinejoin="round" strokeDasharray={s.dash?'6 4':undefined}/>:null}
         {dots.map((v,i)=><Circle key={i} cx={v.x} cy={v.y} r={1.4} fill={s.color}/>)}
         {selected&&value&&cursor!==null?<Circle cx={x(selection?.sampleAt??cursor)} cy={y(spikes?value.max:value.avg,s.unit)} r={3} fill={s.color}/>:null}

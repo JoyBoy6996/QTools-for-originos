@@ -22,7 +22,7 @@ export function RamMonitorPage(){
  useToolVisible('RamMonitor');
  const q=useQ(),{p,tap,showDialog,quality}=useUI(),inset=useSafeAreaInsets(),navigation=useNavigation<NativeStackNavigationProp<Routes>>();
  const route=useRoute<RouteProp<Routes,'RamMonitor'>>();
- const [summary,setSummary]=useState<RamSummary|null>(null),[rows,setRows]=useState<RamProcess[]|null>(null),[summaryError,setSummaryError]=useState(''),[processError,setProcessError]=useState(''),[boostError,setBoostError]=useState(''),[result,setResult]=useState<RamBoost|null>(null),[filter,setFilter]=useState<RamFilter>('All'),[search,setSearch]=useState(''),[expanded,setExpanded]=useState<Set<string>>(new Set()),[working,setWorking]=useState<'read'|'boost'|'scan'|'clean'|null>(null);
+ const [summary,setSummary]=useState<RamSummary|null>(null),[rows,setRows]=useState<RamProcess[]|null>(null),[summaryError,setSummaryError]=useState(''),[processError,setProcessError]=useState(''),[boostError,setBoostError]=useState(''),[result,setResult]=useState<RamBoost|null>(null),[filter,setFilter]=useState<RamFilter>('All'),[search,setSearch]=useState(''),[expanded,setExpanded]=useState<Set<string>>(new Set()),[working,setWorking]=useState<'read'|'boost'|'scan'|'clean'|'protect'|null>(null);
  const memPeriod=dashboardPeriod(quality.efficiencyMode),processPeriod=qualityStatusPeriod(quality.efficiencyMode);
  const live=useRef(false),generation=useRef(0),summaryGeneration=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|'scan'|'clean'|null>(null),confirming=useRef(false);
  const [domainReady,setDomainReady]=useState(false);
@@ -103,7 +103,7 @@ export function RamMonitorPage(){
  async function boost(){
   if(!await reserve('boost'))return;
   const token=generation.current;
-  setResult(null);setBoostError('');
+  setResult(null);setCleanResults([]);setBoostError('');
   try{
    const next=JSON.parse(await native.quickBoost(true)) as RamBoost;
    if(live.current&&token===generation.current)setResult(next);
@@ -115,7 +115,7 @@ export function RamMonitorPage(){
  }
  async function scan(mode:RamCleanMode){
   if(!await reserve('scan'))return;
-  const token=generation.current;setCleanerError('');setCleanMode(mode);setCandidates([]);setSelected([]);setCleanResults([]);
+  const token=generation.current;setCleanerError('');setBoostError('');setResult(null);setCleanMode(mode);setCandidates([]);setSelected([]);setCleanResults([]);
   try{
    const data=JSON.parse(await native.scan(mode)) as {rows:RamCandidate[];eligibleCount:number};
    if(!Array.isArray(data.rows))throw Error('Invalid cleaning candidates');
@@ -124,11 +124,13 @@ export function RamMonitorPage(){
   finally{task.current=null;if(live.current)setWorking(null);}
  }
  async function updateProtected(pkg:string,value:boolean){
-  if(task.current)return;
+  if(!visible()||requested.current||(task.current&&task.current!=='read'))return;
+  requested.current=true;setWorking('protect');
   try{
    const list=JSON.parse(await native.setProtected(pkg,value)) as string[];
    if(live.current){setCleaner(old=>({...old,protected:list}));setSelected(old=>old.filter(p=>p!==pkg));setCandidates(old=>old.filter(r=>r.pkg!==pkg));}
   }catch(e){if(live.current)setCleanerError(errorText(e));}
+  finally{requested.current=false;if(live.current)setWorking(null);}
  }
  async function runCleaning(mode:RamCleanMode,packages:string[]){
   if(!packages.length||!await reserve('clean'))return;

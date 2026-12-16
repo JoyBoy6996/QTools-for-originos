@@ -1,5 +1,7 @@
-import {ReportSession,ReportKind,Window,chartTitles,compactTitles,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,renderRuns,showCpuTickLabel} from './ReportModel';
-import {QualityPreferences,rememberedHidden} from './QualityModel';
+import type {ReportSession,ReportKind,Window} from './ReportModel';
+import {chartTitles,compactTitles,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,renderRuns,showCpuTickLabel} from './ReportModel';
+import type {QualityPreferences} from './QualityModel';
+import {rememberedHidden} from './QualityModel';
 import {duration} from './UIModel';
 
 export type ReportTheme={light:boolean;bg:string;surface:string;raised:string;ink:string;muted:string;line:string;warning:string};

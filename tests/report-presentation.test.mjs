@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+// Metro resolves extensionless TS imports; restrict the equivalent test resolution to this pure model.
+const hook=registerHooks({resolve(specifier,context,nextResolve){
+ if(context.parentURL?.endsWith('/src/ReportPresentation.ts')&&['./ReportModel','./QualityModel','./UIModel'].includes(specifier))return nextResolve(specifier+'.ts',context);
+ return nextResolve(specifier,context);
+}});
+const {buildReportPresentation,sessionChart,sessionHeading}=await import('../src/ReportPresentation.ts');
+const {sessionSummary,primaryKinds,compactSeries}=await import('../src/ReportModel.ts');
+const {qualityDefaults}=await import('../src/QualityModel.ts');
+const theme={light:false,bg:'#000000',surface:'#141414',raised:'#242424',ink:'#F5F5F5',muted:'#A8A8AD',line:'#373737',warning:'#FFD28A'};
+const track=(avg,min=avg,max=avg)=>({points:[[0,avg,min,max,1,100,100],[4,avg,min,max,1,2100,2100]],count:2,avg,min,max,first:avg,last:avg,coveredMs:1000,expectedMs:1000});
+const item={id:'test',packageName:'game',startedAt:0,updatedAt:10000,historyStatus:'completed',average:119.2,minimum:108,maximum:121,observedMs:9500,recordingElapsedMs:10000,bucketMs:1000,points:[{ms:500,fps:120,count:120,peakMs:66,minMs:8},{ms:2500,fps:110,count:110,peakMs:80,minMs:8}],frameStatistics:{low5:115.5,jitter:2},telemetry:{version:2,bucketMs:500,averageDischargeW:3.74,clusters:{0:'policy0',1:'policy0'},series:{cpuUsage:track(54),core0Usage:track(20),core1Usage:track(30),core0MHz:track(1000),core1MHz:track(1200),gpuUsage:track(89),batteryC:track(31),batteryPowerW:track(-3.74,-7.86,2),batteryPercent:track(65),cpuTemperature:track(78.9,64.2,104.2)}}};
+const before=JSON.stringify(item),layout=buildReportPresentation(item,'Game','Custom','Custom','Note',theme,qualityDefaults,393,1);
+assert.equal(layout.width,393);
+assert.equal(layout.theme.bg,'#000000');
+assert.equal(layout.heading.title,'Custom');
+assert.equal(layout.heading.subtitle,'Game');
+assert.equal(layout.note,'Note');
+assert.deepEqual(layout.summary.circles.map(({color,...m})=>m),sessionSummary(item).circles);
+assert.deepEqual(layout.summary.performance,sessionSummary(item).performance);
+assert.deepEqual(layout.charts.map(c=>c.title),primaryKinds.filter(k=>compactSeries(item,k).length).map(k=>sessionChart(item,k,false).title));
+assert.equal(layout.charts[0].rendered[0].color,'#2196F3');
+assert.ok(layout.charts[0].legend.some(l=>l.label==='GPU'&&!l.visible));
+assert.ok(layout.charts[1].spikes);
+for(const c of layout.charts)for(const series of c.rendered)for(const run of series.runs)for(const pt of run)assert.ok(pt.length===6&&pt.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+const light={...theme,light:true,bg:'#F6F6F7',ink:'#171717',surface:'#FFFFFF'};
+const hidden={...qualityDefaults,individualCpu:true,hiddenSeries:{overview:{known:['fps','cpuUsage','gpuUsage','batteryC'],hidden:['cpuUsage','gpuUsage','batteryC'],overlayUnit:'none'}}};
+const second=buildReportPresentation(item,'Game','Game','','',light,hidden,320,1.4);
+assert.equal(second.theme.bg,'#F6F6F7');
+assert.equal(second.charts[0].rendered[0].color,'#1565C0');
+assert.equal(second.charts[0].rendered.length,1);
+assert.ok(second.charts[2].legend.length>=2);
+const empty=buildReportPresentation({id:'empty',packageName:'game',startedAt:0,updatedAt:0,historyStatus:'interrupted'},'Game','Game','','',theme,qualityDefaults,320,1);
+assert.equal(empty.charts.length,0);assert.equal(empty.summary.circles[0].value,'-');assert.equal(empty.summary.circles[0].color,theme.muted);
+assert.equal(JSON.stringify(item),before,'Export must not mutate recorded telemetry');
+hook.deregister();
+console.log('PASS: report presentation fixture, shared summary, chart order, hidden series, theme, normalized plots, missing data and immutable source');

@@ -183,7 +183,7 @@ internal object SessionVisualReport {
             val height=24+linesHeight(ls)
             return Block(height){c,y->card(c,cardX,y,cardW,height);lines(c,ls,cardX+12,y+12)}
         }
-        private data class Legend(val label:String,val color:Int,val visible:Boolean,val x:Float,val y:Float)
+        private data class Legend(val labels:List<TextLine>,val color:Int,val x:Float,val y:Float,val height:Float)
         private fun chart(ch:JSONObject):Block{
             val inner=cardW-32
             val title=textLines(ch.getString("title"),inner,14f,ink,true)
@@ -192,18 +192,22 @@ internal object SessionVisualReport {
             val hasPlot=active.isNotEmpty()&&axes.isNotEmpty()
             val plotHeight=number(ch.getDouble("height")).also{require(it in 200f..1500f)}
             val topOffset=16+maxOf(48f,linesHeight(title))+8
-            val legends=mutableListOf<Legend>();var lx=0f;var ly=0f
+            val legends=mutableListOf<Legend>();var lx=0f;var ly=0f;var rowH=0f
             font(12f)
-            val legendHeight=maxOf(30f,20*fontScale)
             for(l in ch.getJSONArray("legend").objects(64)){
                 val label=l.getString("label").take(150)
-                val lw=minOf(inner,paint.measureText(label)+25)
-                if(lx>0&&lx+lw>inner){lx=0f;ly+=legendHeight}
-                legends.add(Legend(label,color(l.getString("color")),l.getBoolean("visible"),lx,ly));lx+=lw
+                val original=color(l.getString("color"))
+                val co=if(l.getBoolean("visible"))original else Color.rgb((Color.red(original)+Color.red(surface))/2,(Color.green(original)+Color.green(surface))/2,(Color.blue(original)+Color.blue(surface))/2)
+                font(12f)
+                val lw=minOf(inner,paint.measureText(label)+29)
+                val labels=textLines(label,(lw-25).coerceAtLeast(12f),12f,co)
+                val lh=maxOf(44f,linesHeight(labels)+8)
+                if(lx>0&&lx+lw>inner){lx=0f;ly+=rowH+8;rowH=0f}
+                legends.add(Legend(labels,co,lx,ly,lh));lx+=lw+8;rowH=maxOf(rowH,lh)
             }
             val legendTop=topOffset+(if(hasPlot)plotHeight else 24f*fontScale)+8
             val footer=listOf("footer","fpsNote","otherScales").mapNotNull{k->ch.getString(k).takeIf{it.isNotEmpty()}}.flatMap{textLines(it,inner,12f,muted)}
-            val footerTop=legendTop+(if(legends.isEmpty())0f else ly+legendHeight)+8
+            val footerTop=legendTop+(if(legends.isEmpty())0f else ly+rowH)+8
             val height=footerTop+linesHeight(footer)+16
             return Block(height){c,y->
                 card(c,cardX,y,cardW,height)
@@ -211,10 +215,9 @@ internal object SessionVisualReport {
                 if(hasPlot)drawChart(c,ch,axes,active,cardX+16,y+topOffset,inner,plotHeight)
                 else text(c,if(legends.isEmpty())"No recorded samples"else "All series hidden",cardX+16,y+topOffset+14,12f,muted)
                 for(l in legends){
-                    val xx=cardX+16+l.x;val yy=y+legendTop+l.y+legendHeight/2
-                    val co=if(l.visible)l.color else muted
-                    box(c,xx,yy-3.5f,7f,7f,co,1f)
-                    text(c,l.label,xx+12,yy+4,12f,co)
+                    val xx=cardX+16+l.x+4;val yy=y+legendTop+l.y+l.height/2
+                    box(c,xx,yy-3.5f,7f,7f,l.color,1f)
+                    lines(c,l.labels,xx+13,yy-linesHeight(l.labels)/2)
                 }
                 lines(c,footer,width/2,y+footerTop,Paint.Align.CENTER)
             }
@@ -285,9 +288,9 @@ internal object SessionVisualReport {
     }
     fun write(context:Context,item:JSONObject,format:String,file:File,raw:String){
         require(raw.length in 1..12_000_000&&format in setOf("png","pdf"))
-        val data=JSONObject(raw)
-        require(data.getInt("version")==1&&data.getString("sessionId")==item.getString("id")&&data.getLong("startedAt")==item.getLong("startedAt")){"Session changed; reopen report"}
         try{
+            val data=JSONObject(raw)
+            require(data.getInt("version")==1&&data.getString("sessionId")==item.getString("id")&&data.getLong("startedAt")==item.getLong("startedAt")){"Session changed; reopen report"}
             val layout=Layout(context,item,data)
             if(format=="pdf"){
                 val scale=2f
