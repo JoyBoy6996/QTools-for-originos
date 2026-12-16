@@ -66,6 +66,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val hardwareLane=PerformanceSingleFlight()
     private val cpuAppsLane=PerformanceSingleFlight()
     private val tweaksLane=PerformanceSingleFlight()
+    private val touch=lazy{TouchEngineBackend(owner)}
     private val ramReadBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private var game:GameModeEngine?=null
     private var frame:FrameEngineController?=null
@@ -141,6 +142,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{hardware?.closeForDaemon()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
         try{frame?.close()}catch(_:Exception){}
+        try{if(touch.isInitialized())touch.value.close()}catch(_:Exception){}
         try{packageEngine?.closeForDaemon()}catch(_:Exception){}
         try{packageContext.close()}catch(_:Exception){}
         databaseUpload=null
@@ -206,6 +208,10 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==1)
                 tweaksLane.run{validate();TweaksShell(owner).use{it.exchange(args.getString("raw"))}}
+            }else if(op=="touch.exchange"){
+                val backend=synchronized(lock){validate();renewExpiry();touch.value}
+                val args=request.getJSONObject("args");require(args.length()==1)
+                tweaksLane.run{validate();backend.exchange(args.getString("raw"))}
             }else if(op=="battery.usage"){
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==0)
@@ -265,7 +271,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
-            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks"))).toString()
+            .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","Touch Engine"))).toString()
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
         "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
