@@ -26,3 +26,11 @@ Target: feature/qtools-persistent-engine only. Original head: cf121cc956d20ff0e0
 ## Audit limitations
 
 Diffs and source invariants were reviewed phase by phase. A local Kotlin harness compiled the exact pre-final-hardening foreground parser/gate blob and passed 13 synthetic assertions. This does not prove full Android compilation, runtime behavior on OriginOS or per-app network availability.
+
+## OriginOS follow-up (2026-12-16)
+
+The supplied iQOO device dump confirms visible BGMI in fullscreen and visible WhatsApp in `vivofreeform` at the same time. Both have per-task `topResumedActivity` records; `topDisplayFocusedRootTask` and the display-level `ResumedActivity` identify WhatsApp. Mode/visibility fields are outside the first Task brace and activity history uses multiple spaces after Hist.
+
+The parser now reads the full anchored task line, supports variable history whitespace and Vivo's explicit floating mode, resolves the focused root against resumed records (including child tasks), and retains the focused-root line on CLI fallback. It only selects a unique explicitly visible fullscreen package on the same display when display information is available. Conflicting, clipped and ambiguous evidence remains unavailable. A reduced device-derived fixture tests both raw and filtered input, stable primary epochs, fullscreen changes, incomplete visibility, multiple fullscreen candidates and screen lock; the existing system-monitor test now consumes parser output instead of a fabricated floating observation.
+
+This is device-derived evidence and a parser-level fix, not post-install device acceptance. No sampling cadence, FPS math, recording logic or privilege transport changes. Full Android build and an on-device test of opening, interacting with and expanding the floating window are still required.

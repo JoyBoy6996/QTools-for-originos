@@ -1,6 +1,6 @@
 package com.qtools.originos
 
-/** Parse only resumed-activity records; never infer focus from a layer or a task list. */
+/** Resolve the focused activity independently from the primary rendering task. */
 internal object ForegroundParser {
     private val component = Regex("""ActivityRecord\{[^}\n]*?\bu\d+\s+([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+)/[^\s}]+""")
     private val prefixes = listOf("ResumedActivity", "topResumedActivity", "mResumedActivity").map { marker ->
@@ -23,73 +23,94 @@ internal object ForegroundParser {
     }
     private val taskStart = Regex("""^\s*\*?\s*Task\{""")
     private val taskHeader = Regex("""^\s*\*?\s*Task\{[^}]*?#(\d+)\b[^}]*\}""")
+    private val focusStart = Regex("""^\s*topDisplayFocusedRootTask\s*[:=]""")
+    private val focusRoot = Regex("""^\s*topDisplayFocusedRootTask\s*[:=]\s*Task\{[^}]*?#(\d+)\b[^}]*\}""")
     private val taskId = Regex("""\bt(\d+)\b""")
-    private val history = Regex("""^\s*\*?\s*Hist #\d+:""")
+    private val rootId = Regex("""\brootTaskId=(\d+)\b""")
+    private val displayId = Regex("""\bdisplayId=(\d+)\b""")
+    private val history = Regex("""^\s*\*?\s*Hist\s+#(\d+):""")
     private val mode = Regex("""\b(?:mode|windowingMode)=([a-zA-Z0-9_-]+)""")
-    private val visible = Regex("""\b(?:visible|isVisible)=true\b""")
-    private val hidden = Regex("""\b(?:visible|isVisible)=false\b""")
+    private val visibility = Regex("""\b(?:visible|isVisible)=(true|false)\b""")
     private val keyguard = Regex("""\b(?:mKeyguardShowing|mAodShowing)=true\b""")
-    private data class TaskInfo(val mode: String?, val visible: Boolean)
+    private val floatingModes = setOf("freeform", "pinned", "vivofreeform", "5", "2")
+    private val fullscreenModes = setOf("fullscreen", "1")
+    private data class TaskInfo(val mode: String?, val visible: Boolean, val root: String?, val display: String?)
+    private data class ActivityInfo(val pkg: String, val task: String?)
+    private data class HistoryInfo(val index: Int, val pkg: String)
 
-    /** CLI fallback retains the same task/activity evidence as the Binder route. */
+    /** Keep explicit root focus on both transport routes, not arbitrary task references. */
     fun retainedLine(line: String): String? = line.takeIf {
-        taskStart.containsMatchIn(it) || history.containsMatchIn(it) ||
+        taskStart.containsMatchIn(it) || history.containsMatchIn(it) || focusStart.containsMatchIn(it) ||
             prefixes.any { marker -> marker.containsMatchIn(it) } ||
             keyguard.containsMatchIn(it) || it.contains("ACTIVITY MANAGER ACTIVITIES", true)
     }
 
-    /**
-     * Resolve focus separately from the primary rendering target. Only an explicitly
-     * visible fullscreen task is proof that a freeform/PiP window is secondary.
-     * Never select a task from affinity, layer existence, or a stale task list.
-     * Unrecognized OEM formats retain legacy focus behavior; known floating focus
-     * without an unambiguous primary task is unavailable rather than misattributed.
-     */
     fun observation(dump: String): ForegroundObservation {
         if (keyguard.containsMatchIn(dump)) return ForegroundObservation(null, screenBlocked = true)
-        // Prefer an explicit top-resumed record in multi-resume dumps. The
-        // legacy packageName API retains its historical precedence for callers
-        // that do not request window evidence.
-        val topResumed = dump.lineSequence().filter { prefixes[1].containsMatchIn(it) }.toList()
-        val focus = (if (topResumed.isNotEmpty())
-            topResumed.map { component.find(it)?.groupValues?.get(1) }.distinct().singleOrNull()
-            else packageName(dump)) ?: return ForegroundObservation(null)
         val tasks = linkedMapOf<String, TaskInfo>()
-        val top = linkedMapOf<String, String>()
-        val resumed = Array(prefixes.size) { linkedSetOf<String>() }
+        val top = linkedMapOf<String, HistoryInfo>()
+        val resumed = Array(prefixes.size) { linkedSetOf<ActivityInfo?>() }
+        val roots = linkedSetOf<String?>()
         var incomplete = false
         for (line in dump.lineSequence()) {
             if (line.endsWith("[line clipped]")) { incomplete = true; continue }
+            if (focusStart.containsMatchIn(line)) roots.add(focusRoot.find(line)?.groupValues?.get(1))
             val task = taskHeader.find(line)
             if (task != null) {
-                val info = TaskInfo(mode.find(task.value)?.groupValues?.get(1)?.lowercase(),
-                    visible.containsMatchIn(task.value) && !hidden.containsMatchIn(task.value))
+                // Vivo places mode, visibility and display fields AFTER the Task braces.
+                val modes = mode.findAll(line).map { it.groupValues[1].lowercase() }.toSet()
+                val vis = visibility.findAll(line).map { it.groupValues[1] }.toSet()
+                val parent = rootId.findAll(line).map { it.groupValues[1] }.toSet()
+                val displays = displayId.findAll(line).map { it.groupValues[1] }.toSet()
+                if (modes.size > 1 || vis.size > 1 || parent.size > 1 || displays.size > 1) incomplete = true
+                val info = TaskInfo(modes.singleOrNull(), vis.singleOrNull() == "true", parent.singleOrNull(), displays.singleOrNull())
                 val id = task.groupValues[1]
-                if (tasks[id] != null && tasks[id] != info) return ForegroundObservation(focus, null)
+                if (tasks[id] != null && tasks[id] != info) incomplete = true
                 tasks[id] = info
-            }
+            } else if (taskStart.containsMatchIn(line)) incomplete = true
+            val marker = prefixes.indexOfFirst { it.containsMatchIn(line) }
+            val hist = history.find(line)
+            if (marker < 0 && hist == null) continue
             val record = component.find(line)
-            if (record != null) {
-                val id = taskId.find(line.substring(record.range.last + 1).substringBefore('}'))?.groupValues?.get(1)
-                if (id != null) {
-                    if (history.containsMatchIn(line)) top.putIfAbsent(id, record.groupValues[1])
-                    for (i in prefixes.indices) {
-                        if (prefixes[i].containsMatchIn(line) && record.groupValues[1] == focus) resumed[i].add(id)
-                    }
+            val activity = record?.let {
+                ActivityInfo(it.groupValues[1], taskId.find(line.substring(it.range.last + 1).substringBefore('}'))?.groupValues?.get(1))
+            }
+            if (marker >= 0) resumed[marker].add(activity)
+            if (hist != null && activity != null) {
+                val id = activity.task
+                val index = hist.groupValues[1].toIntOrNull()
+                if (id != null && index != null) {
+                    val previous = top[id]
+                    if (previous == null || index > previous.index) top[id] = HistoryInfo(index, activity.pkg)
+                    else if (index == previous.index && activity.pkg != previous.pkg) incomplete = true
                 }
             }
         }
-        if (incomplete) return ForegroundObservation(focus, null)
-        val focusedId = (if (topResumed.isNotEmpty()) resumed[1]
-            else resumed.firstOrNull { it.isNotEmpty() })?.singleOrNull()
-        val focusedMode = tasks[focusedId]?.mode
-        if (focusedMode !in setOf("freeform", "pinned", "5", "2")) return ForegroundObservation(focus)
+        // On OriginOS, topResumedActivity is per-task, not necessarily the input focus.
+        // A focused root may itself contain the resumed child task (e.g. split-screen).
+        val focusedRoot = roots.singleOrNull()
+        val focus = if (roots.isNotEmpty()) {
+            if (focusedRoot == null) return ForegroundObservation(null)
+            val matching = resumed.map { records -> records.filterNotNull().filter {
+                it.task == focusedRoot || (it.task != null && tasks[it.task]?.root == focusedRoot)
+            }.distinct() }
+            matching.firstOrNull { it.isNotEmpty() }?.singleOrNull()
+        } else {
+            // Preserve the old unique top-resumed behavior; if it is multi-resumed,
+            // a unique display-level ResumedActivity can still establish focus.
+            if (resumed[1].size == 1) resumed[1].singleOrNull()
+            else if (resumed[1].isNotEmpty()) resumed[0].singleOrNull()
+            else resumed.firstOrNull { it.isNotEmpty() }?.singleOrNull()
+        } ?: return ForegroundObservation(null)
+        if (incomplete) return ForegroundObservation(focus.pkg, null)
+        val focusedTask = tasks[focus.task] ?: tasks[focusedRoot]
+        if (focusedTask?.mode !in floatingModes) return ForegroundObservation(focus.pkg)
         val primary = tasks.filter { (id, info) ->
-            id != focusedId && info.visible && info.mode in setOf("fullscreen", "1")
-        }.keys.mapNotNull { top[it] }.distinct().singleOrNull()
-        return ForegroundObservation(focus, primary)
+            id != focus.task && id != focusedRoot && info.visible && info.mode in fullscreenModes &&
+                (focusedTask?.display == null || info.display == focusedTask.display)
+        }.keys.mapNotNull { top[it]?.pkg }.distinct().singleOrNull()
+        return ForegroundObservation(focus.pkg, primary)
     }
-
 }
 
 internal data class ForegroundObservation(val focusedPackage: String?, val primaryPackage: String? = focusedPackage, val screenBlocked: Boolean = false)
