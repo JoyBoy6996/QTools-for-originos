@@ -96,7 +96,7 @@ class TouchEngineModule(private val react:ReactApplicationContext):ReactContextB
                 games.put(JSONObject().put("pkg",pkg).put("label",label).put("enabled",enabled))
             }
         }
-        if(rateOwner()!=null&&state.getString("rateStatus")=="0"&&!state.getBoolean("owned"))clearRate()
+        if(rateOwner()==backend.name&&state.getString("rateStatus")=="0"&&!state.getBoolean("owned"))clearRate()
         val marker=rateOwner()
         return state.put("daemon",backend.daemon).put("features",features).put("games",games)
             .put("ratePending",marker!=null).put("rateBackend",marker?:JSONObject.NULL)

@@ -16,9 +16,7 @@ class TouchTesterView(context:ThemedReactContext):TextView(context){
     private var phase="baseline"
     private var resetToken=0
     private var tracking=false
-    private var first=0L
-    private var last=0L
-    private var count=0
+    private var samples=TouchEngineSamples()
     private var latest="Swipe continuously for at least one second."
     init{
         setTextColor(Color.WHITE)
@@ -38,9 +36,7 @@ class TouchTesterView(context:ThemedReactContext):TextView(context){
         if(resetToken!=value){resetToken=value;tracking=false;baseline.clear();optimized.clear();latest="Measurements cleared.";render()}
     }
     private fun median(values:List<Double>):String{
-        if(values.isEmpty())return "—"
-        val sorted=values.sorted();val n=sorted.size
-        val m=if(n%2==0)(sorted[n/2-1]+sorted[n/2])/2 else sorted[n/2]
+        val m=TouchEngineSamples.median(values)?:return "—"
         return String.format(Locale.US,"%.1f",m)
     }
     private fun render(){
@@ -48,28 +44,23 @@ class TouchTesterView(context:ThemedReactContext):TextView(context){
             "Baseline: "+median(baseline)+" samples/s ("+baseline.size+"/5)\n"+
             "Optimized: "+median(optimized)+" samples/s ("+optimized.size+"/5)"
     }
-    private fun sample(time:Long){
-        if(count==0)first=time
-        if(count>0&&time<last){tracking=false;return}
-        last=time;count++
-    }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{parent?.requestDisallowInterceptTouchEvent(true);count=0;first=0;last=0;tracking=true}
+            MotionEvent.ACTION_DOWN->{parent?.requestDisallowInterceptTouchEvent(true);samples=TouchEngineSamples();tracking=true}
             MotionEvent.ACTION_POINTER_DOWN->tracking=false
             MotionEvent.ACTION_MOVE->if(tracking&&e.pointerCount==1){
-                for(i in 0 until e.historySize)if(tracking)sample(e.getHistoricalEventTime(i))
-                if(tracking)sample(e.eventTime)
+                for(i in 0 until e.historySize)samples.add(e.getHistoricalEventTime(i))
+                samples.add(e.eventTime)
             }else tracking=false
             MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
                 parent?.requestDisallowInterceptTouchEvent(false)
-                val span=last-first
-                if(tracking&&e.actionMasked==MotionEvent.ACTION_UP&&count>=2&&span>=1000){
-                    val rate=1000.0*(count-1)/span
+                val result=if(tracking&&e.actionMasked==MotionEvent.ACTION_UP)samples.result() else null
+                if(result!=null){
+                    val rate=result.samplesPerSecond
                     val values=if(phase=="baseline")baseline else optimized
                     if(values.size==5)values.removeAt(0)
                     values.add(rate)
-                    latest=String.format(Locale.US,"%.1f delivered samples/s\nAverage interval %.2f ms\n%d MOVE samples",rate,span.toDouble()/(count-1),count)
+                    latest=String.format(Locale.US,"%.1f delivered samples/s\nAverage interval %.2f ms\n%d MOVE samples",rate,result.averageIntervalMs,result.count)
                 }else latest="Try a continuous single-finger swipe for at least one second."
                 tracking=false;render()
                 if(e.actionMasked==MotionEvent.ACTION_UP)performClick()
