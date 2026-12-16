@@ -21,7 +21,7 @@ assert.deepEqual(layout.summary.circles.map(({color,...m})=>m),sessionSummary(it
 assert.deepEqual(layout.summary.performance,sessionSummary(item).performance);
 assert.deepEqual(layout.charts.map(c=>c.title),primaryKinds.filter(k=>compactSeries(item,k).length).map(k=>sessionChart(item,k,false).title));
 assert.equal(layout.charts[0].rendered[0].color,'#2196F3');
-assert.ok(layout.charts[0].legend.some(l=>l.label==='GPU'&&!l.visible));
+assert.ok(layout.charts[0].legend.some(l=>l.label==='GPU utilization'&&!l.visible));
 assert.ok(layout.charts[1].spikes);
 for(const c of layout.charts)for(const series of c.rendered)for(const run of series.runs)for(const pt of run)assert.ok(pt.length===6&&pt.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
 const light={...theme,light:true,bg:'#F6F6F7',ink:'#171717',surface:'#FFFFFF'};
