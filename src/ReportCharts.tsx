@@ -3,9 +3,9 @@ import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions,Moda
 import Svg,{Path,Line,Circle,Text as SvgText,Defs,ClipPath,Rect,G} from 'react-native-svg';
 import {Copy,Surface,useUI,Glyph,Action,Row,ModalFrame} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
+import {chartTimeLabel,compactPlotHeight,plotMargins} from './ReportPresentation';
 import {Series,Window,domains,tooltipPointAt,normalizeWindow,zoomWindow,fmt,chartTicks,showCpuTickLabel,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
 type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
-const time=(n:number)=>{const s=Math.max(0,Math.round(n/1000)),m=Math.floor(s/60);return m?m+'m'+String(s%60).padStart(2,'0')+'s':s+'s';};
 export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,onToggleCores,individual,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
  const {p,tap,quality,saveQuality}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[localHidden,setLocalHidden]=useState<string[]>(()=>defaultHidden(series,exclusiveOverlay)),[options,setOptions]=useState(false),[pan,setPan]=useState(false);
  const hidden=useMemo(()=>preferenceKey?rememberedHidden(series,quality.hiddenSeries[preferenceKey],defaultHidden(series,exclusiveOverlay),exclusiveOverlay):localHidden,[series,quality.hiddenSeries,preferenceKey,exclusiveOverlay,localHidden]);
@@ -19,7 +19,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  },[active]);
  const scales=useMemo(()=>{const raw={...axisGroups.fixed,...domains(axisGroups.dynamic,window)};return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi,cpuFrequency)]));},[axisGroups,window,cpuFrequency]);
  const minimumWindow=useMemo(()=>indices?1:series.some(s=>s.points.some(p=>p.end-p.start<=250&&p.coverageMs!==undefined))?250:1000,[indices,series]);
- const units=Object.keys(scales),first=units[0]??'',second=units[1],height=Math.max(tall?Math.max(240,Math.min(600,screen.height*.64)):212,cpuFrequency?47+Math.max(0,(scales.MHz?.length??1)-1)*16:0),left=cpuFrequency?48:38,right=second?37:12,top=19,bottom=28;
+ const units=Object.keys(scales),first=units[0]??'',second=units[1],height=Math.max(tall?Math.max(240,Math.min(600,screen.height*.64)):212,compactPlotHeight(cpuFrequency,scales.MHz?.length??0)),{left,right,top,bottom}=plotMargins(cpuFrequency,!!second);
  const pw=Math.max(1,width-left-right),ph=height-top-bottom,span=Math.max(1,window.end-window.start);
  const rendered=useMemo(()=>active.map(s=>({s,runs:renderRuns(s,window,pw)})),[active,window,pw]);
  const x=(t:number)=>left+(t-window.start)/span*pw;
@@ -40,7 +40,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  }
  function finish(){gesture.current=null;touch.current=null;onDrag?.(false);}
  useEffect(()=>()=>{if(gesture.current)onDrag?.(false);},[onDrag]);
- const tickLabel=(v:number)=>indices?String(Math.round(v)):span<10000?(v/1000).toFixed(span<2000?2:1)+'s':time(v);
+ const tickLabel=(v:number)=>indices?String(Math.round(v)):chartTimeLabel(v,span);
  const toggle=(id:string)=>{if(!preferenceKey){setLocalHidden(old=>toggleSeries(series,old,id,exclusiveOverlay));return;}
    saveQuality(current=>{const stored=current.hiddenSeries[preferenceKey],old=rememberedHidden(series,stored,defaultHidden(series,exclusiveOverlay),exclusiveOverlay),next=toggleSeries(series,old,id,exclusiveOverlay);return {hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(stored,series.map(s=>s.id),next,exclusiveOverlay?overlayChoice(series,next,stored?.overlayUnit):undefined)}};});};
  const resetVisibility=()=>{if(!preferenceKey){setLocalHidden(defaultHidden(series,exclusiveOverlay));return;}saveQuality(current=>{const hiddenSeries={...current.hiddenSeries};delete hiddenSeries[preferenceKey];return {hiddenSeries};});};

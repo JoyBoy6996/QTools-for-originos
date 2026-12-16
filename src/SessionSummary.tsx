@@ -4,7 +4,7 @@ import Svg,{Circle,Text as SvgText} from 'react-native-svg';
 import {Copy,Surface,useUI} from './Design';
 import {GameIcon} from './GameIcon';
 import {ReportSession,sessionSummary,SummaryCircle as CircleMetric,summaryStatusColor} from './ReportModel';
-import {duration} from './UIModel';
+import {sessionHeading} from './ReportPresentation';
 
 type Metric={label:string;value:string;unit:string};
 
@@ -37,24 +37,23 @@ function MetricCard({title,items,wide,compact}:{title:string;items:Metric[];wide
 export const SessionSummary=React.memo(function SessionSummary({item,game,label,customName}:{item:ReportSession;game:string;label:string;customName:string}){
  const {p}=useUI(),{width,fontScale}=useWindowDimensions();
  const summary=useMemo(()=>sessionSummary(item),[item]);
- const meta=item.telemetry?.metadata;
- const version=meta?.appVersion;
+ const heading=sessionHeading(item,game,label,customName,summary);
  const [measuredWidth,setMeasuredWidth]=React.useState(0);
  const available=measuredWidth||Math.max(0,width-32);
  const wide=available>=318&&fontScale<=1.15,compact=wide&&available<430;
  const circlePadding=available<340?10:16;
  const ring=Math.max(1,Math.min(116,Math.floor((available-2*circlePadding-24)/3))); // Account for card borders and row gaps.
  const accent=summaryStatusColor(summary.status,p.light,p.muted);
- const details=[new Date(item.startedAt).toLocaleDateString(),new Date(item.startedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),duration(item.recordingElapsedMs??item.observedMs),meta?.device].filter(v=>v!=null&&v!=='').join(' · ');
+
  return <View style={{gap:12}} onLayout={e=>{const w=e.nativeEvent.layout.width;setMeasuredWidth(old=>old===w?old:w);}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:12,padding:4}}>
      <GameIcon pkg={item.packageName} label={game}/>
      <View style={{flex:1,minWidth:0,gap:4}}>
-       <Copy style={{fontSize:19,fontWeight:'600'}}>{label}{!customName&&version?' '+version:''}</Copy>
-       {customName?<Copy muted style={{fontSize:12}}>{game}{version?' '+version:''}</Copy>:null}
-       <Copy muted style={{fontSize:12}}>{details}</Copy>
-       <Copy muted style={{fontSize:12}}>{item.historyStatus==='interrupted'?'Interrupted':item.historyStatus==='recording'?'Recording':'Completed'}{meta?.soc?' · '+meta.soc:''}{meta?.android?' · Android '+meta.android:''}</Copy>
-       <Copy muted style={{fontSize:12}}>{summary.cap===null?'FPS cap unavailable':summary.cap+' FPS inferred cap'}</Copy>
+       <Copy style={{fontSize:19,fontWeight:'600'}}>{heading.title}</Copy>
+       {customName?<Copy muted style={{fontSize:12}}>{heading.subtitle}</Copy>:null}
+       <Copy muted style={{fontSize:12}}>{heading.details}</Copy>
+       <Copy muted style={{fontSize:12}}>{heading.status}</Copy>
+       <Copy muted style={{fontSize:12}}>{heading.cap}</Copy>
      </View>
    </View>
    <Surface style={{padding:circlePadding,borderRadius:24,gap:12}}>

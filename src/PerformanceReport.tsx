@@ -1,9 +1,10 @@
 import React,{useMemo,useState,useEffect,useRef,useCallback} from 'react';
-import {NativeModules,TextInput,View,Pressable,Modal,FlatList,DeviceEventEmitter,ScrollView} from 'react-native';
+import {NativeModules,TextInput,View,Pressable,Modal,FlatList,DeviceEventEmitter,ScrollView,useWindowDimensions} from 'react-native';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ThemedSwitch,ModalFrame} from './Design';
 import {SessionSummary} from './SessionSummary';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ReportChart} from './ReportCharts';
+import {sessionChart,buildReportPresentation} from './ReportPresentation';
 import {ReportSession,ReportKind,Window,chartTitles,graphSeries,compactSeries,compactTitles,primaryKinds,secondaryKinds,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
 import {duration} from './UIModel';
 import {exportFormats,ExportFormat,ExportDestination,sessionLabel} from './QualityModel';
@@ -18,21 +19,14 @@ function Fold({title,subtitle,initial=false,children}:{title:string;subtitle?:st
 }
 const ChartBlock=React.memo(function ChartBlock({item,kind,cursor,setCursor,window,setWindow,onDrag,onFull,compact=false}:{item:ReportSession;kind:ReportKind;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag:(b:boolean)=>void;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;compact?:boolean}){
  const {quality,saveQuality}=useUI();
- const coreKind=kind==='cpuUsage'?'coreUsage':kind==='cpuFrequency'?'coreFrequency':null;
- const hasCores=useMemo(()=>coreKind!==null&&compactSeries(item,coreKind).length>0,[item,coreKind]);
- const individual=quality.individualCpu&&hasCores;
- const actual=individual&&coreKind?coreKind:kind;
- const series=useMemo(()=>compact?compactSeries(item,actual):graphSeries(item,actual),[item,actual,compact]);
+ const {actual,series,individual,hasCores,title,footer,peakRecorded}=useMemo(()=>sessionChart(item,kind,quality.individualCpu,compact),[item,kind,quality.individualCpu,compact]);
  const recent=kind==='recent',recentTotal=Math.max(1,item.frameTimes?.length??0);
  const [rw,setRW]=useState<Window>({start:0,end:recentTotal}),[rc,setRC]=useState<number|null>(null);
- const track=item.telemetry?.series, temp=track?.cpuTemperature,power=track?.batteryPowerW;
- const peakRecorded=Boolean(item.fpsDetail?.length)||item.points?.some(p=>finite(p.peakMs)&&p.peakMs>0);
- const footer=kind==='overview'||kind==='fps'?fpsResolution(item):kind==='interval'? (peakRecorded?'MAX ':'MAX AVG ')+fmt(series[0]?.points.length?Math.max(...series[0].points.map(p=>p.max)):null)+' ms':kind==='temperature'&&temp?'MAX '+fmt(temp.max)+'°   MIN '+fmt(temp.min)+'°   AVG '+fmt(temp.avg)+'°':kind==='power'&&power?'MAX '+fmt(-power.min,2)+' W   MIN '+fmt(-power.max,2)+' W   AVG '+fmt(-power.avg,2)+' W':undefined;
- return <ReportChart title={compactTitles[kind]??chartTitles[kind]} series={series} total={recent?recentTotal:elapsed(item)} cursor={recent?rc:cursor} setCursor={recent?setRC:setCursor} window={recent?rw:window} setWindow={recent?setRW:setWindow} indices={recent} onDrag={onDrag} showRange={kind!=='fps'&&kind!=='overview'&&kind!=='recent'} spikes={kind==='interval'} bucketPeak={Boolean(peakRecorded)} exclusiveOverlay={kind==='overview'} footer={footer} onFull={()=>onFull(actual,recent?rc:cursor,recent?rw:window)} individual={individual} preferenceKey={actual} onToggleCores={hasCores?()=>saveQuality(current=>({individualCpu:!current.individualCpu})):undefined}/>;
+ return <ReportChart title={title} series={series} total={recent?recentTotal:elapsed(item)} cursor={recent?rc:cursor} setCursor={recent?setRC:setCursor} window={recent?rw:window} setWindow={recent?setRW:setWindow} indices={recent} onDrag={onDrag} showRange={kind!=='fps'&&kind!=='overview'&&kind!=='recent'} spikes={kind==='interval'} bucketPeak={Boolean(peakRecorded)} exclusiveOverlay={kind==='overview'} footer={footer} onFull={()=>onFull(actual,recent?rc:cursor,recent?rw:window)} individual={individual} preferenceKey={actual} onToggleCores={hasCores?()=>saveQuality(current=>({individualCpu:!current.individualCpu})):undefined}/>;
 });
 type MainProps={item:ReportSession;labels:Record<string,string>;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;onMore:()=>void;onCompare:()=>void;onDelete:()=>void;setHeader:(actions:()=>React.ReactNode)=>void};
 export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,setHeader}:MainProps){
- const {p,quality,saveQuality,error:preferencesError,showDialog}=useUI(),inset=useSafeAreaInsets(),total=elapsed(item);
+ const {p,quality,saveQuality,error:preferencesError,showDialog}=useUI(),inset=useSafeAreaInsets(),total=elapsed(item),screen=useWindowDimensions();
  const [cursor,setCursor]=useState<number|null>(null),[window,setWindow]=useState<Window>({start:0,end:total}),[dragging,setDragging]=useState(false);
  const drag=setDragging;
  const [note,setNote]=useState(item.note??''),[draft,setDraft]=useState(item.note??''),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -54,16 +48,19 @@ export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,
  const exportFile=useCallback(async(chosen:ExportFormat,destination:ExportDestination,store:boolean,fromDialog:boolean)=>{
    if(lock.current)return;lock.current=true;setBusy(true);setError('');
    try{
+     const visual=chosen==='pdf'||chosen==='png';
+     const layout=visual?JSON.stringify(buildReportPresentation(item,game,label,customName,note,p,quality,Math.min(screen.width,screen.height),screen.fontScale)):'';
+     if(layout.length>12000000)throw Error('Report is too large for safe visual export. JSON and CSV remain available.');
      if(destination==='save'){
        let folder=await native.getReportFolder();
        if(!folder){folder=await native.chooseReportFolder();if(!folder)return;}
-       const saved=JSON.parse(await native.saveReportToDevice(item.id,chosen)) as {uri:string;name:string;path:string};
+       const saved=JSON.parse(await (visual?native.saveVisualReportToDevice(item.id,chosen,layout):native.saveReportToDevice(item.id,chosen))) as {uri:string;name:string;path:string};
        setExporting(false);notify(chosen.toUpperCase()+' saved to QTools',saved.path,saved.uri,chosen);
-     }else{await native.exportSession(item.id,chosen);setExporting(false);}
+     }else{if(visual)await native.exportVisualSession(item.id,chosen,layout);else await native.exportSession(item.id,chosen);setExporting(false);}
      if(fromDialog)saveQuality(store?{exportFormat:chosen,exportDestination:destination,rememberExport:true}:{rememberExport:false,exportFormat:'pdf',exportDestination:'save'});
    }catch(e){setError(String(e));if(!fromDialog)showDialog('Export failed',String(e));}
    finally{lock.current=false;setBusy(false);}
- },[item.id,notify,saveQuality,showDialog]);
+ },[item,game,label,customName,note,p,quality,screen.width,screen.height,screen.fontScale,notify,saveQuality,showDialog]);
  const changeFolder=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const folder=await native.chooseReportFolder();if(folder)notify('QTools folder authorized');}catch(e){setError(String(e));}finally{lock.current=false;setBusy(false);}};
  const exportMenu=useCallback(()=>{setError('');setFormat(quality.rememberExport?quality.exportFormat:'pdf');setDest(quality.rememberExport?quality.exportDestination:'save');setRemember(quality.rememberExport);setExporting(true);},[quality.rememberExport,quality.exportFormat,quality.exportDestination]);
  const renameMenu=useCallback(()=>{setError('');setNameDraft(customName);setRenaming(true);},[customName]);
