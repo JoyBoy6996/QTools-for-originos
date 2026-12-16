@@ -17,6 +17,7 @@ import {FrameEnginePage,FrameProfilePage,FrameThermalPage,FrameDiagnosticsPage} 
 import {MonsterModePage} from './MonsterModeScreen';
 import {SystemTweaksPage} from './SystemTweaksScreen';
 import {RamMonitorPage} from './RamMonitorScreen';
+import {AppCompilerPage} from './AppCompilerScreen';
 import {BatteryMonitorPage} from './BatteryMonitorScreen';
 import {FileManagerPage} from './FileManagerScreen';
 import {ApkEditorPage} from './ApkEditorScreen';
@@ -59,6 +60,7 @@ function Navigator(){
  <Stack.Screen name="SystemTweaks" component={SystemTweaksPage} options={{title:"System Tweaks"}}/>
  <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>
+  <Stack.Screen name="AppCompiler" component={AppCompilerPage} options={{title:"App Compiler"}}/>
   <Stack.Screen name="BatteryMonitor" component={BatteryMonitorPage} options={{title:"Battery Monitor"}}/>
   <Stack.Screen name="ApkEditor" component={ApkEditorPage} options={{title:"APK Editor"}}/>
   <Stack.Screen name="FileManager" component={FileManagerPage} options={{title:"File Manager"}}/>
