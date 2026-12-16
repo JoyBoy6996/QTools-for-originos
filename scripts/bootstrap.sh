@@ -16,6 +16,8 @@ cp "$ROOT/assets/qtools_icon.webp" assets/qtools_icon.webp
 cp "$ROOT/assets/qtools_icon.webp" android/app/src/main/res/drawable-nodpi/qtools_icon.webp
 mkdir -p android/app/src/main/assets/uad
 cp "$ROOT"/assets/uad/* android/app/src/main/assets/uad/
+mkdir -p android/app/src/main/assets/fonts
+cp "$ROOT"/assets/fonts/*.ttf android/app/src/main/assets/fonts/
 mkdir -p android/app/src/main/assets/licenses
 cp "$ROOT"/assets/licenses/*.txt android/app/src/main/assets/licenses/
 mkdir -p android/app/src/main/res/values
