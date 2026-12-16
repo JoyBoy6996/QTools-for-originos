@@ -30,3 +30,5 @@ export function ramGroups(rows:RamProcess[],filter:RamFilter,query:string):RamGr
 export function sameRamProcesses(a:RamProcess[]|null,b:RamProcess[]):boolean{
  return a!==null&&a.length===b.length&&a.every((x,i)=>{const y=b[i];return x.pid===y.pid&&x.uid===y.uid&&x.name===y.name&&x.rssKiB===y.rssKiB&&x.pssKiB===y.pssKiB&&x.packageName===y.packageName&&x.label===y.label&&x.system===y.system;});
 }
+
+export type RamDiagnostics={swapTotalKiB:number|null;swapUsedKiB:number|null;zramPhysicalKiB:number|null;zramLogicalKiB:number|null;zramTotalKiB:number|null;factor:string|null;counters:Record<string,number>;sampledElapsedMs:number};

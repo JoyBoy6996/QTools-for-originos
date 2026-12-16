@@ -13,18 +13,27 @@ internal object RamEngine {
             RamProcessParser.parsePs(runner.run(listOf("/system/bin/ps","-A","-o","PID,UID,RSS,NAME")))
         }
         // OEM formatting or permissions may differ. RSS remains explicitly labelled.
-        val pss=try{
-            DumpRunner(3000,512000).use{runner->
-                RamProcessParser.parsePss(runner.run(listOf("/system/bin/dumpsys","-t","2","meminfo","--oom")),rows)
-            }
-        }catch(_:Exception){emptyMap<Int,Long>()}
+        val dump=runCatching {
+            DumpRunner(5500,512000).use{runner->runner.run(listOf("/system/bin/dumpsys","-t","5","meminfo","--oom"))}
+        }.getOrNull()
+        val pss=dump?.let{RamProcessParser.parsePss(it,rows)}?:emptyMap()
+        // Reuse the same bounded dump for physical ZRAM. Never use OEM Used/Lost RAM totals.
+        val diagnostics=JSONObject()
+        val swap=runCatching{DumpRunner(1000,32000).use{RamDiagnosticsPolicy.swap(it.run(listOf("/system/bin/cat","/proc/meminfo")))}}.getOrNull()
+        val zram=dump?.let(RamDiagnosticsPolicy::zram)
+        val factor=runCatching{DumpRunner(1000,4096).use{RamDiagnosticsPolicy.factor(it.run(listOf("/system/bin/am","memory-factor","show")))}}.getOrNull()
+        val counters=runCatching{DumpRunner(1000,64000).use{RamDiagnosticsPolicy.vmstat(it.run(listOf("/system/bin/cat","/proc/vmstat")))}}.getOrNull().orEmpty()
+        diagnostics.put("swapTotalKiB",swap?.totalKiB?:JSONObject.NULL).put("swapUsedKiB",swap?.usedKiB?:JSONObject.NULL)
+            .put("zramPhysicalKiB",zram?.physicalKiB?:JSONObject.NULL).put("zramLogicalKiB",zram?.logicalKiB?:JSONObject.NULL)
+            .put("zramTotalKiB",zram?.totalKiB?:JSONObject.NULL).put("factor",factor?:JSONObject.NULL)
+            .put("counters",JSONObject(counters)).put("sampledElapsedMs",android.os.SystemClock.elapsedRealtime())
         val list=JSONArray()
         for(row in rows){
             list.put(JSONObject().put("pid",row.pid).put("uid",row.uid?:JSONObject.NULL)
                 .put("name",row.name).put("rssKiB",row.rssKiB?:JSONObject.NULL)
                 .put("pssKiB",pss[row.pid]?:JSONObject.NULL))
         }
-        return JSONObject().put("rows",list).toString()
+        return JSONObject().put("rows",list).put("diagnostics",diagnostics).toString()
     }
     fun boost():String{
         shell()
