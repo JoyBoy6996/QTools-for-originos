@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/file-manager, feature/qtools-persistent-engine, feature/ram-booster, feature/app-compiler]
+    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/file-manager, feature/qtools-persistent-engine, feature/ram-booster, feature/app-compiler, fix/optimization-report-ui]
 concurrency:
   group: android-${{ github.ref }}-${{ github.ref == 'refs/heads/feature/qtools-persistent-engine' && github.sha || 'latest' }}
   cancel-in-progress: true
@@ -40,6 +40,7 @@ jobs:
           if git grep -il 'HatchZip' -- native src scripts; then echo 'Legacy archive engine remains'; exit 1; fi
           node tests/frame-engine-structure.test.mjs
           node tests/app-compiler-structure.test.mjs
+          node tests/session-visual-structure.test.mjs
           node tests/enhanced-touch-structure.test.mjs
           node tests/qpe-structure.test.mjs
           node --experimental-strip-types tests/hardware-model.test.mjs

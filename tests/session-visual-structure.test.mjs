@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const presentation=read('src/ReportPresentation.ts'),ui=read('src/PerformanceReport.tsx'),charts=read('src/ReportCharts.tsx'),summary=read('src/SessionSummary.tsx'),module=read('native/QToolsModule.kt'),exporter=read('native/ReportExport.kt'),renderer=read('native/SessionVisualReport.kt');
+assert.ok(ui.includes('sessionChart(item,kind,quality.individualCpu,compact)')&&presentation.includes('sessionChart(item,kind,quality.individualCpu)'));
+assert.ok(summary.includes('sessionHeading(item,game,label,customName,summary)')&&presentation.includes('sessionHeading(item,game,label,customName,summary)'));
+assert.ok(presentation.includes('sessionSummary(item)')&&presentation.includes('summaryStatusColor')&&presentation.includes('rememberedHidden')&&presentation.includes('renderRuns(s,window,pw)'));
+assert.ok(charts.includes('compactPlotHeight(cpuFrequency')&&presentation.includes('compactPlotHeight(cpu,')&&charts.includes('plotMargins(cpuFrequency')&&presentation.includes('plotMargins(cpu,'));
+assert.ok(ui.includes('saveVisualReportToDevice')&&ui.includes('exportVisualSession')&&module.includes('fun saveVisualReportToDevice')&&module.includes('fun exportVisualSession'));
+assert.ok(exporter.includes('SessionVisualReport.write(context,item,format,file,presentation)')&&renderer.includes('data.getString("sessionId")==item.getString("id")'));
+assert.ok(renderer.includes('c.scale(scale,scale)')&&renderer.includes('pngDimensions(layout.width,layout.height(),available)')&&renderer.includes('layout.draw(page.canvas,scale,group)'));
+assert.ok(renderer.includes('add(heading());add(summary());add(metrics())')&&renderer.includes('circles.size==3')&&renderer.includes('pageGroups(layout.blocks.map'));
+assert.ok(!renderer.includes('1920')&&!renderer.includes('16:9'));
+console.log('PASS: shared session presentation, identical chart preferences and portrait PNG/PDF rendering');

@@ -14,8 +14,9 @@ internal object ReportExport {
         val safe=if(v is String&&s.trimStart().firstOrNull() in listOf('=','+','-','@','\t','\r','\n')) "'"+s else s
         return "\""+safe.replace("\"","\"\"")+"\""
     }
-    fun write(context:Context,item:JSONObject,format:String):File{
+    fun write(context:Context,item:JSONObject,format:String,presentation:String?=null):File{
         require(format in setOf("json","csv","pdf","png"))
+        require(presentation==null||format in setOf("pdf","png"))
         val dir=File(context.cacheDir,"session_exports").apply { mkdirs() }
         dir.listFiles()?.filter { System.currentTimeMillis()-it.lastModified()>24*3600000L }?.forEach { it.delete() }
         val file=File(dir,LocalReports.filename(LocalReports.label(context,item),item.optLong("startedAt"),format))
@@ -57,8 +58,8 @@ internal object ReportExport {
                     }
                     row("metadata","appStats",null,null,null,null,null,null,item.opt("appStats"))
                 }
-                "pdf"->VisualReport.pdf(context,file,item)
-                "png"->VisualReport.png(context,file,item)
+                "pdf"->if(presentation==null)VisualReport.pdf(context,file,item)else SessionVisualReport.write(context,item,format,file,presentation)
+                "png"->if(presentation==null)VisualReport.png(context,file,item)else SessionVisualReport.write(context,item,format,file,presentation)
             }
             return file
         }catch(e:Exception){file.delete();throw e}

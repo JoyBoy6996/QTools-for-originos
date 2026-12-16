@@ -64,6 +64,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun getReportFolder(promise:Promise) { runtime.getReportFolder(QpeResult.react(promise)) }
     @ReactMethod fun chooseReportFolder(promise:Promise) { runtime.chooseReportFolder(QpeResult.react(promise)) }
     @ReactMethod fun saveReportToDevice(id:String,format:String,promise:Promise) { runtime.saveReportToDevice(id, format, QpeResult.react(promise)) }
+    @ReactMethod fun saveVisualReportToDevice(id:String,format:String,presentation:String,promise:Promise) { runtime.saveReportToDevice(id,format,QpeResult.react(promise),presentation) }
     @ReactMethod fun openSavedReport(uri:String,format:String,promise:Promise) { runtime.openSavedReport(uri, format, QpeResult.react(promise)) }
     @ReactMethod fun getQualityPreferences(promise:Promise) { rpc("getQualityPreferences",promise) }
     @ReactMethod fun saveQualityPreferences(raw:String,promise:Promise) { rpc("saveQualityPreferences",promise,Bundle().apply{putString("raw",raw)}) }
@@ -92,6 +93,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun listHistory(offset: Int, promise: Promise) { rpc("listHistory",promise,Bundle().apply{putInt("offset",offset)}) }
     @ReactMethod fun historyDetail(id: String, promise: Promise) { rpc("historyDetail",promise,Bundle().apply{putString("id",id)}) }
     @ReactMethod fun exportSession(id:String,format:String,promise:Promise) { runtime.exportSession(id, format, QpeResult.react(promise)) }
+    @ReactMethod fun exportVisualSession(id:String,format:String,presentation:String,promise:Promise) { runtime.exportSession(id,format,QpeResult.react(promise),presentation) }
     @ReactMethod fun saveSessionNote(id:String,note:String,promise:Promise) { rpc("saveSessionNote",promise,Bundle().apply{putString("id",id);putString("note",note)}) }
     @ReactMethod fun deleteHistory(id: String, promise: Promise) { rpc("deleteHistory",promise,Bundle().apply{putString("id",id)}) }
     @ReactMethod fun appIcon(packageName: String, promise: Promise) { runtime.appIcon(packageName, QpeResult.react(promise)) }
@@ -263,7 +265,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             }catch(e:Exception){folderRequest=null;promise.reject("FOLDER",e)}
         }
     }
-    fun saveReportToDevice(id:String,format:String,promise:QpeResult){
+    fun saveReportToDevice(id:String,format:String,promise:QpeResult,presentation:String?=null){
         try{worker.execute{
             try{
                 val item=JSONObject(QpeMonitorRpc.client(context,"historyDetail",Bundle().apply{putString("id",id)}) as String)
@@ -271,7 +273,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 exportWorker.execute{
                     var temp:java.io.File?=null
                     try{
-                        val generated=ReportExport.write(context,item,format)
+                        val generated=ReportExport.write(context,item,format,presentation)
                         temp=generated
                         promise.resolve(LocalReports.save(context,tree,generated,item,format))
                     }catch(e:Exception){promise.reject("SAVE_REPORT",e)}
@@ -672,13 +674,13 @@ internal class QToolsRuntime private constructor(private val context: android.co
 
     fun historyDetail(id: String, promise: QpeResult) = submitCheckpoint(promise) { historyStore.detail(id) }
 
-    fun exportSession(id:String,format:String,promise:QpeResult){
+    fun exportSession(id:String,format:String,promise:QpeResult,presentation:String?=null){
         try { worker.execute {
             try {
                 val item=JSONObject(QpeMonitorRpc.client(context,"historyDetail",Bundle().apply{putString("id",id)}) as String)
                 exportWorker.execute {
                     try {
-                        val file=ReportExport.write(context,item,format)
+                        val file=ReportExport.write(context,item,format,presentation)
                         main.post {
                             try {
                                 val activity=currentActivity?:error("Open QTools to share the report")
