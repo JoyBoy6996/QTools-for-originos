@@ -85,8 +85,12 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
         if(expected==original)return
         guard()
         check(retiredRead(key)==expected){"External change preserved"}
-        if(original==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)
-        else command("/system/bin/settings","--user","0","put",key.table,key.row,original)
+        // Some vendor settings reject settings put but accept a provider INSERT.
+        // Never retry if the first attempt changed the row unexpectedly.
+        runCatching{
+            if(original==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)
+            else command("/system/bin/settings","--user","0","put",key.table,key.row,original)
+        }
         val current=retiredRead(key)
         if(current!=original){
             check(current==expected){"External change preserved"}
@@ -99,9 +103,10 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
     }
     private fun nullable(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
     fun exchange(raw:String):String {
-        require(raw.length<=16000)
+        require(raw.length<=52000)
         guard()
         val j=JSONObject(raw)
+        require(raw.length<=16000||j.getString("action")=="retiredRestore")
         return when(j.getString("action")){
             "snapshot"->{
                 require(j.length()==1)

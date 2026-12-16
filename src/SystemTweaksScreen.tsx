@@ -138,7 +138,7 @@ export function SystemTweaksPage(){
    {enhanced?.backup&&enhancedOn&&!enhanced.sameBackend?<Copy muted style={{fontSize:12}}>Reconnect the original provider and firmware to turn off this request.</Copy>:null}
    {enhanced?.game?<Copy muted style={{fontSize:12}}>Close games before changing Enhanced Touch.</Copy>:null}
    {enhancedOn&&!enhanced?.backup?<Copy muted style={{fontSize:12}}>External high-rate mode is active; QTools will not reset it.</Copy>:null}
-   {enhanced?.reason?<Copy muted style={{fontSize:12}}>{enhanced.reason}</Copy>:null}
+   {enhanced?.reason?<Copy muted style={{fontSize:12}}>{enhanced.reason}</Copy>:enhanced&&!enhanced.supported?<Copy muted style={{fontSize:12}}>High-rate mode is not supported on this firmware.</Copy>:enhanced&&enhanced.status!=='0'&&enhanced.status!=='1'?<Copy muted style={{fontSize:12}}>High-rate service state is unknown. Refresh before retrying.</Copy>:null}
   </Surface>
   <Section>System customization</Section>
   <Surface>
