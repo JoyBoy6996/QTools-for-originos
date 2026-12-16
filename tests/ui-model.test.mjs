@@ -87,7 +87,8 @@ for(const mode of modes)for(const accent of accents)for(const systemLight of [fa
 console.log('PASS: Tools responsive grid, odd/empty rows, search and semantic badge contrast');
 
 import {featureIds,hiddenSlots,timeoutMs,validScale,durationText,toggleState,verifiedProviderUid} from '../src/TweaksModel.ts';
-assert.equal(featureIds.length,8);
+assert.deepEqual(featureIds,['boost','clock','icons','rotation','animation','brightness','timeout']);
+assert.ok(!featureIds.includes('touch'));
 assert.deepEqual([...hiddenSlots('future,wifi,wifi')],['future','wifi']);
 assert.equal(timeoutMs('10','0'),600000);
 assert.equal(timeoutMs('1','60'),null);
