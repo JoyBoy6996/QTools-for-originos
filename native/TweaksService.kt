@@ -45,6 +45,33 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
         }
         return raw
     }
+    private fun enhancedCompatible():Boolean{
+        if(!TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)||Build.FINGERPRINT!=EnhancedTouchPolicy.FINGERPRINT)return false
+        return command("/system/bin/service","list").lineSequence().any{
+            it.trim().matches(Regex("""\d+\s+bbk_touch_screen_service:\s*\[vivo\.app\.touchscreen\.ITouchScreen\]"""))
+        }
+    }
+    private val enhancedIO=object:EnhancedTouchControl.IO{
+        override fun status()=command("/system/bin/getprop","persist.vivo.game.high.rate.status").trim()
+        override fun game()=command("/system/bin/settings","--user","0","get","secure","current_game_package").trim().let{if(it=="null")"" else it}
+        override fun capability():Int{
+            check(enhancedCompatible()){"High-rate mapping not validated for this firmware"}
+            return EnhancedTouchPolicy.capability(command("/system/bin/service","call",EnhancedTouchPolicy.SERVICE,EnhancedTouchPolicy.CAPABILITY.toString()))
+        }
+        override fun mode(value:Int){
+            require(value in 0..2);guard()
+            check(enhancedCompatible()){"High-rate mapping not validated for this firmware"}
+            EnhancedTouchPolicy.checkSetter(command("/system/bin/service","call",EnhancedTouchPolicy.SERVICE,EnhancedTouchPolicy.SET_MODE.toString(),"i32",value.toString()))
+        }
+    }
+    private fun enhancedStatus():JSONObject{
+        val cap=runCatching{enhancedIO.capability()}
+        val status=runCatching{enhancedIO.status()}.getOrDefault("")
+        val game=runCatching{enhancedIO.game()}
+        return JSONObject().put("capability",cap.getOrNull()?:JSONObject.NULL).put("status",status)
+            .put("game",game.getOrNull()?:JSONObject.NULL)
+            .put("reason",cap.exceptionOrNull()?.message?:game.exceptionOrNull()?.message?:JSONObject.NULL)
+    }
     private fun nullable(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
     fun exchange(raw:String):String {
         require(raw.length<=16000)
@@ -57,6 +84,8 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
                 for(table in listOf("system","secure","global"))for((key,value) in list(table))values.put(key.name,value?:JSONObject.NULL)
                 JSONObject().put("values",values).put("uid",Process.myUid()).toString()
             }
+            "enhancedStatus"->{require(j.length()==1);enhancedStatus().toString()}
+            "enhancedSet"->{require(j.length()==2);EnhancedTouchControl.set(enhancedIO,j.getBoolean("enabled"));enhancedStatus().toString()}
             "read"->{
                 require(j.length()==2)
                 val key=TweaksPolicy.Key.valueOf(j.getString("key"))

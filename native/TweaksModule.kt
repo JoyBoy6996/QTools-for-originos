@@ -1,6 +1,7 @@
 package com.qtools.originos
 
 import android.os.Build
+import android.content.Context
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -13,6 +14,10 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     override fun getName()="QToolsTweaks"
     private val worker=Executors.newSingleThreadExecutor()
     private val access=ToolsAccess(react,TweaksService::class.java,"system_tweaks"){ITweaksService.Stub.asInterface(it)}
+    // Reuse the old preference file so an active request remains recoverable after upgrade.
+    private val ratePrefs=react.getSharedPreferences("touch_engine_rate_v1",Context.MODE_PRIVATE)
+    private fun rateOwner()=ratePrefs.getString("backend",null)
+    private fun clearRate(){check(ratePrefs.edit().clear().commit()){"Could not clear sampling recovery record"}}
     private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open System Tweaks in the foreground"}}
     private fun submit(p:Promise,work:(Backend)->String){
         try{worker.execute{
@@ -47,7 +52,10 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     private class Backend(val daemon:Boolean,private val send:(String)->String):TweaksTransaction.Settings{
         private fun request(j:JSONObject)=JSONObject(send(j.toString()))
         private fun value(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
+        val name get()=if(daemon)"Domain" else "Shizuku"
         fun snapshot()=request(JSONObject().put("action","snapshot"))
+        fun enhancedStatus()=request(JSONObject().put("action","enhancedStatus"))
+        fun enhancedSet(enabled:Boolean)=request(JSONObject().put("action","enhancedSet").put("enabled",enabled))
         override fun read(key:TweaksPolicy.Key)=value(request(JSONObject().put("action","read").put("key",key.name)),"value")
         override fun writeChecked(key:TweaksPolicy.Key,expected:String?,desired:String?){
             val result=request(JSONObject().put("action","write").put("key",key.name).put("expected",expected?:JSONObject.NULL).put("desired",desired?:JSONObject.NULL))
@@ -55,6 +63,34 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         }
     }
     private fun journal(feature:String)=TweaksJournal(react,feature)
+    private fun enhancedState(backend:Backend):JSONObject{
+        val row=try{backend.enhancedStatus()}catch(e:Exception){JSONObject().put("status","").put("capability",JSONObject.NULL).put("game",JSONObject.NULL).put("reason",e.message?:"Enhanced Touch unavailable")}
+        if(rateOwner()==backend.name&&row.optString("status")=="0")clearRate()
+        val marker=rateOwner()
+        val same=marker==backend.name&&ratePrefs.getString("fingerprint",null)==Build.FINGERPRINT
+        val supported=EnhancedTouchPolicy.supported(row.optInt("capability",-1))
+        val status=row.optString("status")
+        val noGame=row.has("game")&&!row.isNull("game")&&row.getString("game").isEmpty()
+        return row.put("supported",supported).put("backup",marker!=null)
+            .put("canEnable",supported&&noGame&&status=="0"&&marker==null)
+            .put("canDisable",supported&&noGame&&status=="1"&&same)
+            .put("backend",marker?:JSONObject.NULL).put("sameBackend",same)
+    }
+    private fun setEnhanced(backend:Backend,enabled:Boolean){
+        foreground()
+        val state=enhancedState(backend)
+        if(enabled){
+            check(state.getBoolean("canEnable")){"Enhanced Touch unavailable or external state active"}
+            check(ratePrefs.edit().putString("backend",backend.name).putString("fingerprint",Build.FINGERPRINT).commit()){"Could not save sampling recovery record"}
+        }else{
+            if(rateOwner()==null&&state.optString("status")=="0")return
+            check(state.getBoolean("canDisable")){"Reconnect the original provider and close games before turning Enhanced Touch off"}
+        }
+        foreground()
+        val result=backend.enhancedSet(enabled)
+        check(result.optString("status")==if(enabled)"1" else "0"){"High-rate readback mismatch; recovery record retained"}
+        if(!enabled)clearRate()
+    }
     private fun decorate(backend:Backend):String{
         val result=backend.snapshot()
         val values=result.getJSONObject("values");val features=JSONObject()
@@ -84,9 +120,12 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
                 legacy.put("external",record.entries.any{actual!=it.original&&actual!=it.requested&&(!record.pending||actual!=it.previous)})
             }
         }catch(e:Exception){legacy.put("backup",true).put("journalError",e.message?:"Legacy backup unreadable")}
-        return result.put("daemon",backend.daemon).put("features",features).put("legacyTouch",legacy).toString()
+        val enhanced=enhancedState(backend)
+        features.put("enhancedTouch",JSONObject().put("supported",enhanced.getBoolean("supported")).put("backup",enhanced.getBoolean("backup")))
+        return result.put("daemon",backend.daemon).put("features",features).put("legacyTouch",legacy).put("enhancedTouch",enhanced).toString()
     }
     @ReactMethod fun status(p:Promise)=submit(p){decorate(it)}
+    @ReactMethod fun enhancedTouch(enabled:Boolean,p:Promise)=submit(p){backend->setEnhanced(backend,enabled);decorate(backend)}
     @ReactMethod fun apply(raw:String,p:Promise)=submit(p){backend->
         require(raw.length<=4096)
         val j=JSONObject(raw);val feature=j.getString("feature");val keys=TweaksPolicy.keys(feature)
@@ -121,6 +160,7 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         foreground()
         val requested=if(feature=="all")TweaksPolicy.features.keys.toList()+TweaksPolicy.LEGACY_TOUCH else listOf(feature)
         var complete=true
+        if(feature=="all"&&rateOwner()!=null&&!runCatching{setEnhanced(backend,false)}.isSuccess)complete=false
         for(id in requested){
             if(!runCatching{TweaksTransaction.restore(backend,journal(id))}.getOrDefault(false))complete=false
         }

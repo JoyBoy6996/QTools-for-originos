@@ -6,10 +6,10 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {Chip,ToolConnection,ToolInput,errorText,useToolVisible} from './ToolCommon';
 import {RangeSlider} from './RangeSlider';
-import {animationKeys,animationNames,durationText,featureIds,hiddenSlots,iconSlots,timeoutMs,toggleState,validScale,verifiedProviderUid,type Feature,type ToggleFeature,type TweaksState} from './TweaksModel';
+import {animationKeys,animationNames,durationText,featureIds,hiddenSlots,iconSlots,timeoutMs,toggleState,validScale,verifiedProviderUid,type SettingFeature,type ToggleFeature,type TweaksState} from './TweaksModel';
 
 const native=NativeModules.QToolsTweaks;
-type Request={feature:Feature;enabled?:boolean;values?:string[];ms?:string;slot?:string;hide?:boolean};
+type Request={feature:SettingFeature;enabled?:boolean;values?:string[];ms?:string;slot?:string;hide?:boolean};
 const vendorToggles:ToggleFeature[]=['boost','brightness'];
 const descriptions:Record<ToggleFeature,[string,string,string]>={
  boost:['BOOST+','Request the OriginOS performance profile','flame'],
@@ -72,12 +72,12 @@ export function SystemTweaksPage(){
  },[q.refreshProviderStatus,read]));
  useEffect(()=>{setState(null);setNotice('');if(authorized&&live.current)void read();},[selected,authorized,read]);
  const available=authorized&&!!state&&state.daemon===(selected==='daemon')&&!busy;
- function allowed(id:Feature){const f=state?.features[id];return available&&!!f?.supported&&!f.pending&&!f.external&&!f.journalError;}
+ function allowed(id:SettingFeature){const f=state?.features[id];return available&&!!f?.supported&&!f.pending&&!f.external&&!f.journalError;}
  function request(data:Request){
   const name=data.feature==='icons'?'Status Bar Icons':data.feature==='animation'?'Animation Speed':data.feature==='timeout'?'Screen Timeout':descriptions[data.feature][0];
   void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.',false,name);
  }
- function restore(id:Feature|'all'|'touch'){
+ function restore(id:SettingFeature|'all'|'touch'){
   showDialog('Restore original settings?','Only settings changed by System Tweaks will be restored. External changes will not be overwritten.',[
    {text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void execute(()=>native.restore(id),'Original settings restored.')}
   ]);
@@ -90,13 +90,13 @@ export function SystemTweaksPage(){
    showDialog('Enable '+descriptions[id][0]+'?',messages[id],[{text:'Cancel',style:'cancel'},{text:'Enable',onPress:()=>request({feature:id,enabled:true})}]);
   }else request({feature:id,enabled:on});
  }
- function issue(id:Feature){
+ function issue(id:SettingFeature){
   const f=state?.features[id];
   if(!f)return null;
   const message=f.journalError??(f.pending?'Recovery required. Restore original settings before editing.':f.external?'Settings changed externally. Restore only if ownership can be confirmed.':!f.supported?(f.reason??'Setting unavailable or incompatible on this firmware.'):null);
   return message?<Copy muted style={{fontSize:12,lineHeight:17}}>{message}</Copy>:null;
  }
- function restoreRow(id:Feature){
+ function restoreRow(id:SettingFeature){
   return state?.features[id]?.backup?<Action title="Restore original" disabled={!available||!!state.features[id].journalError} onPress={()=>restore(id)}/>:null;
  }
  function toggleRow(id:ToggleFeature){
@@ -107,6 +107,14 @@ export function SystemTweaksPage(){
     tail={<ThemedSwitch accessibilityLabel={title} value={status==='on'} disabled={!allowed(id)||externalOn} onValueChange={on=>toggle(id,on)}/>}/>
    {issue(id)}{restoreRow(id)}
   </View>;
+ }
+ const enhanced=state?.enhancedTouch;
+ const enhancedOn=enhanced?.status==='1';
+ function toggleEnhanced(on:boolean){
+  if(!available||!(on?enhanced?.canEnable:enhanced?.canDisable))return;
+  const change=()=>void execute(()=>native.enhancedTouch(on),'High-rate service status verified.',false,'Enhanced Touch');
+  if(on)showDialog('Enable Enhanced Touch?','Requests the supported high-rate mode with no time limit. Higher power use is possible. OriginOS may override the request. Turn it off when finished.',[{text:'Cancel',style:'cancel'},{text:'Enable',onPress:change}]);
+  else change();
  }
  const hidden=hiddenSlots(state?.values.ICONS);
  const timeout=timeoutMs(minutes,seconds);
@@ -125,7 +133,13 @@ export function SystemTweaksPage(){
   </Surface>:null}
   {notice?<Copy muted style={{fontSize:13}}>{notice}</Copy>:null}
   <Section>Gaming &amp; performance</Section>
-  <Surface>{toggleRow('boost')}</Surface>
+  <Surface>{toggleRow('boost')}<Divider/>
+   <Row title="Enhanced Touch" subtitle="High-rate touch mode · Manual ON/OFF" icon="sliders" tail={<ThemedSwitch accessibilityLabel="Enhanced Touch" value={enhancedOn} disabled={!available||!(enhancedOn?enhanced?.canDisable:enhanced?.canEnable)} onValueChange={toggleEnhanced}/>}/>
+   {enhanced?.backup&&enhancedOn&&!enhanced.sameBackend?<Copy muted style={{fontSize:12}}>Reconnect the original provider and firmware to turn off this request.</Copy>:null}
+   {enhanced?.game?<Copy muted style={{fontSize:12}}>Close games before changing Enhanced Touch.</Copy>:null}
+   {enhancedOn&&!enhanced?.backup?<Copy muted style={{fontSize:12}}>External high-rate mode is active; QTools will not reset it.</Copy>:null}
+   {enhanced?.reason?<Copy muted style={{fontSize:12}}>{enhanced.reason}</Copy>:null}
+  </Surface>
   <Section>System customization</Section>
   <Surface>
    {toggleRow('clock')}<Divider/>

@@ -1,7 +1,8 @@
-export const featureIds=['boost','clock','icons','rotation','animation','brightness','timeout'] as const;
+export const featureIds=['boost','enhancedTouch','clock','icons','rotation','animation','brightness','timeout'] as const;
 export type Feature=typeof featureIds[number];
+export type SettingFeature=Exclude<Feature,'enhancedTouch'>;
 export type FeatureState={supported:boolean;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string;reason?:string};
-export type TweaksState={uid:number;daemon:boolean;values:Record<string,string|null>;features:Record<Feature,FeatureState>;legacyTouch?:{backup:boolean;external?:boolean;journalError?:string}};
+export type TweaksState={uid:number;daemon:boolean;values:Record<string,string|null>;features:Record<Feature,FeatureState>;legacyTouch?:{backup:boolean;external?:boolean;journalError?:string};enhancedTouch?:{supported:boolean;backup:boolean;status:string;capability:number|null;game:string|null;reason:string|null;canEnable:boolean;canDisable:boolean;backend:string|null;sameBackend:boolean}};
 export const iconSlots=[['performance_mode','Boost Mode'],['monster_mode','Monster Mode'],['mute','Silent Mode'],['volume','Vibration'],['wifi','Wi-Fi'],['alarm_clock','Alarm'],['vpn','VPN'],['vivo_headset','Wired Headset'],['no_sim','No SIM'],['zen','Do Not Disturb'],['hd','HD / VoLTE']] as const;
 export const animationKeys=['WINDOW','TRANSITION','ANIMATOR'] as const;
 export const animationNames=['Window animation','Transition animation','Animator duration'] as const;
