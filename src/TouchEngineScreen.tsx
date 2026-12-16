@@ -10,7 +10,7 @@ import {ToolAppPicker,type PickApp} from './ToolAppPicker';
 
 type Key='DEFAULT'|'GAMES'|'TUNING';
 type Feature={supported:boolean;reason?:string;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string};
-type State={uid:number;daemon:boolean;vendor:boolean;fingerprint:string;superSupport:boolean;values:Record<Key,string|null>;features:Record<Key,Feature>;games:{pkg:string;label:string;enabled:boolean;custom:boolean}[];capability:number|null;rateStatus:string;rateError:string|null;owned:boolean;remainingMs:number;currentGame:string;last:string;ratePending:boolean;rateBackend:string|null;rateFingerprintMatch:boolean};
+type State={uid:number;daemon:boolean;vendor:boolean;fingerprint:string;superSupport:boolean;values:Record<Key,string|null>;features:Record<Key,Feature>;games:{pkg:string;label:string;enabled:boolean;custom:boolean}[];capability:number|null;rateStatus:string;rateError:string|null;owned:boolean;currentGame:string;last:string;ratePending:boolean;rateBackend:string|null;rateFingerprintMatch:boolean};
 const native=NativeModules.QToolsTouchEngine;
 const Tester=requireNativeComponent<ViewProps&{phase:'baseline'|'optimized';resetToken:number}>('QToolsTouchTester');
 const keys:Key[]=['DEFAULT','GAMES','TUNING'];
@@ -61,13 +61,7 @@ export function TouchEnginePage(){
   const sub=AppState.addEventListener('change',s=>{if(s==='active'){void refreshProvider();if(auth.current)void read();}});
   return()=>{live.current=false;sub.remove();};
  },[refreshProvider,read]));
- useEffect(()=>{setState(null);setPolicy('');setNotice('');if(authorized&&live.current)void read();},[selected,authorized,read]);
- // One refresh at the expected session expiry, not a polling or reapply loop.
- useEffect(()=>{
-  if(!state?.owned||state.remainingMs<=0)return;
-  const t=setTimeout(()=>{void read();},state.remainingMs+1500);
-  return()=>clearTimeout(t);
- },[state,read]);
+ useEffect(()=>{setState(null);setPolicy('');setNotice('');setPicker(false);if(authorized&&live.current)void read();},[selected,authorized,read]);
  const available=authorized&&!!state&&state.daemon===(selected==='daemon')&&!busy;
  const backendName=selected==='daemon'?'Domain':'Shizuku';
  const allowed=(key:Key)=>available&&!!state?.features[key]?.supported&&!state.features[key].pending&&!state.features[key].external&&!state.features[key].journalError;
@@ -110,19 +104,20 @@ export function TouchEnginePage(){
  }
  function restoreRow(key:Key){return state?.features[key]?.backup?<Action title="Restore original" disabled={!available||!!state.features[key].journalError} onPress={()=>restore(key)}/>:null;}
  function start(){
-  showDialog('Start high-rate session?','A supported mode will be requested for 60 seconds. Close games first. Higher power use is possible. This does not guarantee a higher hardware sampling frequency. If the shell process dies, manual recovery may be needed.',[
-   {text:'Cancel',style:'cancel'},{text:'Start',onPress:()=>void execute(()=>native.rate('start'),'High-rate request sent; service state is shown below.')}
+  showDialog('Enable high-rate mode?','The request has no time limit. Close games first. Higher power use is possible. OriginOS may override the mode; turn it off manually when finished. No hardware frequency is guaranteed.',[
+   {text:'Cancel',style:'cancel'},{text:'Enable',onPress:()=>void execute(()=>native.rate('start'),'High-rate request sent; service state is shown below.')}
   ]);
  }
- function recover(){
-  showDialog('Request mode 0?','Use only to recover a Touch Engine session you started. Close all games first. This may override current OEM policy; hardware mode cannot be read back.',[
-   {text:'Cancel',style:'cancel'},{text:'Reset',onPress:()=>void execute(()=>native.rate('recover'),'Recovery reset requested and service status checked.')}
+ function stop(){
+  if(state?.owned){void execute(()=>native.rate('stop'),'Mode 0 requested; service status checked.');return;}
+  showDialog('Turn high-rate mode off?','The original backend no longer owns a live request. Your saved recovery record permits an explicit reset. Close games first; this may override current OEM policy.',[
+   {text:'Cancel',style:'cancel'},{text:'Turn off',onPress:()=>void execute(()=>native.rate('stop'),'Mode 0 requested; service status checked.')}
   ]);
  }
  const rateSupported=state?.capability===1||state?.capability===2;
  const canStart=available&&rateSupported&&state?.rateStatus==='0'&&!state.ratePending&&!state.owned&&!state.currentGame;
- const canStop=available&&!!state?.owned&&!state.currentGame;
- const canRecover=available&&!!state?.ratePending&&!state.owned&&state.rateBackend===backendName&&state.rateFingerprintMatch&&rateSupported&&state.rateStatus==='1'&&!state.currentGame;
+ const canStop=available&&!!state?.ratePending&&state.rateBackend===backendName&&state.rateFingerprintMatch&&rateSupported&&state.rateStatus==='1'&&!state.currentGame;
+ const highRateOn=state?.rateStatus==='1';
  const profile=state?.values.TUNING?.split(',')??[];
  return <PageScroll>
   <ToolConnection uid={authorized?2000:undefined} daemon={selected==='daemon'} checking={busy&&!state} reason={q.providerStatus?.reason} detail={q.providerStatus?.detail||q.providerStatusError} onRefresh={refresh}/>
@@ -149,19 +144,16 @@ export function TouchEnginePage(){
   </Surface>
   <Section>Touch Sampling Rate</Section>
   <Surface>
-   <Row title="High-rate session" subtitle="60-second manual request; hardware frequency unverified" icon="sliders"/>
+   <Row title="High-rate mode" subtitle="Manual ON/OFF · No time limit" icon="sliders" tail={<ThemedSwitch accessibilityLabel="High-rate mode" value={highRateOn} disabled={highRateOn?!canStop:!canStart} onValueChange={on=>on?start():stop()}/>}/>
    <Copy>Reported capability: {state?.capability??'Unavailable'}</Copy>
    <Copy>Service status: {state?.rateStatus==='1'?'High-rate requested':state?.rateStatus==='0'?'Inactive':'Unknown'}</Copy>
-   {state?.owned?<Copy muted>{state.remainingMs>0?'Session active · automatic reset scheduled':'Recovery required · automatic reset incomplete'}</Copy>:null}
-   {state?.ratePending&&state.rateBackend!==backendName?<Copy muted>Return to {state.rateBackend} to recover the previous session.</Copy>:null}
+   {state?.ratePending&&highRateOn?<Copy muted>Manual request recorded. Turn off when finished.</Copy>:null}
+   {state?.ratePending&&state.rateBackend!==backendName?<Copy muted>Return to {state.rateBackend} to turn off the previous request.</Copy>:null}
    {state?.ratePending&&!state.rateFingerprintMatch?<Copy muted>Firmware changed. Manual recovery is required.</Copy>:null}
-   {state?.currentGame?<Copy muted>Close the reported game before starting or resetting a session.</Copy>:null}
+   {state?.currentGame?<Copy muted>Close the reported game before changing high-rate mode.</Copy>:null}
    {state?.rateStatus==='1'&&!state.ratePending&&!state.owned?<Copy muted>Existing OEM or external mode is active; Touch Engine will not reset it.</Copy>:null}
    {state?.rateError?<Copy muted style={{fontSize:12}}>{state.rateError}</Copy>:null}
-   <Action title="Start 60-second high-rate session" primary disabled={!canStart} onPress={start}/>
-   <Action title="Stop session" disabled={!canStop} onPress={()=>void execute(()=>native.rate('stop'),'Reset requested and service status checked.')}/>
-   {state?.ratePending&&!state.owned?<Action title="Recover previous session" disabled={!canRecover} onPress={recover}/>:null}
-   <Copy muted style={{fontSize:12}}>OEM policies can override a request. No boot reapply or background command loop.</Copy>
+   <Copy muted style={{fontSize:12}}>The request has no timer and does not require a background loop. OriginOS may override it. Nothing is reapplied at boot.</Copy>
   </Surface>
   <Section>Touch Tuning</Section>
   <Surface>
@@ -194,7 +186,7 @@ export function TouchEnginePage(){
     {policy?<Copy muted style={{fontSize:11}}>{policy}</Copy>:null}
    </View>:null}
    <Action title="Restore all Touch Engine settings" icon="reset" disabled={!available||!keys.some(k=>state?.features[k]?.backup)} onPress={()=>restore('all')}/>
-   <Copy muted style={{fontSize:12}}>Settings backups survive app restarts. A forced process kill can prevent session cleanup. Reconnect the original provider, inspect status and use recovery if needed.</Copy>
+   <Copy muted style={{fontSize:12}}>Backups and the sampling recovery record survive app restarts. If the backend disconnects, reconnect the original provider, refresh and turn high-rate mode off when needed.</Copy>
   </Surface>
  </PageScroll>;
 }

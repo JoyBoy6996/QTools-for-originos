@@ -137,22 +137,20 @@ class TouchEngineTest{
         }
     }
     private class Fixture{
-        val io=RateIO();var clock=1000L;var callback:(()->Unit)?=null
-        val session=TouchEngineRateSession(io,{clock}){delay,action->
-            assertEquals(60000L,delay);callback=action
-            val cancel:()->Unit={callback=null};cancel
-        }
-        fun expire(){clock+=60000;callback?.invoke()}
+        val io=RateIO()
+        val session=TouchEngineRateSession(io)
     }
-    @Test fun rateActivationExpiryAndExplicitStop(){
+    @Test fun manualRateSurvivesProviderCloseAndCanBeReset(){
         val f=Fixture();f.session.start()
-        assertTrue(f.session.owns);assertEquals(60000L,f.session.remainingMs)
-        assertEquals(listOf(1),f.io.requests)
+        assertTrue(f.session.owns);assertEquals(listOf(1),f.io.requests)
         reject{f.session.start()}
-        f.expire()
-        assertEquals(listOf(1,0),f.io.requests);assertFalse(f.session.owns);assertEquals("0",f.io.state);assertNull(f.callback)
-        f.io.cap=2;f.session.start();f.session.stop()
-        assertEquals(listOf(1,0,2,0),f.io.requests);assertFalse(f.session.owns)
+        f.session.close()
+        assertFalse(f.session.owns);assertEquals("1",f.io.state);assertEquals(listOf(1),f.io.requests)
+        val next=TouchEngineRateSession(f.io)
+        next.recover()
+        assertEquals(listOf(1,0),f.io.requests);assertEquals("0",f.io.state)
+        f.io.cap=2;next.start();next.stop()
+        assertEquals(listOf(1,0,2,0),f.io.requests);assertFalse(next.owns)
     }
     @Test fun failedActivationAndExternalState(){
         val f=Fixture()
@@ -160,12 +158,12 @@ class TouchEngineTest{
         f.io.state="0";f.io.cap=3;reject{f.session.start()};assertTrue(f.io.requests.isEmpty())
         f.io.cap=1;f.io.rejectAfter=true;reject{f.session.start()}
         assertEquals(listOf(1,0),f.io.requests);assertFalse(f.session.owns)
-        f.session.start();f.io.state="0";f.session.observe("0");f.expire()
+        f.session.start();f.io.state="0";f.session.observe("0");f.session.close()
         assertEquals(listOf(1,0,1),f.io.requests);assertFalse(f.session.owns)
     }
-    @Test fun expiryPreservesNewGameAndFailedResetRequiresRecovery(){
-        val f=Fixture();f.session.start();f.io.gameName="com.example.game";f.expire()
-        assertEquals(listOf(1),f.io.requests);assertTrue(f.session.owns);assertEquals(0L,f.session.remainingMs)
+    @Test fun stopPreservesNewGameAndFailedResetRequiresRecovery(){
+        val f=Fixture();f.session.start();f.io.gameName="com.example.game";reject{f.session.stop()}
+        assertEquals(listOf(1),f.io.requests);assertTrue(f.session.owns)
         reject{f.session.recover()};f.io.gameName=""
         f.io.ignoreReset=true;reject{f.session.stop()}
         assertTrue(f.session.owns)

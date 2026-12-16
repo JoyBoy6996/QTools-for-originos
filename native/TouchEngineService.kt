@@ -4,10 +4,7 @@ import android.content.Context
 import android.os.Binder
 import android.os.Build
 import android.os.Process
-import android.os.SystemClock
 import org.json.JSONObject
-import java.util.concurrent.ScheduledThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 
 class TouchEngineService(private val context:Context):ITouchEngineService.Stub(){
     private val backend=lazy{TouchEngineBackend(context.applicationInfo.uid)}
@@ -22,18 +19,13 @@ class TouchEngineService(private val context:Context):ITouchEngineService.Stub()
  * service executable marshals Binder parcels; no hidden Java API or raw RPC. */
 internal class TouchEngineBackend(private val owner:Int):AutoCloseable{
     private val runner=DumpRunner(4000,1_000_000)
-    private val timer=ScheduledThreadPoolExecutor(1){r->Thread(r,"qtools-touch-session").apply{isDaemon=true}}.apply{removeOnCancelPolicy=true}
     private val session=TouchEngineRateSession(object:TouchEngineRateSession.IO{
         override fun guard()=this@TouchEngineBackend.guard()
         override fun status()=rate()
         override fun game()=this@TouchEngineBackend.game()
         override fun capability()=cap()
         override fun mode(value:Int)=setMode(value)
-    },{SystemClock.elapsedRealtime()}){delay,action->
-        val future=timer.schedule({synchronized(this){action()}},delay,TimeUnit.MILLISECONDS)
-        val cancel:()->Unit={future.cancel(false);Unit}
-        cancel
-    }
+    })
     private var closed=false
     private val vendor get()=listOf(Build.BRAND,Build.MANUFACTURER).any{it.equals("vivo",true)||it.equals("iqoo",true)}
     private fun cmd(vararg args:String):String{
@@ -100,7 +92,7 @@ internal class TouchEngineBackend(private val owner:Int):AutoCloseable{
             .put("superSupport",vendor&&property("persist.sys.supportvivosync")=="1")
             .put("values",values).put("rateStatus",status).put("capability",capability.getOrNull()?:JSONObject.NULL)
             .put("rateError",capability.exceptionOrNull()?.message?:JSONObject.NULL)
-            .put("owned",session.owns).put("remainingMs",session.remainingMs)
+            .put("owned",session.owns)
             .put("currentGame",game()).put("last",session.last)
     }
     @Synchronized fun exchange(raw:String):String{
@@ -122,6 +114,6 @@ internal class TouchEngineBackend(private val owner:Int):AutoCloseable{
     @Synchronized override fun close(){
         if(closed)return
         try{session.close()}catch(_:Exception){}
-        finally{closed=true;timer.shutdownNow();runner.close()}
+        finally{closed=true;runner.close()}
     }
 }

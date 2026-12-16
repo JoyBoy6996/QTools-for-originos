@@ -57,9 +57,8 @@ class TouchEngineModule(private val react:ReactApplicationContext):ReactContextB
             }catch(e:Exception){failure=e}
             finally{
                 try{
-                    // Keep a Shizuku session owner bound beyond its 60-second
-                    // reset. Ordinary reads/edits still use the normal idle release.
-                    try{access.idleAfter(if(rateOwner()=="Shizuku")90000L else 12000L)}
+                    // A manual request does not require a retained Shizuku service.
+                    try{access.idleAfter()}
                     finally{if(held)DaemonProvider.endGame()}
                 }catch(e:Exception){if(failure==null)failure=e}
             }
@@ -175,25 +174,23 @@ class TouchEngineModule(private val react:ReactApplicationContext):ReactContextB
     @ReactMethod fun rate(action:String,p:Promise)=submit(p){backend->
         foreground()
         val state=backend.action("status")
-        when(action){
+        val command=when(action){
             "start"->{
                 check(rateOwner()==null&&state.getString("rateStatus")=="0"&&!state.getBoolean("owned")){"Previous or external sampling session must be cleared"}
                 check(TouchEnginePolicy.supported(state.optInt("capability",-1))){"Unsupported sampling capability"}
                 check(state.getString("currentGame").isEmpty()){"Close running games before starting"}
                 foreground();markRate(backend.name)
+                "start"
             }
-            "stop"->{
-                check(state.getBoolean("owned")){"No live session owned by this backend"}
+            "stop","recover"->{
+                check(rateOwner()==backend.name&&ratePrefs.getString("fingerprint",null)==Build.FINGERPRINT){"Use the original provider and firmware to turn high-rate off"}
+                check(state.getString("currentGame").isEmpty()){"Close running games before turning high-rate off"}
                 foreground()
-            }
-            "recover"->{
-                check(rateOwner()==backend.name&&ratePrefs.getString("fingerprint",null)==Build.FINGERPRINT){"Use the original provider and firmware for recovery"}
-                check(state.getString("currentGame").isEmpty()){"Close running games before recovery"}
-                foreground()
+                if(state.getBoolean("owned"))"stop" else "recover"
             }
             else->error("Unknown sampling action")
         }
-        decorate(backend,backend.action(action))
+        decorate(backend,backend.action(command))
     }
     @ReactMethod fun policy(p:Promise)=submit(p){it.action("policy").toString()}
     override fun invalidate(){worker.shutdown();access.close();super.invalidate()}

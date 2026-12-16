@@ -7,7 +7,6 @@ internal object TouchEnginePolicy {
     const val DESCRIPTOR="vivo.app.touchscreen.ITouchScreen"
     const val CAPABILITY=16
     const val SET_MODE=17
-    const val DURATION_MS=60000L
     enum class Key(val table:String,val row:String){
         DEFAULT("secure","vivo_sync_enabled_def"),
         GAMES("secure","vivo_sync_game_switch_status"),
