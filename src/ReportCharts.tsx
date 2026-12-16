@@ -1,6 +1,7 @@
 import React,{useMemo,useState,useRef,useEffect} from 'react';
 import {View,Pressable,StyleSheet,GestureResponderEvent,useWindowDimensions,Modal,ScrollView} from 'react-native';
-import Svg,{Path,Line,Circle,Text as SvgText,Defs,ClipPath,Rect,G} from 'react-native-svg';
+import Svg,{Path,Line,Circle,Defs,ClipPath,Rect,G} from 'react-native-svg';
+import {FontSvgText as SvgText} from './Fonts';
 import {Copy,Surface,useUI,Glyph,Action,Row,ModalFrame} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
 import {chartTimeLabel,compactPlotHeight,plotMargins} from './ReportPresentation';

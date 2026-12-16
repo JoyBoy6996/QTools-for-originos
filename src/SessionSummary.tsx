@@ -1,6 +1,7 @@
 import React,{useMemo} from 'react';
 import {View,useWindowDimensions} from 'react-native';
-import Svg,{Circle,Text as SvgText} from 'react-native-svg';
+import Svg,{Circle} from 'react-native-svg';
+import {FontSvgText as SvgText} from './Fonts';
 import {Copy,Surface,useUI} from './Design';
 import {GameIcon} from './GameIcon';
 import {ReportSession,sessionSummary,SummaryCircle as CircleMetric,summaryStatusColor} from './ReportModel';

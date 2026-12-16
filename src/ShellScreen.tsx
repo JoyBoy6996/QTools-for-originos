@@ -1,5 +1,6 @@
 import React,{useState,useRef,useCallback,useEffect} from 'react';
-import {AppState,FlatList,View,Text,TextInput,Pressable,Modal,ScrollView,Keyboard} from 'react-native';
+import {AppState,FlatList,View,Pressable,Modal,ScrollView,Keyboard} from 'react-native';
+import {Text,TextInput} from './Fonts';
 import {useFocusEffect} from '@react-navigation/native';
 import {visiblePolling} from './VisiblePolling';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';

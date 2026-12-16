@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {useUI} from './Design';
-import {Image, NativeModules, Text, View, StyleSheet} from 'react-native';
+import {Image,NativeModules,View,StyleSheet} from 'react-native';
+import {Text} from './Fonts';
 
 const cache=new Map<string,string>();
 const pending=new Map<string,Promise<string>>();

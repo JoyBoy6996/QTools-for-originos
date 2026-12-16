@@ -1,5 +1,6 @@
 import React,{useState,useRef,useCallback,useEffect,useMemo} from 'react';
-import {AppState,DeviceEventEmitter,FlatList,View,Pressable,Share,Text,ScrollView} from 'react-native';
+import {AppState,DeviceEventEmitter,FlatList,View,Pressable,Share,ScrollView} from 'react-native';
+import {Text} from './Fonts';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';

@@ -1,7 +1,8 @@
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,Pressable,View,useWindowDimensions} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import Svg,{Rect,Text as SvgText} from 'react-native-svg';
+import Svg,{Rect} from 'react-native-svg';
+import {FontSvgText as SvgText} from './Fonts';
 import {Action,Copy,Divider,ErrorText,Glyph,Loading,Row,Section,Surface,useUI,ScreenContext} from './Design';
 import {useQ} from './Controller';
 import {PageScroll} from './HistoryScreen';

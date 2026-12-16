@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,Image,NativeModules,TextInput,View} from 'react-native';
+import {AppState,Image,NativeModules,View} from 'react-native';
+import {TextInput} from './Fonts';
 import {useFocusEffect,useNavigation} from '@react-navigation/native';
 import {visiblePolling} from './VisiblePolling';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';

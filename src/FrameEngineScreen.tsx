@@ -1,5 +1,6 @@
 import React,{useCallback,useRef,useState} from 'react';
-import {AppState,NativeModules,Pressable,View,Text,TextInput,ToastAndroid} from 'react-native';
+import {AppState,NativeModules,Pressable,View,ToastAndroid} from 'react-native';
+import {Text,TextInput} from './Fonts';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,Glyph,useUI} from './Design';

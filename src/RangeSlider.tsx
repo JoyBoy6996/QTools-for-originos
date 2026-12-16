@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {View, Text, StyleSheet, GestureResponderEvent} from 'react-native';
+import {View,StyleSheet,GestureResponderEvent} from 'react-native';
+import {Text} from './Fonts';
 import {useUI} from './Design';
 import {sliderPercent} from './HardwareModel';
 

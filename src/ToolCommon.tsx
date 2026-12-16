@@ -1,5 +1,6 @@
 import React,{useCallback} from 'react';
-import {NativeModules,Pressable,TextInput,View} from 'react-native';
+import {NativeModules,Pressable,View} from 'react-native';
+import {TextInput} from './Fonts';
 import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Glyph,Surface,useUI} from './Design';
 import {useQ} from './Controller';
