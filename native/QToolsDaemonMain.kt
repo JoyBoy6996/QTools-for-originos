@@ -190,14 +190,26 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         service.snapshotBatch(Array(groups.length()){groups.getString(it)})
                     }
                 }
-            }else if(op=="ram.processes"){
+            }else if(op in setOf("ram.processes","ram.scan","ram.clean")){
+                val args=request.getJSONObject("args")
                 synchronized(lock){
-                    validate();require(request.getJSONObject("args").length()==0)
-                    check(!monitoring){"Stop FPS monitoring before sampling processes"}
-                    check(ramReadBusy.compareAndSet(false,true)){"RAM process scan already in progress"}
+                    validate()
+                    require(args.length()==if(op=="ram.processes")0 else 1)
+                    check(!monitoring){"Stop FPS monitoring before RAM operations"}
+                    check(ramReadBusy.compareAndSet(false,true)){"RAM operation already in progress"}
                     try{renewExpiry()}catch(e:Exception){ramReadBusy.set(false);throw e}
                 }
-                try{RamEngine.processes()}finally{ramReadBusy.set(false)}
+                try{
+                    if(op=="ram.processes")RamEngine.processes()
+                    else{
+                        val packages=PackageService.forDaemon(packageContext.get())
+                        try{
+                            check(!stopping&&!s.isClosed){"Domain stopping"}
+                            if(op=="ram.scan")RamCleanerEngine.scan(packages,args.getString("raw"))
+                            else RamCleanerEngine.clean(packages,args.getString("raw"))
+                        }finally{packages.closeForDaemon()}
+                    }
+                }finally{ramReadBusy.set(false)}
             }else if(op=="cpu.apps"){
                 synchronized(lock){validate();renewExpiry()}
                 require(request.getJSONObject("args").length()==0)
@@ -268,7 +280,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks"))).toString()
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
-        "stop"->{check(!monitoring){"Stop FPS monitoring first"};stopping=true;"Stopped"}
+        "stop"->{check(!monitoring){"Stop FPS monitoring first"};check(!ramReadBusy.get()){"RAM operation in progress"};stopping=true;"Stopped"}
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
         "fps.auto"->{
             val arr=a.getJSONArray("packages");require(arr.length() in 1..500)

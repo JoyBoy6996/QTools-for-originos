@@ -17,5 +17,12 @@ class RamMonitorService(private val context:Context):IRamMonitorService.Stub(){
         return value
     }
     override fun boost():String{authorized();return RamEngine.boost()}
+    private fun withPackages(work:(PackageService)->String):String{
+        authorized()
+        val packages=PackageService(context)
+        return try{work(packages)}finally{packages.closeForDaemon()}
+    }
+    override fun scan(raw:String)=withPackages{RamCleanerEngine.scan(it,raw)}
+    override fun clean(raw:String)=withPackages{RamCleanerEngine.clean(it,raw)}
     override fun destroy(){kotlin.system.exitProcess(0)}
 }
