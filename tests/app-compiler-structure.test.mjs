@@ -9,6 +9,7 @@ assert.ok(module.includes('DaemonProvider.beginGame()')&&module.includes('Daemon
 assert.ok(module.includes('putString("pending",journal.toString()).commit()')&&module.includes('check(pending()==null)')&&module.includes('oldBoot!=newBoot'));
 assert.ok(engine.includes('worker.execute{execute(j)}')&&engine.includes('run("/system/bin/pm","art","cancel",id)')&&engine.includes('else->"unknown"'));
 assert.ok(policy.includes('"--primary-dex","-v",pkg')&&!policy.includes('"--include-dependencies"')&&!policy.includes('"-f"'));
-assert.ok(screen.includes("useToolVisible('AppCompiler')")&&screen.includes('Recover pending job')&&screen.includes("['All','Games','Updated']"));
+assert.ok(screen.includes("useToolVisible('AppCompiler')")&&screen.includes('Unfinished compilation')&&screen.includes('ToolAppPicker')&&screen.includes('flexDirection:\'row\',gap:6')&&screen.includes('title="Apply"'));
+assert.ok(module.includes('fun start(pkg:String,mode:String')&&!module.includes('packages.withIndex()')&&!module.includes('private fun history()')&&!screen.includes('Batch compilation'));
 assert.ok(read('native/QToolsPackage.kt').includes('AppCompilerModule(context)')&&read('src/App.tsx').includes('<Stack.Screen name="AppCompiler"'));
 console.log('PASS: App Compiler route, typed Domain-first transport, fixed ART commands, queue journal, cancellation and recovery');

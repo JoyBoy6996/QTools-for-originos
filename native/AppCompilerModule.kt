@@ -37,15 +37,12 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
     }
     private fun boot()=Settings.Global.getInt(react.contentResolver,"boot_count",-1)
     private fun pending():JSONObject?=prefs.getString("pending",null)?.let{JSONObject(it)}
-    private fun history()=JSONArray(prefs.getString("history","[]")!!)
+    @Volatile private var latest:JSONObject?=null
     private fun record(journal:JSONObject,result:JSONObject){
         val record=JSONObject(result.toString()).put("pkg",journal.getString("pkg")).put("mode",journal.getString("mode"))
-            .put("version",journal.getString("version")).put("updated",journal.getLong("updated")).put("provider",journal.getString("provider"))
-            .put("at",System.currentTimeMillis())
-        val old=history();val next=JSONArray().put(record)
-        for(i in 0 until minOf(99,old.length()))next.put(old.getJSONObject(i))
-        val edit=prefs.edit().putString("history",next.toString()).remove("pending")
-        check(edit.commit()){"Could not save compiler outcome"}
+        val edit=prefs.edit().remove("history").remove("pending")
+        check(edit.commit()){"Could not clear compiler journal"}
+        latest=record
     }
     private fun terminal(s:String)=s in setOf("performed","skipped","failed","cancelled","reset")
     private fun app(pkg:String):JSONObject{
@@ -92,6 +89,7 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
         try{worker.execute{
             try{
                 @Suppress("DEPRECATION")
+                if(prefs.contains("history"))prefs.edit().remove("history").apply()
                 val rows=react.packageManager.getInstalledApplications(0)
                     .filter{it.enabled&&it.uid in 10000..19999&&(it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0&&it.packageName!=react.packageName}
                     .mapNotNull{runCatching{app(it.packageName)}.getOrNull()}.sortedBy{it.getString("label").lowercase()}
@@ -102,7 +100,7 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
     @ReactMethod fun state(p:Promise){
         try{p.resolve(JSONObject().put("busy",busy.get()).put("current",current).put("note",note)
             .put("completed",completed).put("total",total).put("pending",pending()?:JSONObject.NULL)
-            .put("history",history()).toString())}catch(e:Exception){p.reject("COMPILER",e)}
+            .put("result",latest?:JSONObject.NULL).toString())}catch(e:Exception){p.reject("COMPILER",e)}
     }
     @ReactMethod fun capabilities(p:Promise)=launch(p){rpc(selected(),"capabilities").put("provider",selected()).toString()}
     @ReactMethod fun inspect(pkg:String,p:Promise)=launch(p){app(pkg);rpc(selected(),"inspect",JSONObject().put("pkg",pkg)).toString()}
@@ -125,39 +123,35 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
         }
         return result
     }
-    @ReactMethod fun start(raw:String,mode:String,consent:Boolean,p:Promise)=launch(p,true){
+    @ReactMethod fun start(pkg:String,mode:String,consent:Boolean,p:Promise)=launch(p,true){
         check(consent){"Explicit consent required"}
         check(pending()==null){"Review the unfinished ART job first"}
         require(mode in CompilerPolicy.modes)
-        val input=JSONArray(raw);require(input.length() in 1..50&&(mode!="reset"||input.length()==1))
-        val packages=(0 until input.length()).map{input.getString(it)}.distinct()
-        val reviewed=packages.map{app(it)}
-        completed=0;total=packages.size;note=""
+        val reviewed=app(pkg)
+        completed=0;total=1;note="";latest=null
         val provider=selected()
         val caps=rpc(provider,"capabilities")
         check(caps.optBoolean("supported")){"ART command set unsupported"}
         check(caps.isNull("safety")){caps.optString("safety","Compilation safety check failed")}
-        for((index,pkg) in packages.withIndex()){
-            if(cancelled.get()||!foreground())break
-            guard()
-            val metadata=app(pkg)
-            check(metadata.getString("version")==reviewed[index].getString("version")&&metadata.getLong("updated")==reviewed[index].getLong("updated")){"Application updated during review"}
-            val id=UUID.randomUUID().toString()
-            val journal=metadata.put("id",id).put("mode",mode).put("provider",provider).put("boot",boot())
-            check(prefs.edit().putString("pending",journal.toString()).commit()){"Could not save ART job journal"}
-            current=pkg;note="Starting ART job"
+        if(cancelled.get()||!foreground())return@launch JSONObject().put("state","cancelled").toString()
+        guard()
+        val metadata=app(pkg)
+        check(metadata.getString("version")==reviewed.getString("version")&&metadata.getLong("updated")==reviewed.getLong("updated")){"Application updated during review"}
+        val id=UUID.randomUUID().toString()
+        val journal=metadata.put("id",id).put("mode",mode).put("provider",provider).put("boot",boot())
+        check(prefs.edit().remove("history").putString("pending",journal.toString()).commit()){"Could not save ART job journal"}
+        current=pkg;note="Starting ART job"
+        try{
             val result=try{
                 await(journal,rpc(provider,"start",JSONObject().put("id",id).put("pkg",pkg).put("mode",mode)))
             }catch(e:Exception){
                 runCatching{rpc(provider,"cancel",JSONObject().put("id",id))}
                 throw e
             }
-            if(!terminal(result.optString("state"))){note="Outcome unknown; review pending job";break}
-            record(journal,result);completed++
-            if(result.optString("state") in setOf("cancelled","failed"))break
-        }
-        current=""
-        JSONObject().put("completed",completed).put("total",total).put("pending",pending()?:JSONObject.NULL).toString()
+            if(terminal(result.optString("state"))){record(journal,result);completed=1}
+            else note="Outcome unknown; review pending job"
+            result.toString()
+        }finally{current=""}
     }
     @ReactMethod fun recover(p:Promise)=launch(p){
         val j=pending()?:return@launch "{}"

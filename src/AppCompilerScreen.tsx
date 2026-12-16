@@ -1,67 +1,110 @@
-import React,{useCallback,useMemo,useRef,useState} from 'react';
-import {FlatList,NativeModules,View} from 'react-native';
+import React,{useCallback,useRef,useState} from 'react';
+import {AppState,NativeModules,Pressable,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Action,Copy,ErrorText,Surface,useUI} from './Design';
-import {Chip,errorText,ToolInput,useToolVisible} from './ToolCommon';
+import {Action,Copy,Divider,Glyph,Loading,Row,Section,Surface,useUI} from './Design';
 import {useQ} from './Controller';
+import {PageScroll} from './HistoryScreen';
+import {GameIcon} from './GameIcon';
+import {ToolConnection,errorText,useToolVisible} from './ToolCommon';
+import {ToolAppPicker,type PickApp} from './ToolAppPicker';
 
-type Mode='speed-profile'|'speed'|'verify'|'reset';
-type App={pkg:string;label:string;version:string;updated:number;game:boolean};
-type Result={pkg:string;mode:Mode;version:string;updated:number;at:number;state:string;detail:string;rows?:string[];after?:{statuses:{abi:string;filter:string}[]}};
-type State={busy:boolean;current:string;note:string;completed:number;total:number;pending?:{pkg:string;provider:string};history:Result[]};
-type Cap={supported:boolean;safety:string|null;provider:string};
+type Mode='speed-profile'|'speed'|'verify';
+type App={pkg:string;label:string};
 type Inspection={pkg:string;statuses:{abi:string;filter:string}[];available:boolean};
+type State={busy:boolean;current:string;note:string;pending?:{pkg:string;provider:string};result?:{pkg:string;state:string;detail:string}};
+const profiles:Mode[]=['speed-profile','speed','verify'];
+const labels:Record<Mode,string>={'speed-profile':'Speed Profile',speed:'Speed',verify:'Verify'};
+const descriptions:Record<Mode,string>={'speed-profile':'Recommended · Profile-guided optimization.',speed:'Extensive compilation · Higher storage use.',verify:'DEX verification · Minimal optimization.'};
 const native=NativeModules.QToolsAppCompiler as {
  inventory():Promise<string>;state():Promise<string>;capabilities():Promise<string>;inspect(pkg:string):Promise<string>;
- start(raw:string,mode:Mode,consent:boolean):Promise<string>;cancel():Promise<boolean>;recover():Promise<string>
+ start(pkg:string,mode:Mode|'reset',consent:boolean):Promise<string>;cancel():Promise<boolean>;recover():Promise<string>
 };
 export function AppCompilerPage(){
- useToolVisible('AppCompiler');const q=useQ(),{showDialog,p}=useUI(),inset=useSafeAreaInsets();
- const [apps,setApps]=useState<App[]>([]),[state,setState]=useState<State>({busy:false,current:'',note:'',completed:0,total:0,history:[]});
- const [cap,setCap]=useState<Cap|null>(null),[mode,setMode]=useState<Mode>('speed-profile'),[query,setQuery]=useState('');
- const [filter,setFilter]=useState('All'),[selected,setSelected]=useState<string[]>([]),[error,setError]=useState(''),[working,setWorking]=useState(false),[inspection,setInspection]=useState<Inspection|null>(null),[showHistory,setShowHistory]=useState(false);
- const live=useRef(false),reading=useRef(false),task=useRef(false);
- const refresh=useCallback(async()=>{if(!live.current||reading.current)return;reading.current=true;try{const next=JSON.parse(await native.state()) as State;if(live.current)setState(next);}catch(e){if(live.current)setError(errorText(e));}finally{reading.current=false;}},[]);
- const load=useCallback(async()=>{try{const rows=JSON.parse(await native.inventory()) as App[];if(live.current)setApps(rows);}catch(e){if(live.current)setError(errorText(e));}},[]);
- const action=useCallback(async(fn:()=>Promise<unknown>)=>{if(task.current)return;task.current=true;setWorking(true);setError('');try{await fn();}catch(e){if(live.current)setError(errorText(e));}finally{task.current=false;if(live.current){setWorking(false);void refresh();}}},[refresh]);
- useFocusEffect(useCallback(()=>{live.current=true;setWorking(task.current);void refresh();void load();const timer=setInterval(()=>void refresh(),1000);return()=>{live.current=false;clearInterval(timer);void native.cancel().catch(()=>{});};},[refresh,load]));
- const latest=useMemo(()=>{const map=new Map<string,Result>();for(const r of state.history)if(!map.has(r.pkg))map.set(r.pkg,r);return map;},[state.history]);
- const updated=(a:App)=>{const r=latest.get(a.pkg);return !!r&&(r.version!==a.version||r.updated!==a.updated);};
- const games=new Set(q.included.map(a=>a.packageName));
- const visible=apps.filter(a=>(filter==='All'||filter==='Games'&&(a.game||games.has(a.pkg))||filter==='Updated'&&updated(a))&&(a.label+' '+a.pkg).toLowerCase().includes(query.toLowerCase()));
- const busy=working||state.busy;
- const blocked=busy||q.running||!!state.pending;
- function toggle(pkg:string){setSelected(old=>old.includes(pkg)?old.filter(x=>x!==pkg):old.length<50?[...old,pkg]:old);}
- function confirm(targets:string[],chosen:Mode){
-  if(!targets.length||blocked)return;
-  const detail=chosen==='reset'?'Reset local ART optimization and profiles for the selected app. This is not a restoration of its previous compilation state.':('Compile '+targets.length+' selected app(s) in '+chosen+' mode. Speed can use substantial storage. Jobs may take time and heat the device.');
-  showDialog(chosen==='reset'?'Reset ART optimization?':'Start ART compilation?',detail,[{text:'Cancel',style:'cancel'},{text:chosen==='reset'?'Reset':'Compile',style:chosen==='reset'?'destructive':'default',onPress:()=>void action(async()=>{await native.start(JSON.stringify(targets),chosen,true);})}]);
+ useToolVisible('AppCompiler');
+ const q=useQ(),{p,tap,showDialog}=useUI();
+ const [apps,setApps]=useState<PickApp[]>([]),[picker,setPicker]=useState(false),[selected,setSelected]=useState<PickApp|null>(null),[mode,setMode]=useState<Mode>('speed-profile'),[inspection,setInspection]=useState<Inspection|null>(null);
+ const [state,setState]=useState<State>({busy:false,current:'',note:''}),[working,setWorking]=useState<'read'|'apply'|'recover'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[technical,setTechnical]=useState(false),[supported,setSupported]=useState(false);
+ const provider=q.providerStatus,selectedProvider=provider?.provider??q.connection?.provider,daemon=selectedProvider==='daemon';
+ const authorized=!!provider?.connected&&!!provider.authorized&&provider.provider===selectedProvider;
+ const live=useRef(false),generation=useRef(0),task=useRef(false),reading=useRef(false),target=useRef<string|null>(null),ready=useRef(authorized),providerRef=useRef(selectedProvider);
+ ready.current=authorized;providerRef.current=selectedProvider;
+ const visible=()=>live.current&&AppState.currentState==='active';
+ const refresh=useCallback(async()=>{if(!visible()||reading.current)return;reading.current=true;try{const next=JSON.parse(await native.state()) as State;if(visible())setState(next);}catch(e){if(visible())setError(errorText(e));}finally{reading.current=false;}},[]);
+ const inspect=useCallback(async(pkg:string)=>{
+  if(!visible()||!ready.current||task.current)return;
+  const token=generation.current,started=providerRef.current;task.current=true;setWorking('read');setError('');setInspection(null);setSupported(false);
+  try{
+   const cap=JSON.parse(await native.capabilities()) as {supported:boolean;provider:string};
+   if(!visible()||token!==generation.current||started!==providerRef.current)return;
+   setSupported(cap.supported);
+   if(!cap.supported)throw Error('ART commands are unsupported on this firmware.');
+   const data=JSON.parse(await native.inspect(pkg)) as Inspection;
+   if(visible()&&token===generation.current&&pkg===target.current&&started===providerRef.current){
+    setInspection(data);
+    const filters=[...new Set(data.statuses.map(s=>s.filter))];
+    const actual=filters.length===1?profiles.find(v=>v===filters[0]):undefined;
+    setMode(actual??'speed-profile');
+   }
+  }catch(e){if(visible()&&token===generation.current)setError(errorText(e));}
+  finally{task.current=false;setWorking(null);void refresh();}
+ },[refresh]);
+ useFocusEffect(useCallback(()=>{
+  live.current=true;generation.current++;void q.refreshProviderStatus();void refresh();
+  const sub=AppState.addEventListener('change',s=>{if(s==='active'){void q.refreshProviderStatus();void refresh();if(target.current&&ready.current)void inspect(target.current);}else{generation.current++;void native.cancel().catch(()=>{});}});
+  return()=>{live.current=false;generation.current++;sub.remove();void native.cancel().catch(()=>{});};
+ },[q.refreshProviderStatus,inspect,refresh]));
+ React.useEffect(()=>{generation.current++;setInspection(null);setSupported(false);if(authorized&&target.current&&visible())void inspect(target.current);},[authorized,selectedProvider,inspect]);
+ React.useEffect(()=>{if(working!=='apply'&&working!=='recover'&&!state.busy)return;const timer=setInterval(()=>void refresh(),700);return()=>clearInterval(timer);},[working,state.busy,refresh]);
+ async function openPicker(){
+  if(task.current||state.busy)return;task.current=true;setWorking('read');setError('');
+  try{const list=JSON.parse(await native.inventory()) as App[];if(visible()){setApps(list.map(a=>({packageName:a.pkg,label:a.label})));setPicker(true);}}
+  catch(e){if(visible())setError(errorText(e));}finally{task.current=false;setWorking(null);}
  }
- return <FlatList data={visible} keyExtractor={a=>a.pkg} contentContainerStyle={{padding:16,paddingBottom:inset.bottom+30,gap:10}}
- ListHeaderComponent={<View style={{gap:12}}>
- <Surface><Copy style={{fontSize:20,fontWeight:'700'}}>App Compiler</Copy><Copy muted>Domain first · Explicit Shizuku fallback. ART optimization is not an FPS guarantee. Only enabled user apps are eligible.</Copy>
- <Action title="Check selected provider" disabled={busy} onPress={()=>void action(async()=>setCap(JSON.parse(await native.capabilities()) as Cap))}/>
- {cap?<Copy style={{color:cap.supported&&!cap.safety?p.good:p.ink}}>{cap.provider==='daemon'?'Domain':'Shizuku'} · {cap.supported?'ART supported':'Unsupported ART commands'}{cap.safety?' · '+cap.safety:''}</Copy>:null}
- <Copy muted>Requires 30% battery, below 40°C and at least 1 GiB free. No forced compilation or automatic compilation.</Copy>
- </Surface>
- {state.pending?<Surface><Copy>Unfinished ART job: {state.pending.pkg}</Copy><Copy muted>Review with the original provider. If the outcome cannot be verified, reboot before clearing the pending journal.</Copy><Action title="Recover pending job" disabled={busy} onPress={()=>void action(()=>native.recover())}/></Surface>:null}
- <Surface><Copy>Progress: {state.completed}/{state.total} {state.current}</Copy><Copy muted>{state.note}</Copy>{state.busy||working?<Action title="Request cancellation" onPress={()=>void native.cancel()}/>:null}</Surface>
- <ErrorText text={error}/>
- <Surface><Copy style={{fontWeight:'700'}}>Compilation mode</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{(['speed-profile','speed','verify'] as Mode[]).map(m=><Chip key={m} title={m} active={mode===m} onPress={()=>{if(!busy)setMode(m);}}/>)}</View>
- <Copy muted>{mode==='speed-profile'?'Recommended: profile-guided optimization.':mode==='speed'?'More extensive compilation; may take considerable space.':'Verification mode; not a performance boost.'}</Copy>
- <Action title={'Compile selected ('+selected.length+')'} primary disabled={blocked||!selected.length} onPress={()=>confirm(selected,mode)}/>
- <Action title="Select visible (up to 50)" disabled={blocked} onPress={()=>setSelected(visible.slice(0,50).map(a=>a.pkg))}/><Action title="Clear selection" disabled={busy} onPress={()=>setSelected([])}/>
- </Surface>
- <View style={{flexDirection:'row',gap:6}}>{['All','Games','Updated'].map(f=><Chip key={f} title={f} active={f===filter} onPress={()=>setFilter(f)}/>)}</View>
- <ToolInput value={query} onChangeText={setQuery} placeholder="Search applications"/><Action title="Refresh applications" disabled={busy} onPress={()=>void load()}/>
- {inspection?<Surface><Copy>{inspection.pkg}</Copy><Copy muted>{inspection.available?inspection.statuses.map(s=>s.abi+': '+s.filter).join(' · '):'ART status unavailable'}</Copy></Surface>:null}
- <Action title={showHistory?'Hide history':'Show history ('+state.history.length+')'} onPress={()=>setShowHistory(v=>!v)}/>
- {showHistory?state.history.map((r,i)=><Surface key={r.at+':'+i}><Copy>{r.pkg} · {r.state}</Copy><Copy muted>{r.mode} · {new Date(r.at).toLocaleString()} · {r.detail}</Copy>{r.after?.statuses?.length?<Copy muted>{r.after.statuses.map(s=>s.abi+': '+s.filter).join(' · ')}</Copy>:null}{r.rows?.map((row,k)=><Copy key={k} muted style={{fontSize:11}}>{row}</Copy>)}</Surface>):null}
- </View>}
- renderItem={({item:a})=><Surface><Copy style={{fontWeight:'700'}}>{a.label}</Copy><Copy muted>{a.pkg}{updated(a)?' · Updated since last attempt':''}</Copy>
- {latest.has(a.pkg)?<Copy muted>Last attempt: {latest.get(a.pkg)?.state}</Copy>:null}
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Chip title={selected.includes(a.pkg)?'Selected':'Select'} active={selected.includes(a.pkg)} onPress={()=>{if(!blocked)toggle(a.pkg);}}/>
- <Chip title="Inspect ART" onPress={()=>{if(!busy)void action(async()=>setInspection(JSON.parse(await native.inspect(a.pkg)) as Inspection));}}/>
- <Chip title="Compile" onPress={()=>confirm([a.pkg],mode)}/><Chip title="Reset" onPress={()=>confirm([a.pkg],'reset')}/></View></Surface>}/>;
+ function pick(app:PickApp){if(task.current)return;generation.current++;target.current=app.packageName;setSelected(app);setPicker(false);setInspection(null);setNotice('');setError('');setMode('speed-profile');if(ready.current)void inspect(app.packageName);}
+ async function perform(chosen:Mode|'reset'){
+  const pkg=target.current;if(!pkg||!visible()||!ready.current||task.current||!supported||state.pending)return;
+  const token=generation.current;task.current=true;setWorking('apply');setNotice('');setError('');
+  try{
+   const result=JSON.parse(await native.start(pkg,chosen,true)) as {state:string;detail?:string;after?:Inspection};
+   if(visible()&&token===generation.current){
+    const text:Record<string,string>={performed:'Compilation completed.',skipped:'Already optimized.',reset:'Compilation reset.',cancelled:'Compilation cancelled.',failed:'Compilation failed.',unknown:'Outcome unverified. Recover before retrying.'};
+    if(result.after?.statuses)setInspection({...result.after,pkg});
+    if(['performed','skipped','reset','cancelled'].includes(result.state))setNotice(text[result.state]!);
+    else setError(result.detail||text[result.state]||'Outcome unavailable.');
+   }
+  }catch(e){if(visible()&&token===generation.current)setError(errorText(e));}
+  finally{task.current=false;setWorking(null);void refresh();if(visible()&&token===generation.current&&target.current===pkg&&ready.current)void inspect(pkg);}
+ }
+ async function recover(){
+  if(task.current||!authorized)return;task.current=true;setWorking('recover');setError('');
+  try{await native.recover();if(visible())setNotice('Recovery reviewed.');}catch(e){if(visible())setError(errorText(e));}
+  finally{task.current=false;setWorking(null);void refresh();}
+ }
+ const busy=working!==null||state.busy,canApply=authorized&&!!selected&&supported&&!!inspection&&!busy&&!state.pending&&!q.running;
+ const actual=[...new Set(inspection?.statuses.map(s=>labels[s.filter as Mode]??s.filter)??[])];
+ function confirm(chosen:Mode|'reset'){
+  if(!canApply)return;
+  if(chosen==='speed-profile'||chosen==='verify'){void perform(chosen);return;}
+  showDialog(chosen==='reset'?'Reset compilation?':'Apply Speed?',chosen==='reset'?'Clear local ART compilation and profiles. This is not an exact restoration.':'Extensive compilation may take longer and use substantial storage.',[{text:'Cancel',style:'cancel'},{text:chosen==='reset'?'Reset':'Apply',style:chosen==='reset'?'destructive':'default',onPress:()=>void perform(chosen)}]);
+ }
+ return <PageScroll>
+  <ToolConnection uid={authorized?2000:undefined} daemon={daemon} checking={!provider&&!q.providerStatusError} reason={provider?.reason} detail={provider?.detail||q.providerStatusError} onRefresh={()=>{void q.refreshProviderStatus(true).then(ok=>{if(ok&&target.current)void inspect(target.current);});}}/>
+  <Surface><Pressable accessibilityRole="button" disabled={busy} onPress={()=>{tap();void openPicker();}} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:50}}>
+   {selected?<GameIcon pkg={selected.packageName} label={selected.label} size={48}/>:<Glyph name="package" size={38}/>}
+   <View style={{flex:1,minWidth:0,gap:3}}><Copy style={{fontWeight:'600'}}>{selected?.label??'Select an application'}</Copy><Copy muted style={{fontSize:12}}>{selected?.packageName??'Installed user apps'}</Copy></View><Glyph name="next"/>
+  </Pressable><Divider/><Row title="Current profile" tail={<Copy style={{color:p.accent}}>{actual.length?actual.join(' / '):'—'}</Copy>}/></Surface>
+  <Section>Compilation profile</Section>
+  <View style={{flexDirection:'row',gap:6}}>
+   {profiles.map(m=><Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m,disabled:!canApply}} disabled={!canApply} onPress={()=>{tap();setMode(m);}} style={{flex:1,minWidth:0,minHeight:48,borderRadius:12,borderWidth:1,borderColor:mode===m?p.accent:p.line,backgroundColor:mode===m?p.raised:p.surface,paddingHorizontal:4,paddingVertical:10,alignItems:'center',justifyContent:'center',opacity:canApply?1:.55}}><Copy style={{fontSize:13,textAlign:'center',fontWeight:'600',color:mode===m?p.accent:p.ink}}>{labels[m]}</Copy></Pressable>)}
+  </View>
+  <Copy muted style={{fontSize:12}}>{descriptions[mode]}</Copy>
+  <Action title="Apply" primary disabled={!canApply} onPress={()=>confirm(mode)}/>
+  <Action title="Reset compilation" disabled={!canApply} onPress={()=>confirm('reset')}/>
+  {working==='read'?<Loading text="Reading application…"/>:null}
+  {working==='apply'||working==='recover'||state.busy?<Surface><Loading text={state.note||'Working…'}/><Action title="Cancel" onPress={()=>void native.cancel()}/></Surface>:null}
+  {state.pending&&!busy?<Surface><Copy>Unfinished compilation</Copy><Copy muted>Recover with the original provider. A reboot may be required if the outcome is unknown.</Copy><Action title="Recover" disabled={!authorized||q.running} onPress={()=>void recover()}/></Surface>:null}
+  {notice?<Copy style={{color:p.good}}>{notice}</Copy>:null}
+  {error?<Surface><Copy style={{color:p.danger}}>Unable to complete or verify the request.</Copy><Row title={technical?'Hide technical details':'Technical details'} onPress={()=>setTechnical(v=>!v)}/>{technical?<Copy style={{fontSize:12}}>{error}</Copy>:null}{selected?<Action title="Refresh profile" disabled={busy||!authorized} onPress={()=>void inspect(selected.packageName)}/>:null}</Surface>:null}
+  <ToolAppPicker visible={picker} apps={apps} onClose={()=>setPicker(false)} onPick={pick}/>
+ </PageScroll>;
 }
