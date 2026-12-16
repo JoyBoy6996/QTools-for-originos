@@ -24,5 +24,6 @@ assert.ok(read('scripts/bootstrap.sh').includes('assets/fonts/*.ttf'));
 assert.ok(!existsSync(new URL('native/RamCleanerEngine.kt',root))&&!existsSync(new URL('native/RamCleanPolicy.kt',root)));
 console.log('PASS: app-wide font routing, picker, bounded private import, persistence, embedding guard, export font and licensed assets');
 
-assert.ok(read('scripts/bootstrap.sh').includes('prepare-personal-fonts.py')&&read('scripts/prepare-personal-fonts.py').includes('Verified and prepared all 11 original personal fonts'));
-assert.ok(store.includes('AppFontPolicy.selectable(id)')&&picker.includes('font.previewOnly')&&policy.includes('val previewOnly=setOf("qtf_soda","qtf_wingdings")'));
+assert.ok(read('scripts/bootstrap.sh').includes('prepare-personal-fonts.py')&&read('scripts/prepare-personal-fonts.py').includes('Verified and prepared all 9 compatible personal fonts'));
+assert.ok(!policy.includes('qtf_soda')&&!policy.includes('qtf_wingdings')&&!picker.includes('previewOnly'));
+assert.ok(!read('scripts/prepare-personal-fonts.py').includes('soda.ttf')&&!read('scripts/prepare-personal-fonts.py').includes('wingding.ttf'));

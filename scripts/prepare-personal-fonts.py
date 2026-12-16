@@ -13,10 +13,8 @@ SPECS = [
     ("LibreCaslonText-Regular.ttf", "LibreCaslonText.ttf", "912cda295d683d283f65944563ef2204413ef85bf49748482a5e263c4d56afd4", 91316),
     ("Splash-Regular.ttf", "Splash.ttf", "5a259d59f42219045637a476482a945dd6a2b8691d7ae7fa1d377b573266dadd", 1471812),
     ("TimesNRMTPro.ttf", "TimesNRMTPro.ttf", "c4f1f568a1065de0b2f051f185fe89ae548387dfef20b8163973f8035d6ee91b", 118180),
-    ("soda.ttf", "Soda.ttf", "1b26f3f4ab641201f8ae5f2ff3ff9651a39e299b8ce10e204f735e877b956a4c", 236928),
     ("splashpoint.otf", "Splashpoint.otf", "7ae466359c4a5eca4f7754f5a0c35c5b8d888a74616ad60c036078d64273cf75", 20044),
     ("vodka.ttf", "Vodka.ttf", "8377ba26409cc0d336a423a32af94987e0ae1af2de103c0f86c802e9d09e6569", 183228),
-    ("wingding.ttf", "Wingdings.ttf", "d5ee8b3f58fb5a0dd0b37fcc0146c39fa686b746ac0d57f8eeda0c1e9a1cbc59", 88476),
 ]
 archive, dest = map(pathlib.Path, sys.argv[1:])
 if not archive.exists():
@@ -41,4 +39,4 @@ with zipfile.ZipFile(archive) as z:
 dest.mkdir(parents=True, exist_ok=True)
 for filename, data in validated:
     (dest / filename).write_bytes(data)
-print("Verified and prepared all 11 original personal fonts.")
+print("Verified and prepared all 9 compatible personal fonts.")

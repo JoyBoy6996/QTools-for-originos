@@ -20,7 +20,6 @@ internal object AppFontStore {
     private fun asset(id:String)=AppFontPolicy.builtinAssets[id]
     private val bundledPdf=HashMap<String,Boolean>()
     @Synchronized private fun canEmbed(c:Context,id:String,path:String):Boolean{
-        if(id in AppFontPolicy.previewOnly)return false
         return bundledPdf.getOrPut(id){
             runCatching{c.assets.open(path).use{AppFontPolicy.inspect(readBounded(it,AppFontPolicy.MAX_FONT)).pdfAllowed}}.getOrDefault(false)
         }
@@ -51,10 +50,10 @@ internal object AppFontStore {
     }
     @Synchronized fun restore(c:Context):String{
         val id=prefs(c).getString("selected",AppFontPolicy.SYSTEM)?:AppFontPolicy.SYSTEM
-        return try{require(AppFontPolicy.selectable(id));register(c,id);id}catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM).apply();AppFontPolicy.SYSTEM}
+        return try{require(AppFontPolicy.validId(id));register(c,id);id}catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM).apply();AppFontPolicy.SYSTEM}
     }
     @Synchronized fun select(c:Context,id:String):String{
-        require(AppFontPolicy.selectable(id)){"This font is preview-only because it cannot display ordinary UI text"}
+        require(AppFontPolicy.validId(id)){"Unknown font"}
         register(c,id)
         check(prefs(c).edit().putString("selected",id).commit()){"Font preference could not be saved"}
         return id
@@ -68,7 +67,7 @@ internal object AppFontStore {
         val rows=JSONArray().put(JSONObject().put("id",AppFontPolicy.SYSTEM).put("label","System Default").put("pdfAllowed",true).put("builtIn",true))
         for((id,label) in AppFontPolicy.builtins){
             val path=asset(id)?:continue
-            if(runCatching{register(c,id)}.isSuccess)rows.put(JSONObject().put("id",id).put("label",label).put("pdfAllowed",canEmbed(c,id,path)).put("builtIn",true).put("previewOnly",id in AppFontPolicy.previewOnly))
+            if(runCatching{register(c,id)}.isSuccess)rows.put(JSONObject().put("id",id).put("label",label).put("pdfAllowed",canEmbed(c,id,path)).put("builtIn",true))
         }
         for(id in localIds(c)){
             val meta=entry(c,id)?:continue
