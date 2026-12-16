@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import io.github.muntashirakon.adb.PairingConnectionCtx
 import io.github.muntashirakon.adb.android.AdbMdns
 import java.util.UUID
@@ -47,7 +48,7 @@ class WirelessAdbPairingService:Service(){
             .put("developer",WirelessAdbTransport.developer(c)).put("debugging",WirelessAdbTransport.debugging(c))
             .put("developerPage",WirelessAdbSettings.developerPage(c))
             .put("saved",WirelessAdbCredentials.saved(c)).put("running",running).put("phase",phase)
-            .put("message",message).put("pairPort",port).put("notifications",notifications(c))
+            .put("message",message).put("notifications",notifications(c))
         internal fun settingsIntent(c:Context,step:Int):Intent=WirelessAdbSettings.notificationIntent(c,step)
     }
     private val main=Handler(Looper.getMainLooper())
@@ -56,7 +57,16 @@ class WirelessAdbPairingService:Service(){
     private var discovery:AdbMdns?=null
     private var discoveryEpoch=0
     private var discoveryRetries=0
-    private val retryDiscovery=Runnable{if(running&&phase=="discovering"&&port==0&&discoveryRetries<3){discoveryRetries++;stopDiscovery();updateSteps()}}
+    private val retryDiscovery=Runnable{
+        if(running&&phase=="discovering"&&port==0){
+            if(discoveryRetries<3){discoveryRetries++;stopDiscovery();updateSteps()}
+            else{
+                message="Pairing service not found. Reopen the pairing code dialog or retry Pair device."
+                publish()
+                Toast.makeText(this,message,Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     private var observerRegistered=false
     private var session=""
     @Volatile private var generation=0
@@ -75,7 +85,7 @@ class WirelessAdbPairingService:Service(){
         if(intent==null){if(!running)stopSelf(startId);return START_NOT_STICKY}
         when(intent.action){
             BEGIN->if(!running){
-                session=UUID.randomUUID().toString();generation++;running=true;port=0;phase="setup";message=""
+                session=UUID.randomUUID().toString();generation++;running=true;port=0;discoveryRetries=0;phase="setup";message=""
                 try{
                     if(Build.VERSION.SDK_INT>=34)startForeground(NOTIFICATION,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
                     else startForeground(NOTIFICATION,notification())
@@ -121,7 +131,7 @@ class WirelessAdbPairingService:Service(){
     }
     private fun scheduleRetry(){
         main.removeCallbacks(retryDiscovery)
-        if(running&&phase=="discovering"&&discoveryRetries<3)main.postDelayed(retryDiscovery,8000)
+        if(running&&phase=="discovering")main.postDelayed(retryDiscovery,8000)
     }
     private fun stopDiscovery(){discoveryEpoch++;main.removeCallbacks(retryDiscovery);val d=discovery;discovery=null;try{d?.stop()}catch(_:Exception){}}
     private fun submit(raw:String){
@@ -155,7 +165,7 @@ class WirelessAdbPairingService:Service(){
             main.post{
                 if(!running||generation!=epoch)return@post
                 if(success)finish("paired","Successfully paired. Return to QTools and tap Start Domain.")
-                else{phase="retry";port=0;discoveryRetries=0;updateSteps();message="Pairing failed. Reopen the pairing code dialog and try the new code.";publish()}
+                else{phase="retry";port=0;discoveryRetries=0;updateSteps();message="Pairing failed. Reopen the pairing code dialog and try the new code.";publish();Toast.makeText(this,"Pairing failed. Please try again.",Toast.LENGTH_LONG).show()}
             }
         }
     }

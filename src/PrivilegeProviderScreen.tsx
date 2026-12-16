@@ -11,7 +11,7 @@ import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
 const wireless: {status:()=>Promise<string>;beginPairing:()=>Promise<boolean>;cancelPairing:()=>Promise<boolean>;openSettings:(step:number)=>Promise<boolean>;resetPairing:()=>Promise<boolean>}=NativeModules.QToolsWirelessAdb;
 type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
-type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;developerPage?:'developer'|'deviceInfo';saved:boolean;running:boolean;phase:string;message:string;pairPort:number;notifications:boolean};
+type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;developerPage?:'developer'|'deviceInfo';saved:boolean;running:boolean;phase:string;message:string;notifications:boolean};
 type Operation='start'|'wirelessStart'|'wirelessRecover'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop'|'resetPairing';
 type Setup='pair'|'activate'|'recover';
 export function PrivilegeProviderPage(){
@@ -107,7 +107,7 @@ export function PrivilegeProviderPage(){
   if(setup==='pair'){
    if(adb.running)seenPairing.current=true;
    if(adb.saved&&adb.phase==='paired'&&!adb.running){setSetup(null);setModalShown(false);setNotice('Successfully paired. Tap Start Domain.');ToastAndroid.show('Successfully paired.',ToastAndroid.SHORT);return;}
-   if(!adb.running&&(seenPairing.current||['error','timeout','cancelled'].includes(adb.phase))){setSetup(null);if(adb.message)setNotice(adb.message);return;}
+   if(!adb.running&&(seenPairing.current||['error','timeout','cancelled'].includes(adb.phase))){setSetup(null);setModalShown(false);if(adb.message)setNotice(adb.message);return;}
   }
   // Only open Android Settings from a foreground, user-initiated setup. Android
   // prohibits silently launching another Activity while its Settings UI is foreground.
@@ -169,7 +169,7 @@ export function PrivilegeProviderPage(){
     {!adb?.developer?<><Action primary title={adb?.developerPage==='deviceInfo'?'Open Device Info':'Open Developer Options'} disabled={setupBusy} onPress={()=>void openStep(1)}/>{adb?.developerPage==='developer'?<Action title="Open Device Info" disabled={setupBusy} onPress={()=>void openStep(3)}/>:null}</>:null}
     <Divider/><Row title="2. Enable Wireless Debugging" tail={<Glyph name={adb?.debugging&&adb.developer?'check':adb?.developer?'wifi':'shield'} color={adb?.debugging&&adb.developer?p.good:p.muted}/>}/>
     {adb?.developer&&(!adb.debugging||setup==='pair')?<Action primary title="Open Wireless Debugging" disabled={setupBusy} onPress={()=>void openStep(2)}/>:null}
-    {adb?.developer&&adb.debugging?setup==='pair'?null:<Action primary title={setup==='activate'?'Start Domain':'Recover Domain'} disabled={setupBusy||!!busy} onPress={()=>{const mode=setup;setSetup(null);void action(mode==='activate'?'wirelessStart':'wirelessRecover');}}/>:null}
+    {adb?.developer&&adb.debugging?setup==='pair'?null:<Action primary title={setup==='activate'?'Start Domain':'Recover Domain'} disabled={setupBusy||!!busy} onPress={()=>{const mode=setup;setSetup(null);setModalShown(false);void action(mode==='activate'?'wirelessStart':'wirelessRecover');}}/>:null}
     <ErrorText text={error}/><Action title="Cancel" disabled={setupBusy} onPress={()=>void cancelSetup()}/>
    </Surface></ModalFrame>:null}
   </Modal>
