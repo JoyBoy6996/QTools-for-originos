@@ -72,6 +72,31 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
             .put("game",game.getOrNull()?:JSONObject.NULL)
             .put("reason",cap.exceptionOrNull()?.message?:game.exceptionOrNull()?.message?:JSONObject.NULL)
     }
+    private fun retiredRead(key:RetiredTouchProfilePolicy.Key):String?{
+        val rows=command("/system/bin/settings","--user","0","list",key.table)
+        check(rows.isNotBlank()){"Settings table unavailable"}
+        return RetiredTouchProfilePolicy.listedValue(rows,key)
+    }
+    private fun retiredRestore(key:RetiredTouchProfilePolicy.Key,expected:String?,original:String?){
+        check(TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
+        RetiredTouchProfilePolicy.checkedChange(key,expected,original)
+        if(key==RetiredTouchProfilePolicy.Key.GAMES)RetiredTouchProfilePolicy.preserveOriginalGames(original,expected)
+        check(retiredRead(key)==expected){"External change preserved"}
+        if(expected==original)return
+        guard()
+        check(retiredRead(key)==expected){"External change preserved"}
+        if(original==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)
+        else command("/system/bin/settings","--user","0","put",key.table,key.row,original)
+        val current=retiredRead(key)
+        if(current!=original){
+            check(current==expected){"External change preserved"}
+            guard()
+            check(retiredRead(key)==expected){"External change preserved"}
+            if(original==null)command("/system/bin/content","delete","--user","0","--uri","content://settings/"+key.table,"--where","name='"+key.row+"'")
+            else command("/system/bin/content","insert","--user","0","--uri","content://settings/"+key.table,"--bind","name:s:"+key.row,"--bind","value:s:"+original)
+        }
+        check(retiredRead(key)==original){"Legacy restore readback mismatch"}
+    }
     private fun nullable(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
     fun exchange(raw:String):String {
         require(raw.length<=16000)
@@ -86,6 +111,8 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
             }
             "enhancedStatus"->{require(j.length()==1);enhancedStatus().toString()}
             "enhancedSet"->{require(j.length()==2);EnhancedTouchControl.set(enhancedIO,j.getBoolean("enabled"));enhancedStatus().toString()}
+            "retiredRead"->{require(j.length()==2);val key=RetiredTouchProfilePolicy.Key.valueOf(j.getString("key"));JSONObject().put("value",retiredRead(key)?:JSONObject.NULL).toString()}
+            "retiredRestore"->{require(j.length()==4);val key=RetiredTouchProfilePolicy.Key.valueOf(j.getString("key"));retiredRestore(key,nullable(j,"expected"),nullable(j,"original"));JSONObject().put("value",retiredRead(key)?:JSONObject.NULL).toString()}
             "read"->{
                 require(j.length()==2)
                 val key=TweaksPolicy.Key.valueOf(j.getString("key"))
@@ -96,7 +123,7 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
                 val key=TweaksPolicy.Key.valueOf(j.getString("key"))
                 val expected=nullable(j,"expected");val desired=nullable(j,"desired")
                 require(TweaksPolicy.baseline(key,expected)&&TweaksPolicy.baseline(key,desired)){"Invalid settings value"}
-                require(TweaksPolicy.writable(key,expected,desired)){"Retired touch profile is recovery-only; use Touch Engine"}
+                require(TweaksPolicy.writable(key,expected,desired)){"Retired touch profile is recovery-only"}
                 check(!key.vendor||TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
                 val cli=TweaksWritePath.Method("settings"){guard()
                     if(desired==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)

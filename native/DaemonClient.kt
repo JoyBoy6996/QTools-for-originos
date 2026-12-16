@@ -131,7 +131,7 @@ internal class DaemonClient(private val context:Context) {
         val sendBy=DaemonSocketIO.deadline(minOf(5000L,timeout))
         val end=DaemonSocketIO.deadline(timeout)
         val socket=Socket(Proxy.NO_PROXY)
-        val executor=when(op){"hardware","hardware.batch"->hardwarePool;"cpu.apps"->cpuAppsPool;"ram.processes"->ramReadPool;"tweaks.exchange","touch.exchange"->tweaksPool;else->pool}
+        val executor=when(op){"hardware","hardware.batch"->hardwarePool;"cpu.apps"->cpuAppsPool;"ram.processes"->ramReadPool;"tweaks.exchange"->tweaksPool;else->pool}
         val task=try{executor.submit<String>{socket.use{exchange(it,op,args,sendBy,end)}}}catch(e:Exception){socket.close();throw e}
         try{return task.get(timeout,TimeUnit.MILLISECONDS)}
         catch(e:ExecutionException){throw (e.cause?:e)}

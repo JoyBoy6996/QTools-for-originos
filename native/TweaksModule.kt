@@ -15,6 +15,7 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     private val worker=Executors.newSingleThreadExecutor()
     private val access=ToolsAccess(react,TweaksService::class.java,"system_tweaks"){ITweaksService.Stub.asInterface(it)}
     // Reuse the old preference file so an active request remains recoverable after upgrade.
+    private val retired=RetiredTouchRecovery(react)
     private val ratePrefs=react.getSharedPreferences("touch_engine_rate_v1",Context.MODE_PRIVATE)
     private fun rateOwner()=ratePrefs.getString("backend",null)
     private fun clearRate(){check(ratePrefs.edit().clear().commit()){"Could not clear sampling recovery record"}}
@@ -49,13 +50,18 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
             if(error!=null)p.reject("SYSTEM_TWEAKS",error)else p.resolve(result)
         }}catch(e:Exception){p.reject("SYSTEM_TWEAKS",e)}
     }
-    private class Backend(val daemon:Boolean,private val send:(String)->String):TweaksTransaction.Settings{
+    private class Backend(val daemon:Boolean,private val send:(String)->String):TweaksTransaction.Settings,RetiredTouchRecovery.IO{
         private fun request(j:JSONObject)=JSONObject(send(j.toString()))
         private fun value(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
         val name get()=if(daemon)"Domain" else "Shizuku"
         fun snapshot()=request(JSONObject().put("action","snapshot"))
         fun enhancedStatus()=request(JSONObject().put("action","enhancedStatus"))
         fun enhancedSet(enabled:Boolean)=request(JSONObject().put("action","enhancedSet").put("enabled",enabled))
+        override fun read(key:RetiredTouchProfilePolicy.Key)=value(request(JSONObject().put("action","retiredRead").put("key",key.name)),"value")
+        override fun restore(key:RetiredTouchProfilePolicy.Key,expected:String?,original:String?){
+            val result=request(JSONObject().put("action","retiredRestore").put("key",key.name).put("expected",expected?:JSONObject.NULL).put("original",original?:JSONObject.NULL))
+            check(value(result,"value")==original){"Legacy restore readback mismatch"}
+        }
         override fun read(key:TweaksPolicy.Key)=value(request(JSONObject().put("action","read").put("key",key.name)),"value")
         override fun writeChecked(key:TweaksPolicy.Key,expected:String?,desired:String?){
             val result=request(JSONObject().put("action","write").put("key",key.name).put("expected",expected?:JSONObject.NULL).put("desired",desired?:JSONObject.NULL))
@@ -122,7 +128,7 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         }catch(e:Exception){legacy.put("backup",true).put("journalError",e.message?:"Legacy backup unreadable")}
         val enhanced=enhancedState(backend)
         features.put("enhancedTouch",JSONObject().put("supported",enhanced.getBoolean("supported")).put("backup",enhanced.getBoolean("backup")))
-        return result.put("daemon",backend.daemon).put("features",features).put("legacyTouch",legacy).put("enhancedTouch",enhanced).toString()
+        return result.put("daemon",backend.daemon).put("features",features).put("legacyTouch",legacy).put("retiredTouchBackup",retired.hasBackup()).put("enhancedTouch",enhanced).toString()
     }
     @ReactMethod fun status(p:Promise)=submit(p){decorate(it)}
     @ReactMethod fun enhancedTouch(enabled:Boolean,p:Promise)=submit(p){backend->setEnhanced(backend,enabled);decorate(backend)}
@@ -158,12 +164,17 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     }
     @ReactMethod fun restore(feature:String,p:Promise)=submit(p){backend->
         foreground()
+        if(feature=="retiredTouch"){
+            check(retired.restoreAll(backend)){"Some legacy touch settings could not be restored; backups retained"}
+            return@submit decorate(backend)
+        }
         val requested=if(feature=="all")TweaksPolicy.features.keys.toList()+TweaksPolicy.LEGACY_TOUCH else listOf(feature)
         var complete=true
         if(feature=="all"&&rateOwner()!=null&&!runCatching{setEnhanced(backend,false)}.isSuccess)complete=false
         for(id in requested){
             if(!runCatching{TweaksTransaction.restore(backend,journal(id))}.getOrDefault(false))complete=false
         }
+        if(feature=="all"&&!retired.restoreAll(backend))complete=false
         check(complete){"Some settings could not be restored; external changes were preserved"}
         decorate(backend)
     }

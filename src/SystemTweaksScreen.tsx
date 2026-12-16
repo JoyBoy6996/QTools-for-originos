@@ -77,8 +77,8 @@ export function SystemTweaksPage(){
   const name=data.feature==='icons'?'Status Bar Icons':data.feature==='animation'?'Animation Speed':data.feature==='timeout'?'Screen Timeout':descriptions[data.feature][0];
   void execute(()=>native.apply(JSON.stringify(data)),'Settings readback confirmed. Device behavior depends on firmware.',false,name);
  }
- function restore(id:SettingFeature|'all'|'touch'){
-  showDialog('Restore original settings?','Only settings changed by System Tweaks will be restored. External changes will not be overwritten.',[
+ function restore(id:SettingFeature|'all'|'touch'|'retiredTouch'){
+  showDialog('Restore original settings?','Only saved QTools settings will be restored. External changes will not be overwritten.',[
    {text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void execute(()=>native.restore(id),'Original settings restored.')}
   ]);
  }
@@ -118,7 +118,7 @@ export function SystemTweaksPage(){
  }
  const hidden=hiddenSlots(state?.values.ICONS);
  const timeout=timeoutMs(minutes,seconds);
- const anyBackup=!!state&&(featureIds.some(id=>state.features[id]?.backup)||!!state.legacyTouch?.backup);
+ const anyBackup=!!state&&(featureIds.some(id=>state.features[id]?.backup)||!!state.legacyTouch?.backup||!!state.retiredTouchBackup);
  const animationSummary=state?animationKeys.map(k=>state.values[k]===null?'Not set':state.values[k]+'×').join(' / '):'Adjust system animations';
  const updateScale=(i:number,v:string)=>setScales(old=>old.map((x,n)=>n===i?v:x));
  const preset=(v:string)=>{if(allowed('animation'))setScales([v,v,v]);};
@@ -176,9 +176,13 @@ export function SystemTweaksPage(){
    </View>:null}
   </Surface>
   {state?.legacyTouch?.backup?<Surface>
-   <Row title="Previous touch profile recovery" subtitle="Touch controls now live in Touch Engine. Restore the previous System Tweaks backup if needed."/>
+   <Row title="Previous touch profile recovery" subtitle="Restore the old System Tweaks profile if needed."/>
    {state.legacyTouch.journalError||state.legacyTouch.external?<Copy muted>{state.legacyTouch.journalError??'External changes detected; the old backup is retained.'}</Copy>:null}
    <Action title="Restore previous touch profile" disabled={!available||!!state.legacyTouch.journalError||!!state.legacyTouch.external} onPress={()=>restore('touch')}/>
+  </Surface>:null}
+  {state?.retiredTouchBackup?<Surface>
+   <Row title="Previous touch settings recovery" subtitle="Restore backups from the removed tool. External changes will be preserved."/>
+   <Action title="Restore previous touch settings" disabled={!available} onPress={()=>restore('retiredTouch')}/>
   </Surface>:null}
   <Action title="Restore Original Settings" icon="reset" disabled={!available||!anyBackup} onPress={()=>restore('all')}/>
  </PageScroll>;
