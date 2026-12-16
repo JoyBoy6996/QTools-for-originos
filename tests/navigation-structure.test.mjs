@@ -23,7 +23,7 @@ assert.ok(summary.includes('sessionSummary(item)')&&model.includes('export funct
 assert.ok(summary.includes('title="PERFORMANCE"')&&summary.includes('title="THERMAL & POWER"'));
 assert.ok(summary.includes('summary.circles.map')&&summary.includes('<SummaryCircle')&&summary.includes('fontScale<=1.15'));
 assert.ok(summary.includes("flexDirection:wide?'row':'column'")&&summary.includes('available>=318'));
-assert.ok(summary.includes('statusColor(metric.status,p.light,p.muted)')&&summary.includes('FPS inferred cap'));
+assert.ok(summary.includes('summaryStatusColor(metric.status,p.light,p.muted)')&&summary.includes('FPS inferred cap'));
 assert.ok(!summary.includes('heroWide')&&!summary.includes('summary.average+'));
 assert.ok(visual.split('val blocks=blocks(context,Data(item),false)').length===3);
 assert.ok(visual.includes('y+=b.height+12')&&visual.includes('private fun drawReport'));

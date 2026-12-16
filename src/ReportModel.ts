@@ -7,7 +7,7 @@ export type ReportSession={id:string;packageName:string;startedAt:number;updated
 export type Point={start:number;end:number;avg:number;min:number;max:number;count:number;sampleStart?:number;sampleEnd?:number;segment?:number;coverageMs?:number;observedMs?:number;sourcePackage?:string};
 export type Series={id:string;label:string;unit:string;points:Point[];color:string;min?:number;max?:number;avg?:number;coveredMs?:number;sources?:string[];expectedMs?:number;dash?:boolean;cpuAxisMax?:number};
 export type Window={start:number;end:number};
-export const colors=['#56B4E9','#E69F00','#CC79A7','#009E73','#8B9FF7','#D55E00','#4FADC1','#C6A65B','#A3A3A3','#A569BD'];
+export const colors=['#2196F3','#F59E0B','#A855F7','#22C55E','#06B6D4','#EF4444','#2563EB','#EAB308','#737373','#D946EF'];
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 export const elapsed=(s:ReportSession)=>Math.max(1,finite(s.recordingElapsedMs)?s.recordingElapsedMs:finite(s.observedMs)?s.observedMs:0);
 export const fmt=(x:unknown,d=1)=>finite(x)?x.toFixed(d):'-';
@@ -222,8 +222,8 @@ export function reportSummary(s:ReportSession):SummaryValue[]{
 export function compactSeries(s:ReportSession,kind:ReportKind):Series[]{
  let rows=graphSeries(s,kind).filter(v=>v.points.length);
  if(kind==='temperature')rows=rows.filter(v=>v.id==='cpuTemperature');
- const fixed:Record<string,string>={fps:'#EEEEEE',interval:'#83CDEC',cpuUsage:'#83B9F5',gpuUsage:'#DF83B8',batteryC:'#E79B50',batteryPowerW:'#419AEF',batteryPercent:'#83D0EF',cpuTemperature:'#83D0EF'};
- const clusters=['#B28BE0','#22D3EE','#18A4A9','#FB923C','#8B9FF7','#D55E00','#C6A65B'];
+ const fixed:Record<string,string>={fps:'#2196F3',interval:'#06B6D4',cpuUsage:'#22C55E',gpuUsage:'#A855F7',batteryC:'#F97316',batteryPowerW:'#EAB308',batteryPercent:'#2563EB',cpuTemperature:'#F97316'};
+ const clusters=['#A855F7','#06B6D4','#14B8A6','#F97316','#2563EB','#EF4444','#EAB308'];
  const policyIds=[...new Set(Object.keys(s.telemetry?.series??{}).filter(k=>/^core\d+(MHz|Usage|Limit)$/.test(k)).map(k=>{const id=k.match(/^core(\d+)/)?.[1]??'';return s.telemetry?.clusters?.[id]??'core'+id;}))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  return rows.map((v,i)=>{
    const core=v.id.match(/^core(\d+)/)?.[1],policy=v.id.match(/^(policy\d+)/)?.[1]??(core?s.telemetry?.clusters?.[core]??'core'+core:undefined),idx=policy?policyIds.indexOf(policy):-1;
@@ -262,9 +262,12 @@ export function toggleSeries(series:Series[],hidden:string[],id:string,exclusive
  }
  return next;
 }
+export function summaryStatusColor(status:SummaryStatus,light:boolean,muted:string):string{
+ return status==='green'?(light?'#15803D':'#22C55E'):status==='orange'?(light?'#B45309':'#F59E0B'):status==='red'?(light?'#B91C1C':'#EF4444'):muted;
+}
 export function reportColor(color:string,light:boolean,ink:string):string{
  if(!light)return color;
- const darker:Record<string,string>={'#EEEEEE':ink,'#83CDEC':'#197998','#83B9F5':'#2564A2','#E9A252':'#9A5410','#B28BE0':'#7546AD','#22D3EE':'#087B8C','#18A4A9':'#086E73','#FB923C':'#B5540B','#DF83B8':'#A63C7A','#E79B50':'#A85C13','#419AEF':'#1B65A7','#83D0EF':'#167C9A','#8B9FF7':'#4958AB','#C6A65B':'#80651B'};
+ const darker:Record<string,string>={'#2196F3':'#1565C0','#22C55E':'#15803D','#A855F7':'#7E22CE','#F97316':'#C2410C','#EAB308':'#854D0E','#06B6D4':'#0E7490','#2563EB':'#1D4ED8','#EF4444':'#B91C1C','#14B8A6':'#0F766E','#F59E0B':'#B45309','#737373':'#525252','#D946EF':'#A21CAF','#EEEEEE':ink,'#83CDEC':'#197998','#83B9F5':'#2564A2','#E9A252':'#9A5410','#B28BE0':'#7546AD','#22D3EE':'#087B8C','#18A4A9':'#086E73','#FB923C':'#B5540B','#DF83B8':'#A63C7A','#E79B50':'#A85C13','#419AEF':'#1B65A7','#83D0EF':'#167C9A','#8B9FF7':'#4958AB','#C6A65B':'#80651B'};
  return darker[color.toUpperCase()]??color;
 }
 export function displayDelta(a:unknown,b:unknown,d=1):string{

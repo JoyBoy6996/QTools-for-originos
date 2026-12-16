@@ -3,17 +3,13 @@ import {View,useWindowDimensions} from 'react-native';
 import Svg,{Circle,Text as SvgText} from 'react-native-svg';
 import {Copy,Surface,useUI} from './Design';
 import {GameIcon} from './GameIcon';
-import {ReportSession,sessionSummary,SummaryCircle as CircleMetric,SummaryStatus} from './ReportModel';
+import {ReportSession,sessionSummary,SummaryCircle as CircleMetric,summaryStatusColor} from './ReportModel';
 import {duration} from './UIModel';
 
 type Metric={label:string;value:string;unit:string};
 
-function statusColor(status:SummaryStatus,light:boolean,muted:string){
- return status==='green'?(light?'#267454':'#79D9B0'):status==='orange'?(light?'#A04B20':'#FFAD80'):status==='red'?(light?'#B33642':'#FF7F7F'):muted;
-}
-
 function SummaryCircle({metric,size}:{metric:CircleMetric;size:number}){
- const {p}=useUI(),color=statusColor(metric.status,p.light,p.muted);
+ const {p}=useUI(),color=summaryStatusColor(metric.status,p.light,p.muted);
  const meaning=metric.status==='green'?'Good':metric.status==='orange'?'Moderate':metric.status==='red'?'Poor':'Not rated';
  return <View accessible accessibilityLabel={metric.label+' '+metric.value+', '+metric.unit+', '+meaning} style={{flex:1,minWidth:0,alignItems:'center',gap:6}}>
    <Svg width={size} height={size} viewBox="0 0 100 100">
@@ -48,7 +44,7 @@ export const SessionSummary=React.memo(function SessionSummary({item,game,label,
  const wide=available>=318&&fontScale<=1.15,compact=wide&&available<430;
  const circlePadding=available<340?10:16;
  const ring=Math.max(1,Math.min(116,Math.floor((available-2*circlePadding-24)/3))); // Account for card borders and row gaps.
- const accent=statusColor(summary.status,p.light,p.muted);
+ const accent=summaryStatusColor(summary.status,p.light,p.muted);
  const details=[new Date(item.startedAt).toLocaleDateString(),new Date(item.startedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),duration(item.recordingElapsedMs??item.observedMs),meta?.device].filter(v=>v!=null&&v!=='').join(' · ');
  return <View style={{gap:12}} onLayout={e=>{const w=e.nativeEvent.layout.width;setMeasuredWidth(old=>old===w?old:w);}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:12,padding:4}}>

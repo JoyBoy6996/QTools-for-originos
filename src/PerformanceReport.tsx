@@ -140,8 +140,8 @@ export function FullReportGraph({item,kind,onDrag,initialCursor,initialWindow}:{
 }
 export function CompareReport({a,b,onDrag,labels,onChoose}:{a:ReportSession;b:ReportSession;onDrag:(active:boolean)=>void;labels:Record<string,string>;onChoose:()=>void}){
  const total=Math.max(elapsed(a),elapsed(b)),[cursor,setCursor]=useState<number|null>(null),[window,setWindow]=useState<Window>({start:0,end:total}),[kind,setKind]=useState<ReportKind>('fps');
- const {p,showDialog}=useUI(),colorA=reportColor('#83B9F5',p.light,p.ink),colorB=reportColor('#E9A252',p.light,p.ink);
- const series=useMemo(()=>{const first=compactSeries(a,kind),second=compactSeries(b,kind),single=first.length<=1&&second.length<=1;return [...first.map(s=>({...s,id:'a:'+s.id,label:'A · '+s.label,color:single?'#83B9F5':s.color})),...second.map(s=>({...s,id:'b:'+s.id,label:'B · '+s.label,color:single?'#E9A252':s.color,dash:true}))];},[a,b,kind]);
+ const {p,showDialog}=useUI(),colorA=reportColor('#2196F3',p.light,p.ink),colorB=reportColor('#F97316',p.light,p.ink);
+ const series=useMemo(()=>{const first=compactSeries(a,kind),second=compactSeries(b,kind),single=first.length<=1&&second.length<=1;return [...first.map(s=>({...s,id:'a:'+s.id,label:'A · '+s.label,color:single?'#2196F3':s.color})),...second.map(s=>({...s,id:'b:'+s.id,label:'B · '+s.label,color:single?'#F97316':s.color,dash:true}))];},[a,b,kind]);
  useEffect(()=>{setCursor(null);setWindow({start:0,end:total});},[a.id,b.id,total]);
  const summary=(s:ReportSession)=>[fmt(s.average),fmt(s.frameStatistics?.low5),fmt(s.telemetry?.averageDischargeW,2),fmt(efficiency(s),2),fmt(s.telemetry?.series?.batteryC?.max),energyDelta(0,s.telemetry?.energyWh)];
  const aa=summary(a),bb=summary(b);

@@ -23,10 +23,10 @@ internal object VisualReport {
     private val INK=0xfff3f3f3.toInt()
     private val MUTED=0xffb3b3b3.toInt()
     private val GRID=0xff424242.toInt()
-    private val MINT=0xff00cda5.toInt()
-    private val ORANGE=0xffe9a252.toInt()
-    private val BLUE=0xff83d0ef.toInt()
-    private val palette=intArrayOf(0xffb28be0.toInt(),0xff22d3ee.toInt(),0xff18a4a9.toInt(),0xfffb923c.toInt(),0xff8b9ff7.toInt(),0xffd55e00.toInt(),0xffc6a65b.toInt())
+    private val MINT=0xff22c55e.toInt()
+    private val ORANGE=0xfff97316.toInt()
+    private val BLUE=0xff2196f3.toInt()
+    private val palette=intArrayOf(0xffa855f7.toInt(),0xff06b6d4.toInt(),0xff14b8a6.toInt(),0xfff97316.toInt(),0xff2563eb.toInt(),0xffef4444.toInt(),0xffeab308.toInt())
     internal data class Point(val start:Long,val end:Long,val avg:Double,val min:Double,val max:Double,val firstAt:Long?=null,val lastAt:Long?=null,val segment:Long?=null)
     internal data class Series(val label:String,val unit:String,val color:Int,val points:List<Point>,val expected:Long=0,val cpuAxisMax:Double?=null)
     internal data class Chart(val title:String,val series:List<Series>,val spikes:Boolean=false,val footer:String?=null)
@@ -62,7 +62,7 @@ internal object VisualReport {
                 val v=if(interval)1000/it.fps else it.fps
                 Point(it.start,it.end,v,if(interval)it.minMs else v,if(interval)it.peakMs else v,it.firstAt,it.lastAt,it.segment)
             }
-            return if(p.isEmpty())null else Series(if(interval)"Frame interval" else "FPS",if(interval)"ms" else "FPS",if(interval)BLUE else INK,p)
+            return if(p.isEmpty())null else Series(if(interval)"Frame interval" else "FPS",if(interval)"ms" else "FPS",if(interval)0xff06b6d4.toInt() else BLUE,p)
         }
         fun core(suffix:String):List<Series>{
             val ids=series.keys().asSequence().filter { it.matches(Regex("core\\d+"+suffix)) }.mapNotNull{it.removePrefix("core").removeSuffix(suffix).toIntOrNull()}.sorted().toList()
@@ -92,17 +92,17 @@ internal object VisualReport {
         fun primary():List<Chart>{
             val f=fps(false);val frame=fps(true)
             val battery=track("batteryC","Battery temp","°C",ORANGE)
-            val cpu=track("cpuUsage","Total","%",0xff83b9f5.toInt())
-            val gpu=track("gpuUsage","GPU","%",0xffdf83b8.toInt())
-            val power=track("batteryPowerW","Battery draw","W",0xff419aef.toInt(),true)
-            val charge=track("batteryPercent","Charge","%",BLUE)
+            val cpu=track("cpuUsage","Total","%",0xff22c55e.toInt())
+            val gpu=track("gpuUsage","GPU","%",0xffa855f7.toInt())
+            val power=track("batteryPowerW","Battery draw","W",0xffeab308.toInt(),true)
+            val charge=track("batteryPercent","Charge","%",0xff2563eb.toInt())
             return listOf(
                 Chart(if(battery!=null)"FPS & temperature"else if(cpu!=null||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+listOfNotNull(cpu,gpu)else it},footer=ReportFpsTimeline.resolution(item)+" · valid samples linked"),
                 Chart("Frame time (bucket intervals)",listOfNotNull(frame),true,frame?.let{val a=item.optJSONArray("points");val peaks=ReportFpsTimeline.detailed(item)||a!=null&&(0 until a.length()).any{i->value(a.optJSONObject(i),"peakMs")>0};(if(peaks)"MAX "else "MAX AVG ")+fmt(it.points.maxOf{p->p.max})+" ms"}),
                 Chart("CPU usage",listOfNotNull(cpu)+core("Usage")),
                 Chart("CPU frequency",core("MHz")),
                 Chart("Power & battery capacity",listOfNotNull(power,charge),footer=footer("batteryPowerW","W",true)),
-                Chart("CPU temperature",listOfNotNull(track("cpuTemperature","CPU temperature","°C",BLUE)),footer=footer("cpuTemperature","°C"))
+                Chart("CPU temperature",listOfNotNull(track("cpuTemperature","CPU temperature","°C",ORANGE)),footer=footer("cpuTemperature","°C"))
             ).filter{it.series.isNotEmpty()}
         }
         fun additional():List<Chart>{

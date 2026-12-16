@@ -135,3 +135,11 @@ assert.equal(legacyJitter.cap,null);
 assert.deepEqual(legacyJitter.circles.map(x=>x.status),['neutral','neutral','red']);
 assert.equal(sessionSummary({...sampled(105),sampleStatistics:{count:1,maximum:105},frameStatistics:{}}).circles[2].status,'neutral');
 console.log('PASS: inferred cap, floor thresholds, boundary colors, unknown/mixed/legacy data, jitter source and CPU averages');
+
+const {summaryStatusColor}=await import('../src/ReportModel.ts');
+assert.equal(summaryStatusColor('green',false,'#888888'),'#22C55E');
+assert.equal(summaryStatusColor('orange',false,'#888888'),'#F59E0B');
+assert.equal(summaryStatusColor('red',false,'#888888'),'#EF4444');
+assert.equal(summaryStatusColor('neutral',true,'#595959'),'#595959');
+assert.equal(compactSeries(s,'overview')[0].color,'#2196F3');
+assert.equal(reportColor('#2196F3',true,'#171717'),'#1565C0');
