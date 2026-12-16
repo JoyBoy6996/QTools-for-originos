@@ -171,16 +171,4 @@ class TouchEngineTest{
         val interrupted=Fixture();interrupted.io.state="1";interrupted.session.recover()
         assertEquals(listOf(0),interrupted.io.requests);assertFalse(interrupted.session.owns)
     }
-    @Test fun samplingIncludesEqualTimeBatchesAndRejectsBadSequences(){
-        val meter=TouchEngineSamples()
-        meter.add(100);meter.add(100);meter.add(600);meter.add(1100)
-        val result=meter.result()!!
-        assertEquals(4,result.count);assertEquals(3.0,result.samplesPerSecond,0.00001)
-        assertEquals(1000.0/3,result.averageIntervalMs,0.00001)
-        val short=TouchEngineSamples();short.add(0);short.add(999);assertNull(short.result())
-        val reverse=TouchEngineSamples();reverse.add(100);reverse.add(90);reverse.add(2000);assertNull(reverse.result())
-        assertEquals(3.0,TouchEngineSamples.median(listOf(5.0,1.0,3.0))!!,0.00001)
-        assertEquals(2.0,TouchEngineSamples.median(listOf(1.0,3.0))!!,0.00001)
-        assertNull(TouchEngineSamples.median(emptyList()))
-    }
 }

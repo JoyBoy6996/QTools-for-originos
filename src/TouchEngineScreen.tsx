@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,NativeModules,requireNativeComponent,View,type ViewProps} from 'react-native';
+import {AppState,NativeModules,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,ThemedSwitch,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
@@ -12,7 +12,6 @@ type Key='DEFAULT'|'GAMES'|'TUNING';
 type Feature={supported:boolean;reason?:string;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string};
 type State={uid:number;daemon:boolean;vendor:boolean;fingerprint:string;superSupport:boolean;values:Record<Key,string|null>;features:Record<Key,Feature>;games:{pkg:string;label:string;enabled:boolean;custom:boolean}[];capability:number|null;rateStatus:string;rateError:string|null;owned:boolean;currentGame:string;last:string;ratePending:boolean;rateBackend:string|null;rateFingerprintMatch:boolean};
 const native=NativeModules.QToolsTouchEngine;
-const Tester=requireNativeComponent<ViewProps&{phase:'baseline'|'optimized';resetToken:number}>('QToolsTouchTester');
 const keys:Key[]=['DEFAULT','GAMES','TUNING'];
 const levels=[1,3,5] as const;
 const names=['Tap Sensitivity','Swipe Responsiveness','Micro-Control Accuracy'];
@@ -22,7 +21,7 @@ export function TouchEnginePage(){
  useToolVisible('TouchEngine');
  const q=useQ(),{showDialog}=useUI();
  const [state,setState]=useState<State|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [diagnostics,setDiagnostics]=useState(false),[policy,setPolicy]=useState(''),[phase,setPhase]=useState<'baseline'|'optimized'>('baseline'),[resetToken,setResetToken]=useState(0);
+ const [diagnostics,setDiagnostics]=useState(false),[policy,setPolicy]=useState('');
  const [gameLimit,setGameLimit]=useState(20);
  const [picker,setPicker]=useState(false),[apps,setApps]=useState<PickApp[]>([]);
  const selected=q.providerStatus?.provider??q.connection?.provider;
@@ -165,14 +164,6 @@ export function TouchEnginePage(){
    </View>)}
    {issue('TUNING')}{restoreRow('TUNING')}
    <Copy muted style={{fontSize:12}}>Only compatible 1 / 3 / 5 profiles are edited; display selection is preserved. GameCube may overwrite the profile when switching games.</Copy>
-  </Surface>
-  <Section>Touch Tester</Section>
-  <Surface>
-   <Copy muted>Works without privileged access. Compare five continuous single-finger swipes before and during a session, at similar temperature, refresh rate and speed.</Copy>
-   <View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Baseline" primary={phase==='baseline'} onPress={()=>setPhase('baseline')}/></View><View style={{flex:1}}><Action title="Optimized" primary={phase==='optimized'} onPress={()=>setPhase('optimized')}/></View></View>
-   <Tester phase={phase} resetToken={resetToken} style={{height:220,width:'100%'}}/>
-   <Action title="Clear measurements" onPress={()=>setResetToken(v=>v+1)}/>
-   <Copy muted style={{fontSize:12}}>App-delivered MOVE samples include batched history. They are not panel scan frequency, display Hz, FPS or finger-to-photon latency.</Copy>
   </Surface>
   <Section>Diagnostics &amp; Recovery</Section>
   <Surface>
