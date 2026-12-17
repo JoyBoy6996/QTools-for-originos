@@ -90,6 +90,8 @@ internal object QpeMonitorRpc{
             "rotateDaemonKey"->r.rotateDaemonKey(p)
             "startDaemon"->r.startDaemon(p,foreground)
             "startWirelessDaemon"->r.startDaemon(p,foreground,true,a.getBoolean("cleanup"))
+            "prepareCommandActivation"->r.prepareCommandActivation(str("mode"),p,foreground)
+            "cancelCommandActivation"->r.cancelCommandActivation(p)
             "backgroundStatus"->r.backgroundStatus(p)
             "saveQualityPreferences"->r.saveQualityPreferences(str("raw"),p)
             "renameSession"->r.renameSession(str("id"),str("name"),p)

@@ -179,11 +179,13 @@ ram_tile = '''        <service android:name="com.qtools.RamBoostTileService" and
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
 '''
+command_provider = '''        <provider android:name="com.qtools.ManualActivationProvider" android:authorities="${applicationId}.command-activation" android:process=":engine" android:exported="true" android:permission="android.permission.DUMP" android:grantUriPermissions="false" />
+'''
 wireless_service = '''        <service android:name="com.qtools.WirelessAdbPairingService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">\n            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated temporary local Wireless Debugging pairing" />\n        </service>\n'''
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
 file_manager = '''        <activity android:name="com.qtools.FileManagerActivity" android:exported="false" />
         <provider android:name="com.qtools.DomainFileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true" />
 '''
-p.write_text(s.replace(closing_tag, provider + qpe_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + qpe_provider + command_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + closing_tag, 1))
 PY

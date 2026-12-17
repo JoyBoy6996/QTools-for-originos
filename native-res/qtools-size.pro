@@ -32,3 +32,10 @@
 -keepclasseswithmembers,includedescriptorclasses class * {
     native <methods>;
 }
+
+# Conscrypt 2.5.3 keeps compatibility adapters for pre-KitKat/KitKat platform
+# SSL internals. QTools runs on modern Android and uses the modern adapter;
+# these two legacy framework classes are not in the current Android SDK stubs.
+# Keep Conscrypt enabled; suppress only the two unavailable legacy class refs.
+-dontwarn com.android.org.conscrypt.SSLParametersImpl
+-dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl

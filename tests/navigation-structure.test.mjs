@@ -408,9 +408,27 @@ console.log('PASS: code-only pairing, bounded rediscovery, verified automatic co
 // the UI and engine cannot race pairing credential writes or APK handovers.
 const engineRpc=read('native/QpeMonitorRpc.kt');
 assert.ok(engineRpc.includes('"startWirelessDaemon"->r.startDaemon(p,foreground,true')&&engineRpc.includes('"recoverWirelessDaemon"->r.forceStopDaemons(a.getBoolean("consent"),p,foreground,true)'));
-assert.ok(module.includes('setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon")')&&module.includes('activationForeground(foreground)'));
+assert.ok(module.includes('setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon","prepareCommandActivation")')&&module.includes('activationForeground(foreground)'));
 assert.ok(wirelessTransport.includes('qtools-wireless-adb.lock')&&wirelessTransport.includes('file.channel.tryLock()')&&wirelessTransport.includes('exclusive(c)'));
 assert.ok(daemonClient.includes('qtools-domain-handover.lock')&&daemonClient.includes('ensureCurrentDomain()'));
 assert.ok(daemonMain.includes('check(compiler?.busy()!=true){"Waiting for the ART compilation job to finish"}')&&daemonMain.includes('hardwareLane.run { cpuAppsLane.run { tweaksLane.run {'));
 assert.ok(!daemonWire.includes('file.hatch.')&&daemonWire.includes('"compiler.start"')&&daemonWire.includes('"frame.heartbeat"')&&daemonWire.includes('"tweaks.exchange"'));
 console.log('PASS: Wireless ADB and Domain continuity integrated with private native engine, cross-process locks and active-work guards');
+
+// Shell command activation: explicit foreground ticket issuance, exact UID check,
+// no permanent Domain key in copied command or shell arguments, single claim,
+// verified selection before opening the installed QTools activity.
+const manualPolicy=read('native/ManualActivationPolicy.kt'),manualProvider=read('native/ManualDomainActivation.kt');
+assert.ok(manualPolicy.includes('const val MODE="--manual-activate-stdin"')&&manualPolicy.includes('adb shell -T')&&manualPolicy.includes('pm path --user 0'));
+assert.ok(manualPolicy.includes('now<deadline')&&manualPolicy.includes('used=true')&&manualPolicy.includes('token.fill(0)'));
+assert.ok(manualProvider.includes('Binder.getCallingUid()==2000')&&manualProvider.includes('Binder.clearCallingIdentity()')&&manualProvider.includes('method in setOf("claim","complete","abort")'));
+assert.ok(manualProvider.includes('DaemonWire.seal(token,"response"')&&manualProvider.includes('DaemonProvider.beginGame();gateHeld=true')&&manualProvider.includes('DaemonProvider.selectActivated(c)'));
+assert.ok(wirelessLauncher.includes('DaemonWire.open(token,"response"')&&wirelessLauncher.includes('manualCall("complete"')&&wirelessLauncher.indexOf('manualCall("complete"')<wirelessLauncher.indexOf('"/system/bin/am","start"'));
+assert.ok(module.includes('android.content.ClipData.newPlainText("QTools activation command",command)')&&module.includes('android.content.extra.IS_SENSITIVE'));
+assert.ok(engineRpc.includes('"prepareCommandActivation"->r.prepareCommandActivation(str("mode"),p,foreground)'));
+assert.ok(read('scripts/bootstrap.sh').includes('android:permission="android.permission.DUMP" android:grantUriPermissions="false"'));
+assert.ok(providerUI.includes('title="Command Activation"')&&providerUI.includes('bridge.prepareCommandActivation(manualMode)')&&providerUI.includes('bridge.cancelCommandActivation()'));
+console.log('PASS: manual command activation, shell-only ticket handoff, encrypted credentials, native clipboard, and verified QTools auto-open');
+
+assert.ok(sizeKeepRules.includes('-dontwarn com.android.org.conscrypt.SSLParametersImpl')&&sizeKeepRules.includes('-dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl'));
+console.log('PASS: exact legacy Conscrypt R8 compatibility rules');

@@ -46,11 +46,25 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
         "listHistory","historyDetail","getIncludedGames","listLaunchableApps","overlaySettings")
     private fun rpc(method:String,p:Promise,args:Bundle=Bundle()){
         if(!uiAvailable){p.reject("CLOSED","QTools UI closed");return}
-        if(method in setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon"))args.putBinder("ui",uiProof)
+        if(method in setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon","prepareCommandActivation"))args.putBinder("ui",uiProof)
         val worker=if(method in readOps)readWorker else controlWorker
         try{worker.execute{
-            try{p.resolve(QpeMonitorRpc.client(react,method,args))}
-            catch(e:Exception){p.reject("QPE_ENGINE",e)}
+            try{
+                val result=QpeMonitorRpc.client(react,method,args)
+                if(method=="prepareCommandActivation"){
+                    val command=result as? String?:error("Command unavailable")
+                    react.runOnUiQueueThread{
+                        try{
+                            check(uiAvailable&&react.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools to copy the command"}
+                            val clipboard=react.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clip=android.content.ClipData.newPlainText("QTools activation command",command)
+                            clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
+                            clipboard.setPrimaryClip(clip)
+                            p.resolve(command)
+                        }catch(e:Exception){p.reject("COMMAND_COPY",e)}
+                    }
+                }else p.resolve(result)
+            }catch(e:Exception){p.reject("QPE_ENGINE",e)}
         }}catch(e:Exception){p.reject("BUSY",e)}
     }
     private fun extraArgs(a:ReadableArray)=Bundle().apply{
@@ -112,6 +126,8 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun rotateDaemonKey(promise:Promise) { rpc("rotateDaemonKey",promise) }
     @ReactMethod fun forceStopDaemons(consent:Boolean,promise:Promise) { rpc("forceStopDaemons",promise,Bundle().apply{putBoolean("consent",consent)}) }
     @ReactMethod fun startDaemon(promise:Promise) { rpc("startDaemon",promise) }
+    @ReactMethod fun prepareCommandActivation(mode:String,promise:Promise){rpc("prepareCommandActivation",promise,Bundle().apply{putString("mode",mode)})}
+    @ReactMethod fun cancelCommandActivation(promise:Promise){rpc("cancelCommandActivation",promise)}
     @ReactMethod fun startWirelessDaemon(cleanup:Boolean,promise:Promise){rpc("startWirelessDaemon",promise,Bundle().apply{putBoolean("cleanup",cleanup)})}
     @ReactMethod fun recoverWirelessDaemon(consent:Boolean,promise:Promise){rpc("recoverWirelessDaemon",promise,Bundle().apply{putBoolean("consent",consent)})}
     @ReactMethod fun backgroundStatus(promise:Promise){rpc("backgroundStatus",promise)}
@@ -1100,9 +1116,15 @@ internal class QToolsRuntime private constructor(private val context: android.co
             else->"ready"
         }
     }catch(_:Exception){"offline"}
+    fun prepareCommandActivation(mode:String,promise:QpeResult,foreground:()->Boolean)=submitCheckpoint(promise){
+        activationForeground(foreground)
+        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before activating"}
+        ManualDomainActivation.prepare(context,mode)
+    }
+    fun cancelCommandActivation(promise:QpeResult)=submitCheckpoint(promise){ManualDomainActivation.cancel(context)}
     fun daemonStatus(promise:QpeResult)=submitCheckpoint(promise){
         val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(e:DaemonUpdatePending){JSONObject().put("connected",false).put("updatePending",true).put("error",(e.message?:"Automatic Domain update pending").take(200))}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
-        out.put("selected",DaemonProvider.selected(context)).put("activationBridge",activationBridgeState()).toString()
+        out.put("selected",DaemonProvider.selected(context)).put("activationBridge",activationBridgeState()).put("commandActivation",ManualDomainActivation.status()).toString()
     }
     fun selectDaemon(enabled:Boolean,promise:QpeResult)=submitCheckpoint(promise){
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before switching"}
@@ -1115,6 +1137,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     }
     private fun stopDaemonInternal(rotate:Boolean):String {
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring first"}
+        ManualDomainActivation.invalidatePending(context)
         DaemonProvider.beginGame()
         try{
             DaemonClient(context).call("stop")
@@ -1130,6 +1153,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         activationForeground(foreground)
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
         if(!viaWireless)check(activationBridgeState()=="ready"){"Start and authorize Shizuku in ADB shell mode first"}
+        ManualDomainActivation.invalidatePending(context)
         DaemonProvider.beginGame()
         try{
             // This is intentionally independent of the daemon protocol and key.
@@ -1162,6 +1186,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
         check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before activating"}
+        ManualDomainActivation.invalidatePending(context)
         DaemonProvider.beginGame()
         try{
             val client=DaemonClient(context)

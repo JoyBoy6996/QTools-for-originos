@@ -1,0 +1,13 @@
+# Command Activation V1
+
+In Access Domain, choose Command Activation, select Computer ADB or Android Shell, and copy the generated command. It resolves the installed owner-profile QTools base APK and runs the fixed existing QToolsAdbLauncher in manual mode. A fresh command is required after 3 minutes or after successful claim. Copying another command revokes the unclaimed prior ticket. The command includes a temporary token only; the permanent Domain key stays out of the copied command, logs and argv/environment.
+
+The private native engine issues tickets only with the existing foreground UI proof. A narrow provider in the engine process requires the manifest DUMP permission and independently checks Binder calling UID 2000 on every claim/complete/abort. All other methods and data access are rejected. The helper passes a nonce-bound proof through the platform content command; the provider consumes the ticket and returns only a token-encrypted envelope containing the activation credential, receipt and already-running flag. The existing cross-process privilege gate is held from claim through verified completion or a bounded timeout. No web/server endpoint, new daemon, root, BusyBox, persistent ADB connection or manual port. The external shell is not disconnected or silently reconfigured. The existing encrypted Domain status must succeed before selecting the provider and opening the fixed QTools launcher activity with am start. If the OS refuses to open the activity, the Domain is still active and the command instructs the user to open QTools manually.
+
+## Acceptance testing on OriginOS
+- Copy Laptop ADB and Android Shell commands separately; run each in an authorized shell while QTools is backgrounded. Confirm successful activation, correct provider selection, QTools opens and only one Domain listener exists.
+- Execute the copied command twice; second claim must fail. Regenerate and try older command; cancel or wait 3 minutes and try; all invalid claims must fail. An unprivileged app and root UID must not claim.
+- Test malformed commands, altered proof, missing/expired receipt, interrupted shell, failed startup and already active Domain. No permanent key in terminal output, copied text, argv or environment.
+- Test cross-process activation while another privilege operation is active; existing monitor/activation gate remains effective.
+- Verify APK updates, stop/reset, Wireless ADB and Shizuku remain functional. Reboot still requires activation.
+- Device validation is necessary: provider permission/call output and foreground activity launch are firmware-dependent.

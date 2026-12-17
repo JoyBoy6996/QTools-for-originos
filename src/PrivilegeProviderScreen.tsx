@@ -1,6 +1,6 @@
 import {accessMessage} from './UIModel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,ToastAndroid,View} from 'react-native';
+import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,ScrollView,ToastAndroid,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ScreenContext,ModalFrame} from './Design';
 import {PageScroll} from './HistoryScreen';
@@ -10,7 +10,8 @@ import {visiblePolling} from './VisiblePolling';
 import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
 const wireless: {status:()=>Promise<string>;beginPairing:()=>Promise<boolean>;cancelPairing:()=>Promise<boolean>;openSettings:(step:number)=>Promise<boolean>;resetPairing:()=>Promise<boolean>}=NativeModules.QToolsWirelessAdb;
-type Status={connected:boolean;selected:boolean;updatePending?:boolean;continuityEnabled?:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
+type CommandStatus={phase:string;message:string;remainingMs:number};
+type Status={commandActivation?:CommandStatus;connected:boolean;selected:boolean;updatePending?:boolean;continuityEnabled?:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
 type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;developerPage?:'developer'|'deviceInfo';saved:boolean;running:boolean;phase:string;message:string;notifications:boolean};
 type Operation='start'|'wirelessStart'|'wirelessRecover'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop'|'resetPairing';
 type Setup='pair'|'activate'|'recover';
@@ -18,6 +19,7 @@ export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
  const q=useQ(),{p,showDialog,quality,reduce}=useUI(),[state,setState]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false);
+ const [manualOpen,setManualOpen]=useState(false),[manualMode,setManualMode]=useState<'computer'|'android'>('computer'),[manualCommand,setManualCommand]=useState(''),[manualBusy,setManualBusy]=useState(false),[manualError,setManualError]=useState('');
  const period=qualityStatusPeriod(quality.efficiencyMode);
  const live=useRef(false),working=useRef(false),openedStep=useRef(0),setupLaunching=useRef(false),seenPairing=useRef(false);
  const refreshWireless=useCallback(async()=>{
@@ -119,7 +121,35 @@ export function PrivilegeProviderPage(){
   }else if(adb.developer&&(openedStep.current===1||openedStep.current===3))void openStep(2);
  },[setup,adb,setupBusy,modalShown]);
  const selected=state?.selected===true,active=state?.connected===true;
- const blocked=!!busy||q.running||state?.monitoring===true||q.connectionBusy||setupBusy||!!setup||adb?.running===true;
+ const commandState=state?.commandActivation;
+ const manualActivating=commandState?.phase==='activating';
+ useEffect(()=>{
+  if(manualOpen&&commandState?.phase==='active'&&active&&selected){
+   setManualOpen(false);setManualCommand('');setManualError('');setNotice('Domain activated successfully.');q.invalidateProviderStatus();void q.refreshProviderStatus();
+  }else if(manualOpen&&['expired','failed','idle'].includes(commandState?.phase||'')&&!manualBusy){
+   setManualCommand('');
+  }
+ },[manualOpen,commandState?.phase,active,selected,manualBusy]);
+ async function copyActivationCommand(){
+  if(manualBusy||manualActivating)return;
+  setManualBusy(true);setManualError('');
+  try{
+   const command=await bridge.prepareCommandActivation(manualMode) as string;
+   if(live.current){setManualCommand(command);ToastAndroid.show('Activation command copied.',ToastAndroid.SHORT);}
+   try{const next=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current)setState(next);}catch{}
+  }catch(e){if(live.current)setManualError(errorText(e));}
+  finally{if(live.current)setManualBusy(false);}
+ }
+ async function closeManual(){
+  if(manualBusy)return;
+  setManualBusy(true);
+  try{
+   if(!manualActivating)await bridge.cancelCommandActivation();
+   setManualOpen(false);setManualCommand('');setManualError('');
+  }catch(e){setManualError(errorText(e));}
+  finally{setManualBusy(false);}
+ }
+ const blocked=!!busy||q.running||state?.monitoring===true||q.connectionBusy||setupBusy||!!setup||manualOpen||adb?.running===true;
  const activation=state?.activationBridge;
  const shizukuStatus=activation==='ready'?'Connected':activation==='permission'?'Permission required':activation==='wrong_uid'?'Use ADB mode':activation==='offline'?'Not running':'Checking…';
  const adbStatus=!adb?'Checking…':!adb.supported?'Not supported on this device':adb.running?(adb.phase==='pairing'?'Pairing…':adb.phase==='code'?'Enter code in notification':'Setup in progress'):adb.saved?'Paired credentials saved · Disconnected':'Not paired';
@@ -159,6 +189,10 @@ export function PrivilegeProviderPage(){
    {!adb.notifications?<Action title="Notification settings" onPress={()=>void Linking.openSettings().catch(e=>setError(errorText(e)))}/>:null}
    <Copy muted style={{fontSize:12}}>Used only during pairing, activation and recovery. No permanent ADB connection.</Copy></>:<Copy muted>Available on Android 11+ in the owner profile.</Copy>}
   </Surface>
+  <Surface style={{gap:10}}>
+   <Row title="Command Activation" icon="terminal" subtitle="Computer ADB or Android Shell"/>
+   <Action title="Copy activation command" icon="copy" disabled={blocked||!state||state.updatePending===true||active&&selected} onPress={()=>{setManualCommand('');setManualError('');setManualOpen(true);}}/>
+  </Surface>
   <Surface><Row title="Shizuku" icon="shield" subtitle={shizukuStatus+(!selected&&state?' · Selected':' · Alternative provider')}/>
    {activation==='permission'?<Action title="Grant Shizuku permission" disabled={!!busy||q.connectionBusy||!!setup} onPress={()=>void action('permission')}/>:null}
    {!active&&activation==='ready'?<Action title="Start Domain with Shizuku" disabled={blocked} onPress={()=>void action('start')}/>:null}
@@ -166,6 +200,24 @@ export function PrivilegeProviderPage(){
    <Action title={!selected?'Selected':'Switch to Shizuku'} disabled={blocked||!state||!selected} onPress={()=>void action('shizuku')}/>
   </Surface>
   {notice?<Copy style={{color:p.good}}>{accessMessage(notice)}</Copy>:null}<ErrorText text={error||q.connectionError}/>
+  <Modal transparent visible={manualOpen} animationType={reduce?'none':'fade'} onRequestClose={()=>void closeManual()}>
+   {manualOpen?<ModalFrame><ScrollView style={{flexShrink:1}} bounces={false}><Surface style={{gap:12}}>
+    <Row title="Command Activation" icon="terminal"/>
+    <View style={{flexDirection:'row',gap:8}}>
+     <View style={{flex:1}}><Action title="Computer ADB" primary={manualMode==='computer'} disabled={manualBusy||manualActivating} onPress={()=>{setManualMode('computer');setManualCommand('');}}/></View>
+     <View style={{flex:1}}><Action title="Android Shell" primary={manualMode==='android'} disabled={manualBusy||manualActivating} onPress={()=>{setManualMode('android');setManualCommand('');}}/></View>
+    </View>
+    <Copy muted>{manualMode==='computer'?'Run the copied command in an authorized computer ADB terminal.':'Run the copied command in Shizuku Shell, LADB or another authorized shell.'}</Copy>
+    <Action primary icon="copy" title={manualBusy?'Preparing…':'Copy command'} disabled={manualBusy||manualActivating} onPress={()=>void copyActivationCommand()}/>
+    {manualCommand?<Surface style={{gap:6}}>
+     <Copy muted style={{fontSize:12}}>Copied command · expires in 3 minutes</Copy>
+     <Copy style={{fontFamily:'monospace',fontSize:11}}>{manualCommand}</Copy>
+    </Surface>:null}
+    {commandState&&['waiting','activating','failed','expired'].includes(commandState.phase)?<Copy muted>{commandState.message}</Copy>:null}
+    <Copy muted style={{fontSize:12}}>After activation, QTools opens automatically. No manual port or pairing code entry.</Copy>
+    <ErrorText text={manualError}/><Action title={manualActivating?'Close':'Cancel'} disabled={manualBusy} onPress={()=>void closeManual()}/>
+   </Surface></ScrollView></ModalFrame>:null}
+  </Modal>
   <Modal transparent visible={setup!==null} animationType={reduce?'none':'fade'} onShow={()=>setModalShown(true)} onRequestClose={()=>void cancelSetup()}>
    {setup?<ModalFrame><Surface style={{gap:12}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="wifi" size={25} color={p.accent}/><Copy style={{fontSize:20,fontWeight:'600',flex:1}}>Wireless ADB setup</Copy></View>
