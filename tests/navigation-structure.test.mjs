@@ -387,13 +387,13 @@ assert.ok(wirelessTransport.includes('WirelessAdbPolicy.LOOPBACK')&&wirelessTran
 assert.ok(wirelessCredentials.includes('AndroidKeyStore')&&wirelessCredentials.includes('AES/GCM/NoPadding')&&wirelessCredentials.includes('noBackupFilesDir'));
 assert.ok(wirelessLauncher.includes('readFully(key)')&&wirelessLauncher.includes('child.outputStream.use')&&wirelessLauncher.includes('DaemonRecovery.stopAll()'));
 assert.ok(module.includes('WirelessAdbTransport.connected(context)')&&module.includes('cleanupComplete')&&module.includes('val verified=awaitDaemon()'));
-assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover","--cleanup"))'));
+assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover","--cleanup","--verify"))'));
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingService" android:exported="false"')&&read('scripts/prepare-wireless-adb.sh').includes('c849886ebc6d48e7b46d967e78a6bb65c90c3b74'));
 console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity, fixed launch/recovery and Shizuku fallback');
 
 const wirelessModule=read('native/WirelessAdbModule.kt'),wirelessSettings=read('native/WirelessAdbSettings.kt');
 assert.ok(wirelessModule.includes('WirelessAdbSettings.candidates(react,step)')&&wirelessModule.includes('Toast.makeText'));
-assert.ok(wirelessSettings.includes('DevelopmentSettingsDisabled')&&wirelessSettings.includes('ACTION_DEVICE_INFO_SETTINGS')&&wirelessSettings.includes('QS_TILE_PREFERENCES')&&wirelessSettings.includes('FLAG_SYSTEM'));
+assert.ok(wirelessSettings.includes('DevelopmentSettingsDisabled')&&wirelessSettings.includes('ACTION_DEVICE_INFO_SETTINGS')&&wirelessSettings.includes('directWireless(c,dev)')&&!wirelessSettings.includes('QS_TILE_PREFERENCES')&&wirelessSettings.includes('PackageManager.GET_ACTIVITIES')&&wirelessSettings.includes('FLAG_SYSTEM'));
 assert.ok(wirelessService.includes('WirelessAdbSettings.notificationIntent(c,step)'));
 assert.ok(providerUI.includes('onShow={()=>setModalShown(true)}')&&providerUI.includes('if(!adb.developer)void openStep(1)')&&providerUI.includes('openedStep.current===1||openedStep.current===3'));
 assert.ok(!providerUI.includes('title="1. Enable Developer Options" subtitle=')&&!providerUI.includes('title="2. Enable Wireless Debugging" subtitle='));
@@ -401,7 +401,7 @@ console.log('PASS: two-step modal first, system Settings routing, Device Info fa
 
 assert.ok(!providerUI.includes('manualPort')&&!providerUI.includes('Manual connection port')&&!providerUI.includes('portValue()'));
 assert.ok(!wirelessPolicy.includes('manual:Int')&&!wirelessService.includes('Enter port + code')&&wirelessService.includes('phase=="code"&&WirelessAdbPolicy.validPort(port)'));
-assert.ok(wirelessTransport.includes('platformPort()==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(port)'));
+assert.ok(wirelessTransport.includes('current==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(platformPort(),discovered)')&&wirelessTransport.includes('verifyShell(c,opened)')&&wirelessTransport.indexOf('verifyShell(c,opened)')<wirelessTransport.indexOf('return opened')&&wirelessTransport.includes('witness.verify(receipt')&&wirelessLauncher.includes('manualCall("verifyWireless"'));
 console.log('PASS: code-only pairing, bounded rediscovery, verified automatic connection, no manual port input');
 
 // Persistent-engine integration: activation proof is checked in the engine, and
@@ -421,7 +421,7 @@ console.log('PASS: Wireless ADB and Domain continuity integrated with private na
 const manualPolicy=read('native/ManualActivationPolicy.kt'),manualProvider=read('native/ManualDomainActivation.kt');
 assert.ok(manualPolicy.includes('const val MODE="--manual-activate-stdin"')&&manualPolicy.includes('adb shell -T')&&manualPolicy.includes('pm path --user 0'));
 assert.ok(manualPolicy.includes('now<deadline')&&manualPolicy.includes('used=true')&&manualPolicy.includes('token.fill(0)'));
-assert.ok(manualProvider.includes('Binder.getCallingUid()==2000')&&manualProvider.includes('Binder.clearCallingIdentity()')&&manualProvider.includes('method in setOf("claim","complete","abort")'));
+assert.ok(manualProvider.includes('Binder.getCallingUid()==2000')&&manualProvider.includes('Binder.clearCallingIdentity()')&&manualProvider.includes('method in setOf("claim","complete","abort","verifyWireless")'));
 assert.ok(manualProvider.includes('DaemonWire.seal(token,"response"')&&manualProvider.includes('DaemonProvider.beginGame();gateHeld=true')&&manualProvider.includes('DaemonProvider.selectActivated(c)'));
 assert.ok(wirelessLauncher.includes('DaemonWire.open(token,"response"')&&wirelessLauncher.includes('manualCall("complete"')&&wirelessLauncher.indexOf('manualCall("complete"')<wirelessLauncher.indexOf('"/system/bin/am","start"'));
 assert.ok(module.includes('android.content.ClipData.newPlainText("QTools activation command",command)')&&module.includes('android.content.extra.IS_SENSITIVE'));

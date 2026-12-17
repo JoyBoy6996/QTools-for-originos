@@ -150,7 +150,7 @@ class ManualActivationProvider:ContentProvider(){
     override fun call(method:String,arg:String?,extras:Bundle?):Bundle{
         check(Binder.getCallingUid()==2000){"ADB shell UID required"}
         val c=requireNotNull(context).applicationContext
-        check(method in setOf("claim","complete","abort")&&(extras==null||extras.isEmpty)){"Unsupported activation request"}
+        check(method in setOf("claim","complete","abort","verifyWireless")&&(extras==null||extras.isEmpty)){"Unsupported activation request"}
         val request=requireNotNull(arg)
         val identity=Binder.clearCallingIdentity()
         return try{
@@ -158,6 +158,7 @@ class ManualActivationProvider:ContentProvider(){
                 "claim"->Bundle().apply{putString("payload",ManualDomainActivation.claim(c,request))}
                 "complete"->Bundle().apply{putString("status",ManualDomainActivation.complete(c,request))}
                 "abort"->Bundle().apply{putString("status",ManualDomainActivation.abort(c,request))}
+                "verifyWireless"->Bundle().apply{putString("status",WirelessAdbTransport.answerWitness(request))}
                 else->error("Unsupported activation request")
             }
         }finally{Binder.restoreCallingIdentity(identity)}

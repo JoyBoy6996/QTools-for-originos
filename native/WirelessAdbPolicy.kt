@@ -7,10 +7,39 @@ internal object WirelessAdbPolicy {
     const val CLEANUP_MARKER="QTOOLS_ADB_CLEANUP_REQUESTED"
     fun validCode(code:String)=code.length==6&&code.all{it in '0'..'9'}
     fun validPort(port:Int)=port in 1..65535
-    /** A discovered port alone is not authenticated. Never send the Domain key to it. */
-    fun connectionPort(system:Int):Int{
-        check(validPort(system)){"Automatic connection discovery could not verify Android's port. Reopen Wireless Debugging and retry."}
-        return system
+    /** Prefer Android's own port. mDNS supplies only a candidate, never authentication. */
+    fun connectionPort(system:Int,discovered:Int=0):Int{
+        if(validPort(system))return system
+        check(validPort(discovered)){"Wireless ADB connection service not discovered. Check that Wireless Debugging is enabled and retry."}
+        return discovered
+    }
+    /** One-use challenge for a local shell Binder round trip, not a Domain credential. */
+    internal class Witness(private val deadline:Long){
+        private val challenge=DaemonWire.random()
+        private val receipt=DaemonWire.random()
+        private var answered=false
+        private var closed=false
+        @Synchronized fun nonce():ByteArray{
+            check(!closed)
+            return challenge.copyOf()
+        }
+        @Synchronized fun answer(raw:String,now:Long):String{
+            check(!closed&&!answered&&now<deadline){"Wireless ADB verification expired or already used"}
+            val supplied=ManualActivationPolicy.hex(raw,32)
+            try{check(DaemonWire.equal(challenge,supplied)){"Wireless ADB challenge mismatch"}}
+            finally{supplied.fill(0)}
+            answered=true
+            return DaemonWire.hex(receipt)
+        }
+        @Synchronized fun verify(raw:String,now:Long){
+            try{
+                check(!closed&&answered&&now<deadline){"Wireless ADB shell was not verified"}
+                val supplied=ManualActivationPolicy.hex(raw,32)
+                try{check(DaemonWire.equal(receipt,supplied)){"Wireless ADB shell receipt mismatch"}}
+                finally{supplied.fill(0)}
+            }finally{erase()}
+        }
+        @Synchronized fun erase(){closed=true;challenge.fill(0);receipt.fill(0)}
     }
     /** Only a six-digit code for the currently discovered local pairing endpoint. */
     fun reply(raw:String,discovered:Int):Pair<Int,String>{
@@ -22,7 +51,7 @@ internal object WirelessAdbPolicy {
     fun command(apk:String,entry:String,mode:String):String{
         require(apk.startsWith("/data/app/")&&apk.endsWith("/base.apk")&&apk.all{it.isLetterOrDigit()||it in "/._-+=~"}){"Unexpected installed APK path"}
         require(entry in setOf("com.qtools.QToolsAdbLauncher","com.qtools"+".originos.QToolsAdbLauncher"))
-        require(mode in setOf("--launch","--recover","--cleanup"))
+        require(mode in setOf("--launch","--recover","--cleanup","--verify"))
         return "exec:CLASSPATH='"+apk+"' QTOOLS_DAEMON_APK='"+apk+"' /system/bin/app_process /system/bin --nice-name=qtools-adb-activation "+entry+" "+mode
     }
 }

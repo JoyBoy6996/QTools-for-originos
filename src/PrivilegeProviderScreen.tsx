@@ -63,7 +63,7 @@ export function PrivilegeProviderPage(){
    else if(kind==='rotate')setNotice(await bridge.rotateDaemonKey());
    else if(kind==='resetPairing'){await wireless.resetPairing();setNotice('Local pairing credentials removed. Forget QTools in Android Wireless Debugging to revoke the saved host authorization.');}
    else setNotice(await bridge.selectDaemon(kind==='daemon'));
-  }catch(e){if(live.current){const message=errorText(e);setError(message);if(kind==='wirelessStart'||kind==='wirelessRecover')ToastAndroid.show(message,ToastAndroid.LONG);}}
+  }catch(e){if(live.current){const message=errorText(e);const wirelessFailure=kind==='wirelessStart'||kind==='wirelessRecover';setError(wirelessFailure?message.replace(/^MONITOR:\s*/, ''):message);if(wirelessFailure)ToastAndroid.show('Wireless ADB connection failed. See Access for details.',ToastAndroid.LONG);}}
   finally{
    q.invalidateProviderStatus();
    try{if(live.current){await refreshWireless();const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(kind==='stop'&&!s.connected)setNotice('Domain stopped.');}}}catch{}
@@ -166,6 +166,7 @@ export function PrivilegeProviderPage(){
  }}]);
  const reset=()=>showDialog('Reset Domain?','Stops Domain and resets its connection credentials. This does not remove Wireless ADB pairing.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void action('rotate')}]);
  const manage=()=>showDialog('Manage pairing','Saved ADB credentials are separate from Domain credentials. Android may revoke pairing independently.',[
+  {text:'Open Wireless Debugging',icon:'wifi',onPress:()=>void openStep(2)},
   {text:'Pair again',icon:'wifi',onPress:()=>void beginSetup('pair')},
   {text:'Reset local pairing',style:'destructive',icon:'trash',onPress:()=>showDialog('Reset local pairing?','QTools will remove its saved ADB identity. To revoke the old host authorization in Android, also open Wireless Debugging → Paired devices and forget QTools.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void action('resetPairing')}])},
   {text:'Cancel',style:'cancel'}

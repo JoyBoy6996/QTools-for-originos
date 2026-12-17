@@ -15,6 +15,10 @@ import org.json.JSONObject
 
 internal object WirelessAdbTransport {
     private val gate=ReentrantLock()
+    @Volatile private var pendingWitness:WirelessAdbPolicy.Witness?=null
+    /** Called only after ManualActivationProvider has verified the Binder caller is shell UID. */
+    fun answerWitness(raw:String):String = checkNotNull(pendingWitness){"No active Wireless ADB verification"}
+        .answer(raw,android.os.SystemClock.elapsedRealtime())
     fun developer(c:Context)=Settings.Global.getInt(c.contentResolver,Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,0)==1
     fun debugging(c:Context)=Settings.Global.getInt(c.contentResolver,"adb_wifi_enabled",0)==1
     fun supported()=Build.VERSION.SDK_INT>=30&&android.os.Process.myUid()/100000==0
@@ -32,7 +36,7 @@ internal object WirelessAdbTransport {
         val latch=CountDownLatch(1)
         val port=AtomicInteger(0)
         val discovery=AdbMdns(c,AdbMdns.SERVICE_TYPE_TLS_CONNECT){address,p->
-            if(local(address)&&WirelessAdbPolicy.validPort(p)){port.set(p);latch.countDown()}
+            if(local(address)&&WirelessAdbPolicy.validPort(p)&&port.compareAndSet(0,p)){latch.countDown()}
         }
         try{discovery.start();check(latch.await(8,TimeUnit.SECONDS)){"Wireless ADB connection not discovered; reopen Wireless Debugging and retry"};return port.get()}
         finally{discovery.stop()}
@@ -46,16 +50,25 @@ internal object WirelessAdbTransport {
         }catch(_:Exception){0}
     }
     private fun automaticPort(c:Context):Int{
-        var port=platformPort()
-        if(WirelessAdbPolicy.validPort(port))return port
-        // mDNS can indicate when adbd starts, but cannot authenticate its port.
-        try{discover(c)}catch(_:Exception){}
-        repeat(5){
-            port=platformPort()
-            if(WirelessAdbPolicy.validPort(port))return port
-            android.os.SystemClock.sleep(250)
+        val system=platformPort()
+        if(WirelessAdbPolicy.validPort(system))return system
+        // Some OEMs hide service.adb.tls.port from app UIDs. A local mDNS candidate
+        // may be used only after authenticating the actual shell via a Binder witness.
+        val discovered=try{discover(c)}catch(_:Exception){0}
+        return WirelessAdbPolicy.connectionPort(platformPort(),discovered)
+    }
+    private fun verifyShell(c:Context,connection:AdbConnection){
+        val witness=WirelessAdbPolicy.Witness(android.os.SystemClock.elapsedRealtime()+20000)
+        val nonce=witness.nonce()
+        pendingWitness=witness
+        try{
+            val receipt=readLine(connection,command(c,"--verify"),nonce)
+            witness.verify(receipt,android.os.SystemClock.elapsedRealtime())
+        }finally{
+            pendingWitness=null
+            nonce.fill(0)
+            witness.erase()
         }
-        return WirelessAdbPolicy.connectionPort(port)
     }
     private fun verifiedConnection(c:Context,identity:WirelessAdbCredentials.Identity):AdbConnection{
         var failure:Exception?=null
@@ -71,7 +84,17 @@ internal object WirelessAdbTransport {
                 check(opened.usesTls()){"Wireless ADB TLS required; refusing a plaintext ADB connection"}
                 val uid=readLine(opened,"exec:/system/bin/id -u",null)
                 check(uid=="2000"){"Wireless ADB shell UID mismatch"}
-                check(platformPort()==port&&developer(c)&&debugging(c)){"Wireless Debugging port changed; retrying discovery"}
+                val current=platformPort()
+                if(WirelessAdbPolicy.validPort(current)){
+                    check(current==port){"Wireless Debugging port changed; retrying discovery"}
+                }else{
+                    // TLS alone cannot authenticate an mDNS-advertised server. Do not
+                    // transmit the persistent Domain key until the real shell answers.
+                    verifyShell(c,opened)
+                    val after=platformPort()
+                    check(!WirelessAdbPolicy.validPort(after)||after==port){"Wireless Debugging port changed; retrying discovery"}
+                }
+                check(developer(c)&&debugging(c)){"Wireless Debugging was disabled during connection"}
                 return opened
             }catch(e:Exception){
                 failure=e
@@ -79,7 +102,7 @@ internal object WirelessAdbTransport {
                 if(it==0)android.os.SystemClock.sleep(350)
             }
         }
-        error("Wireless ADB automatic connection failed. Reopen Wireless Debugging and retry. "+(failure?.message?:"").take(160))
+        error("Wireless ADB connection failed: "+(failure?.message?:"Could not verify the local connection").take(160))
     }
     fun <T> connected(c:Context,work:(AdbConnection)->T):T=exclusive(c){
         check(supported()&&developer(c)&&debugging(c)){"Enable Developer Options and Wireless Debugging first"}

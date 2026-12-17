@@ -35,6 +35,14 @@ object QToolsAdbLauncher {
                         println(WirelessAdbPolicy.START_MARKER)
                     }finally{key.fill(0)}
                 }
+                "--verify"->{
+                    val nonce=ByteArray(32)
+                    try{
+                        DataInputStream(FileInputStream(FileDescriptor.`in`)).readFully(nonce)
+                        val result=manualCall("verifyWireless",DaemonWire.hex(nonce),7000)
+                        println(ManualActivationPolicy.response(result,"status",Regex("[0-9a-f]{64}")))
+                    }finally{nonce.fill(0)}
+                }
                 ManualActivationPolicy.MODE->manualActivate(apk)
                 "--recover"->println(DaemonRecovery.stopAll())
                 "--cleanup"->{
@@ -59,7 +67,7 @@ object QToolsAdbLauncher {
         }
     }
     private fun manualCall(method:String,arg:String,timeout:Long):String{
-        require(method in setOf("claim","complete","abort"))
+        require(method in setOf("claim","complete","abort","verifyWireless"))
         val runner=DumpRunner(timeout,4096)
         try{
             // The subprocess is shell UID; only the app's narrow shell-authenticated

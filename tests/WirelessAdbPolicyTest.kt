@@ -17,11 +17,37 @@ class WirelessAdbPolicyTest {
         try{WirelessAdbPolicy.reply("123456",0);fail("Undiscovered pairing endpoint accepted")}catch(_:IllegalArgumentException){}
         assertFalse(WirelessAdbPolicy.validPort(0));assertTrue(WirelessAdbPolicy.validPort(65535))
     }
-    @Test fun authenticatedEndpointSelection(){
+    @Test fun candidateSelectionWhenOemHidesPort(){
         assertEquals(37123,WirelessAdbPolicy.connectionPort(37123))
+        assertEquals(37123,WirelessAdbPolicy.connectionPort(0,37123))
+        assertEquals(37123,WirelessAdbPolicy.connectionPort(37123,41234))
         for(port in listOf(0,-1,65536)){
-            try{WirelessAdbPolicy.connectionPort(port);fail("Unverified port accepted")}catch(_:IllegalStateException){}
+            try{WirelessAdbPolicy.connectionPort(port);fail("Invalid port accepted")}catch(_:IllegalStateException){}
         }
+    }
+    @Test fun shellWitnessOneUse(){
+        val witness=WirelessAdbPolicy.Witness(100)
+        val challenge=DaemonWire.hex(witness.nonce())
+        val receipt=witness.answer(challenge,10)
+        assertNotEquals(challenge,receipt)
+        try{witness.answer(challenge,11);fail("Replayed challenge accepted")}catch(_:IllegalStateException){}
+        witness.verify(receipt,12)
+        try{witness.verify(receipt,13);fail("Replayed receipt accepted")}catch(_:IllegalStateException){}
+    }
+    @Test fun shellWitnessRejectsUnauthenticatedAndExpiredReplies(){
+        val fake="00".repeat(32)
+        val unanswered=WirelessAdbPolicy.Witness(100)
+        try{unanswered.verify(fake,10);fail("Unanswered challenge accepted")}catch(_:IllegalStateException){}
+        val wrong=WirelessAdbPolicy.Witness(100)
+        try{wrong.answer(fake,10);fail("Incorrect challenge accepted")}catch(_:IllegalStateException){}
+        val receipt=wrong.answer(DaemonWire.hex(wrong.nonce()),20)
+        val forged=(if(receipt[0]=='0')"1" else "0")+receipt.substring(1)
+        try{wrong.verify(forged,21);fail("Forged receipt accepted")}catch(_:IllegalStateException){}
+        val expired=WirelessAdbPolicy.Witness(100)
+        try{expired.answer(DaemonWire.hex(expired.nonce()),100);fail("Expired challenge accepted")}catch(_:IllegalStateException){}
+        val late=WirelessAdbPolicy.Witness(100)
+        val reply=late.answer(DaemonWire.hex(late.nonce()),99)
+        try{late.verify(reply,100);fail("Expired receipt accepted")}catch(_:IllegalStateException){}
     }
     @Test fun launcherCommandIsFixed(){
         val apk="/data/app/~~AbCd==/com.qtools.originos-EfGh==/base.apk"
@@ -29,6 +55,7 @@ class WirelessAdbPolicyTest {
         val launch=WirelessAdbPolicy.command(apk,entry,"--launch")
         assertTrue(launch.startsWith("exec:CLASSPATH="))
         assertTrue(launch.endsWith(" --launch"))
+        assertTrue(WirelessAdbPolicy.command(apk,entry,"--verify").endsWith(" --verify"))
         assertFalse(launch.contains("QTOOLS_DAEMON_TOKEN"))
         for(bad in listOf("/sdcard/base.apk","/data/app/a';id;'/base.apk","/data/app/a\n/base.apk")){
             try{WirelessAdbPolicy.command(bad,entry,"--launch");fail("Unsafe APK accepted")}catch(_:IllegalArgumentException){}
