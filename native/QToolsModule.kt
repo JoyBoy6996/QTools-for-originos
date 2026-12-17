@@ -46,7 +46,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
         "listHistory","historyDetail","getIncludedGames","listLaunchableApps","overlaySettings")
     private fun rpc(method:String,p:Promise,args:Bundle=Bundle()){
         if(!uiAvailable){p.reject("CLOSED","QTools UI closed");return}
-        if(method=="startDaemon"||method=="forceStopDaemons")args.putBinder("ui",uiProof)
+        if(method in setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon"))args.putBinder("ui",uiProof)
         val worker=if(method in readOps)readWorker else controlWorker
         try{worker.execute{
             try{p.resolve(QpeMonitorRpc.client(react,method,args))}
@@ -112,6 +112,8 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun rotateDaemonKey(promise:Promise) { rpc("rotateDaemonKey",promise) }
     @ReactMethod fun forceStopDaemons(consent:Boolean,promise:Promise) { rpc("forceStopDaemons",promise,Bundle().apply{putBoolean("consent",consent)}) }
     @ReactMethod fun startDaemon(promise:Promise) { rpc("startDaemon",promise) }
+    @ReactMethod fun startWirelessDaemon(cleanup:Boolean,promise:Promise){rpc("startWirelessDaemon",promise,Bundle().apply{putBoolean("cleanup",cleanup)})}
+    @ReactMethod fun recoverWirelessDaemon(consent:Boolean,promise:Promise){rpc("recoverWirelessDaemon",promise,Bundle().apply{putBoolean("consent",consent)})}
     @ReactMethod fun backgroundStatus(promise:Promise){rpc("backgroundStatus",promise)}
     @ReactMethod fun openBatterySettings(promise:Promise){runtime.openBatterySettings(QpeResult.react(promise))}
 }
@@ -1099,7 +1101,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
     }catch(_:Exception){"offline"}
     fun daemonStatus(promise:QpeResult)=submitCheckpoint(promise){
-        val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
+        val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(e:DaemonUpdatePending){JSONObject().put("connected",false).put("updatePending",true).put("error",(e.message?:"Automatic Domain update pending").take(200))}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
         out.put("selected",DaemonProvider.selected(context)).put("activationBridge",activationBridgeState()).toString()
     }
     fun selectDaemon(enabled:Boolean,promise:QpeResult)=submitCheckpoint(promise){
@@ -1123,17 +1125,21 @@ internal class QToolsRuntime private constructor(private val context: android.co
     }
     fun stopDaemon(promise:QpeResult)=submitCheckpoint(promise){stopDaemonInternal(false)}
     fun rotateDaemonKey(promise:QpeResult)=submitCheckpoint(promise){stopDaemonInternal(true)}
-    fun forceStopDaemons(consent:Boolean,promise:QpeResult,foreground:()->Boolean)=submitCheckpoint(promise){
+    fun forceStopDaemons(consent:Boolean,promise:QpeResult,foreground:()->Boolean,viaWireless:Boolean=false)=submitCheckpoint(promise){
         check(consent){"Explicit force-stop consent required"}
         activationForeground(foreground)
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
-        check(activationBridgeState()=="ready"){"Start and authorize Shizuku in ADB shell mode first"}
+        if(!viaWireless)check(activationBridgeState()=="ready"){"Start and authorize Shizuku in ADB shell mode first"}
         DaemonProvider.beginGame()
         try{
-            val service=activationAccess.get()
-            activationForeground(foreground)
             // This is intentionally independent of the daemon protocol and key.
-            val result=JSONObject(service.stopAllDaemons())
+            val result=if(viaWireless)WirelessAdbTransport.connected(context){conn->
+                activationForeground(foreground);WirelessAdbTransport.recover(context,conn)
+            }else{
+                val service=activationAccess.get()
+                activationForeground(foreground)
+                JSONObject(service.stopAllDaemons())
+            }
             check(result.getInt("remaining")==0){"Daemon recovery incomplete"}
             lastDaemonLaunch=Long.MIN_VALUE
             if(monitorRemote is DaemonFpsProxy){
@@ -1151,7 +1157,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun activationForeground(foreground:()->Boolean){
         check(foreground()){"Open QTools in the foreground to activate"}
     }
-    fun startDaemon(promise:QpeResult,foreground:()->Boolean)=submitCheckpoint(promise){
+    fun startDaemon(promise:QpeResult,foreground:()->Boolean,viaWireless:Boolean=false,cleanup:Boolean=false)=submitCheckpoint(promise){
         activationForeground(foreground)
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
         check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
@@ -1160,45 +1166,70 @@ internal class QToolsRuntime private constructor(private val context: android.co
         try{
             val client=DaemonClient(context)
             // Idempotent start: never spawn a second daemon if the current one authenticates.
-            val existing=try{client.status(2500)}catch(_:Exception){null}
+            val existing=try{client.status(2500)}catch(e:DaemonUpdatePending){throw e}catch(_:Exception){null}
             if(existing!=null){
                 check(!existing.optBoolean("monitoring")){"The daemon already has a monitor session; wait for its lease to expire"}
                 activationForeground(foreground)
                 DaemonProvider.selectActivated(context)
-                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState()).toString()
+                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState())
+                    .put("cleanupRequested",viaWireless&&cleanup)
+                    .put("cleanupComplete",viaWireless&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
             }
-            check(Shizuku.pingBinder()){"Start Shizuku first"}
-            check(isAuthorized()){"Grant Shizuku access first"}
-            check(Shizuku.getUid()==2000){"Shizuku must be started in ADB shell mode, not root mode"}
             val now=SystemClock.elapsedRealtime()
             check(lastDaemonLaunch==Long.MIN_VALUE||now-lastDaemonLaunch>=DaemonActivationPolicy.START_TIMEOUT_MS){"Previous activation is still settling; refresh status"}
-            val service=activationAccess.get()
-            activationForeground(foreground)
-            val key=DaemonKey.getOrCreate(context)
-            try{
-                lastDaemonLaunch=SystemClock.elapsedRealtime()
-                service.launch(key)
-            }finally{key.fill(0)}
-            val deadline=SystemClock.elapsedRealtime()+DaemonActivationPolicy.START_TIMEOUT_MS
-            var verified:JSONObject?=null
-            var lastFailure="No authenticated response"
-            while(foreground()&&SystemClock.elapsedRealtime()<deadline){
-                val remaining=deadline-SystemClock.elapsedRealtime()
-                if(remaining<=0)break
-                verified=try{client.status(minOf(2500L,remaining))}catch(e:Exception){lastFailure=e.message?:e.javaClass.simpleName;null}
-                if(verified!=null)break
-                val sleep=(deadline-SystemClock.elapsedRealtime()).coerceIn(0L,DaemonActivationPolicy.START_RETRY_MS)
-                if(sleep>0)Thread.sleep(sleep)
+            fun awaitDaemon():JSONObject{
+                val deadline=SystemClock.elapsedRealtime()+DaemonActivationPolicy.START_TIMEOUT_MS
+                var verified:JSONObject?=null
+                var lastFailure="No authenticated response"
+                while(foreground()&&SystemClock.elapsedRealtime()<deadline){
+                    val remaining=deadline-SystemClock.elapsedRealtime()
+                    if(remaining<=0)break
+                    verified=try{client.status(minOf(2500L,remaining))}catch(e:Exception){lastFailure=e.message?:e.javaClass.simpleName;null}
+                    if(verified!=null)break
+                    val sleep=(deadline-SystemClock.elapsedRealtime()).coerceIn(0L,DaemonActivationPolicy.START_RETRY_MS)
+                    if(sleep>0)Thread.sleep(sleep)
+                }
+                return checkNotNull(verified){"Daemon startup failed: "+lastFailure.take(200)+". Refresh status or use Recovery before retrying."}
             }
-            checkNotNull(verified){"Daemon startup failed: "+lastFailure.take(200)+". Refresh status or use Force stop all QTools daemons with Shizuku before retrying."}
-            // Verify again after the Shizuku activation binding has been released.
-            activationAccess.disconnectAndWait()
+            if(viaWireless){
+                WirelessAdbTransport.connected(context){conn->
+                    activationForeground(foreground)
+                    val key=DaemonKey.getOrCreate(context)
+                    try{lastDaemonLaunch=SystemClock.elapsedRealtime();WirelessAdbTransport.launch(context,conn,key)}
+                    finally{key.fill(0)}
+                    val verified=awaitDaemon()
+                    check(!verified.optBoolean("monitoring")){"Daemon already has a monitor session"}
+                    if(cleanup){
+                        // The debugging transport can vanish before the helper acknowledges.
+                        // Verify both settings and the daemon independently after closing ADB.
+                        try{WirelessAdbTransport.cleanup(context,conn)}catch(_:Exception){}
+                    }
+                }
+                if(cleanup){
+                    val deadline=SystemClock.elapsedRealtime()+5000
+                    while(SystemClock.elapsedRealtime()<deadline&&(WirelessAdbTransport.developer(context)||WirelessAdbTransport.debugging(context)))Thread.sleep(200)
+                }
+            }else{
+                check(Shizuku.pingBinder()){"Start Shizuku first"}
+                check(isAuthorized()){"Grant Shizuku access first"}
+                check(Shizuku.getUid()==2000){"Shizuku must be started in ADB shell mode, not root mode"}
+                val service=activationAccess.get()
+                activationForeground(foreground)
+                val key=DaemonKey.getOrCreate(context)
+                try{lastDaemonLaunch=SystemClock.elapsedRealtime();service.launch(key)}
+                finally{key.fill(0)}
+                awaitDaemon()
+                activationAccess.disconnectAndWait()
+            }
             Thread.sleep(DaemonActivationPolicy.START_RETRY_MS)
-            val ready=try{client.status(2500)}catch(e:Exception){error("Daemon connection lost after activation service release: "+(e.message?:e.javaClass.simpleName))}
+            val ready=try{client.status(2500)}catch(e:Exception){error("Daemon connection lost after activation transport release: "+(e.message?:e.javaClass.simpleName))}
             check(!ready.optBoolean("monitoring")){"Daemon already has a monitor session"}
             activationForeground(foreground)
             DaemonProvider.selectActivated(context)
-            ready.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState()).toString()
+            ready.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState())
+                .put("wirelessActivation",viaWireless)
+                .put("cleanupRequested",viaWireless&&cleanup)
+                .put("cleanupComplete",viaWireless&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
         }finally{
             activationAccess.disconnect()
             DaemonProvider.endGame()

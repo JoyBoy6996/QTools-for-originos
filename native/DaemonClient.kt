@@ -107,9 +107,14 @@ internal object DaemonSocketIO {
         out.flush()
     }
 }
+internal class DaemonUpdatePending(message:String,cause:Throwable?=null):IllegalStateException(message,cause)
 internal class DaemonClient(private val context:Context) {
     // Bounded loopback I/O, no proxy, no remote address or queued requests.
     private companion object {
+        val handoverLock=Any()
+        @Volatile var handoverRunning=false
+        var retryAfter=0L
+        var lastHandoverError="Update handover is settling"
         val pool=ThreadPoolExecutor(0,2,30,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
         // Hardware cannot occupy either of the two existing control sockets.
@@ -125,7 +130,64 @@ internal class DaemonClient(private val context:Context) {
         val ramReadPool=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-ram-read-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
     }
+    private class UpdateRequired:IllegalStateException("Installed QTools update requires Domain handover")
+    // Retry an operation only after the old Domain explicitly rejected it before dispatch.
+    // An ordinary socket failure is never treated as permission to replay a mutation.
     fun call(op:String,args:JSONObject=JSONObject(),timeoutOverrideMs:Long?=null):String {
+        require(op in DaemonWire.operations&&op!=DaemonContinuityPolicy.OP)
+        if(handoverRunning)synchronized(handoverLock){}
+        try{return rawCall(op,args,timeoutOverrideMs)}
+        catch(e:UpdateRequired){
+            try{
+                synchronized(handoverLock){
+                    handoverRunning=true
+                    try{
+                        java.io.RandomAccessFile(File(context.noBackupFilesDir,"qtools-domain-handover.lock"),"rw").use{file->
+                            val lock=file.channel.tryLock()?:throw DaemonUpdatePending("Domain update is already running; refresh status")
+                            try{ensureCurrentDomain()}finally{lock.release()}
+                        }
+                    }finally{handoverRunning=false}
+                }
+            }catch(pending:DaemonUpdatePending){throw pending}
+            catch(e:InterruptedException){throw e}
+            catch(failure:Exception){throw DaemonUpdatePending(failure.message?:"Automatic Domain update pending",failure)}
+            try{return rawCall(op,args,timeoutOverrideMs)}
+            catch(changed:UpdateRequired){throw DaemonUpdatePending("QTools was updated again; refresh Domain status",changed)}
+        }
+    }
+    private fun ensureCurrentDomain(){
+        // Another thread may have completed the switch while we waited.
+        try{verifiedStatus(rawCall("status",JSONObject(),2500));return}
+        catch(_:UpdateRequired){}
+        if(SystemClock.elapsedRealtime()<retryAfter)throw DaemonUpdatePending(lastHandoverError)
+        try{
+            // Only a verified update rejection reaches this fixed, authenticated operation.
+            // No path, command, token, or other arguments supplied by the UI.
+            try{rawCall(DaemonContinuityPolicy.OP,JSONObject(),DaemonContinuityPolicy.REQUEST_MS)}
+            catch(e:SocketTimeoutException){
+                // The old server may already have accepted the handover. Observe
+                // status rather than sending a second handover request.
+            }catch(e:EOFException){
+                // A disconnected acknowledgement is similarly uncertain.
+            }
+            val deadline=SystemClock.elapsedRealtime()+DaemonContinuityPolicy.VERIFY_MS
+            while(SystemClock.elapsedRealtime()<deadline){
+                val remaining=deadline-SystemClock.elapsedRealtime()
+                if(remaining<=0)break
+                try{verifiedStatus(rawCall("status",JSONObject(),minOf(2500L,remaining)));return}
+                catch(e:InterruptedException){throw e}
+                catch(_:Exception){}
+                Thread.sleep(minOf(350L,(deadline-SystemClock.elapsedRealtime()).coerceAtLeast(0L)))
+            }
+            error("Updated Domain did not reconnect. Refresh status or use Recovery.")
+        }catch(e:Exception){
+            lastHandoverError=(e.message?:"Domain handover unavailable").take(200)
+            retryAfter=SystemClock.elapsedRealtime()+DaemonContinuityPolicy.RETRY_MS
+            if(e is InterruptedException)throw e
+            throw DaemonUpdatePending(lastHandoverError,e)
+        }
+    }
+    private fun rawCall(op:String,args:JSONObject,timeoutOverrideMs:Long?):String {
         require(op in DaemonWire.operations)
         check(Process.myUid()/100000==0){"Daemon supports the Android owner profile only"}
         val timeout=timeoutOverrideMs?:if(op.startsWith("game.")||op.startsWith("package."))95000L else 12000L
@@ -165,13 +227,17 @@ internal class DaemonClient(private val context:Context) {
             val reply=DaemonWire.open(key,"response",sn,cn,encrypted)
             val json=JSONObject(String(reply,Charsets.UTF_8))
             check(json.getInt("version")==DaemonWire.VERSION){"Daemon version mismatch"}
-            check(json.getBoolean("ok")){json.optString("error","Daemon request failed")}
+            if(!json.getBoolean("ok")){
+                if(json.optString("code")==DaemonContinuityPolicy.REQUIRED)throw UpdateRequired()
+                error(json.optString("error","Daemon request failed"))
+            }
             return json.getString("value")
         }finally{key.fill(0)}
     }
-    fun status(timeoutMs:Long?=null)=JSONObject(call("status",timeoutOverrideMs=timeoutMs)).also{
+    private fun verifiedStatus(value:String)=JSONObject(value).also{
         check(it.getInt("uid")==2000&&it.getInt("protocol")==DaemonWire.VERSION){"Daemon identity mismatch"}
     }
+    fun status(timeoutMs:Long?=null)=verifiedStatus(call("status",timeoutOverrideMs=timeoutMs))
 }
 internal class DaemonFpsProxy(private val client:DaemonClient):IQToolsService.Stub(){
     override fun layers()=client.call("fps.layers")

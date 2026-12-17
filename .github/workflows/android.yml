@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/file-manager, feature/qtools-persistent-engine, feature/ram-booster, feature/app-compiler, fix/optimization-report-ui, v1]
+    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/file-manager, feature/qtools-persistent-engine, feature/wireless-adb, feature/ram-booster, feature/app-compiler, fix/optimization-report-ui, v1]
 concurrency:
   group: android-${{ github.ref }}-${{ github.ref == 'refs/heads/feature/qtools-persistent-engine' && github.sha || 'latest' }}
   cancel-in-progress: true

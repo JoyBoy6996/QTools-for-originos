@@ -326,7 +326,7 @@ function useController() {
           if (!disposed && version === operation.current && !inAction.current) {
             receive(next);
             monitoringRequested.current = active(next.state);
-            if (next.state === 'disconnected') setOutput('Monitoring interrupted. Restart Shizuku to begin a new session.');
+            if (next.state === 'disconnected') setOutput('Monitoring interrupted. Reconnect the selected access method to begin a new session.');
             if (monitoringRequested.current) {
               if (!next.automatic && next.packageName) setGamePackage(next.packageName);
             }

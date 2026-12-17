@@ -367,6 +367,7 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   }
   return j.json().toString()
  }
+ @Synchronized fun requireIdleForHandover(){idle()}
  private fun idle(){synchronized(this){check(jobs.values.none{it.state in setOf("queued","running")}){"Finish active transfers before editing files"}}}
  private fun create(a:JSONObject):String{
   idle()
