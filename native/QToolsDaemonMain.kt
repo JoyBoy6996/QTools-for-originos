@@ -303,6 +303,21 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback").put("continuityEnabled",pinnedSigners!=null)
             .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","App Compiler"))).toString()
+        DebuggingDisablePolicy.OP->{
+            require(a.length()==1)
+            check(!monitoring){"Stop FPS monitoring before disabling debugging"}
+            val keys=DebuggingDisablePolicy.keys(a.getString("target"))
+            val failed=JSONArray()
+            DumpRunner(3000,4096).use{runner->
+                for(key in keys){
+                    // Explicit user action on an already authenticated Domain. Never enable
+                    // debugging or accept arbitrary settings, values or shell commands.
+                    try{runner.run(listOf("/system/bin/settings","put","global",key,"0"))}
+                    catch(_:Exception){failed.put(key)}
+                }
+            }
+            JSONObject().put("failed",failed).toString()
+        }
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
         "compiler.start"->{require(a.length()==3);check(!monitoring&&!ramReadBusy.get()){"Stop monitoring and RAM operations first"};compiler().start(a.getString("id"),a.getString("pkg"),a.getString("mode"))}

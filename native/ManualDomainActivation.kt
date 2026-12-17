@@ -23,6 +23,7 @@ internal object ManualDomainActivation {
     private var gateHeld=false
     private var deadline=0L
     private var phase="idle"
+    private var ticketMode:String?=null
     private var message=""
     private var generation=0L
     private var timer:Runnable?=null
@@ -34,7 +35,7 @@ internal object ManualDomainActivation {
         ticket?.erase();ticket=null
         receipt?.fill(0);receipt=null
         if(gateHeld){gateHeld=false;DaemonProvider.endGame()}
-        deadline=0L;phase=next;message=description
+        deadline=0L;phase=next;message=description;ticketMode=null
     }
     private fun expire(){
         if(deadline>0&&now()>=deadline){
@@ -58,7 +59,7 @@ internal object ManualDomainActivation {
         val token=DaemonWire.random()
         try{
             val command=ManualActivationPolicy.command(mode,token,QToolsAdbLauncher::class.java.name)
-            phase="waiting";message="Run the copied command within 3 minutes."
+            phase="waiting";ticketMode=mode;message="Run the copied command within 3 minutes."
             schedule(ManualActivationPolicy.TICKET_MS)
             ticket=ManualActivationPolicy.Ticket(token.copyOf(),deadline)
             return command
@@ -67,7 +68,7 @@ internal object ManualDomainActivation {
     @Synchronized fun status():JSONObject{
         expire()
         return JSONObject().put("phase",phase).put("message",message)
-            .put("remainingMs",(deadline-now()).coerceAtLeast(0))
+            .put("remainingMs",(deadline-now()).coerceAtLeast(0)).put("mode",ticketMode?:JSONObject.NULL)
     }
     @Synchronized fun invalidatePending(c:Context){
         checkEngine(c);expire()
@@ -81,22 +82,24 @@ internal object ManualDomainActivation {
     }
     @Synchronized fun claim(c:Context,arg:String):String{
         checkEngine(c);expire()
-        val parts=arg.split(':');require(parts.size==2)
-        val clientNonce=ManualActivationPolicy.hex(parts[0],32)
-        val proof=ManualActivationPolicy.hex(parts[1],32)
-        val token=checkNotNull(ticket){"Copy a fresh activation command in QTools"}.take(now(),clientNonce,proof)
+        val parts=arg.split(':')
+        if(parts.size!=2)ManualActivationPolicy.failure("ticket_invalid")
+        val clientNonce=ManualActivationPolicy.stage("ticket_invalid"){ManualActivationPolicy.hex(parts[0],32)}
+        val proof=ManualActivationPolicy.stage("ticket_invalid"){ManualActivationPolicy.hex(parts[1],32)}
+        val token=try{ManualActivationPolicy.stage("ticket_invalid"){checkNotNull(ticket).take(now(),clientNonce,proof)}}
+            catch(e:Exception){clientNonce.fill(0);proof.fill(0);throw e}
         ticket=null
         try{
             // The ticket is consumed before any attempt to issue a credential.
-            DaemonProvider.beginGame();gateHeld=true
+            ManualActivationPolicy.stage("busy"){DaemonProvider.beginGame();gateHeld=true}
             receipt=DaemonWire.random()
             phase="activating";message="Verifying Domain…";schedule(ManualActivationPolicy.CLAIM_MS)
-            check(OverlayRuntime.reading?.active!=true){"Stop FPS monitoring before activating"}
+            if(OverlayRuntime.reading?.active==true)ManualActivationPolicy.failure("monitoring")
             val client=DaemonClient(c)
-            val existing=try{client.status(2500)}catch(e:DaemonUpdatePending){throw e}catch(_:Exception){null}
-            check(existing?.optBoolean("monitoring")!=true){"Stop FPS monitoring before activating"}
-            check(now()<deadline){"Command activation expired"}
-            val key=if(existing==null)DaemonKey.getOrCreate(c) else ByteArray(32)
+            val existing=try{client.status(2500)}catch(_:DaemonUpdatePending){ManualActivationPolicy.failure("update_pending")}catch(_:Exception){null}
+            if(existing?.optBoolean("monitoring")==true)ManualActivationPolicy.failure("monitoring")
+            if(now()>=deadline)ManualActivationPolicy.failure("ticket_invalid")
+            val key=if(existing==null)ManualActivationPolicy.stage("key_failed"){DaemonKey.getOrCreate(c)} else ByteArray(32)
             val payload=ByteArray(ManualActivationPolicy.PAYLOAD_BYTES)
             try{
                 key.copyInto(payload,0);checkNotNull(receipt).copyInto(payload,32)
@@ -105,13 +108,14 @@ internal object ManualDomainActivation {
                 return DaemonWire.hex(serverNonce+DaemonWire.seal(token,"response",serverNonce,clientNonce,payload))
             }finally{key.fill(0);payload.fill(0)}
         }catch(e:Exception){
-            finish("failed","Command activation could not start. Copy a new command or use Recovery.")
-            throw IllegalStateException("Command activation unavailable")
+            val safe=e as? ManualActivationPolicy.Failure?:ManualActivationPolicy.Failure("internal_error")
+            finish("failed",safe.message.orEmpty())
+            throw safe
         }finally{token.fill(0);clientNonce.fill(0);proof.fill(0)}
     }
     private fun verifyReceipt(raw:String){
-        expire();val supplied=ManualActivationPolicy.hex(raw,32)
-        try{check(receipt?.let{DaemonWire.equal(it,supplied)}==true){"Activation expired or not authorized"}}
+        expire();val supplied=ManualActivationPolicy.stage("receipt_invalid"){ManualActivationPolicy.hex(raw,32)}
+        try{if(receipt?.let{DaemonWire.equal(it,supplied)}!=true)ManualActivationPolicy.failure("receipt_invalid")}
         finally{supplied.fill(0)}
     }
     @Synchronized fun complete(c:Context,arg:String):String{
@@ -131,8 +135,9 @@ internal object ManualDomainActivation {
             finish("active","Domain activated. Opening QTools.")
             return "active"
         }catch(e:Exception){
-            finish("failed","Domain could not be verified. Refresh status or use Recovery.")
-            throw IllegalStateException("Domain could not be verified")
+            val safe=ManualActivationPolicy.Failure("verify_failed")
+            finish("failed",safe.message.orEmpty())
+            throw safe
         }
     }
     @Synchronized fun abort(c:Context,arg:String):String{
@@ -161,6 +166,10 @@ class ManualActivationProvider:ContentProvider(){
                 "verifyWireless"->Bundle().apply{putString("status",WirelessAdbTransport.answerWitness(request))}
                 else->error("Unsupported activation request")
             }
+        }catch(e:Exception){
+            if(method=="verifyWireless")throw e
+            // Narrow typed failure reply only, never exception text or credentials.
+            Bundle().apply{putString("status",(e as? ManualActivationPolicy.Failure)?.code?:"internal_error")}
         }finally{Binder.restoreCallingIdentity(identity)}
     }
     override fun query(uri:Uri,projection:Array<out String>?,selection:String?,selectionArgs:Array<out String>?,sortOrder:String?):Cursor?=throw UnsupportedOperationException()

@@ -5,14 +5,14 @@ Status: integrated Wireless ADB on feature/wireless-adb; revised two-step naviga
 ## Scope and constraints
 
 - QTools Domain remains the existing authenticated, single shell-UID daemon. Keep FPS monitoring and the file/battery engines unchanged.
-- Access screen order: QTools Domain, Wireless ADB, Shizuku (optional fallback).
+- Access screen: Domain status and Start/Stop, Recovery and Reset; active Domain exposes explicit debugging controls. Wireless ADB and Shizuku are compact action menus; command activation appears only while Domain is inactive.
 - No permanent ADB connection, watchdog, background polling or extra persistent service.
 - Wireless ADB pairing and starting Domain are separate explicit user actions.
 
 ## Guided pairing
 
 1. Pair device opens a two-step setup dialog with names, state icons and necessary actions only. Automatic navigation waits for the dialog to show. Skip step 1 when already enabled; step 2 becomes available only when Developer Options are confirmed enabled.
-2. Open the real exported system Developer Options activity if available; if unavailable or mapped to the known disabled placeholder, open Device Info and show a Toast to tap Build Number seven times. If an OEM uses the same activity for locked and disabled states, the Device Info button is a fallback. For Wireless Debugging, first resolve a genuine exported wireless settings activity, including explicit OEM activities without public filters. Reject the generic quick-tile and Developer Options routes as direct pages. If no such exported activity exists, fall back to Developer Options with the wireless entry highlighted and explicitly state that the direct page is unavailable. Show Toast guidance. Recheck on foreground return; no background activity launches.
+2. Open the real exported system Developer Options activity if available; if unavailable or mapped to the known disabled placeholder, open Device Info and show a Toast to tap Build Number seven times. If an OEM uses the same activity for locked and disabled states, the Device Info button is a fallback. For Wireless Debugging on Vivo/iQOO, first try the user-verified VivoSubSettings activity with the fixed AdbWirelessDebuggingFragment extra, subject to normal app-UID export and permission checks. Next resolve a genuine exported wireless settings activity, including explicit OEM activities without public filters. Reject the generic quick-tile and Developer Options routes as direct pages. If no such exported activity exists, fall back to Developer Options with the wireless entry highlighted and explicitly state that the direct page is unavailable. Show Toast guidance. Recheck on foreground return; no background activity launches.
 3. After wireless debugging is enabled, show pairing instructions through a temporary notification and discover the local pairing service. Ask the user to open Android's Pair device with pairing code dialog.
 4. On discovery of the device's own pairing endpoint, update the notification with six-digit RemoteInput. Submit automatically on reply, without a second in-app pairing button. Validate the code and target; never log or persist pairing codes. Do not pair with arbitrary LAN endpoints.
 5. Save authenticated ADB credentials in app-private, protected storage; show paired only after protocol success. Stop discovery, notification and temporary workers on success, cancellation, or bounded timeout. Retry discovery up to three times, then show retry guidance. No manual endpoint entry.
@@ -20,7 +20,7 @@ Status: integrated Wireless ADB on feature/wireless-adb; revised two-step naviga
 ## Activation and recovery
 
 - Start Domain uses saved authorization to connect temporarily and launch the existing daemon with shell UID 2000. Preserve the daemon's authenticated localhost protocol and existing key transport constraints.
-- Verify daemon identity, capabilities and response before any settings cleanup. With explicit user consent, attempt to disable Developer Options and Wireless Debugging, disconnect and verify daemon health again. Never silently change developer settings or report independent operation if verification fails.
+- Verify Domain identity and disconnect the temporary ADB transport without changing debugging settings. Once Domain is active, the user can explicitly turn off Developer Options, Wireless Debugging or both. The authenticated Domain accepts a fixed disable-only operation (wireless first for both); it never accepts arbitrary settings names, values or shell commands. The app reads back both Android settings and authenticates Domain again. No automatic cleanup during activation, no automatic write retry, no success message if Domain authentication or the requested setting state is unconfirmed.
 - ADB credentials and daemon credentials are separate. Pair again only when authorization is lost; reset operations must clearly distinguish the two.
 - After daemon death or reboot, guide the user to re-enable Developer Options and Wireless Debugging, then reactivate with saved credentials if still valid. No watchdog.
 - ADB Shell and legacy manual FPS timestamp diagnostics need their own compatibility decisions. The existing live FPS engine already works via Domain.
@@ -30,7 +30,7 @@ Status: integrated Wireless ADB on feature/wireless-adb; revised two-step naviga
 1. Device proof of concept: with the current Domain active and Shizuku stopped, manually turn off Wireless Debugging and Developer Options. Confirm Domain remains authenticated and a privileged tool still works after leaving and reopening QTools. Test pairing retention separately.
 2. Select and review an ADB library/protocol implementation, licensing, Android compatibility, local endpoint validation and credential storage. Use bounded temporary sessions.
 3. Implement guided settings UI, notification pairing and lifecycle tests; integrate activation only after protocol tests pass.
-4. Test cleanup, reconnect, wrong/expired code, cancellation, permission denial, process death, reboot, rotation and explicit credential revocation on OriginOS. Measure idle CPU/RAM and battery impact against the current daemon baseline.
+4. Test explicit debugging shutdown, reconnect, wrong/expired code, cancellation, permission denial, process death, reboot, rotation and explicit credential revocation on OriginOS. Measure idle CPU/RAM and battery impact against the current daemon baseline.
 5. Preserve Shizuku fallback until feature parity and device tests are demonstrated.
 
 Manufacturer-specific settings deep links and shell process survival are not guaranteed; use a safe fallback and truthful status.
@@ -44,3 +44,10 @@ Security boundary: the upstream TLS implementation authenticates the host to adb
 ## Regression checks
 
 Pair once, return to QTools, and tap Start Domain without entering a connection port. Confirm the connection succeeds when the system port is inaccessible but the local service is discovered. Confirm TLS/UID/challenge failures never launch or recover Domain. Verify the direct Settings shortcut on each OEM; where unavailable, report the fallback accurately. Existing command activation and APK update continuity must remain functional.
+
+## Access redesign verification
+
+- Recovery and Reset remain under Domain even when inactive, with availability based on connection and access state.
+- Command activation is hidden when Domain is active; pairing and alternate-provider actions are grouped into compact menus.
+- Test individual debugging controls and both together; verify settings readback, Domain and a privileged tool. Re-enable debugging manually if the OEM terminates the shell process.
+- Verify the VivoSubSettings route launched by the normal app UID; if denied or unavailable, use the openly identified Developer Options fallback.

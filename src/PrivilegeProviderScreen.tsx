@@ -2,7 +2,7 @@ import {accessMessage} from './UIModel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,ScrollView,ToastAndroid,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ScreenContext,ModalFrame} from './Design';
+import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ModalFrame} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {useToolVisible,errorText} from './ToolCommon';
@@ -10,18 +10,20 @@ import {visiblePolling} from './VisiblePolling';
 import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
 const wireless: {status:()=>Promise<string>;beginPairing:()=>Promise<boolean>;cancelPairing:()=>Promise<boolean>;openSettings:(step:number)=>Promise<boolean>;resetPairing:()=>Promise<boolean>}=NativeModules.QToolsWirelessAdb;
-type CommandStatus={phase:string;message:string;remainingMs:number};
-type Status={commandActivation?:CommandStatus;connected:boolean;selected:boolean;updatePending?:boolean;continuityEnabled?:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
+type CommandStatus={phase:string;message:string;remainingMs:number;mode?:'computer'|'android'};
+type Status={commandActivation?:CommandStatus;connected:boolean;selected:boolean;updatePending?:boolean;continuityEnabled?:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid'};
 type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;developerPage?:'developer'|'deviceInfo';saved:boolean;running:boolean;phase:string;message:string;notifications:boolean};
-type Operation='start'|'wirelessStart'|'wirelessRecover'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop'|'resetPairing';
+type DebugTarget='developer'|'wireless'|'both';
+type DebugResult={developer:boolean;debugging:boolean;connected:boolean;complete:boolean};
+type Operation='disableDeveloper'|'disableWireless'|'disableBoth'|'start'|'wirelessStart'|'wirelessRecover'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop'|'resetPairing';
 type Setup='pair'|'activate'|'recover';
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
  const q=useQ(),{p,showDialog,quality,reduce}=useUI(),[state,setState]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false);
- const [manualOpen,setManualOpen]=useState(false),[manualMode,setManualMode]=useState<'computer'|'android'>('computer'),[manualCommand,setManualCommand]=useState(''),[manualBusy,setManualBusy]=useState(false),[manualError,setManualError]=useState('');
+ const [manualOpen,setManualOpen]=useState(false),[manualMode,setManualMode]=useState<'computer'|'android'>('android'),[manualBusy,setManualBusy]=useState(false),[manualError,setManualError]=useState('');
  const period=qualityStatusPeriod(quality.efficiencyMode);
- const live=useRef(false),working=useRef(false),openedStep=useRef(0),setupLaunching=useRef(false),seenPairing=useRef(false);
+ const live=useRef(false),working=useRef(false),openedStep=useRef(0),setupLaunching=useRef(false),seenPairing=useRef(false),manualSuccessSeen=useRef(false);
  const refreshWireless=useCallback(async()=>{
   const next=JSON.parse(await wireless.status()) as WirelessStatus;
   if(live.current)setAdb(next);
@@ -49,11 +51,20 @@ export function PrivilegeProviderPage(){
   q.invalidateProviderStatus();
   try{
    if(kind==='start'||kind==='wirelessStart'){
-    const s=JSON.parse(kind==='wirelessStart'?await bridge.startWirelessDaemon(true):await bridge.startDaemon()) as Status;
+    const s=JSON.parse(kind==='wirelessStart'?await bridge.startWirelessDaemon():await bridge.startDaemon()) as Status;
     if(live.current){
      setState(s);
      if(kind==='wirelessStart')ToastAndroid.show('Domain connected successfully.',ToastAndroid.SHORT);
-      setNotice(kind==='wirelessStart'?(s.cleanupRequested?(s.cleanupComplete?'Domain active · debugging disabled · ADB disconnected.':'Domain active. ADB disconnected, but Android did not confirm both debugging settings are off. Disable them manually and verify Domain.'):'Domain active · ADB disconnected.'):'Domain started.');
+      setNotice('Domain active.');
+    }
+   }else if(kind==='disableDeveloper'||kind==='disableWireless'||kind==='disableBoth'){
+    const target:DebugTarget=kind==='disableBoth'?'both':kind==='disableDeveloper'?'developer':'wireless';
+    const result=JSON.parse(await bridge.disableDebugging(target,true)) as DebugResult;
+    if(live.current){
+     setAdb(previous=>previous?{...previous,developer:result.developer,debugging:result.debugging}:previous);
+     if(!result.connected)setError('Domain could not be verified after changing debugging settings. Check Access before retrying.');
+     else if(result.complete)setNotice((target==='both'?'Both debugging settings':target==='developer'?'Developer Options':'Wireless Debugging')+' turned off. Domain active.');
+     else setError('Android did not confirm the requested debugging setting is off. You can turn it off in Settings and check Domain again.');
     }
    }else if(kind==='permission'){
     await q.requestConnection('shizuku');
@@ -124,99 +135,127 @@ export function PrivilegeProviderPage(){
  const commandState=state?.commandActivation;
  const manualActivating=commandState?.phase==='activating';
  useEffect(()=>{
-  if(manualOpen&&commandState?.phase==='active'&&active&&selected){
-   setManualOpen(false);setManualCommand('');setManualError('');setNotice('Domain activated successfully.');q.invalidateProviderStatus();void q.refreshProviderStatus();
-  }else if(manualOpen&&['expired','failed','idle'].includes(commandState?.phase||'')&&!manualBusy){
-   setManualCommand('');
-  }
- },[manualOpen,commandState?.phase,active,selected,manualBusy]);
+  if(commandState?.phase==='active'&&active&&selected){
+   if(!manualSuccessSeen.current){
+    manualSuccessSeen.current=true;
+    setManualOpen(false);setManualError('');setNotice('Domain active.');q.invalidateProviderStatus();void q.refreshProviderStatus();
+   }
+  }else manualSuccessSeen.current=false;
+ },[commandState?.phase,active,selected]);
  async function copyActivationCommand(){
   if(manualBusy||manualActivating)return;
   setManualBusy(true);setManualError('');
   try{
-   const command=await bridge.prepareCommandActivation(manualMode) as string;
-   if(live.current){setManualCommand(command);ToastAndroid.show('Activation command copied.',ToastAndroid.SHORT);}
+   await bridge.prepareCommandActivation(manualMode);
+   if(live.current)ToastAndroid.show('Activation command copied.',ToastAndroid.SHORT);
    try{const next=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current)setState(next);}catch{}
   }catch(e){if(live.current)setManualError(errorText(e));}
   finally{if(live.current)setManualBusy(false);}
  }
- async function closeManual(){
+ function dismissManual(){if(!manualBusy){setManualOpen(false);setManualError('');}}
+ async function cancelManual(){
   if(manualBusy)return;
   setManualBusy(true);
   try{
    if(!manualActivating)await bridge.cancelCommandActivation();
-   setManualOpen(false);setManualCommand('');setManualError('');
+   setManualOpen(false);setManualError('');
   }catch(e){setManualError(errorText(e));}
   finally{setManualBusy(false);}
  }
- const blocked=!!busy||q.running||state?.monitoring===true||q.connectionBusy||setupBusy||!!setup||manualOpen||adb?.running===true;
+ const blocked=!!busy||q.running||state?.monitoring===true||q.connectionBusy||setupBusy||!!setup||manualOpen||manualActivating||adb?.running===true;
  const activation=state?.activationBridge;
  const shizukuStatus=activation==='ready'?'Connected':activation==='permission'?'Permission required':activation==='wrong_uid'?'Use ADB mode':activation==='offline'?'Not running':'Checking…';
- const adbStatus=!adb?'Checking…':!adb.supported?'Not supported on this device':adb.running?(adb.phase==='pairing'?'Pairing…':adb.phase==='code'?'Enter code in notification':'Setup in progress'):adb.saved?'Paired credentials saved · Disconnected':'Not paired';
+ const adbStatus=!adb?'Checking…':!adb.supported?'Unavailable':adb.running?(adb.phase==='pairing'?'Pairing…':adb.phase==='code'?'Enter code in notification':'Setting up…'):adb.saved?'Paired':'Not paired';
  const stop=()=>showDialog('Stop Domain?','Connected tools and transfers may stop. Reactivate Domain with Wireless ADB or Shizuku.',[{text:'Cancel',style:'cancel'},{text:'Stop',onPress:()=>void action('stop')}]);
  const start=()=>{
   if(!adb?.saved){void beginSetup('pair');return;}
-  showDialog('Start Domain?','QTools will use local Wireless ADB temporarily. After verifying Domain, it will attempt to turn off Developer Options and Wireless Debugging. This can affect other debugging tools.',[{text:'Cancel',style:'cancel'},{text:'Start and disable debugging',onPress:()=>{
-   if(adb.developer&&adb.debugging)void action('wirelessStart');else void beginSetup('activate');
-  }}]);
+  if(adb.developer&&adb.debugging)void action('wirelessStart');else void beginSetup('activate');
  };
  const recover=(viaWireless:boolean)=>showDialog('Recover Domain?','Stops verified old and current QTools Domain processes, including those that cannot connect. Active monitoring and transfers may stop. Existing game, app and network changes are not undone.',[{text:'Cancel',style:'cancel'},{text:'Recover',style:'destructive',onPress:()=>{
   if(viaWireless){if(adb?.developer&&adb.debugging)void action('wirelessRecover');else void beginSetup('recover');}
   else void action('forceStop');
  }}]);
  const reset=()=>showDialog('Reset Domain?','Stops Domain and resets its connection credentials. This does not remove Wireless ADB pairing.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void action('rotate')}]);
- const manage=()=>showDialog('Manage pairing','Saved ADB credentials are separate from Domain credentials. Android may revoke pairing independently.',[
-  {text:'Open Wireless Debugging',icon:'wifi',onPress:()=>void openStep(2)},
-  {text:'Pair again',icon:'wifi',onPress:()=>void beginSetup('pair')},
-  {text:'Reset local pairing',style:'destructive',icon:'trash',onPress:()=>showDialog('Reset local pairing?','QTools will remove its saved ADB identity. To revoke the old host authorization in Android, also open Wireless Debugging → Paired devices and forget QTools.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void action('resetPairing')}])},
-  {text:'Cancel',style:'cancel'}
+ const recovery=()=>{
+  if(adb?.saved&&activation==='ready'){
+   showDialog('Recovery','Choose the access method.',[
+    {text:'Wireless ADB',icon:'wifi',onPress:()=>recover(true)},
+    {text:'Shizuku',icon:'shield',onPress:()=>recover(false)},
+    {text:'Cancel',style:'cancel'}
+   ],'menu');
+  }else recover(adb?.saved===true);
+ };
+ const manage=()=>{
+  if(!adb?.supported)return;
+  if(adb.running){void wireless.cancelPairing().then(()=>refreshWireless()).catch((e:unknown)=>setError(errorText(e)));return;}
+  showDialog('Wireless ADB',adb.saved?'Paired':'Not paired',[
+   {text:'Open Wireless Debugging',icon:'wifi',onPress:()=>void openStep(2)},
+   {text:'Open Developer Options',icon:'Settings',onPress:()=>void openStep(1)},
+   {text:adb.saved?'Pair again':'Pair device',icon:'wifi',onPress:()=>void beginSetup('pair')},
+   ...(adb.saved?[{text:'Reset local pairing',style:'destructive' as const,icon:'trash',onPress:()=>showDialog('Reset local pairing?','To revoke the old ADB host authorization, also forget QTools in Android Wireless Debugging.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void action('resetPairing')}])}]:[]),
+   ...(!adb.notifications?[{text:'Notification settings',icon:'Settings',onPress:()=>void Linking.openSettings().catch(e=>setError(errorText(e)))}]:[]),
+   {text:'Cancel',style:'cancel'}
+  ],'menu');
+ };
+ const shizukuMenu=()=>showDialog('Shizuku',shizukuStatus,[
+  ...(activation==='permission'?[{text:'Grant Shizuku permission',icon:'shield',onPress:()=>void action('permission')}]:[]),
+  ...(!active&&activation==='ready'?[{text:'Start Domain with Shizuku',icon:'play',onPress:()=>void action('start')}]:[]),
+  ...(activation==='ready'&&adb?.saved?[{text:'Recover with Shizuku',icon:'refresh',onPress:()=>recover(false)}]:[]),
+  ...(selected?[{text:'Switch to Shizuku',icon:'shield',onPress:()=>void action('shizuku')}]:[]),
+  {text:'Close',style:'cancel'}
  ],'menu');
+ const disable=(target:DebugTarget)=>{
+  const title=target==='both'?'Turn off both?':target==='developer'?'Turn off Developer Options?':'Turn off Wireless Debugging?';
+  const kind:Operation=target==='both'?'disableBoth':target==='developer'?'disableDeveloper':'disableWireless';
+  showDialog(title,'This can disconnect other debugging tools. QTools will verify that Domain stays active.',[{text:'Cancel',style:'cancel'},{text:'Turn off',onPress:()=>void action(kind)}]);
+ };
+ const commandPending=commandState?.phase==='waiting';
+ const commandLabel=commandPending?'Command ready':manualActivating?'Activating…':'Computer or Android shell';
+ const showDebugging=active&&adb?.supported===true;
+ const statusText=!state?'Checking…':active?'● Active':state.updatePending?'Update pending':'● Inactive';
+ const statusColor=!state||state.updatePending?p.muted:active?p.good:p.danger;
+ const debugBusy=busy==='disableBoth'||busy==='disableDeveloper'||busy==='disableWireless';
  return <PageScroll>
-  <ScreenContext icon="shield">Choose how QTools connects to supported device tools. Wireless ADB is a temporary activation method; Shizuku remains an alternative.</ScreenContext>
   <Surface style={{gap:12}}>
-   <Row title="QTools Domain" icon="cpu" subtitle={!state?'Checking…':active?(selected?'Active · Selected':'Active'):state.updatePending?(busy==='refresh'?'Updating Domain…':'Update pending'):'Not running'}/>
+   <Row title="QTools Domain" icon="cpu" tail={<Copy style={{color:statusColor,fontSize:13,fontWeight:'600'}}>{statusText}</Copy>}/>
    {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'||busy==='wirelessStart'?'Starting…':'Start Domain'} disabled={blocked||!state||state.updatePending||!adb||(!adb.supported&&activation!=='ready')} icon="play" onPress={()=>adb?.supported?start():void action('start')}/>}
-   <View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Recovery" disabled={!!busy||q.connectionBusy||!!setup||adb?.running||(!adb?.saved&&activation!=='ready')} onPress={()=>recover(adb?.saved===true)}/></View><View style={{flex:1}}><Action title="Reset" disabled={blocked||!active} onPress={reset}/></View></View>
+   <View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Recovery" disabled={!!busy||q.connectionBusy||!!setup||setupBusy||manualActivating||manualOpen||adb?.running||(!adb?.saved&&activation!=='ready')} onPress={recovery}/></View><View style={{flex:1}}><Action title="Reset" disabled={blocked||!active} onPress={reset}/></View></View>
    {state?.updatePending?<Copy muted>{state.error||'Waiting for automatic Domain update.'}</Copy>:null}
    {active&&state?.continuityEnabled===false?<Copy muted>Update continuity unavailable. Recovery may be required after installing a new APK.</Copy>:null}
    {active&&!selected?<Action title="Switch to Domain" disabled={blocked} onPress={()=>void action('daemon')}/>:null}
    {blocked&&(q.running||state?.monitoring)?<Copy muted>Stop monitoring before switching access.</Copy>:null}
   </Surface>
-  <Surface style={{gap:10}}>
-   <Row title="Wireless ADB" icon="wifi" subtitle={adbStatus}/>
-   {adb?.supported?<><Divider/><Row title="Developer Options" tail={<Copy style={{color:adb.developer?p.good:p.muted,fontSize:13}}>{adb.developer?'Enabled':'Disabled'}</Copy>}/><Row title="Wireless Debugging" tail={<Copy style={{color:adb.debugging?p.good:p.muted,fontSize:13}}>{adb.debugging?'Enabled':'Disabled'}</Copy>}/>
-   <Action title={adb.running?'Cancel pairing':adb.saved?'Manage pairing':'Pair device'} disabled={!!busy||setupBusy||q.running||!!setup} onPress={()=>adb.running?void wireless.cancelPairing().then(()=>refreshWireless()).catch((e:unknown)=>setError(errorText(e))):adb.saved?manage():void beginSetup('pair')}/>
-   {adb.message&&adb.phase!=='idle'?<Copy muted style={{fontSize:12}}>{adb.message}</Copy>:null}
-   {!adb.notifications?<Action title="Notification settings" onPress={()=>void Linking.openSettings().catch(e=>setError(errorText(e)))}/>:null}
-   <Copy muted style={{fontSize:12}}>Used only during pairing, activation and recovery. No permanent ADB connection.</Copy></>:<Copy muted>Available on Android 11+ in the owner profile.</Copy>}
+  {showDebugging&&adb?<Surface style={{gap:6}}>
+   <Copy style={{fontWeight:'600'}}>Debugging settings</Copy>
+   <Row title="Developer Options" subtitle={adb.developer?'Tap to turn off':undefined} tail={<Copy style={{color:adb.developer?p.good:p.muted,fontSize:13}}>{adb.developer?'On':'Off'}</Copy>} onPress={adb.developer?()=>disable('developer'):undefined} disabled={blocked}/>
+   <Divider/>
+   <Row title="Wireless Debugging" subtitle={adb.debugging?'Tap to turn off':undefined} tail={<Copy style={{color:adb.debugging?p.good:p.muted,fontSize:13}}>{adb.debugging?'On':'Off'}</Copy>} onPress={adb.debugging?()=>disable('wireless'):undefined} disabled={blocked}/>
+   {adb.developer&&adb.debugging?<Action primary title={debugBusy?'Turning off…':'Turn off both'} disabled={blocked} onPress={()=>disable('both')}/>:null}
+   {debugBusy?<Copy muted style={{fontSize:12}}>Checking Domain and debugging status…</Copy>:null}
+  </Surface>:null}
+  <Surface style={{gap:4}}>
+   <Row title="Wireless ADB" icon="wifi" subtitle={adbStatus} onPress={manage} disabled={!adb?.supported||!!busy||setupBusy||q.running||!!setup||manualActivating||manualOpen}/>
+   {adb?.running&&adb.message?<Copy muted style={{fontSize:12}}>{adb.message}</Copy>:null}
+   {!active?<><Divider/><Row title="Activate using command" icon="terminal" subtitle={commandLabel} onPress={()=>{if(commandPending&&commandState?.mode)setManualMode(commandState.mode);setManualError('');setManualOpen(true);}} disabled={blocked||!state||state.updatePending===true}/></>:null}
+   <Divider/>
+   <Row title="Shizuku" icon="shield" subtitle={shizukuStatus+(activation==='ready'&&!selected?' · Selected':'')} onPress={shizukuMenu} disabled={blocked||!state}/>
   </Surface>
-  <Surface style={{gap:10}}>
-   <Row title="Command Activation" icon="terminal" subtitle="Computer ADB or Android Shell"/>
-   <Action title="Copy activation command" icon="copy" disabled={blocked||!state||state.updatePending===true||active&&selected} onPress={()=>{setManualCommand('');setManualError('');setManualOpen(true);}}/>
-  </Surface>
-  <Surface><Row title="Shizuku" icon="shield" subtitle={shizukuStatus+(!selected&&state?' · Selected':' · Alternative provider')}/>
-   {activation==='permission'?<Action title="Grant Shizuku permission" disabled={!!busy||q.connectionBusy||!!setup} onPress={()=>void action('permission')}/>:null}
-   {!active&&activation==='ready'?<Action title="Start Domain with Shizuku" disabled={blocked} onPress={()=>void action('start')}/>:null}
-   {activation==='ready'&&adb?.saved?<Action title="Recover with Shizuku" disabled={!!busy||q.connectionBusy||!!setup||adb.running} onPress={()=>recover(false)}/>:null}
-   <Action title={!selected?'Selected':'Switch to Shizuku'} disabled={blocked||!state||!selected} onPress={()=>void action('shizuku')}/>
-  </Surface>
-  {notice?<Copy style={{color:p.good}}>{accessMessage(notice)}</Copy>:null}<ErrorText text={error||q.connectionError}/>
-  <Modal transparent visible={manualOpen} animationType={reduce?'none':'fade'} onRequestClose={()=>void closeManual()}>
-   {manualOpen?<ModalFrame><ScrollView style={{flexShrink:1}} bounces={false}><Surface style={{gap:12}}>
-    <Row title="Command Activation" icon="terminal"/>
+  {!active&&commandState&&['failed','expired','activating'].includes(commandState.phase)?<Copy style={{color:commandState.phase==='activating'?p.muted:p.danger}}>{commandState.message}</Copy>:null}
+  {notice&&!(active&&notice.startsWith('Successfully paired'))?<Copy style={{color:p.good}}>{accessMessage(notice)}</Copy>:null}
+  <ErrorText text={error||(!active?q.connectionError:undefined)}/>
+  <Modal transparent visible={manualOpen} animationType={reduce?'none':'fade'} onRequestClose={dismissManual}>
+   {manualOpen?<ModalFrame sheet onDismiss={dismissManual}><ScrollView style={{flexShrink:1}} bounces={false}><Surface style={{gap:12}}>
+    <Row title="Activate Domain" icon="terminal"/>
     <View style={{flexDirection:'row',gap:8}}>
-     <View style={{flex:1}}><Action title="Computer ADB" primary={manualMode==='computer'} disabled={manualBusy||manualActivating} onPress={()=>{setManualMode('computer');setManualCommand('');}}/></View>
-     <View style={{flex:1}}><Action title="Android Shell" primary={manualMode==='android'} disabled={manualBusy||manualActivating} onPress={()=>{setManualMode('android');setManualCommand('');}}/></View>
+     <View style={{flex:1}}><Action title="Computer ADB" primary={manualMode==='computer'} disabled={manualBusy||manualActivating} onPress={()=>{setManualMode('computer');}}/></View>
+     <View style={{flex:1}}><Action title="Android Shell" primary={manualMode==='android'} disabled={manualBusy||manualActivating} onPress={()=>{setManualMode('android');}}/></View>
     </View>
-    <Copy muted>{manualMode==='computer'?'Run the copied command in an authorized computer ADB terminal.':'Run the copied command in Shizuku Shell, LADB or another authorized shell.'}</Copy>
+    <Copy muted>{manualMode==='computer'?"Run the copied command in your computer's ADB terminal.":'Run the copied command in an authorized Shizuku or Android shell.'}</Copy>
     <Action primary icon="copy" title={manualBusy?'Preparing…':'Copy command'} disabled={manualBusy||manualActivating} onPress={()=>void copyActivationCommand()}/>
-    {manualCommand?<Surface style={{gap:6}}>
-     <Copy muted style={{fontSize:12}}>Copied command · expires in 3 minutes</Copy>
-     <Copy style={{fontFamily:'monospace',fontSize:11}}>{manualCommand}</Copy>
-    </Surface>:null}
-    {commandState&&['waiting','activating','failed','expired'].includes(commandState.phase)?<Copy muted>{commandState.message}</Copy>:null}
-    <Copy muted style={{fontSize:12}}>After activation, QTools opens automatically. No manual port or pairing code entry.</Copy>
-    <ErrorText text={manualError}/><Action title={manualActivating?'Close':'Cancel'} disabled={manualBusy} onPress={()=>void closeManual()}/>
+    {commandState?.phase==='waiting'?<Copy muted>{commandState.mode==='computer'?'Computer ADB':'Android shell'} command · {Math.ceil(commandState.remainingMs/1000)}s left</Copy>:null}
+    {commandState&&['activating','failed','expired'].includes(commandState.phase)?<Copy muted>{commandState.message}</Copy>:null}
+    <Copy muted style={{fontSize:12}}>QTools opens after verified activation.</Copy>
+    <ErrorText text={manualError}/><Action title="Close" disabled={manualBusy} onPress={dismissManual}/>{commandState?.phase==='waiting'?<Action title="Cancel command" disabled={manualBusy} onPress={()=>void cancelManual()}/>:null}
    </Surface></ScrollView></ModalFrame>:null}
   </Modal>
   <Modal transparent visible={setup!==null} animationType={reduce?'none':'fade'} onShow={()=>setModalShown(true)} onRequestClose={()=>void cancelSetup()}>

@@ -128,7 +128,4 @@ internal object WirelessAdbTransport {
         check(readLine(connection,command(c,"--launch"),key)==WirelessAdbPolicy.START_MARKER){"Daemon launcher did not acknowledge"}
     }
     fun recover(c:Context,connection:AdbConnection)=JSONObject(readLine(connection,command(c,"--recover"),null))
-    fun cleanup(c:Context,connection:AdbConnection){
-        check(readLine(connection,command(c,"--cleanup"),null)==WirelessAdbPolicy.CLEANUP_MARKER){"Debugging cleanup acknowledgement missing"}
-    }
 }

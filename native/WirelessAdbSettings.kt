@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 
@@ -36,6 +37,16 @@ internal object WirelessAdbSettings {
     private fun directWireless(c:Context,dev:Intent?):List<Intent>{
         val packages=listOfNotNull(dev?.component?.packageName,"com.android.settings").distinct()
         val results=mutableListOf<Intent>()
+        // User verified this exact OriginOS fragment using shell on iQOO.
+        // Normal application callers must still pass the exported/permission checks.
+        val vivo=listOf(Build.MANUFACTURER,Build.BRAND).any{
+            it.contains("vivo",ignoreCase=true)||it.contains("iqoo",ignoreCase=true)
+        }
+        if(vivo){
+            val origin=Intent().setComponent(ComponentName("com.android.settings","com.vivo.settings.VivoSubSettings"))
+                .putExtra(":settings:show_fragment","com.android.settings.development.AdbWirelessDebuggingFragment")
+            resolve(c,origin)?.let{results.add(it)}
+        }
         for(pkg in packages){
             val direct=resolve(c,Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS").setPackage(pkg))
             if(direct!=null&&direct.component?.className?.let{wirelessPage(it)}==true)results.add(direct)

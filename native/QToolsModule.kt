@@ -46,7 +46,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
         "listHistory","historyDetail","getIncludedGames","listLaunchableApps","overlaySettings")
     private fun rpc(method:String,p:Promise,args:Bundle=Bundle()){
         if(!uiAvailable){p.reject("CLOSED","QTools UI closed");return}
-        if(method in setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon","prepareCommandActivation"))args.putBinder("ui",uiProof)
+        if(method in setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon","prepareCommandActivation","disableDebugging"))args.putBinder("ui",uiProof)
         val worker=if(method in readOps)readWorker else controlWorker
         try{worker.execute{
             try{
@@ -128,7 +128,8 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun startDaemon(promise:Promise) { rpc("startDaemon",promise) }
     @ReactMethod fun prepareCommandActivation(mode:String,promise:Promise){rpc("prepareCommandActivation",promise,Bundle().apply{putString("mode",mode)})}
     @ReactMethod fun cancelCommandActivation(promise:Promise){rpc("cancelCommandActivation",promise)}
-    @ReactMethod fun startWirelessDaemon(cleanup:Boolean,promise:Promise){rpc("startWirelessDaemon",promise,Bundle().apply{putBoolean("cleanup",cleanup)})}
+    @ReactMethod fun startWirelessDaemon(promise:Promise){rpc("startWirelessDaemon",promise)}
+    @ReactMethod fun disableDebugging(target:String,consent:Boolean,promise:Promise){rpc("disableDebugging",promise,Bundle().apply{putString("target",target);putBoolean("consent",consent)})}
     @ReactMethod fun recoverWirelessDaemon(consent:Boolean,promise:Promise){rpc("recoverWirelessDaemon",promise,Bundle().apply{putBoolean("consent",consent)})}
     @ReactMethod fun backgroundStatus(promise:Promise){rpc("backgroundStatus",promise)}
     @ReactMethod fun openBatterySettings(promise:Promise){runtime.openBatterySettings(QpeResult.react(promise))}
@@ -1181,7 +1182,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun activationForeground(foreground:()->Boolean){
         check(foreground()){"Open QTools in the foreground to activate"}
     }
-    fun startDaemon(promise:QpeResult,foreground:()->Boolean,viaWireless:Boolean=false,cleanup:Boolean=false)=submitCheckpoint(promise){
+    fun startDaemon(promise:QpeResult,foreground:()->Boolean,viaWireless:Boolean=false)=submitCheckpoint(promise){
         activationForeground(foreground)
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
         check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
@@ -1196,9 +1197,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 check(!existing.optBoolean("monitoring")){"The daemon already has a monitor session; wait for its lease to expire"}
                 activationForeground(foreground)
                 DaemonProvider.selectActivated(context)
-                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState())
-                    .put("cleanupRequested",viaWireless&&cleanup)
-                    .put("cleanupComplete",viaWireless&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
+                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState()).toString()
             }
             val now=SystemClock.elapsedRealtime()
             check(lastDaemonLaunch==Long.MIN_VALUE||now-lastDaemonLaunch>=DaemonActivationPolicy.START_TIMEOUT_MS){"Previous activation is still settling; refresh status"}
@@ -1224,15 +1223,6 @@ internal class QToolsRuntime private constructor(private val context: android.co
                     finally{key.fill(0)}
                     val verified=awaitDaemon()
                     check(!verified.optBoolean("monitoring")){"Daemon already has a monitor session"}
-                    if(cleanup){
-                        // The debugging transport can vanish before the helper acknowledges.
-                        // Verify both settings and the daemon independently after closing ADB.
-                        try{WirelessAdbTransport.cleanup(context,conn)}catch(_:Exception){}
-                    }
-                }
-                if(cleanup){
-                    val deadline=SystemClock.elapsedRealtime()+5000
-                    while(SystemClock.elapsedRealtime()<deadline&&(WirelessAdbTransport.developer(context)||WirelessAdbTransport.debugging(context)))Thread.sleep(200)
                 }
             }else{
                 check(Shizuku.pingBinder()){"Start Shizuku first"}
@@ -1252,13 +1242,39 @@ internal class QToolsRuntime private constructor(private val context: android.co
             activationForeground(foreground)
             DaemonProvider.selectActivated(context)
             ready.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState())
-                .put("wirelessActivation",viaWireless)
-                .put("cleanupRequested",viaWireless&&cleanup)
-                .put("cleanupComplete",viaWireless&&cleanup&&!WirelessAdbTransport.developer(context)&&!WirelessAdbTransport.debugging(context)).toString()
+                .put("wirelessActivation",viaWireless).toString()
         }finally{
             activationAccess.disconnect()
             DaemonProvider.endGame()
         }
+    }
+
+    fun disableDebugging(target:String,consent:Boolean,promise:QpeResult,foreground:()->Boolean)=submitCheckpoint(promise){
+        check(consent){"Confirm debugging shutdown first"}
+        activationForeground(foreground)
+        DebuggingDisablePolicy.keys(target)
+        check(android.os.Process.myUid()/100000==0){"Owner profile required"}
+        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring first"}
+        DaemonProvider.beginGame()
+        try{
+            val client=DaemonClient(context)
+            val previous=client.status(2500)
+            check(!previous.optBoolean("monitoring")){"Stop FPS monitoring first"}
+            activationForeground(foreground)
+            // Do not reconnect to ADB, and never replay a write after an uncertain reply.
+            try{client.call(DebuggingDisablePolicy.OP,JSONObject().put("target",target),10000)}
+            catch(_:Exception){}
+            val deadline=SystemClock.elapsedRealtime()+5000
+            var developer=WirelessAdbTransport.developer(context)
+            var wireless=WirelessAdbTransport.debugging(context)
+            while(!DebuggingDisablePolicy.complete(target,developer,wireless)&&SystemClock.elapsedRealtime()<deadline){
+                Thread.sleep(200)
+                developer=WirelessAdbTransport.developer(context);wireless=WirelessAdbTransport.debugging(context)
+            }
+            val active=try{client.status(2500);true}catch(_:Exception){false}
+            JSONObject().put("developer",developer).put("debugging",wireless).put("connected",active)
+                .put("complete",DebuggingDisablePolicy.complete(target,developer,wireless)&&active).toString()
+        }finally{DaemonProvider.endGame()}
     }
 
     private fun withService(promise: QpeResult, call: (IQToolsService) -> String) {

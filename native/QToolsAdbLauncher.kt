@@ -11,17 +11,19 @@ import java.util.concurrent.TimeUnit
 object QToolsAdbLauncher {
     @JvmStatic fun main(args:Array<String>){
         try{
-            check(Process.myUid()==2000){"Shell UID required"}
-            val apk=System.getenv("QTOOLS_DAEMON_APK")?:error("Missing installed APK")
-            WirelessAdbPolicy.command(apk,QToolsAdbLauncher::class.java.name,"--launch")
-            check(File(apk).isFile&&File(apk).canRead())
-            val runner=DumpRunner(3000,65536)
-            try{
-                check(runner.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Owner profile required"}
-                val pkg="com.qtools"+".originos"
-                check(runner.run(listOf("/system/bin/pm","path","--user","0",pkg)).lineSequence()
-                    .map{it.trim()}.any{it=="package:"+apk}){"Installed APK mismatch"}
-            }finally{runner.close()}
+            if(Process.myUid()!=2000)ManualActivationPolicy.failure("shell_required")
+            val apk=ManualActivationPolicy.stage("apk_invalid"){
+                val path=checkNotNull(System.getenv("QTOOLS_DAEMON_APK"))
+                WirelessAdbPolicy.command(path,QToolsAdbLauncher::class.java.name,"--launch")
+                check(File(path).isFile&&File(path).canRead())
+                DumpRunner(5000,65536).use{runner->
+                    check(runner.run(listOf("/system/bin/am","get-current-user")).trim()=="0")
+                    val pkg="com.qtools"+".originos"
+                    check(runner.run(listOf("/system/bin/pm","path","--user","0",pkg)).lineSequence()
+                        .map{it.trim()}.any{it=="package:"+path})
+                }
+                path
+            }
             when(args.singleOrNull()){
                 "--launch"->{
                     val key=ByteArray(DaemonActivationPolicy.KEY_BYTES)
@@ -45,23 +47,11 @@ object QToolsAdbLauncher {
                 }
                 ManualActivationPolicy.MODE->manualActivate(apk)
                 "--recover"->println(DaemonRecovery.stopAll())
-                "--cleanup"->{
-                    val child=detached(apk,listOf("/system/bin/nohup","/system/bin/setsid","/system/bin/app_process","/system/bin","--nice-name=qtools-adb-cleanup",QToolsAdbLauncher::class.java.name,"--disable-debugging"))
-                    child.outputStream.close()
-                    println(WirelessAdbPolicy.CLEANUP_MARKER)
-                }
-                "--disable-debugging"->{
-                    val settings=DumpRunner(3000,4096)
-                    try{
-                        settings.run(listOf("/system/bin/settings","put","global","development_settings_enabled","0"))
-                        settings.run(listOf("/system/bin/settings","put","global","adb_wifi_enabled","0"))
-                    }finally{settings.close()}
-                }
                 else->error("Unsupported activation mode")
             }
-        }catch(_:Exception){
+        }catch(e:Exception){
             System.err.println(if(args.singleOrNull()==ManualActivationPolicy.MODE)
-                "Command activation did not confirm. Open QTools, check Domain status, and copy a new command if needed."
+                "QTools: "+((e as? ManualActivationPolicy.Failure)?.message?:ManualActivationPolicy.Failure("completion_unknown").message)
                 else "QTools ADB helper failed")
             kotlin.system.exitProcess(1)
         }
@@ -74,26 +64,27 @@ object QToolsAdbLauncher {
             // provider is invoked. Never forward stdout/error or credentials to the terminal.
             return runner.run(listOf("/system/bin/content","call","--user","0","--uri",
                 "content://"+ManualActivationPolicy.AUTHORITY,"--method",method,"--arg",arg))
-        }catch(_:Exception){error("Command authorization failed")}
+        }catch(_:Exception){ManualActivationPolicy.failure("provider_failed")}
         finally{runner.close()}
     }
     private fun manualActivate(apk:String){
-        val token=FileInputStream(FileDescriptor.`in`).use{ManualActivationPolicy.readToken(it)}
+        val token=ManualActivationPolicy.stage("input_invalid"){FileInputStream(FileDescriptor.`in`).use{ManualActivationPolicy.readToken(it)}}
         val nonce=DaemonWire.random()
         var receipt:ByteArray?=null
         var committed=false
         try{
             val claim=DaemonWire.hex(nonce)+":"+DaemonWire.hex(ManualActivationPolicy.proof(token,nonce))
             val response=manualCall("claim",claim,35000)
-            val sealed=ManualActivationPolicy.hex(ManualActivationPolicy.response(response,"payload",
-                Regex("[0-9a-f]{"+(ManualActivationPolicy.ENVELOPE_BYTES*2)+"}")),ManualActivationPolicy.ENVELOPE_BYTES)
-            val payload=DaemonWire.open(token,"response",sealed.copyOfRange(0,32),nonce,sealed.copyOfRange(32,sealed.size))
+            val sealed=ManualActivationPolicy.stage("envelope_invalid"){ManualActivationPolicy.hex(ManualActivationPolicy.response(response,"payload",
+                Regex("[0-9a-f]{"+(ManualActivationPolicy.ENVELOPE_BYTES*2)+"}")),ManualActivationPolicy.ENVELOPE_BYTES)}
+            val payload=try{ManualActivationPolicy.stage("envelope_invalid"){DaemonWire.open(token,"response",sealed.copyOfRange(0,32),nonce,sealed.copyOfRange(32,sealed.size))}}
+                catch(e:Exception){sealed.fill(0);throw e}
             try{
-                require(payload.size==ManualActivationPolicy.PAYLOAD_BYTES&&payload[64].toInt() in 0..1)
+                if(payload.size!=ManualActivationPolicy.PAYLOAD_BYTES||payload[64].toInt() !in 0..1)ManualActivationPolicy.failure("envelope_invalid")
                 receipt=payload.copyOfRange(32,64)
                 val key=payload.copyOfRange(0,32)
                 try{
-                    if(payload[64].toInt()==0){
+                    if(payload[64].toInt()==0)ManualActivationPolicy.stage("launch_failed"){
                         val proc=detached(apk,DaemonActivationPolicy.launchArgs(QToolsDaemonMain::class.java.name))
                         try{
                             proc.outputStream.use{it.write(key);it.flush()}
@@ -102,8 +93,10 @@ object QToolsAdbLauncher {
                     }
                 }finally{key.fill(0)}
             }finally{payload.fill(0);sealed.fill(0)}
-            val completed=manualCall("complete",DaemonWire.hex(checkNotNull(receipt)),30000)
-            check(ManualActivationPolicy.response(completed,"status",Regex("active"))=="active")
+            ManualActivationPolicy.stage("completion_unknown"){
+                val completed=manualCall("complete",DaemonWire.hex(checkNotNull(receipt)),30000)
+                check(ManualActivationPolicy.response(completed,"status",Regex("active"))=="active")
+            }
             committed=true
             // Opening the exact QTools launcher is best-effort after confirmed activation.
             val runner=DumpRunner(5000,8192)
@@ -115,11 +108,11 @@ object QToolsAdbLauncher {
                 println("QTools Domain active. Opening QTools.")
             }catch(_:Exception){println("QTools Domain active. Open QTools manually.")}
             finally{runner.close()}
-        }catch(_:Exception){
+        }catch(e:Exception){
             // Completion could have succeeded even if the reply was lost. Never kill the
             // candidate after submitting completion: recovery must verify process identity.
             receipt?.let{if(!committed)runCatching{manualCall("abort",DaemonWire.hex(it),3000)}}
-            error("Command activation did not confirm; open QTools and check Domain status")
+            throw (e as? ManualActivationPolicy.Failure?:ManualActivationPolicy.Failure("completion_unknown"))
         }finally{token.fill(0);nonce.fill(0);receipt?.fill(0)}
     }
     private fun detached(apk:String,command:List<String>):java.lang.Process{

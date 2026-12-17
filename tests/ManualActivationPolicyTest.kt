@@ -12,7 +12,10 @@ class ManualActivationPolicyTest {
     @Test fun commandsAreFixedAndUseStdin(){
         val android=ManualActivationPolicy.command("android",token,entry)
         val computer=ManualActivationPolicy.command("computer",token,entry)
-        assertEquals("adb shell -T '"+android+"'",computer)
+        val prefix="adb shell -T \"echo "
+        val suffix=" | /system/bin/toybox base64 -d | /system/bin/sh\""
+        assertTrue(computer.startsWith(prefix)&&computer.endsWith(suffix))
+        assertEquals(android,String(java.util.Base64.getDecoder().decode(computer.removePrefix(prefix).removeSuffix(suffix)),Charsets.UTF_8))
         assertTrue(android.contains("pm path --user 0"))
         assertTrue(android.contains("printf"))
         assertTrue(android.endsWith(ManualActivationPolicy.MODE))
@@ -51,6 +54,11 @@ class ManualActivationPolicyTest {
         rejects{ManualActivationPolicy.response("Result: Bundle[{payload=bad}]","payload",expected)}
         rejects{ManualActivationPolicy.response("Result: Bundle[{status=active}]\nResult: Bundle[{status=active}]","status",Regex("active"))}
         rejects{ManualActivationPolicy.response("error","status",Regex("active"))}
+        val rejected=runCatching{ManualActivationPolicy.response("Result: Bundle[{status=ticket_invalid}]","payload",expected)}.exceptionOrNull() as ManualActivationPolicy.Failure
+        assertEquals("ticket_invalid",rejected.code)
+        assertTrue(rejected.message.orEmpty().contains("fresh command"))
+        rejects{ManualActivationPolicy.response("Result: Bundle[{status=unknown_error}]","status",Regex("active"))}
+        rejects{ManualActivationPolicy.response("Result: Bundle[{payload="+encoded+"}]\nResult: Bundle[{status=ticket_invalid}]","payload",expected)}
     }
     @Test fun credentialEnvelopeIsAuthenticatedAndNonceBound(){
         val server=DaemonWire.random();val plain=ByteArray(ManualActivationPolicy.PAYLOAD_BYTES){it.toByte()}
