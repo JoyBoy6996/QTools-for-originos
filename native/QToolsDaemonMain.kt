@@ -305,18 +305,20 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","App Compiler"))).toString()
         DebuggingDisablePolicy.OP->{
             require(a.length()==1)
+            check(Process.myUid()==2000){"Shell UID required"}
             check(!monitoring){"Stop FPS monitoring before disabling debugging"}
-            val keys=DebuggingDisablePolicy.keys(a.getString("target"))
-            val failed=JSONArray()
-            DumpRunner(3000,4096).use{runner->
-                for(key in keys){
-                    // Explicit user action on an already authenticated Domain. Never enable
-                    // debugging or accept arbitrary settings, values or shell commands.
-                    try{runner.run(listOf("/system/bin/settings","put","global",key,"0"))}
-                    catch(_:Exception){failed.put(key)}
-                }
+            val target=a.getString("target")
+            val results=DumpRunner(3000,4096).use{runner->
+                check(runner.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile required"}
+                DebuggingDisablePolicy.execute(target){command->runner.run(command)}
             }
-            JSONObject().put("failed",failed).toString()
+            val rows=JSONArray()
+            for(result in results)rows.put(JSONObject()
+                .put("key",result.key).put("before",result.before?:JSONObject.NULL)
+                .put("after",result.after?:JSONObject.NULL).put("attempted",result.attempted)
+                .put("writeError",result.writeError?:JSONObject.NULL)
+                .put("readError",result.readError?:JSONObject.NULL))
+            JSONObject().put("results",rows).toString()
         }
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()

@@ -1262,8 +1262,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
             check(!previous.optBoolean("monitoring")){"Stop FPS monitoring first"}
             activationForeground(foreground)
             // Do not reconnect to ADB, and never replay a write after an uncertain reply.
-            try{client.call(DebuggingDisablePolicy.OP,JSONObject().put("target",target),10000)}
-            catch(_:Exception){}
+            val response=runCatching{JSONObject(client.call(DebuggingDisablePolicy.OP,JSONObject().put("target",target),25000))}
+            val rows=response.getOrNull()?.optJSONArray("results")
             val deadline=SystemClock.elapsedRealtime()+5000
             var developer=WirelessAdbTransport.developer(context)
             var wireless=WirelessAdbTransport.debugging(context)
@@ -1272,8 +1272,27 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 developer=WirelessAdbTransport.developer(context);wireless=WirelessAdbTransport.debugging(context)
             }
             val active=try{client.status(2500);true}catch(_:Exception){false}
+            val details=mutableListOf<String>()
+            response.exceptionOrNull()?.let{details.add((it.message?:"Domain request failed").take(180))}
+            if(rows==null&&response.isSuccess)details.add("Domain did not return shell readback")
+            if(rows!=null)for(i in 0 until rows.length()){
+                val row=rows.optJSONObject(i)?:continue
+                val key=row.optString("key")
+                if(key !in DebuggingDisablePolicy.keys(target))continue
+                val label=if(key=="adb_wifi_enabled")"Wireless Debugging" else "Developer Options"
+                val finalOn=if(key=="adb_wifi_enabled")wireless else developer
+                val readback=if(row.isNull("after"))"unknown" else row.optString("after")
+                val writeError=if(row.isNull("writeError"))"" else row.optString("writeError")
+                val readError=if(row.isNull("readError"))"" else row.optString("readError")
+                if(finalOn){
+                    details.add(label+": shell readback "+readback+"; Android still reports On")
+                    if(writeError.isNotBlank())details.add(writeError.take(180))
+                    if(readError.isNotBlank())details.add(readError.take(180))
+                }
+            }
             JSONObject().put("developer",developer).put("debugging",wireless).put("connected",active)
-                .put("complete",DebuggingDisablePolicy.complete(target,developer,wireless)&&active).toString()
+                .put("complete",DebuggingDisablePolicy.complete(target,developer,wireless)&&active)
+                .put("detail",details.distinct().joinToString(". ").take(600)).toString()
         }finally{DaemonProvider.endGame()}
     }
 

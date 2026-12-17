@@ -28,12 +28,14 @@ class WirelessAdbModule(private val react:ReactApplicationContext):ReactContextB
     @ReactMethod fun cancelPairing(promise:Promise)=main.post{
         try{react.stopService(Intent(react,WirelessAdbPairingService::class.java));WirelessAdbPairingService.markCancelled();promise.resolve(true)}catch(e:Exception){promise.reject("WIRELESS_CANCEL",e)}
     }.let{}
-    @ReactMethod fun openSettings(step:Int,promise:Promise)=main.post{
+    @ReactMethod fun openSettings(step:Int,promise:Promise)=openSettingsInternal(step,false,promise)
+    @ReactMethod fun openShutdownSettings(step:Int,promise:Promise)=openSettingsInternal(step,true,promise)
+    private fun openSettingsInternal(step:Int,shutdown:Boolean,promise:Promise)=main.post{
         try{
             val activity=checkNotNull(currentActivity){"Open QTools first"}
             check(react.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED){"Open QTools first"}
-            require(step in 1..3)
-            val target=WirelessAdbSettings.candidates(react,step).firstOrNull{candidate->
+            require(step in 1..3&&(!shutdown||step in 1..2))
+            val target=WirelessAdbSettings.candidates(react,step,shutdown).firstOrNull{candidate->
                 try{activity.startActivity(candidate.intent);true}catch(_:Exception){false}
             }?:error("Open Android Settings manually")
             Toast.makeText(react,target.instruction,Toast.LENGTH_LONG).show()

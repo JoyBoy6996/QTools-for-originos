@@ -392,10 +392,11 @@ assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingSe
 console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity, fixed launch/recovery and Shizuku fallback');
 
 const wirelessModule=read('native/WirelessAdbModule.kt'),wirelessSettings=read('native/WirelessAdbSettings.kt');
-assert.ok(wirelessModule.includes('WirelessAdbSettings.candidates(react,step)')&&wirelessModule.includes('Toast.makeText'));
+assert.ok(wirelessModule.includes('WirelessAdbSettings.candidates(react,step,shutdown)')&&wirelessModule.includes('Toast.makeText'));
 assert.ok(wirelessSettings.includes('DevelopmentSettingsDisabled')&&wirelessSettings.includes('ACTION_DEVICE_INFO_SETTINGS')&&wirelessSettings.includes('directWireless(c,dev)')&&!wirelessSettings.includes('QS_TILE_PREFERENCES')&&wirelessSettings.includes('PackageManager.GET_ACTIVITIES')&&wirelessSettings.includes('FLAG_SYSTEM'));
 assert.ok(wirelessService.includes('WirelessAdbSettings.notificationIntent(c,step)'));
 assert.ok(wirelessSettings.includes('com.vivo.settings.VivoSubSettings')&&wirelessSettings.includes('com.android.settings.development.AdbWirelessDebuggingFragment')&&wirelessSettings.includes('resolve(c,origin)')&&wirelessSettings.indexOf('resolve(c,origin)')<wirelessSettings.indexOf('for(pkg in packages)'));
+assert.ok(providerUI.includes('onPress={openWirelessSetup}')&&providerUI.includes("beginSetup(active?'inspect':adb.saved?'activate':'pair')")&&providerUI.includes("setSetup(active?'inspect':'activate')")&&providerUI.includes('onPress={completeSetup}'));
 assert.ok(providerUI.includes('onShow={()=>setModalShown(true)}')&&providerUI.includes('if(!adb.developer)void openStep(1)')&&providerUI.includes('openedStep.current===1||openedStep.current===3'));
 assert.ok(!providerUI.includes('title="1. Enable Developer Options" subtitle=')&&!providerUI.includes('title="2. Enable Wireless Debugging" subtitle='));
 console.log('PASS: two-step modal first, system Settings routing, Device Info fallback, Toast instructions and foreground transition');
@@ -403,7 +404,8 @@ console.log('PASS: two-step modal first, system Settings routing, Device Info fa
 assert.ok(!providerUI.includes('manualPort')&&!providerUI.includes('Manual connection port')&&!providerUI.includes('portValue()'));
 assert.ok(!wirelessPolicy.includes('manual:Int')&&!wirelessService.includes('Enter port + code')&&wirelessService.includes('phase=="code"&&WirelessAdbPolicy.validPort(port)'));
 assert.ok(wirelessTransport.includes('current==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(platformPort(),discovered)')&&wirelessTransport.includes('verifyShell(c,opened)')&&wirelessTransport.indexOf('verifyShell(c,opened)')<wirelessTransport.indexOf('return opened')&&wirelessTransport.includes('witness.verify(receipt')&&wirelessLauncher.includes('manualCall("verifyWireless"'));
-assert.ok(read('native/DebuggingDisablePolicy.kt').includes('listOf("adb_wifi_enabled","development_settings_enabled")')&&read('native/QToolsDaemonMain.kt').includes('DebuggingDisablePolicy.OP->')&&module.includes('client.status(2500);true')&&!wirelessLauncher.includes('--disable-debugging'));
+assert.ok(read('native/DebuggingDisablePolicy.kt').includes('listOf(WIRELESS,DEVELOPER)')&&read('native/QToolsDaemonMain.kt').includes('DebuggingDisablePolicy.OP->')&&module.includes('client.status(2500);true')&&!wirelessLauncher.includes('--disable-debugging'));
+assert.ok(read('native/DebuggingDisablePolicy.kt').includes('unset CLASSPATH QTOOLS_DAEMON_APK QTOOLS_DAEMON_TOKEN')&&read('native/DebuggingDisablePolicy.kt').includes('settings put global')&&module.includes('optJSONArray("results")')&&module.includes('put("detail"'));
 console.log('PASS: code-only pairing, bounded rediscovery, verified automatic connection, no manual port input');
 
 // Persistent-engine integration: activation proof is checked in the engine, and
@@ -432,6 +434,8 @@ assert.ok(read('scripts/bootstrap.sh').includes('android:permission="android.per
 assert.ok(providerUI.includes('title="Activate Domain"')&&providerUI.includes('title="Activate using command"')&&providerUI.includes('bridge.prepareCommandActivation(manualMode)')&&providerUI.includes('bridge.cancelCommandActivation()'));
 assert.ok(providerUI.includes('onRequestClose={dismissManual}')&&providerUI.includes('title="Cancel command"')&&providerUI.includes('Math.ceil(commandState.remainingMs/1000)')&&!providerUI.includes('{manualCommand}'));
 assert.ok(manualPolicy.includes('class Failure')&&manualProvider.includes('putString("status",(e as? ManualActivationPolicy.Failure)')&&wirelessLauncher.includes('ManualActivationPolicy.stage("input_invalid")'));
+assert.ok(providerUI.includes('shutdownSnapshot.connected&&')&&providerUI.includes('setShutdownSnapshot(null);setShutdownLaunching(true)')&&providerUI.includes("if(setup==='pair'||adb?.running)try"));
+assert.ok(providerUI.includes('visible={shutdown!==null}')&&providerUI.includes('openShutdownSettings(step)')&&providerUI.includes("shutdown.target==='both'&&shutdownSnapshot.debugging")&&providerUI.includes('epoch===shutdownEpoch.current')&&wirelessSettings.includes('Turn off Developer Options, then return to QTools.'));
 assert.ok(providerUI.includes('title="QTools Domain"')&&providerUI.includes('showDebugging=active&&adb?.supported===true')&&providerUI.includes('bridge.disableDebugging(target,true)')&&providerUI.includes('Turn off both')&&providerUI.includes('ModalFrame sheet onDismiss={dismissManual}')&&!providerUI.includes('<ScreenContext')&&!providerUI.includes('title="Advanced"'));
 console.log('PASS: manual command activation, shell-only ticket handoff, encrypted credentials, native clipboard, and verified QTools auto-open');
 
