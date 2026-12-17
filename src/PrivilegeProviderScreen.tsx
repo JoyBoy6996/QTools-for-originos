@@ -10,7 +10,7 @@ import {visiblePolling} from './VisiblePolling';
 import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
 const wireless: {status:()=>Promise<string>;beginPairing:()=>Promise<boolean>;cancelPairing:()=>Promise<boolean>;openSettings:(step:number)=>Promise<boolean>;resetPairing:()=>Promise<boolean>}=NativeModules.QToolsWirelessAdb;
-type Status={connected:boolean;selected:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
+type Status={connected:boolean;selected:boolean;updatePending?:boolean;continuityEnabled?:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid';cleanupRequested?:boolean;cleanupComplete?:boolean};
 type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;developerPage?:'developer'|'deviceInfo';saved:boolean;running:boolean;phase:string;message:string;notifications:boolean};
 type Operation='start'|'wirelessStart'|'wirelessRecover'|'daemon'|'shizuku'|'stop'|'rotate'|'permission'|'forceStop'|'resetPairing';
 type Setup='pair'|'activate'|'recover';
@@ -141,9 +141,11 @@ export function PrivilegeProviderPage(){
  return <PageScroll>
   <ScreenContext icon="shield">Choose how QTools connects to supported device tools. Wireless ADB is a temporary activation method; Shizuku remains an alternative.</ScreenContext>
   <Surface style={{gap:12}}>
-   <Row title="QTools Domain" icon="cpu" subtitle={!state?'Checking…':active?(selected?'Active · Selected':'Active'):'Not running'}/>
-   {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'||busy==='wirelessStart'?'Starting…':'Start Domain'} disabled={blocked||!state||!adb||(!adb.supported&&activation!=='ready')} icon="play" onPress={()=>adb?.supported?start():void action('start')}/>}
+   <Row title="QTools Domain" icon="cpu" subtitle={!state?'Checking…':active?(selected?'Active · Selected':'Active'):state.updatePending?(busy==='refresh'?'Updating Domain…':'Update pending'):'Not running'}/>
+   {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'||busy==='wirelessStart'?'Starting…':'Start Domain'} disabled={blocked||!state||state.updatePending||!adb||(!adb.supported&&activation!=='ready')} icon="play" onPress={()=>adb?.supported?start():void action('start')}/>}
    <View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Recovery" disabled={!!busy||q.connectionBusy||!!setup||adb?.running||(!adb?.saved&&activation!=='ready')} onPress={()=>recover(adb?.saved===true)}/></View><View style={{flex:1}}><Action title="Reset" disabled={blocked||!active} onPress={reset}/></View></View>
+   {state?.updatePending?<Copy muted>{state.error||'Waiting for automatic Domain update.'}</Copy>:null}
+   {active&&state?.continuityEnabled===false?<Copy muted>Update continuity unavailable. Recovery may be required after installing a new APK.</Copy>:null}
    {active&&!selected?<Action title="Switch to Domain" disabled={blocked} onPress={()=>void action('daemon')}/>:null}
    {blocked&&(q.running||state?.monitoring)?<Copy muted>Stop monitoring before switching access.</Copy>:null}
   </Surface>

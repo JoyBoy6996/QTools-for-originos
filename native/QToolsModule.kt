@@ -982,7 +982,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
     }catch(_:Exception){"offline"}
     fun daemonStatus(promise:Promise)=submitCheckpoint(promise){
-        val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
+        val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(e:DaemonUpdatePending){JSONObject().put("connected",false).put("updatePending",true).put("error",(e.message?:"Automatic Domain update pending").take(200))}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
         out.put("selected",DaemonProvider.selected(context)).put("activationBridge",activationBridgeState()).toString()
     }
     fun selectDaemon(enabled:Boolean,promise:Promise)=submitCheckpoint(promise){
@@ -1047,7 +1047,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         try{
             val client=DaemonClient(context)
             // Idempotent start: never spawn a second daemon if the current one authenticates.
-            val existing=try{client.status(2500)}catch(_:Exception){null}
+            val existing=try{client.status(2500)}catch(e:DaemonUpdatePending){throw e}catch(_:Exception){null}
             if(existing!=null){
                 check(!existing.optBoolean("monitoring")){"The daemon already has a monitor session; wait for its lease to expire"}
                 activationForeground()

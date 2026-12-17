@@ -21,38 +21,31 @@ object QToolsDaemonMain {
     @JvmStatic fun main(args:Array<String>) {
         if(Process.myUid()!=2000){Log.e("QToolsDaemon","Shell UID required");kotlin.system.exitProcess(1)}
         try {
-            // Keep the old explicit PC activation mode for existing maintainer keys.
-            val key=if(args.contentEquals(arrayOf("--key-stdin")))
+            val apk=System.getenv("QTOOLS_DAEMON_APK")?:error("Missing APK path")
+            val inherited=if(args.contentEquals(arrayOf(DaemonContinuityPolicy.MODE)))DaemonContinuity.receive(apk) else null
+            val key=inherited?.key?:if(args.contentEquals(arrayOf("--key-stdin")))
                 java.io.FileInputStream(java.io.FileDescriptor.`in`).use{DaemonActivationPolicy.readKey(it)}
             else {
                 require(args.isEmpty()){"Unknown activation mode"}
                 DaemonWire.key(System.getenv("QTOOLS_DAEMON_TOKEN")?:error("Missing activation credential"))
             }
             try{
-                val apk=System.getenv("QTOOLS_DAEMON_APK")?:error("Missing APK path")
-                val owner=installedOwner(apk)
-                DaemonServer(key,owner,apk).run()
-            }finally{key.fill(0)}
+                val installed=DaemonContinuity.installed()
+                check(installed.apk==apk&&(inherited==null||installed.uid==inherited.uid)){"Installed APK mismatch"}
+                // APK verification is performed once at initial activation, never on normal tool requests.
+                // If this firmware cannot verify it, normal activation still works; continuity fails closed.
+                val signers=inherited?.signers?:runCatching{DaemonContinuity.signers(apk)}.getOrElse{
+                    Log.w("QToolsDaemon","Automatic update continuity unavailable");null
+                }
+                check(DaemonContinuity.installed()==installed){"Installed QTools changed during activation"}
+                DaemonServer(key,installed.uid,apk,signers).run()
+            }finally{key.fill(0);inherited?.erase()}
         }catch(e:Exception){Log.e("QToolsDaemon","Startup/exit: "+e.javaClass.simpleName+": "+(e.message?:"unavailable").take(200));kotlin.system.exitProcess(1)}
         kotlin.system.exitProcess(0)
     }
-    private fun installedOwner(apk:String):Int {
-        val pkg="com.qtools"+".originos"
-        val runner=DumpRunner(3000,65536)
-        try {
-            check(runner.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Owner profile required"}
-            val installed=runner.run(listOf("/system/bin/pm","path","--user","0",pkg)).lineSequence()
-                .map{it.trim().removePrefix("package:")}.filter{it.endsWith("/base.apk")}.toList()
-            check(installed.size==1&&installed.single()==apk){"Installed APK mismatch"}
-            val row=runner.run(listOf("/system/bin/pm","list","packages","-U","--user","0",pkg)).lineSequence()
-                .map{it.trim()}.filter{it.startsWith("package:"+pkg+" uid:")}.toList()
-            val uid=row.single().substringAfter(" uid:").trim().toInt()
-            check(uid in 10000..19999){"Unexpected application UID"}
-            return uid
-        }finally{runner.close()}
-    }
 }
-private class DaemonServer(private val key:ByteArray,private val owner:Int,private val apk:String) {
+
+private class DaemonServer(private val key:ByteArray,private val owner:Int,private val apk:String,private val pinnedSigners:String?) {
     private val started=SystemClock.elapsedRealtime()
     private val timers=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     // Short unauthenticated handshakes run outside the operation lock; bound both
@@ -74,6 +67,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var leaseGeneration=0L
     private var expiryGeneration=0L
     private val lock=Any()
+    private var replacement:DaemonContinuity.Candidate?=null
     fun run(){
         try{
             ServerSocket().use{server->
@@ -81,8 +75,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 server.bind(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127,0,0,1)),DaemonWire.PORT),8)
                 synchronized(lock){renewExpiry()}
                 Log.i("QToolsDaemon","Encrypted loopback listener ready; protocol "+DaemonWire.VERSION+"; owner UID "+owner)
-                // Only the authenticated STOP handler closes the listener after
-                // attempting its reply; unrelated connections cannot race it.
+                // Only the authenticated STOP or validated handover handler
+                // closes the listener after attempting its reply.
                 while(true){
                     val s=server.accept()
                     if(stopping){s.close();continue}
@@ -99,13 +93,18 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             catch(_:InterruptedException){connections.shutdownNow();Thread.currentThread().interrupt()}
             synchronized(lock){cleanup()}
             timers.shutdownNow();ioTimers.shutdownNow()
+            // The candidate is inert until the old listener and engines have closed.
+            replacement?.let{candidate->
+                try{candidate.commit()}
+                catch(e:Exception){candidate.close();Log.e("QToolsDaemon","Updated Domain could not be committed")}
+            }
         }
     }
     private fun renewExpiry(){
         val generation=++expiryGeneration
         expiry?.cancel(false)
         expiry=timers.schedule({
-            synchronized(lock){if(generation==expiryGeneration){cleanup();kotlin.system.exitProcess(0)}}
+            synchronized(lock){if(!stopping&&generation==expiryGeneration){cleanup();kotlin.system.exitProcess(0)}}
         },24,TimeUnit.HOURS)
     }
     private fun renewMonitor(){
@@ -154,26 +153,43 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
             fun validate(){
                 check(!stopping&&!s.isClosed){"Daemon stopping or connection expired"}
-                check(op=="stop"||request.getString("apk")==apk){"APK changed; stop and reactivate daemon"}
+                if(op!="stop"&&op!=DaemonContinuityPolicy.OP&&request.getString("apk")!=apk)
+                    throw UpdateRequired()
+                if(op==DaemonContinuityPolicy.OP)check(request.getString("apk")!=apk){"Domain already uses this APK"}
                 check(SystemClock.elapsedRealtime()-authenticatedAt<=2000){"Daemon busy; request was not executed"}
             }
             val value=if(op.startsWith("file.")){
                 synchronized(lock){validate();renewExpiry()}
                 synchronized(fileEngine){validate();fileEngine.dispatch(op,request.getJSONObject("args"))}
             }else if(op=="battery.usage"){
-                synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==0)
-                check(batteryAccountingBusy.compareAndSet(false,true)){"Battery accounting already running"}
+                synchronized(lock){
+                    validate();renewExpiry()
+                    check(batteryAccountingBusy.compareAndSet(false,true)){"Battery accounting already running"}
+                }
                 try{BatteryUsageReader.read()}finally{batteryAccountingBusy.set(false)}
             }else synchronized(lock){
                 validate()
-                val result=dispatch(op,request.getJSONObject("args"))
-                stopAfterReply=op=="stop"&&stopping
+                val result=if(op==DaemonContinuityPolicy.OP){
+                    require(request.getJSONObject("args").length()==0)
+                    check(!monitoring){"Waiting for the previous FPS monitor lease to end"}
+                    check(!batteryAccountingBusy.get()){"Waiting for battery accounting to finish"}
+                    synchronized(fileEngine){
+                        fileEngine.requireIdleForHandover()
+                        val signing=checkNotNull(pinnedSigners){"Update continuity unavailable; recover Domain"}
+                        val candidate=DaemonContinuity.prepare(key,owner,apk,signing,request.getString("apk"))
+                        replacement=candidate;stopping=true
+                    }
+                    "Handover accepted"
+                }else dispatch(op,request.getJSONObject("args"))
+                stopAfterReply=(op=="stop"||op==DaemonContinuityPolicy.OP)&&stopping
                 if(!stopping)renewExpiry()
                 result
             }
             envelope.put("ok",true).put("value",value)
-        }catch(e:Exception){envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
+        }catch(e:Exception){
+            if(e is UpdateRequired)envelope.put("code",DaemonContinuityPolicy.REQUIRED)
+            envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
         try{
             var reply=envelope.toString().toByteArray(Charsets.UTF_8)
             if(reply.size>DaemonWire.MAX_REPLY)reply=JSONObject().put("version",DaemonWire.VERSION).put("ok",false).put("error","Response exceeded limit").toString().toByteArray(Charsets.UTF_8)
@@ -183,6 +199,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             finally{deadline.cancel(false)}
         }finally{if(stopAfterReply)closeListener()}
     }
+    private class UpdateRequired:IllegalStateException("Installed QTools update requires authenticated Domain handover")
     private fun fps()=fps?:QToolsService().also{fps=it}
     private fun hardware()=hardware?:HardwareService("QTools Daemon").also{hardware=it}
     private fun game()=game?:GameModeEngine(0).also{game=it}
@@ -217,7 +234,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val batteryAccountingBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
-            .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback")
+            .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback").put("continuityEnabled",pinnedSigners!=null)
             .put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor"))).toString()
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
