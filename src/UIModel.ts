@@ -2,6 +2,7 @@ export const modes=['AMOLED','Dark','Light','System'] as const;
 export type Mode=typeof modes[number];
 export const accents=['Monochrome','Ice','Mint','Violet','Amber','Rose'] as const;
 export type Accent=typeof accents[number];
+export const communityLinks={support:'https://t.me/iqoo_neo10',donate:'https://t.me/iqoo_neo10_channel/1235'} as const;
 export const shortcutIds=['Games','BatteryMonitor','RamMonitor','Shell','MonsterMode','NetworkLock','FileManager','AppManager','RefreshRate','GameMode','FrameEngine','ApkEditor','FPS','SystemTweaks','RamBoost'] as const;
 export type ShortcutId=typeof shortcutIds[number];
 export const defaultShortcuts:ShortcutId[]=['Games','BatteryMonitor','RamMonitor','Shell'];
@@ -10,7 +11,7 @@ export function quickShortcuts(raw:unknown):ShortcutId[]{
  return [...new Set(raw.filter((x):x is ShortcutId=>shortcutIds.includes(x as ShortcutId)))].slice(0,4);
 }
 export type Preferences={mode:Mode;accent:Accent;haptics:boolean;quickAccess?:ShortcutId[]};
-export const defaults:Preferences={mode:'AMOLED',accent:'Monochrome',haptics:true,quickAccess:[...defaultShortcuts]};
+export const defaults:Preferences={mode:'AMOLED',accent:'Ice',haptics:true,quickAccess:[...defaultShortcuts]};
 export function preferences(raw:unknown):Preferences {
   const v=(raw && typeof raw==='object'?raw:{}) as Partial<Preferences>;
   return {mode:modes.includes(v.mode as Mode)?v.mode!:defaults.mode,accent:accents.includes(v.accent as Accent)?v.accent!:defaults.accent,haptics:typeof v.haptics==='boolean'?v.haptics:defaults.haptics,quickAccess:quickShortcuts(v.quickAccess)};

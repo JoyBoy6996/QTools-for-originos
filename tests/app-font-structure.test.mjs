@@ -27,3 +27,17 @@ console.log('PASS: app-wide font routing, picker, bounded private import, persis
 assert.ok(read('scripts/bootstrap.sh').includes('prepare-personal-fonts.py')&&read('scripts/prepare-personal-fonts.py').includes('Verified and prepared all 9 compatible personal fonts'));
 assert.ok(!policy.includes('qtf_soda')&&!policy.includes('qtf_wingdings')&&!picker.includes('previewOnly'));
 assert.ok(!read('scripts/prepare-personal-fonts.py').includes('soda.ttf')&&!read('scripts/prepare-personal-fonts.py').includes('wingding.ttf'));
+
+assert.ok(policy.includes('const val DEFAULT="qtf_librecaslon"')&&policy.includes('fun preferredId(saved:String?)=saved?:DEFAULT'));
+assert.ok(store.includes('AppFontPolicy.preferredId(prefs(c).getString("selected",null))')&&store.includes('catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM)'));
+const welcome=read('src/WelcomePopup.tsx'),ui=read('src/UIModel.ts');
+assert.ok(ui.includes("mode:'AMOLED',accent:'Ice'")&&read('native/QToolsModule.kt').includes('input.optString("accent", "Ice")'));
+assert.ok(welcome.includes("require('./assets/qtools_icon.webp')")&&welcome.includes('NativeModules.QTools.appVersion()')&&welcome.includes('<Copy')&&welcome.includes('<ModalFrame>'));
+assert.equal((welcome.match(/<Action title=/g)||[]).length,3);
+for(const title of ['Support Group','Donate','Close'])assert.ok(welcome.includes('<Action title="'+title+'"'));
+assert.ok(welcome.includes('communityLinks.support')&&welcome.includes('communityLinks.donate')&&settings.includes('open(communityLinks.support)')&&settings.includes('open(communityLinks.donate)'));
+assert.ok(welcome.includes('onRequestClose={onClose}')&&welcome.includes('Linking.openURL(url)')&&welcome.includes('<ScrollView'));
+assert.ok(app.includes('let welcomeOffered=false;')&&app.includes('const offer=!welcomeOffered;welcomeOffered=true;')&&app.includes('if(offer&&!blocked&&!recoverySeen.current')&&app.includes("navigationRef.getCurrentRoute()?.name==='Root'"));
+assert.ok(app.includes('recoverySeen.current=true;setWelcomeVisible(false);showDialog')&&app.includes('await Promise.all([openCompleted(),openBattery(),openRamBoost()])'));
+assert.ok(app.includes('<WelcomePopup onClose={()=>setWelcomeVisible(false)}/>'));
+console.log('PASS: AMOLED/Ice defaults, native default font fallback, shared community links, welcome UI and launch gating');

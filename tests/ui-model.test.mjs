@@ -7,6 +7,10 @@ function luminance(hex){
 }
 function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 assert.deepEqual(preferences(null),defaults);
+assert.equal(defaults.mode,'AMOLED');
+assert.equal(defaults.accent,'Ice');
+assert.equal(palette(defaults,false).accent,'#83C7FF');
+assert.deepEqual(preferences({mode:'Light',accent:'Monochrome',haptics:false}),{...defaults,mode:'Light',accent:'Monochrome',haptics:false});
 assert.deepEqual(preferences({mode:'invalid',accent:'pink',haptics:false}),{...defaults,haptics:false});
 let combos=0;
 for(const mode of modes)for(const accent of accents)for(const systemLight of [false,true]){

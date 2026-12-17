@@ -354,7 +354,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     fun saveUiPreferences(raw: String, promise: QpeResult) = submitCheckpoint(promise) {
         val input = JSONObject(raw)
         val mode = input.optString("mode", "AMOLED")
-        val accent = input.optString("accent", "Monochrome")
+        val accent = input.optString("accent", "Ice")
         require(mode in setOf("AMOLED","Dark","Light","System") && accent in setOf("Monochrome","Ice","Mint","Violet","Amber","Rose"))
         val allowed = setOf("Games","BatteryMonitor","RamMonitor","Shell","MonsterMode","NetworkLock","FileManager","AppManager","RefreshRate","GameMode","FrameEngine","ApkEditor","FPS","RamBoost")
         val shortcuts = linkedSetOf<String>()

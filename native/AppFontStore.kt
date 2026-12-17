@@ -49,7 +49,7 @@ internal object AppFontStore {
         registered.add(id)
     }
     @Synchronized fun restore(c:Context):String{
-        val id=prefs(c).getString("selected",AppFontPolicy.SYSTEM)?:AppFontPolicy.SYSTEM
+        val id=AppFontPolicy.preferredId(prefs(c).getString("selected",null))
         return try{require(AppFontPolicy.validId(id));register(c,id);id}catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM).apply();AppFontPolicy.SYSTEM}
     }
     @Synchronized fun select(c:Context,id:String):String{

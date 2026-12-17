@@ -68,11 +68,12 @@ assert.ok(design.includes('backgroundColor:value?p.accent:p.raised'));
 assert.ok(main.includes("showDialog('Session actions'"));
 assert.ok(!main.includes("text:'More actions'"));
 for(const action of ['Rename session','More metrics','Delete session'])assert.ok(main.includes("text:'"+action+"'"));
-assert.ok(screens.includes("showDialog('Reset chart preferences?'"));
+assert.ok(!screens.includes("<Section>Reports</Section>")&&!screens.includes("Reset chart preferences"));
+assert.ok(!screens.includes("Legal &amp; information")&&!screens.includes("Third-party notices"));
 assert.ok(!screens.includes('GitHub · QTools-for-OriginOS'));
 assert.ok(!screens.includes('<Switch '));
 assert.ok(!report.includes('<Switch '));
-console.log('PASS: shared themed dialogs and switches, flat session actions, chart reset confirmation and About cleanup');
+console.log('PASS: shared themed dialogs and switches, flat session actions, Reports and About cleanup');
 
 const manager=read('src/AppManager.tsx'),shellScreen=read('src/ShellScreen.tsx'),toolModule=read('native/QToolsUtilities.kt'),policy=read('native/PackagePolicy.kt'),packageService=read('native/PackageService.kt'),shellService=read('native/ShellService.kt'),toolStorage=read('native/ToolStorage.kt'),installer=read('native/ToolInstaller.kt');
 assert.ok(screens.includes("nav.navigate('AppManager')")&&screens.includes("nav.navigate('Shell')"));
@@ -137,7 +138,7 @@ assert.ok(floating.includes("const tabs=['Home','Tools','FPS','Settings']")&&scr
 assert.ok(floating.includes('useNativeDriver:true')&&floating.includes('onPanResponderRelease')&&floating.includes('a.reduce'));
 assert.ok(screens.includes('<FloatingNav selected={tab}')&&screens.includes('<QuickAccess nav={nav}')&&screens.includes('quickShortcuts(prefs.quickAccess)'));
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
-assert.ok(screens.includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes("require('./assets/qtools_icon.webp')"));
+assert.ok(read('src/UIModel.ts').includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes('open(communityLinks.donate)')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
 console.log('PASS: About tab, tool tags, prank cleanup, dashboard CPU cache and Game Mode help/readback wiring');
