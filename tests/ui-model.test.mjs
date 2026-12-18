@@ -21,6 +21,18 @@ for(const mode of modes)for(const accent of accents)for(const systemLight of [fa
   assert.ok(contrast(p.onAccent,p.accent)>=4.5);
   combos++;
 }
+// The welcome version pill uses a 0x1A alpha accent over the current theme surface.
+function blendWelcomeTint(accent,surface){
+  const fg=accent.slice(1).match(/../g).map(x=>parseInt(x,16)),bg=surface.slice(1).match(/../g).map(x=>parseInt(x,16));
+  return '#'+bg.map((x,i)=>Math.round(x+(fg[i]-x)*26/255).toString(16).padStart(2,'0')).join('');
+}
+for(const mode of modes)for(const accent of accents)for(const systemLight of [false,true]){
+  const p=palette({mode,accent,haptics:true},systemLight);
+  assert.ok(contrast(p.accent,blendWelcomeTint(p.accent,p.surface))>=4.5,mode+'/'+accent+' version pill contrast');
+  assert.ok(contrast(p.danger,p.raised)>=4.5,mode+'/'+accent+' donate heart contrast');
+  assert.ok(contrast(p.muted,p.surface)>=4.5,mode+'/'+accent+' Close contrast');
+}
+console.log('PASS: theme-adaptive welcome version pill, donate icon and Close contrast');
 assert.equal(palette(defaults,false).bg,'#000000');
 assert.equal(palette({...defaults,mode:'System'},true).light,true);
 assert.equal(palette({...defaults,mode:'System'},false).light,false);
