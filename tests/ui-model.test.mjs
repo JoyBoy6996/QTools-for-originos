@@ -170,3 +170,21 @@ assert.equal(releaseTab(0,290,0,100,4,'dock'),3);
 assert.equal(releaseTab(3,-290,0,100,4,'dock'),0);
 assert.equal(releaseTab(2,NaN,NaN,0,4,'page'),2);
 console.log('PASS: tab gesture direction, fling, snap-back, bounds, reserved edges and synchronized track/pair transforms across four screen widths');
+
+// Home and every other root tab must recover the verified access status after
+// returning from a separate native Activity (e.g. File Manager).
+import {providerStatusMode,providerForegroundHandler} from '../src/ProviderStatusPolicy.ts';
+for(const route of ['Home','Tools','FPS','Settings','GameMode'])assert.equal(providerStatusMode(route),'periodic');
+assert.equal(providerStatusMode('PrivilegeProvider'),'once');
+for(const route of ['FileManager','Shell','AppManager','Hardware','Session'])assert.equal(providerStatusMode(route),'idle');
+const providerEvents=[];
+const providerForeground=providerForegroundHandler(true,()=>providerEvents.push('invalidate'),()=>providerEvents.push('probe'));
+for(const state of ['active','inactive','background','background','active','active'])providerForeground(state);
+assert.deepEqual(providerEvents,['invalidate','probe']);
+providerForeground('background');providerForeground('active');
+assert.deepEqual(providerEvents,['invalidate','probe','invalidate','probe']);
+const coldProviderEvents=[];
+const coldProviderForeground=providerForegroundHandler(false,()=>coldProviderEvents.push('invalidate'),()=>coldProviderEvents.push('probe'));
+coldProviderForeground('background');coldProviderForeground('active');
+assert.deepEqual(coldProviderEvents,['probe']);
+console.log('PASS: shared provider status on all main tabs, native activity return and foreground transition deduplication');

@@ -4,6 +4,7 @@ import {appendLive,LivePoint,percent} from './UIModel';
 import {appendTrend,TrendPoint,dashboardPeriod,qualityStatusPeriod} from './QualityModel';
 import {useUI} from './Design';
 import {visiblePolling} from './VisiblePolling';
+import {providerForegroundHandler,providerStatusMode} from './ProviderStatusPolicy';
 export type Diagnostics = {
   status(): Promise<string>;
   connectionStatus(): Promise<string>;
@@ -200,19 +201,22 @@ function useController() {
     providerGeneration.current++;setProviderStatus(null);setProviderStatusError('');
   },[]);
   useEffect(()=>{
-    const sub=AppState.addEventListener('change',s=>{if(s!=='active')invalidateProviderStatus();});
+    // Independently of the visible route, a native Activity can pause and
+    // resume the React UI. The probe joins/retries any older in-flight request.
+    const onForeground=providerForegroundHandler(AppState.currentState==='active',
+      invalidateProviderStatus,()=>{void refreshProviderStatus();});
+    const sub=AppState.addEventListener('change',onForeground);
     return()=>{sub.remove();providerGeneration.current++;};
-  },[invalidateProviderStatus]);
+  },[invalidateProviderStatus,refreshProviderStatus]);
+  const providerMode=providerStatusMode(tab);
   useEffect(()=>{
-    if(!['Home','GameMode','PrivilegeProvider'].includes(tab))return;
-    const loop=tab==='PrivilegeProvider'?null:visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active');
+    if(providerMode==='idle')return;
+    const loop=providerMode==='periodic'?visiblePolling(refreshProviderStatus,statusMs,AppState.currentState==='active'):null;
     if(!loop)void refreshProviderStatus();
-    const sub=AppState.addEventListener('change',s=>{
-      loop?.setActive(s==='active');
-      if(s==='active'&&!loop)void refreshProviderStatus();
-    });
+    const sub=AppState.addEventListener('change',s=>loop?.setActive(s==='active'));
     return()=>{sub.remove();loop?.dispose();};
-  },[tab,connection?.provider,refreshProviderStatus,statusMs]);
+    // Retain the same polling loop when swiping between root tabs.
+  },[providerMode,connection?.provider,refreshProviderStatus,statusMs]);
   useEffect(()=>{if(tab==='Home'&&(connection?.provider==='daemon'||connection?.connected&&connection.authorized)){cpuWarmup.current=Date.now();void refreshDevice();}},[tab,connection?.connected,connection?.authorized,connection?.provider,refreshDevice]);
   const [connectionError,setConnectionError]=useState('');
   const [notificationAllowed,setNotificationAllowed]=useState<boolean|null>(null);

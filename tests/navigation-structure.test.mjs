@@ -248,8 +248,12 @@ assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPol
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
 console.log('PASS: Alpha 6 provider status, direct OEM activities, recovery compatibility and background-only opacity');
 
-assert.ok(controller.includes('await current.promise')&&controller.includes('providerGeneration.current')&&controller.includes("['Home','GameMode','PrivilegeProvider'].includes(tab)"));
-assert.ok(controller.includes("tab==='PrivilegeProvider'?null:visiblePolling"));
+assert.ok(controller.includes('await current.promise')&&controller.includes('providerGeneration.current')&&controller.includes('providerStatusMode(tab)'));
+assert.ok(controller.includes("providerMode==='periodic'?visiblePolling(refreshProviderStatus,statusMs")&&controller.includes("if(providerMode==='idle')return"));
+assert.ok(controller.includes("providerForegroundHandler(AppState.currentState==='active'")&&controller.includes('invalidateProviderStatus,()=>{void refreshProviderStatus();}')&&controller.includes("AppState.addEventListener('change',onForeground)"));
+assert.ok(rootDashboard.includes('if(focused){setTab(tab);void refreshProviderStatus();}')&&!rootDashboard.includes("if(tab==='Home')void refreshProviderStatus()"));
+assert.ok(controller.includes('current.generation!==providerGeneration.current')&&controller.includes('return probe(force)')&&controller.includes("AppState.currentState!=='active'"),'Resume must join stale probes and retry after generation changes, never poll in background');
+
 assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
 assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
 assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("if(canOpen&&(target==='rat'?status?.rat:status?.band))void run(target)")&&!networkScreen.includes("Open NR Lock?")&&!networkScreen.includes("Open Band Lock?")&&networkScreen.includes("Restore assistant?"));

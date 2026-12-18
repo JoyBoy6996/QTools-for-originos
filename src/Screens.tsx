@@ -305,7 +305,7 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  const providerLabel=providerReady?'Active':providerStatus==='Checking'?'Checking':'Inactive';
  const providerColor=providerReady?(p.light?'#007A42':'#4ADE80'):providerStatus==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350');
  const pager=useRootTabPager(focused,reduce,tap),{tab,choose}=pager;
- useEffect(()=>{if(focused){setTab(tab);if(tab==='Home')void refreshProviderStatus();}},[focused,tab,setTab,refreshProviderStatus]);
+ useEffect(()=>{if(focused){setTab(tab);void refreshProviderStatus();}},[focused,tab,setTab,refreshProviderStatus]);
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
  <TabSwipeGuardContext.Provider value={pager.block}>
  <View onLayout={pager.onLayout} style={{flex:1,overflow:'hidden'}} {...pager.panHandlers}>{pager.mounted.map(t=><Animated.View key={t} pointerEvents={tab===t&&pager.interactive?'auto':'none'} style={[StyleSheet.absoluteFillObject,{backgroundColor:p.bg,opacity:pager.visible.includes(t)?1:0,zIndex:pager.visible.includes(t)?1:0,transform:[{translateX:pager.transforms[tabs.indexOf(t)]}]}]} accessibilityElementsHidden={tab!==t||!pager.interactive} importantForAccessibility={tab===t&&pager.interactive?'auto':'no-hide-descendants'}>
