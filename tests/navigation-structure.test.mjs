@@ -150,6 +150,21 @@ assert.ok(screens.includes('pager.mounted.map(t=><Animated.View key={t}')&&pager
 assert.ok(screens.includes("enabled={focused&&tab==='FPS'}")&&screens.includes('if(focused){setTab(tab);')&&pager.includes('committed.current=target;Keyboard.dismiss();setVisited'));
 assert.ok(screens.includes("accessibilityElementsHidden={tab!==t||!pager.interactive}")&&screens.includes("overflow:'hidden'"));
 console.log('PASS: one shared tab/pill animation, main-page swipe protection, serialized settle, retained pages and committed monitoring lifecycle');
+const rootHeader=screens.slice(screens.indexOf('export function RootPage('));
+const rootFade=screens.slice(screens.indexOf('function RootHeaderFade('),screens.indexOf('export function RootPage('));
+assert.ok(rootFade.includes('pointerEvents="none"')&&rootFade.includes('accessibilityElementsHidden')&&rootFade.includes('height:ROOT_HEADER_FADE_HEIGHT'));
+assert.ok(rootFade.includes('<LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">')&&rootFade.includes('stopOpacity={1}')&&rootFade.includes('stopOpacity={0}'));
+assert.ok(rootHeader.includes('<RootHeaderFade tab={t} color={p.bg}/>')&&rootHeader.includes("backgroundColor:p.bg,paddingHorizontal:22")&&rootHeader.indexOf('<RootHeaderFade tab={t}')<rootHeader.indexOf('</Animated.View>'));
+assert.ok(history.includes('paddingTop:docked?Math.max(20,ROOT_HEADER_FADE_HEIGHT):20')&&history.includes('paddingTop:docked?Math.max(padding,ROOT_HEADER_FADE_HEIGHT):padding'));
+assert.equal((history.match(/showsVerticalScrollIndicator=\{!docked\}/g)||[]).length,2);
+assert.equal((screens.match(/<PageScroll docked/g)||[]).length,3);
+assert.ok(screens.includes('<SessionList header={header} enabled={enabled} onOpen={openSession} docked/>'));
+assert.ok(rootHeader.includes("accessibilityLabel={'Access '+providerLabel.toLowerCase()}")&&!rootHeader.includes("t==='Home'?<View"));
+assert.ok(rootHeader.includes("fontWeight:'600',flexShrink:1,minWidth:0")&&rootHeader.includes("flexShrink:0,flexDirection:'row'")&&rootHeader.includes('color:providerColor'));
+assert.equal((rootHeader.match(/useHomePrivilege\(\)/g)||[]).length,1);
+assert.equal((rootHeader.match(/refreshProviderStatus\(\)/g)||[]).length,1);
+console.log('PASS: touch-transparent theme header fade, docked scroll indicator removal, shared access status and synchronized page transitions');
+
 
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
 assert.ok(read('src/UIModel.ts').includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes('open(communityLinks.donate)')&&screens.includes("require('./assets/qtools_icon.webp')"));

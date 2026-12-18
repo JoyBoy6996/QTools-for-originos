@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolListBadgeStacked} from '../src/ToolsLayout.ts';
-import {modes,accents,defaults,preferences,palette,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts} from '../src/UIModel.ts';
+import {modes,accents,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
@@ -33,6 +33,14 @@ for(const mode of modes)for(const accent of accents)for(const systemLight of [fa
   assert.ok(contrast(p.muted,p.surface)>=4.5,mode+'/'+accent+' Close contrast');
 }
 console.log('PASS: theme-adaptive welcome version pill, donate icon and Close contrast');
+assert.equal(ROOT_HEADER_FADE_HEIGHT,24);
+for(const mode of modes)for(const accent of accents)for(const systemLight of [false,true]){
+ const p=palette({mode,accent,haptics:true},systemLight);
+ assert.match(p.bg,/^#[0-9A-F]{6}$/i);
+ for(const fg of [p.light?'#007A42':'#4ADE80',p.light?'#B91C1C':'#EF5350',p.muted])
+  assert.ok(contrast(fg,p.bg)>=4.5,mode+'/'+accent+' access status contrast');
+}
+console.log('PASS: root header fade height and access-status contrast for all 48 theme combinations');
 assert.equal(palette(defaults,false).bg,'#000000');
 assert.equal(palette({...defaults,mode:'System'},true).light,true);
 assert.equal(palette({...defaults,mode:'System'},false).light,false);

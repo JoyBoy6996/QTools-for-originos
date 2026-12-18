@@ -2,12 +2,12 @@ import React,{useState,useEffect,useRef,useCallback} from 'react';
 import {Animated,AppState,FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,View,Modal,ScrollView,useWindowDimensions} from 'react-native';
 import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import Svg,{Path,Line,Circle} from 'react-native-svg';
+import Svg,{Path,Line,Circle,Defs,LinearGradient,Stop,Rect} from 'react-native-svg';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ThemedSwitch,ScreenContext} from './Design';
 import {TextInput,useAppFont} from './Fonts';
 import {useQ,OverlayConfig} from './Controller';
-import {duration,numberText,percent,LivePoint,modes,accents,palette,communityLinks} from './UIModel';
+import {duration,numberText,percent,LivePoint,modes,accents,palette,communityLinks,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import type {Routes} from './Routes';
 export {HardwareDetails as HardwarePage} from './HardwareDetails';
 import {GameIcon} from './GameIcon';
@@ -288,6 +288,21 @@ export function DiagnosticsPage(){
  <Copy muted>Stop monitoring before debug commands. TimeStats contains OS history, not an independent reference. Manual capture starts after 8 seconds; keep the target rendering.</Copy>
  <ErrorText text={s.error||s.historyError||s.overlayError}/>{q.diagnosticOutput?<Surface><Copy style={{fontFamily:'monospace',fontSize:12}}>{q.diagnosticOutput}</Copy></Surface>:null}</PageScroll>;
 }
+// The stationary header stays opaque; scrolling rows disappear gradually beneath it.
+function RootHeaderFade({tab,color}:{tab:string;color:string}){
+ const id='root-header-fade-'+tab;
+ return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',left:0,right:0,top:0,height:ROOT_HEADER_FADE_HEIGHT,zIndex:2}}>
+  <Svg width="100%" height="100%">
+   <Defs><LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+    <Stop offset="0%" stopColor={color} stopOpacity={1}/>
+    <Stop offset="30%" stopColor={color} stopOpacity={0.8}/>
+    <Stop offset="70%" stopColor={color} stopOpacity={0.25}/>
+    <Stop offset="100%" stopColor={color} stopOpacity={0}/>
+   </LinearGradient></Defs>
+   <Rect width="100%" height="100%" fill={'url(#'+id+')'}/>
+  </Svg>
+ </View>;
+}
 export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  const {p,tap,reduce}=useUI(),{setTab,refreshProviderStatus}=useQ(),focused=useIsFocused();
  const {ready:providerReady,status:providerStatus}=useHomePrivilege();
@@ -298,8 +313,17 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
  <TabSwipeGuardContext.Provider value={pager.block}>
  <View onLayout={pager.onLayout} style={{flex:1,overflow:'hidden'}} {...pager.panHandlers}>{pager.mounted.map(t=><Animated.View key={t} pointerEvents={tab===t&&pager.interactive?'auto':'none'} style={[StyleSheet.absoluteFillObject,{backgroundColor:p.bg,opacity:pager.visible.includes(t)?1:0,zIndex:pager.visible.includes(t)?1:0,transform:[{translateX:pager.transforms[tabs.indexOf(t)]}]}]} accessibilityElementsHidden={tab!==t||!pager.interactive} importantForAccessibility={tab===t&&pager.interactive?'auto':'no-hide-descendants'}>
-  <View style={{paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy style={{fontSize:26,lineHeight:34,fontWeight:'600'}}>{t==='Home'?'QTools':t==='FPS'?'FPS Monitor':t}</Copy>{t==='Home'?<View accessible accessibilityLabel={'Access '+providerLabel.toLowerCase()} style={{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:8,paddingVertical:6}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:providerColor}}/><Copy style={{fontSize:12,fontWeight:'600',color:providerColor}}>{providerLabel}</Copy></View>:null}</View>
-  {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation}/>}
+  <View style={{backgroundColor:p.bg,paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
+   <Copy style={{fontSize:26,lineHeight:34,fontWeight:'600',flexShrink:1,minWidth:0}}>{t==='Home'?'QTools':t==='FPS'?'FPS Monitor':t}</Copy>
+   <View accessible accessibilityLabel={'Access '+providerLabel.toLowerCase()} style={{flexShrink:0,flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:8,paddingVertical:6}}>
+    <View accessible={false} style={{width:7,height:7,borderRadius:4,backgroundColor:providerColor}}/>
+    <Copy style={{fontSize:12,fontWeight:'600',color:providerColor}}>{providerLabel}</Copy>
+   </View>
+  </View>
+  <View style={{flex:1,overflow:'hidden'}}>
+   {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation}/>}
+   <RootHeaderFade tab={t} color={p.bg}/>
+  </View>
  </Animated.View>)}</View>
  </TabSwipeGuardContext.Provider>
  <FloatingNav selected={tab} onSelect={choose} position={pager.position} gesture={pager.dock}/></SafeAreaView>;

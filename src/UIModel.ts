@@ -2,6 +2,8 @@ export const modes=['AMOLED','Dark','Light','System'] as const;
 export type Mode=typeof modes[number];
 export const accents=['Monochrome','Ice','Mint','Violet','Amber','Rose'] as const;
 export type Accent=typeof accents[number];
+// Shared with the main-tab scroll inset so the first row starts below the fade.
+export const ROOT_HEADER_FADE_HEIGHT=24;
 export const communityLinks={support:'https://t.me/iqoo_neo10',donate:'https://t.me/iqoo_neo10_channel/1235'} as const;
 export const shortcutIds=['Games','BatteryMonitor','RamMonitor','Shell','MonsterMode','NetworkLock','FileManager','AppManager','RefreshRate','GameMode','FrameEngine','ApkEditor','FPS','SystemTweaks','RamBoost'] as const;
 export type ShortcutId=typeof shortcutIds[number];
