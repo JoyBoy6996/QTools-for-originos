@@ -169,6 +169,7 @@ console.log('PASS: touch-transparent theme header fade, docked scroll indicator 
 
 
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
+assert.ok(screens.includes("['Mahesh & Aditya','Legend Junior','Atom','Soum']"),'All contributors and requested name order must be preserved');
 assert.ok(read('src/UIModel.ts').includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes('open(communityLinks.donate)')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
@@ -317,7 +318,7 @@ assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(
 const glyphRegistry=read('src/Design.tsx').split('const paths:Record<string,string>={')[1].split('\n};')[0];
 const glyphKeys=[...glyphRegistry.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\s*:\s*'[^']*'/g)].map(m=>m[1]);
 assert.ok(glyphKeys.length>30&&new Set(glyphKeys).size===glyphKeys.length,'Duplicate or missing glyph registry keys');
-for(const key of ['folder','file','image','archive','bookmark','transfer','search'])assert.ok(glyphKeys.includes(key),'Missing file manager glyph: '+key);
+for(const key of ['folder','file','image','archive','bookmark','transfer','search','gauge'])assert.ok(glyphKeys.includes(key),'Missing file manager glyph: '+key);
 
 // Kotlin tests compile against Android's Java API surface, not the host JDK 17 API surface.
 assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFilesTest.kt')),'File Manager fixtures must use Android-compatible file APIs');
@@ -330,17 +331,23 @@ assert.ok(redesignedTools.includes("layout:'featured',names:['Ultra Monster Mode
 assert.ok(redesignedTools.includes('matches=cards.filter(c=>toolMatches(c,query))')&&!redesignedTools.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 assert.ok(!redesignedTools.includes("nav.navigate('Games')")&&screens.includes("Games:{label:'Games',icon:'games'}")&&app.includes('<Stack.Screen name="Games"'));
 assert.ok(redesignedTools.includes('<PageScroll docked padding={16}>')&&history.includes('docked=false,padding=20')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
-assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&redesignedTools.includes("card.tag==='BETA'?p.danger:p.warning"));
+assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&app.includes("status==='BETA'?p.danger:p.warning"));
 assert.ok(redesignedTools.includes('toolRows(items,columns)')&&redesignedTools.includes("alignItems:'stretch',gap:12")&&redesignedTools.includes('padding:16,gap:14'));
 assert.ok(redesignedTools.includes('toolColumnCount(')&&redesignedTools.includes('fontScale')&&redesignedTools.includes('minWidth:0'));
 // Real cards and odd-row placeholders must share an unpadded, zero-basis column wrapper.
 assert.ok(redesignedTools.includes('const gridColumn={flexGrow:1,flexBasis:0,minWidth:0}')&&redesignedTools.includes('<View key={card.name} style={gridColumn}><Pressable')&&redesignedTools.includes('<View pointerEvents="none" style={gridColumn}/>'));
-const toolBadge=redesignedTools.slice(redesignedTools.indexOf(' const tag='),redesignedTools.indexOf(' const description='));
-assert.ok(!toolBadge.includes('alignSelf:')&&toolBadge.includes('flexShrink:1'),'Badge must honor its parent alignment and fit available width');
 const toolDescription=redesignedTools.slice(redesignedTools.indexOf(' const description='),redesignedTools.indexOf(' const listBody='));
-assert.ok(!toolDescription.includes('tag(card)')&&toolDescription.includes('gridTitleLines')&&toolDescription.includes('columns===2?2:1'),'Badges must not add text-area height to grid cards');
-assert.ok(redesignedTools.includes("alignItems:'flex-start',justifyContent:'space-between',gap:4}}>{icon(card)}{tag(card)}</View>")&&redesignedTools.includes('{description(card,true)}'),'Grid badges belong beside the icon');
-assert.ok(redesignedTools.includes('stacked=!!badge&&stackListBadge')&&redesignedTools.includes("{stacked?<View style={{alignItems:'flex-end'}}>{badge}</View>:null}")&&redesignedTools.includes("alignItems:'flex-end',justifyContent:'space-between',gap:8,flexShrink:0}}>{badge}<Glyph"),'List badges must stay top-right and stack when space is limited');
+assert.ok(toolDescription.includes('gridTitleLines')&&toolDescription.includes('columns===2?2:1'));
+assert.ok(!redesignedTools.includes('tag(card)')&&!redesignedTools.includes('stackListBadge')&&!redesignedTools.includes('const tag=')&&redesignedTools.includes('{description(card,true)}'));
+assert.equal((redesignedTools.match(/\{card\.tag\}/g)||[]).length,1,'Only featured EXCLUSIVE may appear on the Tools tab');
+assert.ok(redesignedTools.includes("card.tag==='EXCLUSIVE'?', EXCLUSIVE':''"));
+for(const [route,status] of [['GameMode','BETA'],['ApkEditor','BETA'],['FrameEngine','EXPERIMENTAL']]){
+ const entry=app.split('\n').find(line=>line.includes('<Stack.Screen name="'+route+'"'));
+ assert.ok(entry?.includes('headerRight:()=> <ToolHeaderBadge status="'+status+'"/>'),route+' status must move to header');
+}
+assert.equal((app.match(/<ToolHeaderBadge status=/g)||[]).length,3);
+assert.ok(app.includes('function FrameEngineHeaderTitle()')&&app.includes("?'FI & SR':'Frame Interpolation & Super Resolution'")&&app.includes('numberOfLines={2}'));
+
 
 
 assert.ok(app.includes("consumeUpgradeNotice()")&&module.includes('noticed_app_version')&&app.includes('QTools updated'));
@@ -393,6 +400,10 @@ for(const m of fileGlyphs.matchAll(/"([a-z]+)" to "([^"]+)"/g))assert.equal(m[2]
 console.log('PASS: shared QTools palettes, glyph geometry, native rounded list and safe action dock');
 assert.ok(port.includes('listingPath==path')&&port.includes('val destination=path')&&port.includes('deletionTargets=targets;confirmingDelete=true')&&port.includes('screenHeightDp<480'));
 assert.ok(port.includes('Brush.verticalGradient(')&&port.includes('1f to background.copy(alpha=0f)')&&port.includes('top = 24.dp'));
+assert.ok(port.includes('BoxWithConstraints(Modifier.fillMaxWidth().weight(1f))')&&port.includes('modifier=Modifier.align(Alignment.BottomCenter).onSizeChanged{measuredDockHeight=it.height}'));
+assert.ok(port.includes('val listBottomPadding=bottomPadding+dockClearance')&&port.includes('bottom = listBottomPadding')&&port.includes('bottomPadding = listBottomPadding'));
+assert.ok(port.includes('Color.White.copy(alpha=.92f)')&&port.includes('Color(0xFF141414).copy(alpha=.86f)')&&port.includes('Color(0xFF222222).copy(alpha=.90f)')&&port.includes('color=dockColor'));
+assert.ok(floating.includes('rgba(255,255,255,0.92)')&&floating.includes('rgba(20,20,20,0.86)')&&floating.includes('rgba(34,34,34,0.90)'));
 const fileSelectionPolicy=read('native/FileSelectionUiPolicy.kt');
 assert.ok(port.includes('controls.chunked(5)')&&port.includes('enabled=control.action in allowed')&&port.includes('clickable(enabled=enabled,role=Role.Button')&&!port.includes('actionsMenu')&&!port.includes('FileActionMenu('));
 assert.ok(port.includes('parentPath(path)?.let { parent ->')&&port.indexOf('Text("Back directory"')<port.indexOf('val current = entries')&&port.includes('Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)'));

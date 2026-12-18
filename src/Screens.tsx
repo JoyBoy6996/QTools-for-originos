@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useRef,useCallback} from 'react';
-import {Animated,AppState,FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,View,Modal,ScrollView,useWindowDimensions} from 'react-native';
+import {Animated,AppState,FlatList,Linking,RefreshControl,NativeModules,Image,Pressable,StyleSheet,View,Modal,ScrollView,ToastAndroid,useWindowDimensions} from 'react-native';
 import {useFocusEffect,useIsFocused} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle,Defs,LinearGradient,Stop,Rect} from 'react-native-svg';
@@ -17,7 +17,7 @@ import {TabSwipeGuard,TabSwipeGuardContext,useRootTabPager} from './TabPager';
 import {quickShortcuts,defaultShortcuts,type ShortcutId} from './UIModel';
 import {RangeSlider} from './RangeSlider';
 import {SessionList,PageScroll} from './HistoryScreen';
-import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolListBadgeStacked} from './ToolsLayout';
+import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from './ToolsLayout';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
 const thermal=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=6?['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v]:'Unavailable';
@@ -133,16 +133,14 @@ function Tools({nav}:{nav:Nav}){
  const toolsWidth=Math.min(contentWidth||Math.max(0,width-32),Math.max(0,width-32));
  const columns=toolColumnCount(toolsWidth,fontScale);
  const gridTitleLines=toolGridTitleLines(toolsWidth,fontScale,columns);
- const stackListBadge=toolListBadgeStacked(toolsWidth,fontScale);
  const gridColumn={flexGrow:1,flexBasis:0,minWidth:0} as const;
- const cards=[{name:'System Tweaks',icon:'sliders',subtitle:'Performance, display & system settings',open:()=>nav.navigate('SystemTweaks')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'App Compiler',icon:'package',subtitle:'ART compilation profiles',open:()=>nav.navigate('AppCompiler')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements',open:()=>nav.navigate('FrameEngine')},{name:'Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Open Ultra Monster Mode',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Memory diagnostics · Smart Boost',open:()=>nav.navigate('RamMonitor')},{name:'Battery Monitor',icon:'battery',subtitle:'Live tracking · Session history',open:()=>nav.navigate('BatteryMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')}];
- const groups=[{name:'Featured',layout:'featured',names:['Ultra Monster Mode']},{name:'Monitoring',layout:'grid',names:['Battery Monitor','RAM Monitor']},{name:'Gaming & performance',layout:'list',names:['Force Refresh Rate','Game Mode Editor','Frame Interpolation & Super Resolution']},{name:'System utilities',layout:'grid',names:['App Manager','App Compiler','ADB Shell','Network Lock','File Manager','APK Editor','System Tweaks']}];
+ const cards=[{name:'System Tweaks',icon:'sliders',subtitle:'Performance, display & system settings',open:()=>nav.navigate('SystemTweaks')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'App Compiler',icon:'package',subtitle:'ART compilation profiles',open:()=>nav.navigate('AppCompiler')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements',open:()=>nav.navigate('FrameEngine')},{name:'Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Open Ultra Monster Mode',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Memory diagnostics · Smart Boost',open:()=>nav.navigate('RamMonitor')},{name:'Battery Monitor',icon:'battery',subtitle:'Live tracking · Session history',open:()=>nav.navigate('BatteryMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')},{name:'QSpoof',icon:'gauge',subtitle:'Performance spoofing · Telegram',open:()=>{void Linking.openURL('https://t.me/iqoo_neo10_channel/700').catch(()=>ToastAndroid.show('Could not open QSpoof.',ToastAndroid.LONG));}}];
+ const groups=[{name:'Featured',layout:'featured',names:['Ultra Monster Mode']},{name:'Monitoring',layout:'grid',names:['Battery Monitor','RAM Monitor']},{name:'Gaming & performance',layout:'list',names:['Force Refresh Rate','Game Mode Editor','Frame Interpolation & Super Resolution']},{name:'System utilities',layout:'grid',names:['App Manager','App Compiler','ADB Shell','Network Lock','File Manager','APK Editor','System Tweaks','QSpoof']}];
  const matches=cards.filter(c=>toolMatches(c,query));
  type ToolCard=typeof cards[number];
  const open=(card:ToolCard)=>{tap();card.open();};
- const accessibility=(card:ToolCard)=>card.name+(card.tag?', '+card.tag:'');
+ const accessibility=(card:ToolCard)=>card.name+(card.tag==='EXCLUSIVE'?', EXCLUSIVE':'');
  const icon=(card:ToolCard)=><View style={{width:44,height:44,borderRadius:14,backgroundColor:p.raised,alignItems:'center',justifyContent:'center',flexShrink:0}}><Glyph name={card.icon} color={p.accent} size={24}/></View>;
- const tag=(card:ToolCard)=>{if(!card.tag||card.tag==='EXCLUSIVE')return null;const color=card.tag==='BETA'?p.danger:p.warning;return <View style={{flexShrink:1,maxWidth:'100%',backgroundColor:color+'18',borderRadius:7,paddingHorizontal:8,paddingVertical:4}}><Copy style={{fontSize:11,fontWeight:'600',letterSpacing:.35,color}}>{card.tag}</Copy></View>;};
  const description=(card:ToolCard,grid=false)=><View style={{gap:4,minWidth:0}}><Copy style={{fontWeight:'600',fontSize:16,...(grid?{lineHeight:20,includeFontPadding:false,minHeight:20*fontScale*gridTitleLines}:{})}}>{card.name}</Copy><Copy muted style={{fontSize:13,...(grid?{lineHeight:18,includeFontPadding:false,minHeight:18*fontScale*(columns===2?2:1)}:{})}}>{card.subtitle}</Copy></View>;
  const listBody=(card:ToolCard)=><><View style={{flexShrink:0}}>{icon(card)}</View><View style={{flex:1,minWidth:0}}>{description(card)}</View></>;
  return <PageScroll docked padding={16}>
@@ -160,19 +158,17 @@ function Tools({nav}:{nav:Nav}){
      <Copy muted style={{fontSize:12,fontWeight:'600',letterSpacing:1.1}}>{group.name.toUpperCase()}</Copy>
      {group.layout==='list'?<View style={{backgroundColor:p.surface,borderRadius:22,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,overflow:'hidden'}}>
       {items.map((card,i)=>{
-       const badge=tag(card),stacked=!!badge&&stackListBadge;
        return <React.Fragment key={card.name}>{i>0?<Divider/>:null}<Pressable accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({padding:16,gap:8,opacity:pressed ? .7 : 1})}>
-        {stacked?<View style={{alignItems:'flex-end'}}>{badge}</View>:null}
         <View style={{flexDirection:'row',alignItems:'center',gap:14}}>
          {listBody(card)}
-         {badge&&!stacked?<View style={{alignSelf:'stretch',alignItems:'flex-end',justifyContent:'space-between',gap:8,flexShrink:0}}>{badge}<Glyph name="next" size={18}/></View>:<Glyph name="next" size={18}/>}
+         <Glyph name="next" size={18}/>
         </View>
        </Pressable></React.Fragment>;
       })}
      </View>:<View style={{gap:12}}>
       {toolRows(items,columns).map(row=><View key={row[0].name} style={{flexDirection:'row',alignItems:'stretch',gap:12}}>
        {row.map(card=><View key={card.name} style={gridColumn}><Pressable accessibilityRole="button" accessibilityLabel={accessibility(card)} onPress={()=>open(card)} style={({pressed})=>({flexGrow:1,minWidth:0,backgroundColor:p.surface,borderRadius:22,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,padding:16,gap:14,opacity:pressed ? .7 : 1})}>
-        <View style={{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:4}}>{icon(card)}{tag(card)}</View>
+        <View style={{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:4}}>{icon(card)}</View>
         {description(card,true)}
        </Pressable></View>)}
        {columns===2&&row.length===1?<View pointerEvents="none" style={gridColumn}/>:null}
@@ -268,7 +264,7 @@ export function AboutPage(){
  return <PageScroll><View style={{alignItems:'center',gap:8,paddingVertical:20}}>
  <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:72,height:72,borderRadius:16}}/>
  <Copy style={{fontSize:24,fontWeight:'600'}}>QTools</Copy><Copy muted>Rootless tools for OriginOS</Copy><Copy style={{fontSize:13,color:p.accent}}>Version {version}</Copy></View><Section>Development</Section>
- <Surface><Copy muted style={{fontSize:12,fontWeight:'600'}}>Developed by</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="code" size={25}/><Copy style={{fontSize:20,fontWeight:'600'}}>JoyBoy</Copy></View><Divider/><Copy muted style={{fontSize:12,fontWeight:'600'}}>Contributors</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="users" size={25}/><Copy style={{fontSize:18,fontWeight:'600'}}>Mahesh &amp; Aditya</Copy></View></Surface>
+ <Surface><Copy muted style={{fontSize:12,fontWeight:'600'}}>Developed by</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="code" size={25}/><Copy style={{fontSize:20,fontWeight:'600'}}>JoyBoy</Copy></View><Divider/><Copy muted style={{fontSize:12,fontWeight:'600'}}>Contributors</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="users" size={25}/><View style={{flex:1,minWidth:0,gap:6}}>{['Mahesh & Aditya','Legend Junior','Atom','Soum'].map(name=><Copy key={name} style={{fontSize:18,fontWeight:'600'}}>{name}</Copy>)}</View></View></Surface>
  <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open(communityLinks.support)}/><Divider/><Row title="Support development" subtitle="Donate to support us" icon="heart" onPress={()=>open(communityLinks.donate)}/></Surface><ErrorText text={error}/>
  <Copy muted style={{textAlign:'center',fontSize:13,paddingVertical:12}}>Built with passion for the OriginOS community.</Copy>
  </PageScroll>;

@@ -1,10 +1,10 @@
 import React,{useEffect,useCallback,useRef,useState} from 'react';
-import {StatusBar,View,AppState,DeviceEventEmitter,NativeModules,ToastAndroid} from 'react-native';
+import {StatusBar,View,AppState,DeviceEventEmitter,NativeModules,ToastAndroid,useWindowDimensions} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NavigationContainer,DefaultTheme,DarkTheme,createNavigationContainerRef} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {DesignProvider,useUI,Loading,Copy} from './Design';
-import {FontProvider,useAppFont} from './Fonts';
+import {DesignProvider,useUI,Loading} from './Design';
+import {FontProvider,useAppFont,Text} from './Fonts';
 import {FontPickerPage} from './FontPickerScreen';
 import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
@@ -31,6 +31,17 @@ const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
 // The welcome is offered once per JS runtime, never on a settings return or resume.
 let welcomeOffered=false;
+function ToolHeaderBadge({status}:{status:'BETA'|'EXPERIMENTAL'}){
+ const {p}=useUI(),color=status==='BETA'?p.danger:p.warning;
+ return <View accessible accessibilityLabel={status==='BETA'?'Beta tool':'Experimental tool'} style={{flexShrink:0,backgroundColor:color+'18',borderRadius:999,paddingHorizontal:8,paddingVertical:4}}>
+  <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{fontSize:10,fontWeight:'600',letterSpacing:.25,color}}>{status}</Text>
+ </View>;
+}
+function FrameEngineHeaderTitle(){
+ const {p}=useUI(),{width,fontScale}=useWindowDimensions();
+ const title=width/Math.max(1,fontScale)<370?'FI & SR':'Frame Interpolation & Super Resolution';
+ return <Text accessibilityLabel="Frame Interpolation & Super Resolution" numberOfLines={2} style={{fontSize:15,lineHeight:17,fontWeight:'600',flexShrink:1,color:p.ink}}>{title}</Text>;
+}
 function Navigator(){
  const {p,ready,reduce,showDialog}=useUI(),{fontFamily,ready:fontReady}=useAppFont();
  const [welcomeVisible,setWelcomeVisible]=useState(false);
@@ -65,8 +76,8 @@ function Navigator(){
  <Stack.Screen name="Shell" component={ShellPage} options={{title:"ADB Shell"}}/>
  <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock"}}/>
  <Stack.Screen name="RefreshRate" component={RefreshRatePage} options={{title:"Force Refresh Rate"}}/>
- <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor"}}/>
- <Stack.Screen name="FrameEngine" component={FrameEnginePage} options={{title:"Frame Interpolation & Super Resolution",headerTitle:()=> <Copy style={{fontSize:15,fontWeight:'600',flexShrink:1}}>Frame Interpolation &amp; Super Resolution</Copy>}}/>
+ <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor",headerRight:()=> <ToolHeaderBadge status="BETA"/>}}/>
+ <Stack.Screen name="FrameEngine" component={FrameEnginePage} options={{title:"Frame Interpolation & Super Resolution",headerTitle:()=> <FrameEngineHeaderTitle/>,headerRight:()=> <ToolHeaderBadge status="EXPERIMENTAL"/>}}/>
  <Stack.Screen name="FrameProfile" component={FrameProfilePage} options={{title:'Application settings'}}/>
  <Stack.Screen name="FrameThermal" component={FrameThermalPage} options={{title:'Thermal protection'}}/>
  <Stack.Screen name="FrameDiagnostics" component={FrameDiagnosticsPage} options={{title:'Diagnostics'}}/>
@@ -75,7 +86,7 @@ function Navigator(){
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>
   <Stack.Screen name="AppCompiler" component={AppCompilerPage} options={{title:"App Compiler"}}/>
   <Stack.Screen name="BatteryMonitor" component={BatteryMonitorPage} options={{title:"Battery Monitor"}}/>
-  <Stack.Screen name="ApkEditor" component={ApkEditorPage} options={{title:"APK Editor"}}/>
+  <Stack.Screen name="ApkEditor" component={ApkEditorPage} options={{title:"APK Editor",headerRight:()=> <ToolHeaderBadge status="BETA"/>}}/>
   <Stack.Screen name="FileManager" component={FileManagerPage} options={{title:"File Manager"}}/>
   <Stack.Screen name="ApkSetEditor" component={ApkSetEditorPage} options={{title:"Split APK Editor"}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>

@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -68,6 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
@@ -177,6 +180,8 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     val selecting = selected.isNotEmpty()
+    var measuredDockHeight by remember { mutableIntStateOf(0) }
+    val density=LocalDensity.current
 
     /**
      * Runs one operation, with the progress and the cancelling it needs.
@@ -395,105 +400,113 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
         }
 
-        val current = entries
-        when {
-            current == null && failure == null -> CenteredMessage { CircularProgressIndicator() }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)){
+            val listViewportHeight=maxHeight
+            val maxDockHeight=listViewportHeight*.65f
+            val expectedHeight=minOf(maxDockHeight,if(selectionItems.any{it.isZip})220.dp else 156.dp)
+            val dockClearance=if(selecting){
+                if(measuredDockHeight>0)minOf(maxDockHeight,with(density){measuredDockHeight.toDp()}) else expectedHeight
+            }else 0.dp
+            val listBottomPadding=bottomPadding+dockClearance
+            Column(Modifier.fillMaxSize()){
+                val current = entries
+                when {
+                    current == null && failure == null -> CenteredMessage { CircularProgressIndicator() }
 
-            !PrivilegedFiles.isAvailable() -> CenteredMessage {
-                Text(
-                    text = stringResource(R.string.files_needs_shizuku),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-            }
+                    !PrivilegedFiles.isAvailable() -> CenteredMessage {
+                        Text(
+                            text = stringResource(R.string.files_needs_shizuku),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
 
-            // A refusal is the platform's, and it is worth showing rather than flattening into
-            // "empty": /data as the shell is denied, and saying so is the answer to the question
-            // that sent somebody here.
-            failure != null -> CenteredMessage {
-                Text(
-                    text = stringResource(R.string.files_failed, path) +
-                        "\n\n" + failure.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                    // A refusal is the platform's, and it is worth showing rather than flattening into
+                    // "empty": /data as the shell is denied, and saying so is the answer to the question
+                    // that sent somebody here.
+                    failure != null -> CenteredMessage {
+                        Text(
+                            text = stringResource(R.string.files_failed, path) +
+                                "\n\n" + failure.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
-            shown.isEmpty() -> CenteredMessage {
-                Text(
-                    text = stringResource(
-                        if (!showHidden && current.orEmpty().isNotEmpty()) {
-                            R.string.files_all_hidden
-                        } else {
-                            R.string.files_empty
+                    shown.isEmpty() -> CenteredMessage {
+                        Text(
+                            text = stringResource(
+                                if (!showHidden && current.orEmpty().isNotEmpty()) {
+                                    R.string.files_all_hidden
+                                } else {
+                                    R.string.files_empty
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    else -> {
+                        Box(Modifier.fillMaxWidth().weight(1f)) {
+                            val listState = rememberLazyListState()
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    top = 24.dp,
+                                    end = 16.dp,
+                                    bottom = listBottomPadding
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                itemsIndexed(shown, key = { _,entry -> entry.name }) { _,entry ->
+                                    val full = join(path, entry.name)
+                                    FileRow(
+                                        icon = kindOf(entry.name, entry.directory).icon,
+                                        name = entry.name,
+                                        detail = if (entry.directory) "Folder" else detail(entry),
+                                        selected = full in selected,
+                                        selecting = selecting,
+                                        onClick = {
+                                            tap()
+                                            if(selecting)selected=toggle(selected,full) else openEntry(full,entry)
+                                        },
+                                        onLongClick = { tap();selected = toggle(selected, full) },
+                                        folder=entry.directory
+                                    )
+                                }
+                            }
+
+                            // The pinned path and controls remain solid; scrolling files fade beneath them.
+                            val background=MaterialTheme.colorScheme.background
+                            Box(Modifier.fillMaxWidth().height(24.dp).align(Alignment.TopCenter)
+                                .background(Brush.verticalGradient(
+                                    0f to background,
+                                    .30f to background.copy(alpha=.8f),
+                                    .70f to background.copy(alpha=.25f),
+                                    1f to background.copy(alpha=0f)
+                                )))
+                            if(!selecting||listViewportHeight-dockClearance>=96.dp)ScrollToTopButton(
+                                listState = listState,
+                                bottomPadding = listBottomPadding,
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                            )
                         }
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                val listState = rememberLazyListState()
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 24.dp,
-                    end = 16.dp,
-                    bottom = bottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                itemsIndexed(shown, key = { _,entry -> entry.name }) { _,entry ->
-                    val full = join(path, entry.name)
-                    FileRow(
-                        icon = kindOf(entry.name, entry.directory).icon,
-                        name = entry.name,
-                        detail = if (entry.directory) "Folder" else detail(entry),
-                        selected = full in selected,
-                        selecting = selecting,
-                        onClick = {
-                            tap()
-                            if(selecting)selected=toggle(selected,full) else openEntry(full,entry)
-                        },
-                        onLongClick = { tap();selected = toggle(selected, full) },
-                        folder=entry.directory
-                    )
+                    }
                 }
             }
-
-            // The pinned path and controls remain solid; scrolling files fade beneath them.
-            val background=MaterialTheme.colorScheme.background
-            Box(Modifier.fillMaxWidth().height(24.dp).align(Alignment.TopCenter)
-                .background(Brush.verticalGradient(
-                    0f to background,
-                    .30f to background.copy(alpha=.8f),
-                    .70f to background.copy(alpha=.25f),
-                    1f to background.copy(alpha=0f)
-                )))
-            ScrollToTopButton(
-                listState = listState,
-                bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            )
+            if(selecting){
+                FileSelectionBar(
+                    modifier=Modifier.align(Alignment.BottomCenter).onSizeChanged{measuredDockHeight=it.height},
+                    maxHeight=maxDockHeight,allowed=allowed,extractZip=selectionItems.singleOrNull()?.isZip==true,
+                    showRestore=selectionItems.any{it.isZip},
+                    showLimit=selected.size>FileSelectionUiPolicy.MAX_TRANSFER_ITEMS,onAction=::doSelection
+                )
             }
-            }
-        }
-        if(selecting){
-            if(selected.size>FileSelectionUiPolicy.MAX_TRANSFER_ITEMS)Text("File operations support up to ${FileSelectionUiPolicy.MAX_TRANSFER_ITEMS} items at a time.",Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
-            FileSelectionBar(
-                allowed=allowed,extractZip=selectionItems.singleOrNull()?.isZip==true,
-                showRestore=selectionItems.any{it.isZip},onAction=::doSelection
-            )
         }
     }
 
@@ -683,7 +696,8 @@ private fun FileRow(
 private data class SelectionControl(val action:FileSelectionAction,val label:String,val glyph:String)
 
 @Composable private fun FileSelectionBar(
-    allowed:Set<FileSelectionAction>,extractZip:Boolean,showRestore:Boolean,onAction:(FileSelectionAction)->Unit
+    modifier:Modifier,maxHeight:Dp,allowed:Set<FileSelectionAction>,extractZip:Boolean,showRestore:Boolean,
+    showLimit:Boolean,onAction:(FileSelectionAction)->Unit
 ){
     val controls=buildList{
         add(SelectionControl(FileSelectionAction.COPY,"Copy","copy"))
@@ -698,14 +712,23 @@ private data class SelectionControl(val action:FileSelectionAction,val label:Str
         add(SelectionControl(FileSelectionAction.SELECT_ALL,"Select all","selectall"))
         if(showRestore)add(SelectionControl(FileSelectionAction.RESTORE,"Restore","download"))
     }
-    // A multi-row dock uses the same rounded silhouette, without clipping its corner actions.
-    val maxDockHeight=maxOf(64.dp,(LocalConfiguration.current.screenHeightDp*.40f).dp)
-    Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(top=8.dp,bottom=16.dp),
-        shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant),color=MaterialTheme.colorScheme.surface){
+    // Match FloatingNav's three real translucent colors; the underlying list remains visible.
+    val light=LocalFileTheme.current.resolve(!isSystemInDarkTheme()).light
+    val dockColor=when{
+        light->Color.White.copy(alpha=.92f)
+        LocalAmoledTheme.current->Color(0xFF141414).copy(alpha=.86f)
+        else->Color(0xFF222222).copy(alpha=.90f)
+    }
+    val gap=minOf(20.dp,maxHeight*.18f)
+    Surface(modifier.fillMaxWidth().heightIn(max=maxHeight).padding(horizontal=16.dp,bottom=gap),
+        shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant),color=dockColor){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp)){
             val cell=maxWidth/5
-            Column(Modifier.fillMaxWidth().heightIn(max=maxDockHeight).verticalScroll(rememberScrollState()),
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(4.dp)){
+                if(showLimit)Text("File operations support up to ${FileSelectionUiPolicy.MAX_TRANSFER_ITEMS} items at a time.",
+                    Modifier.fillMaxWidth().padding(horizontal=4.dp),style=MaterialTheme.typography.bodySmall,
+                    color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
                 controls.chunked(5).forEach{row->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
                         row.forEach{control->

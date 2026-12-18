@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolListBadgeStacked} from '../src/ToolsLayout.ts';
+import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from '../src/ToolsLayout.ts';
 import {modes,accents,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
@@ -95,18 +95,14 @@ assert.equal(toolGridTitleLines(396,1,2),1);
 assert.equal(toolGridTitleLines(320,1,2),2);
 assert.equal(toolGridTitleLines(396,1.3,2),2);
 assert.equal(toolGridTitleLines(319,1.5,1),1);
-assert.equal(toolListBadgeStacked(400,1),false);
-assert.equal(toolListBadgeStacked(379,1),true);
-assert.equal(toolListBadgeStacked(400,1.3),true);
-assert.equal(toolListBadgeStacked(600,1.3),false);
 const searchableTool={name:'APK Editor',subtitle:'Edit resources · Rebuild & sign',tag:'BETA'};
 for(const query of ['','   ','apk',' REBUILD ','beta'])assert.ok(toolMatches(searchableTool,query));
 assert.ok(!toolMatches(searchableTool,'games'));
 for(const mode of modes)for(const accent of accents)for(const systemLight of [false,true]){
  const p=palette({mode,accent,haptics:true},systemLight);
- // The 0x18 alpha semantic badge background composites over the card.
+ // The 0x18 alpha semantic badge background composites over the header.
  const blend=(fg,bg)=>'#'+fg.slice(1).match(/../g).map((part,i)=>Math.round(parseInt(part,16)*24/255+parseInt(bg.slice(1+i*2,3+i*2),16)*231/255).toString(16).padStart(2,'0')).join('');
- for(const color of [p.danger,p.warning])assert.ok(contrast(color,blend(color,p.surface))>=4.5);
+ for(const color of [p.danger,p.warning])assert.ok(contrast(color,blend(color,p.bg))>=4.5);
 }
 console.log('PASS: Tools responsive grid, odd/empty rows, search and semantic badge contrast');
 

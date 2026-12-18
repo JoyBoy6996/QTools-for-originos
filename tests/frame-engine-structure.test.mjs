@@ -23,9 +23,14 @@ assert.ok(cardsLine&&groupsLine,'Tools registry missing');
 const names=Array.from(cardsLine.matchAll(/\{name:'([^']+)',icon:/g),m=>m[1]);
 const grouped=Array.from(groupsLine.matchAll(/names:\[([^\]]+)\]/g),m=>m[1]).flatMap(s=>Array.from(s.matchAll(/'([^']+)'/g),m=>m[1]));
 assert.ok(names.includes('Frame Interpolation & Super Resolution'),'FI & SR card missing');
-assert.equal(names.length,13,'Unexpected number of Tools entries');
+assert.equal(names.length,14,'Unexpected number of Tools entries');
 assert.equal(names.filter(name=>name==='App Compiler').length,1,'App Compiler must be a single tool');
 assert.equal(names.filter(name=>name==='System Tweaks').length,1,'System Tweaks must be a single tool');
+assert.deepEqual(grouped.slice(-2),['System Tweaks','QSpoof'],'QSpoof must be the final tool beside System Tweaks');
+assert.equal(names.filter(name=>name==='QSpoof').length,1);
+assert.ok(cardsLine.includes("name:'QSpoof',icon:'gauge',subtitle:'Performance spoofing · Telegram'")&&cardsLine.includes("Linking.openURL('https://t.me/iqoo_neo10_channel/700')"));
+assert.ok(!app.includes('name="QSpoof"')&&!cardsLine.includes("nav.navigate('QSpoof')"));
+
 assert.ok(!names.includes('Games'),'Games must remain outside the Tools tab');
 assert.ok(names.includes('APK Editor')&&names.includes('File Manager'),'Existing utilities must remain');
 assert.equal(new Set(names).size,names.length,'Duplicate tool card');
