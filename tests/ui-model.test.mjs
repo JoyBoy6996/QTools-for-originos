@@ -124,3 +124,45 @@ assert.equal(verifiedProviderUid({provider:'daemon',connected:true,authorized:tr
 console.log('PASS: independent System Tweaks connection state and null-like icon row');
 
 assert.deepEqual(quickShortcuts(['RamBoost','RamMonitor','RamBoost']),['RamBoost','RamMonitor']);
+
+const {TAB_SLIDE_MS,SWIPE_EDGE,swipeIntent,swipeInside,dragTab,releaseTab,trackPresentation,pairPresentation,pageTranslation}=await import('../src/TabSwipeModel.ts');
+assert.equal(TAB_SLIDE_MS,280);
+for(const [dx,dy,want] of [[0,0,'pending'],[8,3,'pending'],[-18,4,'horizontal'],[18,17,'vertical'],[6,20,'vertical'],[20,0,'horizontal']])assert.equal(swipeIntent(dx,dy),want);
+for(const width of [240,360,450,800]){
+ assert.equal(swipeInside(SWIPE_EDGE-1,width),false);
+ assert.equal(swipeInside(width-SWIPE_EDGE+1,width),false);
+ assert.equal(swipeInside(width/2,width),true);
+ for(let i=0;i<4;i++){
+  for(const direction of [-1,1]){
+   const target=Math.max(0,Math.min(3,i+direction)),dx=-direction*width;
+   assert.equal(dragTab(i,dx*2,width,4,'page'),target);
+   assert.equal(releaseTab(i,dx*.24,0,width,4,'page'),i);
+   assert.equal(releaseTab(i,dx*.26,0,width,4,'page'),target);
+   assert.equal(releaseTab(i,dx*.08,-direction*.9,width,4,'page'),target);
+   assert.equal(releaseTab(i,dx*.08,direction*.9,width,4,'page'),i);
+   const track=trackPresentation(i,4,'page');
+   assert.ok(track.indices.includes(target)&&track.indices.every(j=>Math.abs(i-j)<=1));
+   if(i!==target){
+    const range=pageTranslation(target,width,track);
+    const at=x=>range.outputRange[0]+(range.outputRange[1]-range.outputRange[0])*(x-range.inputRange[0])/(range.inputRange[1]-range.inputRange[0]);
+    assert.ok(Math.abs(at(i)-direction*width)<1e-8&&Math.abs(at(target))<1e-8);
+   }
+  }
+  for(let j=0;j<4;j++)if(i!==j){
+   const pair=pairPresentation(i,j),dir=Math.sign(j-i);
+   assert.deepEqual(pair.indices,[i,j]);
+   for(const page of [i,j]){
+    const {inputRange:input,outputRange:output}=pageTranslation(page,width,pair);
+    assert.ok(input[0]<input[1]);
+    const at=x=>output[0]+(output[1]-output[0])*(x-input[0])/(input[1]-input[0]);
+    assert.ok(Math.abs(at(i)-(page===i?0:dir*width))<1e-8);
+    assert.ok(Math.abs(at(j)-(page===i?-dir*width:0))<1e-8);
+   }
+  }
+ }
+}
+assert.deepEqual(trackPresentation(1,4,'dock').indices,[0,1,2,3]);
+assert.equal(releaseTab(0,290,0,100,4,'dock'),3);
+assert.equal(releaseTab(3,-290,0,100,4,'dock'),0);
+assert.equal(releaseTab(2,NaN,NaN,0,4,'page'),2);
+console.log('PASS: tab gesture direction, fling, snap-back, bounds, reserved edges and synchronized track/pair transforms across four screen widths');
