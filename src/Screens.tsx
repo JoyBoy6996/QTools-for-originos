@@ -188,7 +188,7 @@ export function GamesPage(){
  useVisible('Games');const inset=useSafeAreaInsets();const q=useQ(),{p}=useUI(),[adding,setAdding]=useState(false),[error,setError]=useState('');
  const list=adding?q.unclassified.filter(x=>!q.extraGames.includes(x.packageName)):q.included;
  async function launch(pkg:string){try{setError('');await bridge.launchApp(pkg);}catch(e){setError(String(e));}}
- return <FlatList data={list} keyExtractor={x=>x.packageName} contentContainerStyle={{padding:20,gap:8,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled"
+ return <FlatList data={list} keyExtractor={x=>x.packageName} contentContainerStyle={{padding:20,paddingTop:ROOT_HEADER_FADE_HEIGHT,gap:8,paddingBottom:28+inset.bottom}} keyboardShouldPersistTaps="handled"
   ListHeaderComponent={<View style={{gap:12}}><ScreenContext icon="games">{adding?'Find an installed app to include.':q.included.length+' games · independent of FPS monitoring'}</ScreenContext>
   <Action title={adding?'Back to library':'Add games'} icon={adding?'back':'plus'} disabled={q.running&&!adding} onPress={()=>{setAdding(v=>!v);q.setSearch('');}}/>
   {adding?<TextInput value={q.search} onChangeText={q.setSearch} placeholder="Search installed apps" placeholderTextColor={p.muted} accessibilityLabel="Search installed apps" style={{color:p.ink,backgroundColor:p.surface,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,borderRadius:10,padding:12,minHeight:48}}/>:null}
@@ -289,7 +289,7 @@ export function DiagnosticsPage(){
  <ErrorText text={s.error||s.historyError||s.overlayError}/>{q.diagnosticOutput?<Surface><Copy style={{fontFamily:'monospace',fontSize:12}}>{q.diagnosticOutput}</Copy></Surface>:null}</PageScroll>;
 }
 // The stationary header stays opaque; scrolling rows disappear gradually beneath it.
-function RootHeaderFade({tab,color}:{tab:string;color:string}){
+export function RootHeaderFade({tab,color}:{tab:string;color:string}){
  const id='root-header-fade-'+tab;
  return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',left:0,right:0,top:0,height:ROOT_HEADER_FADE_HEIGHT,zIndex:2}}>
   <Svg width="100%" height="100%">

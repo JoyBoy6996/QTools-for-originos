@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,8 +23,8 @@ import androidx.core.view.WindowCompat
 internal val LocalWatch = compositionLocalOf { false }
 internal val LocalAmoledTheme = compositionLocalOf { false }
 internal val LocalFileTheme = compositionLocalOf { FileThemeSpec.fallback() }
-internal val FileCardShape = RoundedCornerShape(16.dp)
-internal val FileActionShape = RoundedCornerShape(10.dp)
+internal val FileCardShape = RoundedCornerShape(28.dp)
+internal val FileActionShape = CircleShape
 
 @Composable internal fun fileTap():()->Unit{
     val view=LocalView.current

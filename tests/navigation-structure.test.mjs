@@ -155,7 +155,9 @@ const rootFade=screens.slice(screens.indexOf('function RootHeaderFade('),screens
 assert.ok(rootFade.includes('pointerEvents="none"')&&rootFade.includes('accessibilityElementsHidden')&&rootFade.includes('height:ROOT_HEADER_FADE_HEIGHT'));
 assert.ok(rootFade.includes('<LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">')&&rootFade.includes('stopOpacity={1}')&&rootFade.includes('stopOpacity={0}'));
 assert.ok(rootHeader.includes('<RootHeaderFade tab={t} color={p.bg}/>')&&rootHeader.includes("backgroundColor:p.bg,paddingHorizontal:22")&&rootHeader.indexOf('<RootHeaderFade tab={t}')<rootHeader.indexOf('</Animated.View>'));
-assert.ok(history.includes('paddingTop:docked?Math.max(20,ROOT_HEADER_FADE_HEIGHT):20')&&history.includes('paddingTop:docked?Math.max(padding,ROOT_HEADER_FADE_HEIGHT):padding'));
+assert.ok(history.includes('paddingTop:Math.max(20,ROOT_HEADER_FADE_HEIGHT)')&&history.includes('paddingTop:Math.max(padding,ROOT_HEADER_FADE_HEIGHT)'));
+assert.ok(app.includes("screenLayout={({children,route})=>route.name==='Root'")&&app.includes('<RootHeaderFade tab={route.key} color={p.bg}/>'));
+for(const path of ['src/AppManager.tsx','src/RamMonitorScreen.tsx','src/ShellScreen.tsx','src/PerformanceReport.tsx'])assert.ok(read(path).includes('paddingTop:ROOT_HEADER_FADE_HEIGHT'),path+' fade clearance');
 assert.equal((history.match(/showsVerticalScrollIndicator=\{!docked\}/g)||[]).length,2);
 assert.equal((screens.match(/<PageScroll docked/g)||[]).length,3);
 assert.ok(screens.includes('<SessionList header={header} enabled={enabled} onOpen={openSession} docked/>'));
@@ -249,7 +251,7 @@ assert.ok(controller.includes('await current.promise')&&controller.includes('pro
 assert.ok(controller.includes("tab==='PrivilegeProvider'?null:visiblePolling"));
 assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
 assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
-assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("onPress:()=>void run(target)"));
+assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("if(canOpen&&(target==='rat'?status?.rat:status?.band))void run(target)")&&!networkScreen.includes("Open NR Lock?")&&!networkScreen.includes("Open Band Lock?")&&networkScreen.includes("Restore assistant?"));
 assert.ok(providerUI.includes('shizukuStatus')&&providerUI.includes('void q.refreshProviderStatus()'));
 assert.ok(controller.includes('const invalidateProviderStatus=useCallback')&&providerUI.includes('q.invalidateProviderStatus()'));
 assert.ok(!controller.includes('providerGeneration.current++;providerPending.current=false;setProviderStatus(null);\n    providerVisible.current='),'Navigation must not erase verified provider status');
@@ -381,15 +383,24 @@ assert.ok(nativeInstaller.includes('ApkSetValidator.inspect')&&nativeInstaller.i
 
 const fileTheme=read('native/FileManagerActivity.kt'),fileThemeSpec=read('native/FileThemeSpec.kt');
 assert.ok(fileManagerUI.includes('palette(prefs,true)')&&fileManagerUI.includes('palette(prefs,false)')&&fileManagerUI.includes('prefs.haptics')&&fileManagerUI.includes('if(!ready||opening.current)'));
-assert.ok(fileTheme.includes('FileCardShape = RoundedCornerShape(16.dp)')&&fileTheme.includes('FileActionShape = RoundedCornerShape(10.dp)')&&fileTheme.includes('spec.resolve(!isSystemInDarkTheme())'));
+assert.ok(fileTheme.includes('FileCardShape = RoundedCornerShape(28.dp)')&&fileTheme.includes('FileActionShape = CircleShape')&&fileTheme.includes('spec.resolve(!isSystemInDarkTheme())'));
 assert.ok(fileManagerBridge.includes('FileThemeSpec.parse(appearance)')&&fileThemeSpec.includes('fun resolve(systemLight:Boolean)'));
-assert.ok(port.includes('StorageSummary(storage!!)')&&port.includes('itemsIndexed(shown')&&port.includes('FileSelectionBar(')&&port.includes('Breadcrumbs(path)')&&port.includes('FileActionMenu('));
+assert.ok(port.includes('StorageSummary(storage!!)')&&port.includes('itemsIndexed(shown')&&port.includes('FileSelectionBar(')&&port.includes('Breadcrumbs(path)')&&port.includes('FileOptionsDialog('));
 assert.ok(transport.includes('page.optLong("total",-1)')&&transport.includes('page.optLong("free",-1)'));
 assert.ok(port.includes('confirmingDelete = false')&&port.includes('FileOperations.remove(targets, report, cancelled)'));
 const fileGlyphs=read('native/FileGlyphs.kt');const sharedGlyphs=Object.fromEntries([...glyphRegistry.matchAll(/\b([A-Za-z][A-Za-z0-9_]*)\s*:\s*'([^']*)'/g)].map(m=>[m[1],m[2]]));
 for(const m of fileGlyphs.matchAll(/"([a-z]+)" to "([^"]+)"/g))assert.equal(m[2],sharedGlyphs[m[1]],'File Manager glyph drift: '+m[1]);
-console.log('PASS: shared QTools palettes, glyph geometry, native grouped list and safe action menu');
-assert.ok(port.includes('listingPath==path')&&port.includes('val destination=path')&&port.includes('destructive=true,onClick={actionsMenu=false;confirmingDelete=true}')&&port.includes('screenHeightDp<480'));
+console.log('PASS: shared QTools palettes, glyph geometry, native rounded list and safe action dock');
+assert.ok(port.includes('listingPath==path')&&port.includes('val destination=path')&&port.includes('deletionTargets=targets;confirmingDelete=true')&&port.includes('screenHeightDp<480'));
+assert.ok(port.includes('Brush.verticalGradient(')&&port.includes('1f to background.copy(alpha=0f)')&&port.includes('top = 24.dp'));
+const fileSelectionPolicy=read('native/FileSelectionUiPolicy.kt');
+assert.ok(port.includes('controls.chunked(5)')&&port.includes('enabled=control.action in allowed')&&port.includes('clickable(enabled=enabled,role=Role.Button')&&!port.includes('actionsMenu')&&!port.includes('FileActionMenu('));
+assert.ok(port.includes('parentPath(path)?.let { parent ->')&&port.indexOf('Text("Back directory"')<port.indexOf('val current = entries')&&port.includes('Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)'));
+assert.ok(port.includes('FileOptionChoice(label,sort==option')&&port.includes('Switch(checked=showHidden')&&port.includes('FileOptionChoice(stringResource(R.string.files_sort_ascending),!descending')&&!port.includes('Text("${shown.size}"'));
+assert.ok(fileSelectionPolicy.includes('if(readable&&changeable&&withinTransferLimit)add(FileSelectionAction.CUT)')&&fileSelectionPolicy.includes('if(changeable&&withinTransferLimit)add(FileSelectionAction.DELETE)')&&fileSelectionPolicy.includes('val single=items.singleOrNull()'));
+assert.ok(fileSelectionPolicy.includes('MAX_TRANSFER_ITEMS=100')&&fileManagerEngine.includes('arr.length() in 1..100'));
+assert.ok(port.includes('targets.toSet()!=selectedPaths().toSet()')&&port.includes('FileSelectionAction.DELETE !in allowed'));
+
 
 // Expanded overlay values share the same size and weight; legacy FPS-only stays unchanged.
 assert.ok(overlayView.includes('text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)')&&overlayView.includes('text(value, center, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)'));

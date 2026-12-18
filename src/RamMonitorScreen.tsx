@@ -1,3 +1,4 @@
+import {ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import React,{useCallback,useMemo,useRef,useState} from 'react';
 import {AppState,FlatList,NativeModules,Pressable,RefreshControl,View} from 'react-native';
 import {useFocusEffect,useNavigation,useRoute} from '@react-navigation/native';
@@ -129,7 +130,7 @@ export function RamMonitorPage(){
   </Pressable>
   {expanded.has(g.key)?<><Divider/>{g.rows.map(r=>{const mem=ramBytes([r]);return <View key={r.pid} style={{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6}}><View style={{flex:1,gap:3}}><Copy style={{fontSize:12}}>{r.name}</Copy><Copy muted style={{fontSize:12}}>PID {r.pid} · UID {r.uid??'Unavailable'}</Copy></View><Copy style={{fontSize:12}}>{memoryText(mem.bytes,mem.metric)}</Copy></View>;})}</>:null}
  </Surface>;
- return <FlatList data={showProcesses?groups:[]} keyExtractor={g=>g.key} renderItem={renderGroup} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:10,paddingBottom:28+inset.bottom}}
+ return <FlatList data={showProcesses?groups:[]} keyExtractor={g=>g.key} renderItem={renderGroup} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,paddingTop:ROOT_HEADER_FADE_HEIGHT,gap:10,paddingBottom:28+inset.bottom}}
   refreshControl={<RefreshControl refreshing={task.current==='read'&&rows===null} onRefresh={refresh} tintColor={p.accent}/>}
   ListHeaderComponent={<View style={{gap:16}}>
    <Surface style={{padding:16,gap:9}}>

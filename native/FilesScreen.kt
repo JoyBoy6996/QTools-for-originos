@@ -7,12 +7,13 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,8 +44,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,10 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -157,7 +158,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var selected by remember { mutableStateOf(setOf<String>()) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     var confirmingDelete by remember { mutableStateOf(false) }
-    var actionsMenu by remember { mutableStateOf(false) }
+    var deletionTargets by remember { mutableStateOf<List<String>>(emptyList()) }
 
     // What was copied or cut, and whether the originals are still there. Kept across a folder
     // change, because that is the whole point of a clipboard: copy in one place, paste in another.
@@ -171,8 +172,8 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // about, where this runs the command itself.
     var archiveSources by remember { mutableStateOf<List<String>>(emptyList()) }
     var restoreSource by remember { mutableStateOf<String?>(null) }
-    androidx.activity.compose.BackHandler(enabled=progress!=null||selected.isNotEmpty()||path!=Internal){
-        if(progress!=null)cancelling.set(true) else if(selected.isNotEmpty())selected=emptySet() else path=parentPath(path)?:Internal
+    androidx.activity.compose.BackHandler(enabled=progress!=null||selected.isNotEmpty()||(path!=Internal&&parentPath(path)!=null)){
+        if(progress!=null)cancelling.set(true) else if(selected.isNotEmpty())selected=emptySet() else parentPath(path)?.let{path=it}
     }
 
     val selecting = selected.isNotEmpty()
@@ -212,12 +213,11 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     fun putClipboard(cut:Boolean){
         val targets=selectedPaths()
         if(targets.isNotEmpty()){clipboard=targets to cut;selected=emptySet()}
-        actionsMenu=false
     }
     fun pasteClipboard(){
         val (targets,cut)=clipboard?:return
         val destination=path
-        if(progress!=null||entries==null)return
+        if(progress!=null||entries==null||!FileSelectionUiPolicy.canCreateIn(destination))return
         start(if(cut)FileOperations.Stage.MOVING else FileOperations.Stage.COPYING){report,cancelled->
             if(cut)FileOperations.move(targets,destination,report,cancelled) else FileOperations.copy(targets,destination,report,cancelled)
         }
@@ -225,10 +225,9 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         selected=emptySet()
     }
     fun archiveSelection(){
-        actionsMenu=false
         val only=selectedPaths()
         val destination=path
-        if(only.size==1&&only.first().endsWith(".zip",ignoreCase=true)){
+        if(only.size==1&&entries.orEmpty().any{join(path,it.name)==only.first()&&!it.directory&&it.name.endsWith(".zip",ignoreCase=true)}){
             val archive=only.first()
             val folder=archive.substringAfterLast('/').dropLast(4).ifBlank{"archive-extracted"}
             start(FileOperations.Stage.EXTRACTING){report,cancelled->
@@ -263,8 +262,10 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     // A selection belongs to the folder it was made in; nothing below this is about the old one.
-    LaunchedEffect(path) { selected=emptySet();actionsMenu=false }
-    LaunchedEffect(selecting){if(!selecting)actionsMenu=false}
+    LaunchedEffect(path) { selected=emptySet();sortMenu=false }
+    LaunchedEffect(entries){
+        if(entries!=null)selected=selected.intersect(entries.map{join(path,it.name)}.toSet())
+    }
 
     val shown = remember(entries, sort, descending, showHidden) {
         val visible = entries.orEmpty().filter { showHidden || !it.name.startsWith(".") }
@@ -279,96 +280,51 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         )
     }
 
+    val selectionItems=remember(entries,selected,path){
+        entries.orEmpty().mapNotNull{entry->
+            val full=join(path,entry.name)
+            if(full in selected)FileSelectionItem(full,entry.directory,NativeFileInstaller.supported(full)) else null
+        }
+    }
+    val selectionReady=entries!=null&&selectionItems.size==selected.size&&progress==null&&PrivilegedFiles.isAvailable()
+    val allowed=remember(selectionItems,selectionReady,path,shown,selected){
+        FileSelectionUiPolicy.available(selectionItems,selectionReady,path,
+            shown.any{join(path,it.name) !in selected},ApkSetValidator.MAX_PARTS)
+    }
+
+    fun doSelection(action:FileSelectionAction){
+        if(action !in allowed||progress!=null)return
+        val targets=selectedPaths()
+        if(targets.isEmpty()||targets.size!=selected.size)return
+        val single=targets.singleOrNull()
+        val entry=entries.orEmpty().firstOrNull{join(path,it.name)==single}
+        tap()
+        when(action){
+            FileSelectionAction.COPY->putClipboard(false)
+            FileSelectionAction.CUT->putClipboard(true)
+            FileSelectionAction.ZIP->archiveSelection()
+            FileSelectionAction.DELETE->{deletionTargets=targets;confirmingDelete=true}
+            FileSelectionAction.RENAME->if(single!=null){ask=Ask.Rename(single.substringAfterLast('/'))}
+            FileSelectionAction.OPEN->if(single!=null&&entry!=null){selected=emptySet();openEntry(single,entry)}
+            FileSelectionAction.PROPERTIES->if(single!=null&&entry!=null){properties=single to entry}
+            FileSelectionAction.PREVIEW->if(single!=null){selected=emptySet();preview=Preview.Loading(single)}
+            FileSelectionAction.INSTALL->{installPaths=targets;selected=emptySet()}
+            FileSelectionAction.SELECT_ALL->{selected=shown.map{join(path,it.name)}.toSet()}
+            FileSelectionAction.RESTORE->if(single!=null){restoreSource=single;ask=Ask.Restore()}
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         if (selecting) {
             TopAppBar(
-                // One line, and room for it: six action icons in this bar left the title about
-                // seventy points wide, which broke "1 selected" across three lines. They live in
-                // the overflow now and the count is the only thing up here.
                 title = {
-                    Text(
-                        stringResource(R.string.files_selected_count, selected.size),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(stringResource(R.string.files_selected_count, selected.size),maxLines=1,overflow=TextOverflow.Ellipsis)
                 },
                 colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),
                 windowInsets = watchTopAppBarInsets(),
                 navigationIcon = {
                     IconButton(onClick = { tap();selected = emptySet() }) {
-                        Icon(FileGlyphs.icon("close"), contentDescription = null)
-                    }
-                },
-                actions = {
-                    // Delete is out here on its own because it is the one that cannot be undone,
-                    // so it should not be a menu away from the finger that just selected things.
-                    IconButton(onClick = { tap();confirmingDelete = true }) {
-                        Icon(
-                            FileGlyphs.icon("trash"),
-                            tint=MaterialTheme.colorScheme.error,
-                            contentDescription = stringResource(R.string.files_action_delete)
-                        )
-                    }
-                    IconButton(onClick = { tap();actionsMenu = true }) {
-                        Icon(FileGlyphs.icon("more"), contentDescription = "More file actions")
-                    }
-                    FileActionMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }, title="${selected.size} selected") {
-                        FileMenuItem(
-                            text = { Text(stringResource(R.string.files_action_select_all)) },
-                            leadingIcon = { Icon(FileGlyphs.icon("selectall"), contentDescription = null) },
-                            onClick = {
-                                actionsMenu = false
-                                selected = shown.map { join(path, it.name) }.toSet()
-                            }
-                        )
-                        val apkSelection=selectedPaths()
-                        if(apkSelection.isNotEmpty()&&apkSelection.size<=128&&apkSelection.all{it.endsWith(".apk",true)}) FileMenuItem(
-                            text={Text("Install selected APKs")},
-                            onClick={actionsMenu=false;installPaths=apkSelection;selected=emptySet()}
-                        )
-                        if (selected.size == 1) {
-                            val single=selectedPaths().firstOrNull()
-                            val entry=entries.orEmpty().firstOrNull{join(path,it.name)==single}
-                            if(single!=null&&entry!=null){
-                                FileMenuItem(text={Text("Open")},leadingIcon={Icon(FileGlyphs.icon("next"),null)},onClick={actionsMenu=false;selected=emptySet();openEntry(single,entry)})
-                                FileMenuItem(text={Text("Properties")},leadingIcon={Icon(FileGlyphs.icon("info"),null)},onClick={actionsMenu=false;properties=single to entry})
-                            }
-                            if(single?.endsWith(".zip",true)==true&&entry?.directory==false) FileMenuItem(
-                                text={Text(stringResource(R.string.files_restore))},
-                                onClick={actionsMenu=false;restoreSource=single;ask=Ask.Restore()}
-                            )
-                            if(single!=null&&entries.orEmpty().any{join(path,it.name)==single&&!it.directory}) FileMenuItem(
-                                text={Text("Text preview")},
-                                onClick={actionsMenu=false;selected=emptySet();preview=Preview.Loading(single)}
-                            )
-                            FileMenuItem(
-                                text = { Text(stringResource(R.string.files_action_rename)) },
-                                leadingIcon = {
-                                    Icon(FileGlyphs.icon("note"), contentDescription = null)
-                                },
-                                onClick = {
-                                    actionsMenu = false
-                                    val only = selectedPaths().firstOrNull() ?: return@FileMenuItem
-                                    ask = Ask.Rename(only.substringAfterLast('/'))
-                                }
-                            )
-                        }
-                        FileMenuItem(
-                            text = { Text(stringResource(R.string.files_action_copy)) },
-                            leadingIcon = { Icon(FileGlyphs.icon("copy"), contentDescription = null) },
-                            onClick = { putClipboard(false) }
-                        )
-                        FileMenuItem(
-                            text = { Text(stringResource(R.string.files_action_cut)) },
-                            leadingIcon = { Icon(FileGlyphs.icon("cut"), contentDescription = null) },
-                            onClick = { putClipboard(true) }
-                        )
-                        FileMenuItem(
-                            text = { Text(stringResource(R.string.files_action_compress)) },
-                            leadingIcon = { Icon(FileGlyphs.icon("archive"), contentDescription = null) },
-                            onClick = { archiveSelection() }
-                        )
-                        FileMenuItem(text={Text("Delete")},leadingIcon={Icon(FileGlyphs.icon("trash"),null)},destructive=true,onClick={actionsMenu=false;confirmingDelete=true})
+                        Icon(FileGlyphs.icon("close"), contentDescription = "Clear selection")
                     }
                 }
             )
@@ -386,50 +342,8 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     IconButton(onClick={tap();version++}){
                         Icon(FileGlyphs.icon("refresh"),stringResource(R.string.device_refresh))
                     }
-                    IconButton(onClick={tap();sortMenu=true}){
-                        Icon(FileGlyphs.icon("more"),"File options")
-                    }
-                    FileActionMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false },title="File options") {
-                        FileMenuItem(text={Text(stringResource(R.string.files_action_new_folder))},leadingIcon={Icon(FileGlyphs.icon("plus"),null)},onClick={sortMenu=false;ask=Ask.Folder()})
-                        FileMenuItem(text={Text(stringResource(R.string.files_backup))},onClick={sortMenu=false;ask=Ask.Backup()})
-                        Sort.entries.forEach { option ->
-                            FileMenuItem(
-                                text = {
-                                    Text(
-                                        stringResource(
-                                            when (option) {
-                                                Sort.NAME -> R.string.files_sort_name
-                                                Sort.SIZE -> R.string.files_sort_size
-                                                Sort.MODIFIED -> R.string.files_sort_modified
-                                            }
-                                        )
-                                    )
-                                },
-                                onClick = { sort = option; sortMenu = false }
-                            )
-                        }
-                        FileMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(
-                                        if (descending) R.string.files_sort_ascending
-                                        else R.string.files_sort_descending
-                                    )
-                                )
-                            },
-                            onClick = { descending = !descending; sortMenu = false }
-                        )
-                        FileMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(
-                                        if (showHidden) R.string.files_hide_hidden
-                                        else R.string.files_show_hidden
-                                    )
-                                )
-                            },
-                            onClick = { showHidden = !showHidden; sortMenu = false }
-                        )
+                    IconButton(enabled=entries!=null&&progress==null&&FileSelectionUiPolicy.canCreateIn(path),onClick={tap();ask=Ask.Folder()}){
+                        Icon(FileGlyphs.icon("plus"),stringResource(R.string.files_action_new_folder))
                     }
                 }
             )
@@ -437,11 +351,14 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
         if(!selecting&&!compactHeight&&path==Internal&&listingPath==path&&storage!=null)StorageSummary(storage!!)
         if(!selecting){
-            Row(
-                modifier=Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=6.dp),
-                horizontalArrangement=Arrangement.spacedBy(6.dp)
-            ){
-                Roots.forEach{root->RootChip(stringResource(root.label),path==root.path){tap();selected=emptySet();path=root.path}}
+            BoxWithConstraints(Modifier.fillMaxWidth()){
+                val viewport=maxWidth
+                Row(
+                    modifier=Modifier.horizontalScroll(rememberScrollState()).widthIn(min=viewport).padding(horizontal=16.dp,vertical=6.dp),
+                    horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)
+                ){
+                    Roots.forEach{root->RootChip(stringResource(root.label),path==root.path){tap();selected=emptySet();path=root.path}}
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
@@ -450,17 +367,29 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
                 Breadcrumbs(path){next->tap();selected=emptySet();path=next}
             }
-            if(entries!=null)Text("${shown.size}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(!selecting){
-                IconButton(onClick={tap();ask=Ask.Folder()}){Icon(FileGlyphs.icon("plus"),stringResource(R.string.files_action_new_folder))}
                 IconButton(onClick={tap();sortMenu=true}){Icon(FileGlyphs.icon("sliders"),stringResource(R.string.files_sort))}
+            }
+        }
+        parentPath(path)?.let { parent ->
+            Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileActionShape,
+                color=MaterialTheme.colorScheme.surface,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant)){
+                Row(Modifier.fillMaxWidth().defaultMinSize(minHeight=48.dp).clickable(enabled=progress==null,role=Role.Button){
+                    tap();selected=emptySet();path=parent
+                }.padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically){
+                    Icon(FileGlyphs.icon("back"),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("..",style=MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Back directory",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         if(!selecting&&clipboard!=null){
             Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileActionShape,color=MaterialTheme.colorScheme.surfaceContainerHighest){
                 Row(Modifier.padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                     Text("${clipboard!!.first.size} item(s) ready to ${if(clipboard!!.second)"move" else "copy"}",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                    IconButton(enabled=entries!=null&&progress==null,onClick={tap();pasteClipboard()}){Icon(FileGlyphs.icon("paste"),"Paste here",tint=MaterialTheme.colorScheme.primary)}
+                    IconButton(enabled=entries!=null&&progress==null&&FileSelectionUiPolicy.canCreateIn(path),onClick={tap();pasteClipboard()}){Icon(FileGlyphs.icon("paste"),"Paste here",tint=MaterialTheme.colorScheme.primary)}
                     IconButton(onClick={tap();clipboard=null}){Icon(FileGlyphs.icon("close"),"Clear clipboard")}
                 }
             }
@@ -518,36 +447,13 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
-                    top = 4.dp,
+                    top = 24.dp,
                     end = 16.dp,
                     bottom = bottomPadding
                 ),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                parentPath(path)?.let { parent ->
-                    item {
-                        FileRow(
-                            // The app's own back arrow rather than an up arrow: this row and the
-                            // button in the bar do the same thing one level apart, and they read
-                            // as the same control when they are drawn as the same mark.
-                            //
-                            // Where it goes is not written beside it: the path at the top of the
-                            // screen is where you are, and its last part is the folder this row
-                            // leaves for - saying it twice is what made this row read as a second
-                            // heading rather than as a way out.
-                            icon = FileGlyphs.icon("back"),
-                            name = "..",
-                            detail = null,
-                            selected = false,
-                            selecting = selecting,
-                            onClick = { tap();selected=emptySet();path = parent },
-                            onLongClick = {},
-                            first=true,last=true
-                        )
-                    }
-                }
-
-                itemsIndexed(shown, key = { _,entry -> entry.name }) { index,entry ->
+                itemsIndexed(shown, key = { _,entry -> entry.name }) { _,entry ->
                     val full = join(path, entry.name)
                     FileRow(
                         icon = kindOf(entry.name, entry.directory).icon,
@@ -560,12 +466,20 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             if(selecting)selected=toggle(selected,full) else openEntry(full,entry)
                         },
                         onLongClick = { tap();selected = toggle(selected, full) },
-                        onMore={tap();selected=setOf(full);actionsMenu=true},
-                        first=index==0,last=index==shown.lastIndex,folder=entry.directory
+                        folder=entry.directory
                     )
                 }
             }
 
+            // The pinned path and controls remain solid; scrolling files fade beneath them.
+            val background=MaterialTheme.colorScheme.background
+            Box(Modifier.fillMaxWidth().height(24.dp).align(Alignment.TopCenter)
+                .background(Brush.verticalGradient(
+                    0f to background,
+                    .30f to background.copy(alpha=.8f),
+                    .70f to background.copy(alpha=.25f),
+                    1f to background.copy(alpha=0f)
+                )))
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
@@ -575,12 +489,20 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
         }
         if(selecting){
+            if(selected.size>FileSelectionUiPolicy.MAX_TRANSFER_ITEMS)Text("File operations support up to ${FileSelectionUiPolicy.MAX_TRANSFER_ITEMS} items at a time.",Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
             FileSelectionBar(
-                onCopy={tap();putClipboard(false)},onCut={tap();putClipboard(true)},
-                onZip={tap();archiveSelection()},onDelete={tap();confirmingDelete=true},onMore={tap();actionsMenu=true}
+                allowed=allowed,extractZip=selectionItems.singleOrNull()?.isZip==true,
+                showRestore=selectionItems.any{it.isZip},onAction=::doSelection
             )
         }
     }
+
+    if(sortMenu&&!selecting)FileOptionsDialog(
+        sort=sort,descending=descending,showHidden=showHidden,
+        canBackup=entries!=null&&progress==null&&FileSelectionUiPolicy.canCreateIn(path),
+        onSort={sort=it},onOrder={descending=it},onHidden={showHidden=it},
+        onBackup={sortMenu=false;ask=Ask.Backup()},onClose={sortMenu=false}
+    )
 
     properties?.let{(full,entry)->
         AppAlertDialog(onDismissRequest={properties=null},title={Text("Properties")},text={
@@ -662,15 +584,17 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     if (confirmingDelete) {
-        val count = selected.size
+        val count = deletionTargets.size
         AppAlertDialog(
-            onDismissRequest = { confirmingDelete = false },
+            onDismissRequest = { confirmingDelete = false;deletionTargets=emptyList() },
             title = { Text(stringResource(R.string.files_dialog_delete_title, count)) },
             text = { Text(stringResource(R.string.files_dialog_delete_message)) },
             confirmButton = {
                 PillButtonQuiet(colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.surfaceContainerHighest,contentColor=MaterialTheme.colorScheme.error),onClick = {
                     confirmingDelete = false
-                    val targets = selectedPaths()
+                    val targets = deletionTargets
+                    deletionTargets=emptyList()
+                    if(targets.isEmpty()||targets.toSet()!=selectedPaths().toSet()||FileSelectionAction.DELETE !in allowed)return@PillButtonQuiet
                     selected = emptySet()
                     start(FileOperations.Stage.DELETING) { report, cancelled ->
                         FileOperations.remove(targets, report, cancelled)
@@ -678,7 +602,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }) { Text(stringResource(R.string.files_action_delete)) }
             },
             dismissButton = {
-                PillButtonQuiet(onClick = { confirmingDelete = false }) {
+                PillButtonQuiet(onClick = { confirmingDelete = false;deletionTargets=emptyList() }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
@@ -692,16 +616,13 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 private fun FileRow(
     icon:ImageVector,name:String,detail:String?,selected:Boolean,selecting:Boolean,
     onClick:()->Unit,onLongClick:()->Unit,
-    first:Boolean=false,last:Boolean=false,folder:Boolean=false,onMore:(()->Unit)?=null
+    folder:Boolean=false
 ) {
-    val top=if(first)16.dp else 0.dp
-    val bottom=if(last)16.dp else 0.dp
-    val shape=RoundedCornerShape(topStart=top,topEnd=top,bottomStart=bottom,bottomEnd=bottom)
     Surface(
         modifier=Modifier.fillMaxWidth(),
-        shape=shape,
+        shape=FileActionShape,
         color=if(selected)MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface,
-        border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant)
+        border=BorderStroke(if(selected)1.dp else 0.5.dp,if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
     ){
         Row(
             Modifier.fillMaxWidth().defaultMinSize(minHeight=56.dp)
@@ -717,18 +638,16 @@ private fun FileRow(
             }
             if(selecting)Checkbox(checked=selected,onCheckedChange=null,modifier=Modifier.padding(10.dp))
             else if(folder)Icon(FileGlyphs.icon("next"),null,tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(10.dp).size(18.dp))
-            else if(onMore!=null)IconButton(onClick=onMore){Icon(FileGlyphs.icon("more"),"Actions for $name",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
     }
-    if(name=="..")Spacer(Modifier.height(8.dp))
 }
 
 @Composable private fun StorageSummary(listing:PrivilegedFiles.Listing){
     val total=listing.total
     val free=listing.free
     val fraction=if(total!=null&&free!=null&&total>0)(1.0-free.toDouble()/total).toFloat().coerceIn(0f,1f) else null
-    Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant)){
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileActionShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant)){
+        Column(Modifier.padding(horizontal=24.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Icon(FileGlyphs.icon("storage"),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(26.dp))
                 Spacer(Modifier.width(12.dp))
@@ -761,40 +680,103 @@ private fun FileRow(
     }
 }
 
-@Composable private fun FileSelectionBar(onCopy:()->Unit,onCut:()->Unit,onZip:()->Unit,onDelete:()->Unit,onMore:()->Unit){
-    Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant),color=MaterialTheme.colorScheme.surface){
-        Row(Modifier.padding(4.dp),verticalAlignment=Alignment.CenterVertically){
-            SelectionAction("Copy",FileGlyphs.icon("copy"),onCopy,Modifier.weight(1f))
-            SelectionAction("Cut",FileGlyphs.icon("cut"),onCut,Modifier.weight(1f))
-            SelectionAction("ZIP",FileGlyphs.icon("archive"),onZip,Modifier.weight(1f))
-            SelectionAction("Delete",FileGlyphs.icon("trash"),onDelete,Modifier.weight(1f),true)
-            SelectionAction("More",FileGlyphs.icon("more"),onMore,Modifier.weight(1f))
+private data class SelectionControl(val action:FileSelectionAction,val label:String,val glyph:String)
+
+@Composable private fun FileSelectionBar(
+    allowed:Set<FileSelectionAction>,extractZip:Boolean,showRestore:Boolean,onAction:(FileSelectionAction)->Unit
+){
+    val controls=buildList{
+        add(SelectionControl(FileSelectionAction.COPY,"Copy","copy"))
+        add(SelectionControl(FileSelectionAction.CUT,"Cut","cut"))
+        add(SelectionControl(FileSelectionAction.ZIP,if(extractZip)"Extract" else "ZIP","archive"))
+        add(SelectionControl(FileSelectionAction.DELETE,"Delete","trash"))
+        add(SelectionControl(FileSelectionAction.RENAME,"Rename","note"))
+        add(SelectionControl(FileSelectionAction.OPEN,"Open","next"))
+        add(SelectionControl(FileSelectionAction.PROPERTIES,"Properties","info"))
+        add(SelectionControl(FileSelectionAction.PREVIEW,"Preview","file"))
+        add(SelectionControl(FileSelectionAction.INSTALL,"Install","package"))
+        add(SelectionControl(FileSelectionAction.SELECT_ALL,"Select all","selectall"))
+        if(showRestore)add(SelectionControl(FileSelectionAction.RESTORE,"Restore","download"))
+    }
+    // A multi-row dock uses the same rounded silhouette, without clipping its corner actions.
+    val maxDockHeight=maxOf(64.dp,(LocalConfiguration.current.screenHeightDp*.40f).dp)
+    Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(top=8.dp,bottom=16.dp),
+        shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant),color=MaterialTheme.colorScheme.surface){
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp)){
+            val cell=maxWidth/5
+            Column(Modifier.fillMaxWidth().heightIn(max=maxDockHeight).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(4.dp)){
+                controls.chunked(5).forEach{row->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                        row.forEach{control->
+                            SelectionAction(control.label,FileGlyphs.icon(control.glyph),{onAction(control.action)},
+                                Modifier.width(cell),enabled=control.action in allowed,destructive=control.action==FileSelectionAction.DELETE)
+                        }
+                    }
+                }
+            }
         }
     }
 }
-@Composable private fun SelectionAction(label:String,icon:ImageVector,onClick:()->Unit,modifier:Modifier,destructive:Boolean=false){
-    val color=if(destructive)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Column(modifier.defaultMinSize(minHeight=56.dp).clip(FileActionShape).clickable(role=Role.Button,onClick=onClick).padding(4.dp),
+@Composable private fun SelectionAction(label:String,icon:ImageVector,onClick:()->Unit,modifier:Modifier,enabled:Boolean,destructive:Boolean=false){
+    val color=(if(destructive)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface).copy(alpha=if(enabled)1f else .28f)
+    Column(modifier.defaultMinSize(minHeight=60.dp).clip(FileActionShape).clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(horizontal=2.dp,vertical=6.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Icon(icon,null,tint=color,modifier=Modifier.size(20.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label,style=MaterialTheme.typography.bodySmall,color=color,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(label,style=MaterialTheme.typography.bodySmall,color=color,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
     }
 }
 
-@Composable private fun FileMenuItem(text:@Composable ()->Unit,onClick:()->Unit,leadingIcon:(@Composable ()->Unit)?=null,destructive:Boolean=false){
+/** Sorting and display preferences stay visible while the user changes them. */
+@Composable private fun FileOptionsDialog(
+    sort:Sort,descending:Boolean,showHidden:Boolean,canBackup:Boolean,
+    onSort:(Sort)->Unit,onOrder:(Boolean)->Unit,onHidden:(Boolean)->Unit,
+    onBackup:()->Unit,onClose:()->Unit
+){
     val tap=fileTap()
-    val color=if(destructive)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    DropdownMenuItem(text=text,onClick={tap();onClick()},leadingIcon=leadingIcon,
-        colors=MenuDefaults.itemColors(textColor=color,leadingIconColor=if(destructive)color else MaterialTheme.colorScheme.onSurfaceVariant))
+    AppAlertDialog(onDismissRequest=onClose,title={Text("File options")},text={
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("Sort by",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Sort.entries.forEach{option->
+                val label=stringResource(when(option){Sort.NAME->R.string.files_sort_name;Sort.SIZE->R.string.files_sort_size;Sort.MODIFIED->R.string.files_sort_modified})
+                FileOptionChoice(label,sort==option,Modifier.fillMaxWidth()){tap();onSort(option)}
+            }
+            Text("Order",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                FileOptionChoice(stringResource(R.string.files_sort_ascending),!descending,Modifier.weight(1f)){tap();onOrder(false)}
+                FileOptionChoice(stringResource(R.string.files_sort_descending),descending,Modifier.weight(1f)){tap();onOrder(true)}
+            }
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text(stringResource(R.string.files_show_hidden),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                Switch(checked=showHidden,onCheckedChange={tap();onHidden(it)})
+            }
+            HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+            Surface(shape=FileActionShape,color=MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier=Modifier.fillMaxWidth().clickable(enabled=canBackup,role=Role.Button){tap();onBackup()}){
+                Row(Modifier.padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+                    val color=MaterialTheme.colorScheme.onSurface.copy(alpha=if(canBackup)1f else .38f)
+                    Icon(FileGlyphs.icon("archive"),null,tint=color,modifier=Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.files_backup),color=color,modifier=Modifier.weight(1f))
+                    Icon(FileGlyphs.icon("next"),null,tint=color,modifier=Modifier.size(18.dp))
+                }
+            }
+        }
+    },confirmButton={PillButtonQuiet(onClick=onClose){Text("Close")}})
 }
 
-/** App-themed contextual action sheet. Preserve the upstream actions and their confirmation paths. */
-@Composable private fun FileActionMenu(expanded:Boolean,onDismissRequest:()->Unit,title:String,content:@Composable ()->Unit){
-    if(!expanded)return
-    AppAlertDialog(onDismissRequest=onDismissRequest,title={Text(title)},text={
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())){content()}
-    },confirmButton={PillButtonQuiet(onClick=onDismissRequest){Text("Close")}})
+@Composable private fun FileOptionChoice(label:String,active:Boolean,modifier:Modifier,onClick:()->Unit){
+    val colors=MaterialTheme.colorScheme
+    Surface(modifier=modifier.clip(FileActionShape).selectable(selected=active,role=Role.RadioButton,onClick=onClick),
+        shape=FileActionShape,color=if(active)colors.primary.copy(alpha=.12f) else colors.surfaceContainerHighest,
+        border=BorderStroke(1.dp,if(active)colors.primary else colors.outlineVariant)){
+        Row(Modifier.defaultMinSize(minHeight=48.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+            Text(label,Modifier.weight(1f),color=if(active)colors.primary else colors.onSurface,style=MaterialTheme.typography.bodyMedium)
+            if(active){Spacer(Modifier.width(4.dp));Icon(FileGlyphs.icon("check"),"Selected",tint=colors.primary,modifier=Modifier.size(16.dp))}
+        }
+    }
 }
 
 /**

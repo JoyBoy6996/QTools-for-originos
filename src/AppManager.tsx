@@ -1,3 +1,4 @@
+import {ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import React,{useState,useRef,useCallback,useEffect,useMemo} from 'react';
 import {AppState,DeviceEventEmitter,FlatList,View,Pressable,Share,ScrollView} from 'react-native';
 import {Text} from './Fonts';
@@ -77,7 +78,7 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
   <ErrorText text={error}/>{progress?<Loading text={progress}/>:null}
   {multi?<Surface><Row title={selected.length+' selected'} tail={<Chip title="Select visible" onPress={()=>setSelected(old=>[...new Set([...old,...shown.map(a=>a.pkg)])])}/>}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{(['disable','enable','uninstall','restore','backup'] as AppAction[]).map(action=><Chip key={action} title={actionTitles[action]} onPress={()=>{if(!busy&&selected.length)batchMenu(action);}}/>)}</View><Chip title="Clear selection" onPress={()=>setSelected([])}/></Surface>:null}
  </View>;
- return <View style={{flex:1,paddingHorizontal:16,paddingTop:8}}><FlatList ListHeaderComponent={header} data={shown} keyExtractor={a=>a.pkg} contentContainerStyle={{paddingBottom:inset.bottom+16,gap:3}} keyboardShouldPersistTaps="handled" refreshing={busy&&!progress} onRefresh={()=>void refresh()} initialNumToRender={12} windowSize={7}
+ return <View style={{flex:1,paddingHorizontal:16}}><FlatList ListHeaderComponent={header} data={shown} keyExtractor={a=>a.pkg} contentContainerStyle={{paddingTop:ROOT_HEADER_FADE_HEIGHT,paddingBottom:inset.bottom+16,gap:3}} keyboardShouldPersistTaps="handled" refreshing={busy&&!progress} onRefresh={()=>void refresh()} initialNumToRender={12} windowSize={7}
   renderItem={({item})=><AppLine app={item} multi={multi} selected={selected.includes(item.pkg)} onPress={()=>{if(busy)return;if(multi)select(item.pkg);else navigation.navigate('AppDetails',{pkg:item.pkg});}} onLongPress={()=>{if(!busy){setMulti(true);select(item.pkg);}}}/>} ListEmptyComponent={!data&&busy?<Loading/>:<Copy muted>{data?'No matching applications':daemon?'Activate QTools Domain to load applications':'Connect Shizuku to load applications'}</Copy>}/></View>;
 }
 export function AppDetailsPage({route,navigation}:NativeStackScreenProps<Routes,'AppDetails'>){

@@ -8,7 +8,7 @@ import {FontProvider,useAppFont} from './Fonts';
 import {FontPickerPage} from './FontPickerScreen';
 import {ControllerProvider} from './Controller';
 import type {Routes} from './Routes';
-import {RootPage,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage,AboutPage} from './Screens';
+import {RootPage,RootHeaderFade,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage,AboutPage} from './Screens';
 import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScreen';
 import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './AppManager';
 import {ShellPage} from './ShellScreen';
@@ -55,7 +55,7 @@ function Navigator(){
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>
  <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>void onNavigatorReady()} onStateChange={()=>{if(navigationRef.getCurrentRoute()?.name!=='Root')setWelcomeVisible(false);}}>
- <Stack.Navigator screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
+ <Stack.Navigator screenLayout={({children,route})=>route.name==='Root'?<>{children}</>:<View style={{flex:1,backgroundColor:p.bg,overflow:'hidden'}}>{children}<RootHeaderFade tab={route.key} color={p.bg}/></View>} screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
  <Stack.Screen name="AppManager" component={AppManagerPage} options={{title:"App Manager"}}/>

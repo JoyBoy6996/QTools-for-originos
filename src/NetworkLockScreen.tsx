@@ -3,7 +3,7 @@ import {AppState,NativeModules} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
-import {Action,Copy,ErrorText,Row,Surface,useUI,ScreenContext,Divider} from './Design';
+import {Action,Copy,ErrorText,Row,Surface,useUI,ScreenContext} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {errorText,useToolVisible} from './ToolCommon';
 import {visiblePolling} from './VisiblePolling';
@@ -34,10 +34,11 @@ export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'Netw
  const working=busy||!!status?.busy;
  const connected=status?.connected??status?.shizuku??false;
  const canOpen=!!status?.owner&&connected&&!status.recovery&&!working&&!status.monitoring;
- function open(target:'rat'|'band'){showDialog(target==='rat'?'Open NR Lock?':'Open Band Lock?','Network changes may interrupt calls, mobile data, SMS and emergency service. QTools temporarily changes and restores the system assistant.',[{text:'Cancel',style:'cancel'},{text:'Open',onPress:()=>void run(target)}]);}
+ function open(target:'rat'|'band'){if(canOpen&&(target==='rat'?status?.rat:status?.band))void run(target);}
  return <PageScroll>
-  <ScreenContext icon="network">Open Vivo network controls. Changes can affect calls, mobile data and emergency service.</ScreenContext>
-  <Surface style={{gap:0}}><Row title="NR Lock" subtitle="Open the supported network mode controls" icon="network" disabled={!canOpen||!status?.rat} onPress={()=>open('rat')}/><Divider/><Row title="Band Lock" subtitle="Open the supported band controls" icon="sliders" disabled={!canOpen||!status?.band} onPress={()=>open('band')}/></Surface>
+  <ScreenContext icon="network">Network changes may interrupt calls, mobile data, SMS and emergency service. QTools temporarily changes and restores the system assistant.</ScreenContext>
+  <Surface style={{borderRadius:999,paddingHorizontal:22,paddingVertical:6}}><Row title="NR Lock" subtitle="Open network mode controls" icon="network" disabled={!canOpen||!status?.rat} onPress={()=>open('rat')}/></Surface>
+  <Surface style={{borderRadius:999,paddingHorizontal:22,paddingVertical:6}}><Row title="Band Lock" subtitle="Open band controls" icon="sliders" disabled={!canOpen||!status?.band} onPress={()=>open('band')}/></Surface>
   {status?.recovery?<Surface><Action title="Recovery" disabled={working||!connected} onPress={()=>showDialog('Restore assistant?','Restore the assistant saved before launch. A newer external choice is preserved.',[{text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void run('recover')}])}/></Surface>:null}
   {status&&!connected?<Action title="Connect access" disabled={working} onPress={()=>navigation.navigate('PrivilegeProvider')}/>:null}
   {status?.monitoring?<Copy muted>Stop FPS monitoring first.</Copy>:null}

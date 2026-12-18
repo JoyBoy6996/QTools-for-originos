@@ -1,3 +1,4 @@
+import {ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import React,{useState,useRef,useCallback,useEffect} from 'react';
 import {AppState,FlatList,View,Pressable,Modal,ScrollView,Keyboard} from 'react-native';
 import {Text,TextInput} from './Fonts';
@@ -89,7 +90,7 @@ export function ShellPage(){
  const exportLog=()=>void (async()=>{try{if(await ensureFolder())notify('Saved · '+await tools.exportToolText('Shell Logs',transcript()));}catch(e){setError(errorText(e));}})();
  const clear=()=>setBuffer(emptyConsole);
  const options=()=>showDialog('Shell actions','',[{text:'Command history',icon:'note',onPress:()=>openPanel('history')},{text:'Favourites',icon:'bookmark',onPress:()=>openPanel('favorites')},{text:'Copy console',onPress:copy},{text:'Export retained console TXT',icon:'download',onPress:exportLog},{text:'Save battery statistics to Download',onPress:()=>fill('dumpsys -t 20 batterystats --charged > /sdcard/Download/QTools-batterystats-$(date +%Y%m%d-%H%M%S).txt 2>&1')},{text:'Clear console',icon:'trash',onPress:clear},{text:'Clear command history',style:'destructive',onPress:()=>showDialog('Clear command history?','Favourites and console output remain unchanged.',[{text:'Cancel',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>savePrefs({history:[]})}])},{text:'Cancel',style:'cancel'}],'menu');
- return <View style={{flex:1,paddingHorizontal:12,paddingTop:8,paddingBottom:keyboardVisible?4:inset.bottom+8,gap:6}}>
+ return <View style={{flex:1,paddingHorizontal:12,paddingTop:ROOT_HEADER_FADE_HEIGHT,paddingBottom:keyboardVisible?4:inset.bottom+8,gap:6}}>
   {!keyboardVisible||uid!==2000?<ToolConnection uid={uid} shizukuOnly onRefresh={()=>void connect()}/>:null}
   {!keyboardVisible?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy muted style={{fontSize:12}}>QTools Shell · Non-PTY</Copy><View style={{flexDirection:'row',gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Favourites" onPress={()=>openPanel('favorites')} style={{padding:9}}><Glyph name="bookmark" size={20}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Shell actions" onPress={options} style={{padding:9}}><Glyph name="menu" size={20}/></Pressable></View></View>:null}
   <View style={{flex:1,minHeight:48,borderRadius:12,backgroundColor:p.light?p.surface:'#0D0D0D',borderColor:p.line,borderWidth:1,overflow:'hidden'}}>
