@@ -8,7 +8,8 @@ import type {Routes} from './Routes';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action,Copy,Divider,ErrorText,Glyph,Loading,Surface,useUI} from './Design';
 import {useQ} from './Controller';
-import {Chip,PillRow,errorText,ToolInput,useToolVisible} from './ToolCommon';
+import {errorText,ToolInput,useToolVisible} from './ToolCommon';
+import {SegmentedPill} from './SegmentedPill';
 import {GameIcon} from './GameIcon';
 import {sizeText} from './ToolsModel';
 import {ramBytes,ramGroups,sameRamProcesses} from './RamModel';
@@ -153,7 +154,7 @@ export function RamMonitorPage(){
    {result?<Surface><Copy style={{fontWeight:'600',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
    <ErrorText text={boostError}/>
    <Copy style={{fontSize:18,fontWeight:'600'}}>Running processes</Copy>
-   <PillRow>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</PillRow>
+   <SegmentedPill items={filters} selected={filter} onSelect={setFilter}/>
    <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID" pill/>
    <Copy muted style={{fontSize:12}}>PSS preferred · RSS fallback</Copy>
    {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!domainReady&&!processError?<Copy muted>Waiting for an authenticated provider process reading.</Copy>:null}

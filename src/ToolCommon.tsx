@@ -1,5 +1,5 @@
 import React,{useCallback} from 'react';
-import {NativeModules,Pressable,ScrollView,View} from 'react-native';
+import {NativeModules,Pressable,View} from 'react-native';
 import {TextInput} from './Fonts';
 import {useFocusEffect} from '@react-navigation/native';
 import {Action,Copy,Glyph,Surface,useUI} from './Design';
@@ -18,11 +18,6 @@ export function ToolInput({value,onChangeText,placeholder,multiline=false,pill=f
 export function Chip({title,active,onPress,disabled=false,fill=false}:{title:string;active?:boolean;onPress:()=>void;disabled?:boolean;fill?:boolean}){
  const {p,tap}=useUI();return <Pressable accessibilityRole="button" accessibilityState={{selected:!!active,disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>({flex:fill?1:undefined,paddingHorizontal:12,paddingVertical:8,minHeight:48,justifyContent:'center',alignItems:'center',borderRadius:999,borderWidth:1,borderColor:active?p.accent:p.line,backgroundColor:active?p.accent:p.raised,opacity:disabled ? .45 : pressed ? .75 : 1})}><Copy style={{fontSize:13,fontWeight:'600',textAlign:'center',color:active?p.onAccent:p.ink}}>{title}</Copy></Pressable>;
 }
-/** Center short groups; scroll longer groups without wrapping or clipping their first item. */
-export function PillRow({children}:{children:React.ReactNode}){
- return <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,justifyContent:'center',alignItems:'center',gap:8}}>{children}</ScrollView>;
-}
-
 export function ToolIcon({icon,label,onPress,disabled=false,danger=false}:{icon:string;label:string;onPress:()=>void;disabled?:boolean;danger?:boolean}){
  const {p,tap}=useUI();return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={{width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:999,backgroundColor:p.raised,opacity:disabled ? .45 : 1}}><Glyph name={icon} size={20} color={danger?p.danger:p.ink}/></Pressable>;
 }

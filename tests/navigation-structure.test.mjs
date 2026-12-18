@@ -169,7 +169,7 @@ console.log('PASS: touch-transparent theme header fade, docked scroll indicator 
 
 
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
-assert.ok(screens.includes("['Mahesh & Aditya','Legend Junior','Atom','Soum']"),'All contributors and requested name order must be preserved');
+assert.ok(screens.includes("['Mahesh','Aditya','Legend Junior','Atom','Soum']"),'All five distinct contributors and requested name order must be preserved');
 assert.ok(read('src/UIModel.ts').includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes('open(communityLinks.donate)')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));

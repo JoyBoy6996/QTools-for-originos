@@ -11,7 +11,8 @@ import {PageScroll} from './HistoryScreen';
 import {GameIcon} from './GameIcon';
 import type {Routes} from './Routes';
 import {AppAction,AppRow,Inventory,Operation,AppPrefs,actionDenied,actionTitles,appPrefs,dateText,filters,risks,sorts,riskColor,selectApps,sizeText,valueText,unavailable,storageBreakdown} from './ToolsModel';
-import {tools,bridge,ensureFolder,errorText,useToolVisible,ToolConnection,ToolInput,Chip,PillRow,ToolIcon} from './ToolCommon';
+import {tools,bridge,ensureFolder,errorText,useToolVisible,ToolConnection,ToolInput,Chip,ToolIcon} from './ToolCommon';
+import {SegmentedPill} from './SegmentedPill';
 
 type InstallStatus={state?:string;message?:string;package?:string;versionCode?:number};
 function RiskLabel({app}:{app:AppRow}){const {p}=useUI(),color=riskColor(app.risk,p.light);return <View style={{flexDirection:'row',alignItems:'center',gap:5}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:color}}/><Copy style={{fontSize:12,color,fontWeight:'600'}}>{app.risk}{app.risk==='Critical'?' · Protected':''}</Copy></View>;}
@@ -85,7 +86,7 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
   <ToolConnection daemon={daemon} uid={data?.uid} onRefresh={()=>void refresh()}/>
   <Surface style={{padding:8,borderRadius:14}}><View style={{flexDirection:'row',alignItems:'center'}}>{([['Installed',installed.length],['User',installed.filter(a=>!a.system).length],['System',installed.filter(a=>a.system).length]] as [string,number][]).map(([label,count])=><View key={label} style={{flex:1,alignItems:'center',gap:1}}><Copy style={{fontSize:20,fontWeight:'600',color:p.accent}}>{data?count:unavailable}</Copy><Copy muted style={{fontSize:12}}>{label}</Copy></View>)}<ToolIcon icon="menu" label="App Manager actions" onPress={overflow}/></View></Surface>
   <View style={{flexDirection:'row',alignItems:'center',gap:6}}><View style={{flex:1}}><ToolInput value={query} onChangeText={setQuery} placeholder="Search apps" pill/></View><ToolIcon icon="sliders" label="Filter and sort" onPress={filterMenu}/></View>
-  <PillRow>{filters.map(f=><Chip key={f} title={f} active={prefs.filter===f} onPress={()=>updatePrefs({filter:f})}/>)}</PillRow>
+  <SegmentedPill items={filters} selected={prefs.filter} onSelect={filter=>updatePrefs({filter})}/>
   <ErrorText text={error}/>{progress?<Loading text={progress}/>:null}
   {multi?<Surface><Row title={selected.length+' selected'} tail={<Chip title="Select visible" onPress={()=>setSelected(old=>[...new Set([...old,...shown.map(a=>a.pkg)])])}/>}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{(['disable','enable','uninstall','restore','backup'] as AppAction[]).map(action=><Chip key={action} title={actionTitles[action]} onPress={()=>{if(!busy&&selected.length)batchMenu(action);}}/>)}</View><Chip title="Clear selection" onPress={()=>setSelected([])}/></Surface>:null}
  </View>;
@@ -96,7 +97,7 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
   <View style={wrap}>{risks.map(r=><Chip key={r} title={r} active={prefs.risk===r} onPress={()=>updatePrefs({risk:r})}/>)}</View>
   <Divider/><Copy muted style={{textAlign:'center',fontSize:13}}>Sort by</Copy>
   <View style={wrap}>{sorts.map(sort=><Chip key={sort} title={sort} active={prefs.sort===sort} onPress={()=>updatePrefs({sort})}/>)}</View>
-  <Divider/><View style={wrap}><Chip title="Ascending" active={!prefs.descending} onPress={()=>updatePrefs({descending:false})}/><Chip title="Descending" active={prefs.descending} onPress={()=>updatePrefs({descending:true})}/></View>
+  <Divider/><SegmentedPill items={['Ascending','Descending'] as const} selected={prefs.descending?'Descending':'Ascending'} onSelect={order=>updatePrefs({descending:order==='Descending'})}/>
   <Action title="Reset filters" onPress={()=>updatePrefs(appPrefs(null))}/><Action title="Close" onPress={()=>closePanel()}/>
  </FloatingPanel>:null}
  {panel==='actions'?<FloatingPanel title="App Manager" onDismiss={()=>closePanel()}>

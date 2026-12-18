@@ -282,7 +282,18 @@ export function AboutPage(){
  return <PageScroll><View style={{alignItems:'center',gap:8,paddingVertical:20}}>
  <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:72,height:72,borderRadius:16}}/>
  <Copy style={{fontSize:24,fontWeight:'600'}}>QTools</Copy><Copy muted>Rootless tools for OriginOS</Copy><Copy style={{fontSize:13,color:p.accent}}>Version {version}</Copy></View><Section>Development</Section>
- <Surface style={{alignItems:'stretch',gap:14}}><View style={{alignItems:'center',gap:6}}><Glyph name="code" size={25}/><Copy muted style={{fontSize:12,fontWeight:'600',textAlign:'center'}}>Developed by</Copy><Copy style={{fontSize:20,fontWeight:'600',textAlign:'center'}}>JoyBoy</Copy></View><Divider/><View style={{alignItems:'center',gap:10}}><Glyph name="users" size={25}/><Copy muted style={{fontSize:12,fontWeight:'600',textAlign:'center'}}>Contributors</Copy>{['Mahesh & Aditya','Legend Junior','Atom','Soum'].map(name=><Copy key={name} style={{fontSize:18,fontWeight:'600',textAlign:'center'}}>{name}</Copy>)}</View></Surface>
+ <Surface style={{padding:14}}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>
+  <View style={{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:p.raised}}><Glyph name="code" size={24} color={p.accent}/></View>
+  <View style={{flex:1,minWidth:0,gap:3}}><Copy style={{fontSize:20,fontWeight:'600'}}>JoyBoy</Copy><Copy muted style={{fontSize:13}}>Developer</Copy></View>
+ </View></Surface>
+ <Section>Contributors</Section><Surface style={{paddingVertical:8,paddingHorizontal:14,gap:4}}>
+  {['Mahesh','Aditya','Legend Junior','Atom','Soum'].map((name,i)=><React.Fragment key={name}>{i>0?<Divider/>:null}
+   <View style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:40,paddingVertical:4}}>
+    <View style={{width:32,height:32,borderRadius:16,backgroundColor:p.raised,alignItems:'center',justifyContent:'center'}}><Glyph name="user" size={18} color={p.accent}/></View>
+    <Copy style={{flex:1,minWidth:0,fontSize:16,fontWeight:'500',textAlign:'left'}}>{name}</Copy>
+   </View>
+  </React.Fragment>)}
+ </Surface>
  <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open(communityLinks.support)}/><Divider/><Row title="Support development" subtitle="Donate to support us" icon="heart" onPress={()=>open(communityLinks.donate)}/></Surface><ErrorText text={error}/>
  <Copy muted style={{textAlign:'center',fontSize:13,paddingVertical:12}}>Built with passion for the OriginOS community.</Copy>
  </PageScroll>;

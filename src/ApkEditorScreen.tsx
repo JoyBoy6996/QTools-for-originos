@@ -7,7 +7,8 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
 import {Action,Copy,Divider,ErrorText,Loading,Row,Section,Surface,useUI,ScreenContext} from './Design';
 import {PageScroll} from './HistoryScreen';
-import {Chip,PillRow,errorText,useToolVisible} from './ToolCommon';
+import {Chip,errorText,useToolVisible} from './ToolCommon';
+import {SegmentedPill} from './SegmentedPill';
 import {ToolAppPicker} from './ToolAppPicker';
 import type {PickApp} from './ToolAppPicker';
 import {sizeText} from './ToolsModel';
@@ -90,7 +91,7 @@ export function ApkEditorPage(){
  const fields:[string,string,string][]=[['Application name','label',project.label],['Package name (experimental)','package',project.packageName],['Version name','versionName',project.versionName??''],['Version code','versionCode',versionDisplay(project.versionCode,project.versionCodeMajor)]];
  return <PageScroll>
   <ScreenContext icon="code">Changes are made to this project copy. Review edits before building and signing.</ScreenContext><Surface><Row title={project.label} subtitle={project.packageName+' · '+sizeText(project.bytes)} icon="package"/><Copy muted>SDK {project.minSdk??'—'} minimum · {project.targetSdk??'—'} target</Copy><Copy muted>{project.cursor} / {project.history} edits</Copy><Action title="Undo" disabled={busy||project.cursor===0} onPress={()=>void execute(()=>native.undo(project.id,false),accept)}/><Action title="Redo" disabled={busy||project.cursor===project.history} onPress={()=>void execute(()=>native.undo(project.id,true),accept)}/><Action title="Refresh workspace" disabled={busy} onPress={()=>void execute(()=>native.openProject(project.id),accept)}/><Action title="All projects" disabled={busy} onPress={home}/></Surface>
-  <PillRow>{tabs.map(t=><Chip key={t} title={t} active={tab===t} disabled={busy} onPress={()=>switchTab(t)}/>)}</PillRow>
+  <SegmentedPill items={tabs} selected={tab} disabled={busy} onSelect={switchTab}/>
   {status}
   {draft?<Surface><Copy style={{fontWeight:'600'}}>{draft.title}</Copy>{input(draft.value,value=>setDraft(old=>old?{...old,value}:null),'New value',4096,false,true)}<ErrorText text={valueError(draft.kind,draft.value)}/><Action title={draft.kind==='package'?'Analyze rename':'Apply edit'} primary disabled={busy||!!valueError(draft.kind,draft.value)} onPress={saveDraft}/><Action title="Cancel edit" disabled={busy} onPress={()=>setDraft(null)}/></Surface>:null}
   {tab==='Common'?<Surface>{fields.map(([title,kind,value])=><Row key={kind} title={title} subtitle={value||'Not set'} disabled={busy} onPress={()=>begin(title,kind,value,{kind})}/>)}<Action title="Replace launcher icon (PNG)" disabled={busy} onPress={()=>editFile('icon')}/><Copy muted style={{fontSize:12}}>Changes application and round icon references. Activity-specific icons and labels can override these values.</Copy></Surface>:null}
