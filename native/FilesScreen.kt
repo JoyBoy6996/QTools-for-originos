@@ -720,7 +720,7 @@ private data class SelectionControl(val action:FileSelectionAction,val label:Str
         else->Color(0xFF222222).copy(alpha=.90f)
     }
     val gap=minOf(20.dp,maxHeight*.18f)
-    Surface(modifier.fillMaxWidth().heightIn(max=maxHeight).padding(horizontal=16.dp,bottom=gap),
+    Surface(modifier.fillMaxWidth().heightIn(max=maxHeight).padding(start=16.dp,end=16.dp,bottom=gap),
         shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant),color=dockColor){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp)){
             val cell=maxWidth/5

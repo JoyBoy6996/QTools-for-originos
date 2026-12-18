@@ -401,6 +401,12 @@ console.log('PASS: shared QTools palettes, glyph geometry, native rounded list a
 assert.ok(port.includes('listingPath==path')&&port.includes('val destination=path')&&port.includes('deletionTargets=targets;confirmingDelete=true')&&port.includes('screenHeightDp<480'));
 assert.ok(port.includes('Brush.verticalGradient(')&&port.includes('1f to background.copy(alpha=0f)')&&port.includes('top = 24.dp'));
 assert.ok(port.includes('BoxWithConstraints(Modifier.fillMaxWidth().weight(1f))')&&port.includes('modifier=Modifier.align(Alignment.BottomCenter).onSizeChanged{measuredDockHeight=it.height}'));
+// Compose's symmetric (horizontal, vertical) and individual-side padding overloads cannot be mixed.
+assert.ok(port.includes('padding(start=16.dp,end=16.dp,bottom=gap)'),'Floating dock must use the individual-side Compose padding overload');
+for(const call of port.matchAll(/\.padding\(([^()]*?)\)/g)){
+ const args=call[1];
+ assert.ok(!(/\b(?:horizontal|vertical)\s*=/.test(args)&&/\b(?:start|end|top|bottom)\s*=/.test(args)),'Mixed Compose padding overload: '+args);
+}
 assert.ok(port.includes('val listBottomPadding=bottomPadding+dockClearance')&&port.includes('bottom = listBottomPadding')&&port.includes('bottomPadding = listBottomPadding'));
 assert.ok(port.includes('Color.White.copy(alpha=.92f)')&&port.includes('Color(0xFF141414).copy(alpha=.86f)')&&port.includes('Color(0xFF222222).copy(alpha=.90f)')&&port.includes('color=dockColor'));
 assert.ok(floating.includes('rgba(255,255,255,0.92)')&&floating.includes('rgba(20,20,20,0.86)')&&floating.includes('rgba(34,34,34,0.90)'));
