@@ -3,6 +3,20 @@ package com.qtools.originos
 internal object OverlayPolicy {
     enum class DisplayMode { HIDDEN, WAITING, LIVE }
 
+    private val customColor = Regex("^#[0-9A-Fa-f]{6}$")
+    fun normalizeColor(value: String): String = when {
+        value in setOf("white", "mint", "cyan", "amber") -> value
+        customColor.matches(value) -> value.uppercase(java.util.Locale.ROOT)
+        else -> "mint"
+    }
+    fun colorArgb(value: String): Int = when (val color = normalizeColor(value)) {
+        "white" -> 0xffffffff.toInt()
+        "amber" -> 0xffffd166.toInt()
+        "cyan" -> 0xff67e8f9.toInt()
+        "mint" -> 0xffa9e8ce.toInt()
+        else -> (0xff000000L or color.substring(1).toLong(16)).toInt()
+    }
+
     const val FPS_WIDTH = 76f
     const val METRIC_WIDTH = 72f
     const val METRIC_TEXT_SIZE = 19f

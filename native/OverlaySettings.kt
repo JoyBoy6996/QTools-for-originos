@@ -8,6 +8,7 @@ internal data class OverlaySettings(val enabled: Boolean = false, val locked: Bo
     val opacity: Int = 75, val color: String = "mint",
     val batteryTemperature: Boolean = false, val cpuUsage: Boolean = false,
     val cpuTemperature: Boolean = false, val showMetricLabels: Boolean = true) {
+    val textColor: Int = OverlayPolicy.colorArgb(color)
     val addOnCount: Int get() = (if (batteryTemperature) 1 else 0) + (if (cpuUsage) 1 else 0) + (if (cpuTemperature) 1 else 0)
     fun json(): String = JSONObject().put("enabled", enabled).put("locked", locked)
         .put("detailed", detailed).put("graph", graph).put("sizeScale", 2).put("size", size)
@@ -20,7 +21,7 @@ internal data class OverlaySettings(val enabled: Boolean = false, val locked: Bo
             return OverlaySettings(j.optBoolean("enabled", false), false,
                 false, false,
                 (if (j.optInt("sizeScale", 1) == 2) j.optInt("size",33) else ((j.optInt("size",100).coerceIn(75,150)-75)*100.0/75).toInt()).coerceIn(0,100), j.optInt("opacity",75).coerceIn(0,100),
-                j.optString("color", "mint").takeIf { it in setOf("mint", "white", "amber", "cyan") } ?: "mint",
+                OverlayPolicy.normalizeColor(j.optString("color", "mint")),
                 j.optBoolean("batteryTemperature", false), j.optBoolean("cpuUsage", false),
                 j.optBoolean("cpuTemperature", false), j.optBoolean("showMetricLabels", true))
         }

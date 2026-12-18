@@ -144,7 +144,7 @@ function useController() {
     return () => sub.remove();
   }, []);
   async function changeOverlay(patch: Partial<OverlayConfig>) {
-    if (!native || overlayChanging.current) return;
+    if (!native || overlayChanging.current) return false;
     overlayChanging.current = true;
     overlayVersion.current++;
     setOverlayBusy(true); setOverlayError('');
@@ -152,7 +152,8 @@ function useController() {
       const current=JSON.parse(await native.overlaySettings()) as OverlayConfig;
       const next = JSON.parse(await native.saveOverlaySettings(JSON.stringify({...current, ...patch, sizeScale:2}))) as OverlayConfig;
       setOverlay(next);
-    } catch (error) { setOverlayError(String(error)); }
+      return true;
+    } catch (error) { setOverlayError(String(error));return false; }
     finally { overlayChanging.current = false; setOverlayBusy(false); }
   }
   async function overlayPermission() {

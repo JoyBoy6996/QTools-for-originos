@@ -479,12 +479,7 @@ class FpsOverlayService : Service() {
             canvas.scale(scale, scale)
             paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),20,20,21); paint.style = Paint.Style.FILL
             canvas.drawRoundRect(0f, 0f, baseW, baseH, 8f, 8f, paint)
-            val accent = when (style.color) {
-                "white" -> Color.WHITE
-                "amber" -> 0xffffd166.toInt()
-                "cyan" -> 0xff67e8f9.toInt()
-                else -> 0xffa9e8ce.toInt()
-            }
+            val accent = style.textColor
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
                 paint.color = color; paint.alpha = 255; paint.textSize = size
                 paint.typeface = if(bold)boldTypeface else normalTypeface

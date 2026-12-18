@@ -1,17 +1,17 @@
 import {ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import React,{useState,useRef,useCallback,useEffect,useMemo} from 'react';
-import {AppState,DeviceEventEmitter,FlatList,View,Pressable,Share,ScrollView} from 'react-native';
+import {AppState,DeviceEventEmitter,FlatList,View,Pressable,Share} from 'react-native';
 import {Text} from './Fonts';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useQ} from './Controller';
-import {Action,Copy,Divider,ErrorText,Glyph,Loading,Row,Section,Surface,useUI,ScreenContext} from './Design';
+import {Action,Copy,Divider,ErrorText,Glyph,Loading,Row,Section,Surface,useUI,ScreenContext,FloatingPanel} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {GameIcon} from './GameIcon';
 import type {Routes} from './Routes';
 import {AppAction,AppRow,Inventory,Operation,AppPrefs,actionDenied,actionTitles,appPrefs,dateText,filters,risks,sorts,riskColor,selectApps,sizeText,valueText,unavailable,storageBreakdown} from './ToolsModel';
-import {tools,bridge,ensureFolder,errorText,useToolVisible,ToolConnection,ToolInput,Chip,ToolIcon} from './ToolCommon';
+import {tools,bridge,ensureFolder,errorText,useToolVisible,ToolConnection,ToolInput,Chip,PillRow,ToolIcon} from './ToolCommon';
 
 type InstallStatus={state?:string;message?:string;package?:string;versionCode?:number};
 function RiskLabel({app}:{app:AppRow}){const {p}=useUI(),color=riskColor(app.risk,p.light);return <View style={{flexDirection:'row',alignItems:'center',gap:5}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:color}}/><Copy style={{fontSize:12,color,fontWeight:'600'}}>{app.risk}{app.risk==='Critical'?' · Protected':''}</Copy></View>;}
@@ -35,10 +35,14 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
  const daemon=q.connection?.provider==='daemon';
  const [data,setData]=useState<Inventory|null>(null),[prefs,setPrefs]=useState<AppPrefs>(appPrefs(null)),[query,setQuery]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState<string[]>([]),[multi,setMulti]=useState(false),[progress,setProgress]=useState('');
  const live=useRef(false),request=useRef(false),batch=useRef(false),prefsRef=useRef(prefs);prefsRef.current=prefs;
+ const [panel,setPanel]=useState<'filters'|'actions'|null>(null),afterPanel=useRef<(()=>void)|null>(null);
+ const prefsQueue=useRef<Promise<void>>(Promise.resolve()),prefsVersion=useRef(0);
+ useEffect(()=>{if(!panel&&afterPanel.current){const run=afterPanel.current;afterPanel.current=null;if(live.current)run();}},[panel]);
+ const closePanel=(next?:()=>void)=>{afterPanel.current=next??null;setPanel(null);};
  const refresh=useCallback(async()=>{if(request.current||batch.current)return;request.current=true;setBusy(true);setError('');try{const next=JSON.parse(await tools.inventory()) as Inventory;if(live.current)setData(next);}catch(e){if(live.current){setError(errorText(e));setData(null);}}finally{request.current=false;if(live.current)setBusy(false);}},[]);
- useFocusEffect(useCallback(()=>{live.current=true;tools.watchPackages(true);void tools.loadToolPrefs().then((raw:string)=>{if(live.current)setPrefs(appPrefs(JSON.parse(raw).manager));}).catch(()=>{});void refresh();const sub=AppState.addEventListener('change',state=>{if(state==='active'&&live.current)void refresh();});return()=>{live.current=false;sub.remove();tools.watchPackages(false);};},[refresh]));
+ useFocusEffect(useCallback(()=>{live.current=true;tools.watchPackages(true);const token=prefsVersion.current;void prefsQueue.current.then(()=>tools.loadToolPrefs()).then((raw:string)=>{if(live.current&&token===prefsVersion.current){const next=appPrefs(JSON.parse(raw).manager);prefsRef.current=next;setPrefs(next);}}).catch(()=>{});void refresh();const sub=AppState.addEventListener('change',state=>{if(state==='active'&&live.current)void refresh();});return()=>{live.current=false;afterPanel.current=null;setPanel(null);sub.remove();tools.watchPackages(false);};},[refresh]));
  useEffect(()=>{const sub=DeviceEventEmitter.addListener('qtools.packagesChanged',()=>{if(live.current&&!batch.current&&AppState.currentState==='active')void refresh();});return()=>sub.remove();},[refresh]);
- const updatePrefs=(patch:Partial<AppPrefs>)=>{const next={...prefsRef.current,...patch};prefsRef.current=next;setPrefs(next);void tools.saveToolPrefs(JSON.stringify({manager:next})).catch((e:unknown)=>setError(errorText(e)));};
+ const updatePrefs=(patch:Partial<AppPrefs>)=>{prefsVersion.current++;const next={...prefsRef.current,...patch};prefsRef.current=next;setPrefs(next);prefsQueue.current=prefsQueue.current.catch(()=>{}).then(async()=>{await tools.saveToolPrefs(JSON.stringify({manager:next}));}).catch((e:unknown)=>{if(live.current)setError(errorText(e));});};
  const rows=data?.rows??[];
  const shown=useMemo(()=>selectApps(rows,prefs.filter,prefs.risk,query,prefs.sort,prefs.descending),[rows,prefs,query]);
  const installed=rows.filter(a=>a.installed),chosen=rows.filter(a=>selected.includes(a.pkg));
@@ -67,19 +71,38 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
  }
  const updateDatabase=()=>showDialog('Update package database?','Fetch the current UAD-ng database from its official source. Schema and Git blob checksum are verified; bundled risk levels cannot be reduced.',[{text:'Cancel',style:'cancel'},{text:'Update',onPress:()=>{if(batch.current||request.current)return;batch.current=true;setBusy(true);setProgress('Updating UAD-ng…');void tools.databaseUpdate().then(()=>showDialog('Database updated','The verified database is now active.')).catch((e:unknown)=>setError(errorText(e))).finally(()=>{batch.current=false;setBusy(false);setProgress('');void refresh();});}}]);
  const databaseMenu=()=>showDialog('Package database','UAD-ng classifications are advisory. Unknown system packages and critical components are protected. No recommendation guarantees safety.',[{text:'Update database',onPress:updateDatabase},{text:'Open-source notices',onPress:()=>void tools.databaseNotice().then((s:string)=>showDialog('Open-source notices',s)).catch((e:unknown)=>setError(errorText(e)))},{text:'Close',style:'cancel'}],'menu');
- const filterMenu=()=>showDialog('Filter & sort','Risk: '+prefs.risk+' · Sort: '+prefs.sort,[{text:'Risk classification',onPress:()=>showDialog('Risk filter','',risks.map(r=>({text:r,onPress:()=>updatePrefs({risk:r})})),'menu')},{text:'Sort by',onPress:()=>showDialog('Sort applications','',sorts.map(sort=>({text:sort,onPress:()=>updatePrefs({sort})})),'menu')},{text:prefs.descending?'Use ascending order':'Use descending order',onPress:()=>updatePrefs({descending:!prefs.descending})},{text:'Reset filters',onPress:()=>updatePrefs(appPrefs(null))},{text:'Close',style:'cancel'}],'menu');
- const overflow=()=>showDialog('App Manager','',[{text:'UAD-ng protection',icon:'shield',onPress:databaseMenu},{text:'Install APKs',icon:'download',onPress:()=>navigation.navigate('ApkInstall')},{text:'Operation history',icon:'note',onPress:()=>navigation.navigate('AppHistory')},{text:multi?'Exit selection':'Select applications',onPress:()=>{setMulti(v=>!v);setSelected([]);}},{text:'Close',style:'cancel'}],'menu');
+ const filterMenu=()=>setPanel('filters');
+ const overflow=()=>setPanel('actions');
+ const panelActions=[
+  {title:'UAD-ng protection',icon:'shield',run:databaseMenu},
+  {title:'Install APKs',icon:'download',run:()=>navigation.navigate('ApkInstall')},
+  {title:'Operation history',icon:'note',run:()=>navigation.navigate('AppHistory')},
+  {title:multi?'Exit selection':'Select apps',icon:'check',run:()=>{setMulti(v=>!v);setSelected([]);}},
+ ];
+ const wrap={flexDirection:'row' as const,flexWrap:'wrap' as const,justifyContent:'center' as const,gap:6};
  const header=<View style={{gap:8}}>
   <ScreenContext icon="package">Review installed applications, classifications and available management actions.</ScreenContext>
   <ToolConnection daemon={daemon} uid={data?.uid} onRefresh={()=>void refresh()}/>
   <Surface style={{padding:8,borderRadius:14}}><View style={{flexDirection:'row',alignItems:'center'}}>{([['Installed',installed.length],['User',installed.filter(a=>!a.system).length],['System',installed.filter(a=>a.system).length]] as [string,number][]).map(([label,count])=><View key={label} style={{flex:1,alignItems:'center',gap:1}}><Copy style={{fontSize:20,fontWeight:'600',color:p.accent}}>{data?count:unavailable}</Copy><Copy muted style={{fontSize:12}}>{label}</Copy></View>)}<ToolIcon icon="menu" label="App Manager actions" onPress={overflow}/></View></Surface>
-  <View style={{flexDirection:'row',alignItems:'center',gap:6}}><View style={{flex:1}}><ToolInput value={query} onChangeText={setQuery} placeholder="Search apps"/></View><ToolIcon icon="sliders" label="Filter and sort" onPress={filterMenu}/></View>
-  <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:5}}>{filters.map(f=><Chip key={f} title={f} active={prefs.filter===f} onPress={()=>updatePrefs({filter:f})}/>)}</ScrollView>
+  <View style={{flexDirection:'row',alignItems:'center',gap:6}}><View style={{flex:1}}><ToolInput value={query} onChangeText={setQuery} placeholder="Search apps" pill/></View><ToolIcon icon="sliders" label="Filter and sort" onPress={filterMenu}/></View>
+  <PillRow>{filters.map(f=><Chip key={f} title={f} active={prefs.filter===f} onPress={()=>updatePrefs({filter:f})}/>)}</PillRow>
   <ErrorText text={error}/>{progress?<Loading text={progress}/>:null}
   {multi?<Surface><Row title={selected.length+' selected'} tail={<Chip title="Select visible" onPress={()=>setSelected(old=>[...new Set([...old,...shown.map(a=>a.pkg)])])}/>}/><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{(['disable','enable','uninstall','restore','backup'] as AppAction[]).map(action=><Chip key={action} title={actionTitles[action]} onPress={()=>{if(!busy&&selected.length)batchMenu(action);}}/>)}</View><Chip title="Clear selection" onPress={()=>setSelected([])}/></Surface>:null}
  </View>;
  return <View style={{flex:1,paddingHorizontal:16}}><FlatList ListHeaderComponent={header} data={shown} keyExtractor={a=>a.pkg} contentContainerStyle={{paddingTop:ROOT_HEADER_FADE_HEIGHT,paddingBottom:inset.bottom+16,gap:3}} keyboardShouldPersistTaps="handled" refreshing={busy&&!progress} onRefresh={()=>void refresh()} initialNumToRender={12} windowSize={7}
-  renderItem={({item})=><AppLine app={item} multi={multi} selected={selected.includes(item.pkg)} onPress={()=>{if(busy)return;if(multi)select(item.pkg);else navigation.navigate('AppDetails',{pkg:item.pkg});}} onLongPress={()=>{if(!busy){setMulti(true);select(item.pkg);}}}/>} ListEmptyComponent={!data&&busy?<Loading/>:<Copy muted>{data?'No matching applications':daemon?'Activate QTools Domain to load applications':'Connect Shizuku to load applications'}</Copy>}/></View>;
+  renderItem={({item})=><AppLine app={item} multi={multi} selected={selected.includes(item.pkg)} onPress={()=>{if(busy)return;if(multi)select(item.pkg);else navigation.navigate('AppDetails',{pkg:item.pkg});}} onLongPress={()=>{if(!busy){setMulti(true);select(item.pkg);}}}/>} ListEmptyComponent={!data&&busy?<Loading/>:<Copy muted>{data?'No matching applications':daemon?'Activate QTools Domain to load applications': 'Connect Shizuku to load applications'}</Copy>}/>
+ {panel==='filters'?<FloatingPanel title="Filter & sort" onDismiss={()=>closePanel()}>
+  <Copy muted style={{textAlign:'center',fontSize:13}}>Risk classification</Copy>
+  <View style={wrap}>{risks.map(r=><Chip key={r} title={r} active={prefs.risk===r} onPress={()=>updatePrefs({risk:r})}/>)}</View>
+  <Divider/><Copy muted style={{textAlign:'center',fontSize:13}}>Sort by</Copy>
+  <View style={wrap}>{sorts.map(sort=><Chip key={sort} title={sort} active={prefs.sort===sort} onPress={()=>updatePrefs({sort})}/>)}</View>
+  <Divider/><View style={wrap}><Chip title="Ascending" active={!prefs.descending} onPress={()=>updatePrefs({descending:false})}/><Chip title="Descending" active={prefs.descending} onPress={()=>updatePrefs({descending:true})}/></View>
+  <Action title="Reset filters" onPress={()=>updatePrefs(appPrefs(null))}/><Action title="Close" onPress={()=>closePanel()}/>
+ </FloatingPanel>:null}
+ {panel==='actions'?<FloatingPanel title="App Manager" onDismiss={()=>closePanel()}>
+  <View style={wrap}>{panelActions.map(a=><Pressable key={a.title} accessibilityRole="button" accessibilityLabel={a.title} onPress={()=>closePanel(a.run)} style={({pressed})=>({flexBasis:'22%',flexGrow:1,minWidth:68,minHeight:68,paddingVertical:8,paddingHorizontal:3,alignItems:'center',justifyContent:'center',gap:5,borderRadius:24,opacity:pressed ? .65 : 1})}><Glyph name={a.icon} size={23} color={p.accent}/><Copy style={{fontSize:12,textAlign:'center'}}>{a.title}</Copy></Pressable>)}</View>
+  <Action title="Close" onPress={()=>closePanel()}/>
+ </FloatingPanel>:null}</View>;
 }
 export function AppDetailsPage({route,navigation}:NativeStackScreenProps<Routes,'AppDetails'>){
  useToolVisible('AppDetails');const {p,showDialog}=useUI(),[app,setApp]=useState<AppRow|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[perms,setPerms]=useState(false),[parts,setParts]=useState(false),[infoOpen,setInfoOpen]=useState(false),[message,setMessage]=useState('');
@@ -101,7 +124,7 @@ export function AppDetailsPage({route,navigation}:NativeStackScreenProps<Routes,
  const report=()=>JSON.stringify(a,null,2);
  const invoke=(fn:()=>Promise<unknown>)=>{setError('');void fn().catch(e=>setError(errorText(e)));};
  return <PageScroll><Surface style={{padding:16,gap:12}}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><GameIcon pkg={a.pkg} label={a.label}/><View style={{flex:1,gap:4}}><Copy style={{fontSize:19,fontWeight:'600'}}>{a.label}</Copy><Copy muted style={{fontSize:12}}>{a.pkg}</Copy><RiskLabel app={a}/><Copy muted style={{fontSize:12}}>{a.system?'System app':'User app'} · {!a.installed?'Removed':a.enabled?'Enabled':'Disabled'}</Copy></View></View>
- <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{a.launchable&&a.enabled?<Chip title="Launch" onPress={()=>invoke(()=>bridge.launchApp(a.pkg))}/>:null}{a.installed?<><Chip title="Force stop" onPress={()=>{if(!busy)ask('forceStop');}}/><Chip title="App info" onPress={()=>invoke(()=>tools.openAppInfo(a.pkg))}/></>:null}</View></Surface>
+ <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',alignItems:'stretch',gap:6}}>{a.launchable&&a.enabled?<View style={{flexBasis:'29%',flexGrow:1,minWidth:90}}><Chip fill title="Launch" onPress={()=>invoke(()=>bridge.launchApp(a.pkg))}/></View>:null}{a.installed?<><View style={{flexBasis:'29%',flexGrow:1,minWidth:90}}><Chip fill title="Force stop" disabled={busy} onPress={()=>ask('forceStop')}/></View><View style={{flexBasis:'29%',flexGrow:1,minWidth:90}}><Chip fill title="App info" onPress={()=>invoke(()=>tools.openAppInfo(a.pkg))}/></View></>:null}</View></Surface>
  <Surface><Copy style={{fontWeight:'600',color:riskColor(a.risk,p.light)}}>{a.risk==='Critical'?'Protected package':a.risk+' classification'}</Copy>{a.upstreamRisk&&a.upstreamRisk!==a.risk?<Copy muted>Upstream: {a.upstreamRisk}</Copy>:null}<Copy>{a.risk==='Critical'?'Native protection takes precedence over upstream recommendations. '+(a.description??''):a.description||'No upstream description is available. Unclassified system packages are not assumed safe.'}</Copy>{a.neededBy?.length?<Copy style={{color:p.warning}}>Required by installed packages: {a.neededBy.join(', ')}</Copy>:null}{a.dependencies?.length?<Copy muted>Known dependencies: {a.dependencies.join(', ')}</Copy>:null}</Surface>
  <Surface style={{padding:10,gap:4}}><Row title="Application information" subtitle={infoOpen?'Tap to collapse':a.version??unavailable} onPress={()=>setInfoOpen(v=>!v)}/>{infoOpen?fields.map(([label,v],i)=><React.Fragment key={label}>{i>0?<Divider/>:null}<View style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:5}}><Copy muted style={{flex:1,fontSize:12}}>{label}</Copy><Copy style={{maxWidth:'65%',textAlign:'right',fontSize:13}}>{v}</Copy></View></React.Fragment>):null}</Surface>
  <Section>Storage</Section><Surface style={{padding:16,gap:8}}>

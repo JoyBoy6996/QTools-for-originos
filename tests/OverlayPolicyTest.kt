@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OverlayPolicyTest {
+    @Test fun customOverlayColorRoundTripsWithoutChangingOpacity() {
+        val custom = OverlaySettings.parse("""{"color":"#01a9fe","opacity":0}""")
+        assertEquals("#01A9FE", custom.color)
+        assertEquals(0xff01a9fe.toInt(), custom.textColor)
+        assertEquals(0, custom.opacity)
+        assertEquals(custom, OverlaySettings.parse(custom.json()))
+        for ((name, argb) in mapOf("white" to 0xffffffff.toInt(), "mint" to 0xffa9e8ce.toInt(),
+            "cyan" to 0xff67e8f9.toInt(), "amber" to 0xffffd166.toInt())) {
+            assertEquals(name, OverlayPolicy.normalizeColor(name))
+            assertEquals(argb, OverlayPolicy.colorArgb(name))
+        }
+        for (invalid in listOf("#123", "#12345678", "#12345G", "red", "#123456 ", "#ABCDEF\n")) {
+            assertEquals("mint", OverlayPolicy.normalizeColor(invalid))
+            assertEquals(0xffa9e8ce.toInt(), OverlayPolicy.colorArgb(invalid))
+        }
+    }
+
     @Test fun onlyFreshMatchingForegroundCanDisplay() {
         fun visible(state: String = "monitoring", target: String? = "game.first",
                     foreground: String? = "game.first", age: Long = 0L, enabled: Boolean = true,

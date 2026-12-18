@@ -8,7 +8,7 @@ import type {Routes} from './Routes';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action,Copy,Divider,ErrorText,Glyph,Loading,Surface,useUI} from './Design';
 import {useQ} from './Controller';
-import {Chip,errorText,ToolInput,useToolVisible} from './ToolCommon';
+import {Chip,PillRow,errorText,ToolInput,useToolVisible} from './ToolCommon';
 import {GameIcon} from './GameIcon';
 import {sizeText} from './ToolsModel';
 import {ramBytes,ramGroups,sameRamProcesses} from './RamModel';
@@ -28,7 +28,6 @@ export function RamMonitorPage(){
  const live=useRef(false),generation=useRef(0),summaryGeneration=useRef(0),summaryBusy=useRef(false),task=useRef<'read'|'boost'|null>(null),confirming=useRef(false);
  const [domainReady,setDomainReady]=useState(false);
  const [diagnostics,setDiagnostics]=useState<RamDiagnostics|null>(null),[provider,setProvider]=useState<'daemon'|'shizuku'|null>(null);
- const [showProcesses,setShowProcesses]=useState(false);
  const requested=useRef(false);
  const ready=useRef(false);
  function updateReady(next:boolean){ready.current=next;setDomainReady(next);}
@@ -130,7 +129,7 @@ export function RamMonitorPage(){
   </Pressable>
   {expanded.has(g.key)?<><Divider/>{g.rows.map(r=>{const mem=ramBytes([r]);return <View key={r.pid} style={{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6}}><View style={{flex:1,gap:3}}><Copy style={{fontSize:12}}>{r.name}</Copy><Copy muted style={{fontSize:12}}>PID {r.pid} · UID {r.uid??'Unavailable'}</Copy></View><Copy style={{fontSize:12}}>{memoryText(mem.bytes,mem.metric)}</Copy></View>;})}</>:null}
  </Surface>;
- return <FlatList data={showProcesses?groups:[]} keyExtractor={g=>g.key} renderItem={renderGroup} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,paddingTop:ROOT_HEADER_FADE_HEIGHT,gap:10,paddingBottom:28+inset.bottom}}
+ return <FlatList data={q.running?[]:groups} initialNumToRender={10} windowSize={7} keyExtractor={g=>g.key} renderItem={renderGroup} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,paddingTop:ROOT_HEADER_FADE_HEIGHT,gap:10,paddingBottom:28+inset.bottom}}
   refreshControl={<RefreshControl refreshing={task.current==='read'&&rows===null} onRefresh={refresh} tintColor={p.accent}/>}
   ListHeaderComponent={<View style={{gap:16}}>
    <Surface style={{padding:16,gap:9}}>
@@ -153,14 +152,14 @@ export function RamMonitorPage(){
    <Action primary icon="zap" title={working==='boost'?'Boosting RAM…':'Quick Boost'} disabled={!domainReady||q.running||working!==null} onPress={confirmBoost}/>
    {result?<Surface><Copy style={{fontWeight:'600',color:delta>0?p.good:p.ink}}>{delta>0?'Available RAM increased by '+sizeText(delta):delta<0?'Available RAM decreased by '+sizeText(-delta):'No measured RAM increase'}</Copy><Copy muted style={{fontSize:12}}>Before {sizeText(result.beforeBytes)} · After {sizeText(result.afterBytes)}. Observed change, not a guaranteed amount reclaimed.</Copy></Surface>:null}
    <ErrorText text={boostError}/>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Pressable accessibilityRole="button" accessibilityState={{expanded:showProcesses}} onPress={()=>setShowProcesses(v=>!v)}><Copy style={{fontSize:18,fontWeight:'600'}}>Running processes {showProcesses?'▾':'›'}</Copy></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Refresh processes" onPress={refresh} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}><Glyph name="down" size={20}/></Pressable></View>
-   {showProcesses?<><View style={{flexDirection:'row',gap:8}}>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</View>
-   <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID"/>
-   <Copy muted style={{fontSize:12}}>PSS preferred · RSS fallback</Copy></>:null}
+   <Copy style={{fontSize:18,fontWeight:'600'}}>Running processes</Copy>
+   <PillRow>{filters.map(f=><Chip key={f} title={f} active={filter===f} onPress={()=>setFilter(f)}/>)}</PillRow>
+   <ToolInput value={search} onChangeText={setSearch} placeholder="Search name, package or PID" pill/>
+   <Copy muted style={{fontSize:12}}>PSS preferred · RSS fallback</Copy>
    {q.running?<Copy muted>Stop FPS monitoring to inspect processes or use Quick Boost.</Copy>:!domainReady&&!processError?<Copy muted>Waiting for an authenticated provider process reading.</Copy>:null}
    <ErrorText text={processError}/>
    {task.current==='read'&&rows===null?<Loading text="Reading processes…"/>:null}
-   {showProcesses&&rows!==null?<Copy muted style={{fontSize:12}}>{groups.length} entries · {rows.length} detectable processes · RAM ↓</Copy>:null}
+   {rows!==null?<Copy muted style={{fontSize:12}}>{groups.length} entries · {rows.length} detectable processes · Highest RAM first</Copy>:null}
   </View>}
-  ListEmptyComponent={showProcesses&&rows!==null?<Copy muted>No matching processes.</Copy>:null}/>;
+  ListEmptyComponent={rows!==null?<Copy muted>No matching processes.</Copy>:null}/>;
 }

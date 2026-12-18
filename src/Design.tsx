@@ -96,7 +96,7 @@ export function Glyph({name,size=20,color}:{name:string;size?:number;color?:stri
 export function Copy({children,muted=false,style}:{children:React.ReactNode;muted?:boolean;style?:StyleProp<TextStyle>}){const {p}=useUI();return <Text style={[{fontSize:15,color:muted?p.muted:p.ink},style]}>{children}</Text>;}
 export function Section({children}:{children:React.ReactNode}){return <Copy style={{fontSize:18,fontWeight:'600',marginTop:8}}>{children}</Copy>;}
 export function Surface({children,style}:{children:React.ReactNode;style?:StyleProp<ViewStyle>}){const {p}=useUI();return <View style={[{backgroundColor:p.surface,borderRadius:16,padding:16,gap:12,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line},style]}>{children}</View>;}
-export function Action({title,onPress,disabled=false,primary=false,icon}:{title:string;onPress:()=>void;disabled?:boolean;primary?:boolean;icon?:string}){const {p,tap}=useUI();return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>({minHeight:48,justifyContent:'center',alignItems:'center',flexDirection:'row',gap:8,paddingHorizontal:16,paddingVertical:12,borderRadius:10,backgroundColor:primary?p.accent:p.raised,opacity:disabled ? .45 : pressed ? .75 : 1})}>{icon?<Glyph name={icon} color={primary?p.onAccent:p.muted}/>:null}<Copy style={{fontWeight:'600',color:primary?p.onAccent:p.ink,flexShrink:1,textAlign:'center'}}>{title}</Copy></Pressable>;}
+export function Action({title,onPress,disabled=false,primary=false,icon}:{title:string;onPress:()=>void;disabled?:boolean;primary?:boolean;icon?:string}){const {p,tap}=useUI();return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>({minHeight:48,justifyContent:'center',alignItems:'center',flexDirection:'row',gap:8,paddingHorizontal:16,paddingVertical:12,borderRadius:999,backgroundColor:primary?p.accent:p.raised,opacity:disabled ? .45 : pressed ? .75 : 1})}>{icon?<Glyph name={icon} color={primary?p.onAccent:p.muted}/>:null}<Copy style={{fontWeight:'600',color:primary?p.onAccent:p.ink,flexShrink:1,textAlign:'center'}}>{title}</Copy></Pressable>;}
 export function Row({title,subtitle,icon,onPress,tail,disabled=false,accessibilityLabel}:{title:string;subtitle?:string;icon?:string;onPress?:()=>void;tail?:React.ReactNode;disabled?:boolean;accessibilityLabel?:string}){const {p,tap}=useUI();const content=<>{icon?<Glyph name={icon}/>:null}<View style={{flex:1,minWidth:0,gap:4}}><Copy style={{fontWeight:'500'}}>{title}</Copy>{subtitle?<Copy muted style={{fontSize:13,lineHeight:18}}>{subtitle}</Copy>:null}</View>{tail}{onPress?<Glyph name="next" size={18} color={p.muted}/>:null}</>;return onPress?<Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>[styles.row,{opacity:disabled ? .45 : pressed ? .65 : 1}]}>{content}</Pressable>:<View style={styles.row}>{content}</View>;}
 /** Compact context for a tool, without repeating the navigation title. */
 export function ScreenContext({icon,children}:{icon:string;children:React.ReactNode}){
@@ -106,6 +106,21 @@ export function ScreenContext({icon,children}:{icon:string;children:React.ReactN
 export function ModalFrame({children,sheet=false,onDismiss}:{children:React.ReactNode;sheet?:boolean;onDismiss?:()=>void}){
  const inset=useSafeAreaInsets(),screen=useWindowDimensions();
  return <View style={{flex:1,justifyContent:sheet?'flex-end':'center',alignItems:'center',paddingHorizontal:16,paddingTop:inset.top+12,paddingBottom:inset.bottom+16,backgroundColor:'#0009'}}>{onDismiss?<Pressable accessibilityRole="button" accessibilityLabel="Dismiss dialog" onPress={onDismiss} style={StyleSheet.absoluteFillObject}/>:null}<View accessibilityViewIsModal style={{width:'100%',maxWidth:480,maxHeight:Math.max(120,screen.height-inset.top-inset.bottom-40),flexShrink:1}}>{children}</View></View>;
+}
+/** Same tinted surface as the floating navigation dock, with no opaque footer. */
+export function FloatingPanel({title,children,onDismiss}:{title:string;children:React.ReactNode;onDismiss:()=>void}){
+ const {p,reduce}=useUI(),inset=useSafeAreaInsets(),screen=useWindowDimensions();
+ const tint=p.light?'rgba(255,255,255,0.92)':p.bg==='#000000'?'rgba(20,20,20,0.86)':'rgba(34,34,34,0.90)';
+ return <Modal transparent visible animationType={reduce?'none':'fade'} statusBarTranslucent onRequestClose={onDismiss}>
+  <View style={{flex:1,justifyContent:'flex-end',alignItems:'center',paddingHorizontal:16,paddingTop:inset.top+12,paddingBottom:inset.bottom+20}}>
+   <Pressable accessibilityRole="button" accessibilityLabel="Dismiss panel" onPress={onDismiss} style={[StyleSheet.absoluteFillObject,{backgroundColor:p.light?'#0002':'#0003'}]}/>
+   <View accessibilityViewIsModal style={{width:'100%',maxWidth:480,maxHeight:Math.max(160,screen.height-inset.top-inset.bottom-52),flexShrink:1,backgroundColor:tint,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,borderRadius:32,overflow:'hidden'}}>
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:16,gap:12}}>
+     <Copy style={{fontSize:19,fontWeight:'600',textAlign:'center'}}>{title}</Copy>{children}
+    </ScrollView>
+   </View>
+  </View>
+ </Modal>;
 }
 export function Divider(){const {p}=useUI();return <View style={{height:StyleSheet.hairlineWidth,backgroundColor:p.line}}/>;}
 export function Loading({text='Loading…'}:{text?:string}){const {p}=useUI();return <View style={{padding:24,gap:10,alignItems:'center'}}><ActivityIndicator color={p.accent}/><Copy muted>{text}</Copy></View>;}

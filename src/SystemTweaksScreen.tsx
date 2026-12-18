@@ -172,10 +172,6 @@ export function SystemTweaksPage(){
    {state.legacyTouch.journalError||state.legacyTouch.external?<Copy muted>{state.legacyTouch.journalError??'External changes detected; the old backup is retained.'}</Copy>:null}
    <Action title="Restore previous touch profile" disabled={!available||!!state.legacyTouch.journalError||!!state.legacyTouch.external} onPress={()=>restore('touch')}/>
   </Surface>:null}
-  {state?.retiredTouchBackup?<Surface>
-   <Row title="Previous touch settings recovery" subtitle="Restore backups from the removed tool. External changes will be preserved."/>
-   <Action title="Restore previous touch settings" disabled={!available} onPress={()=>restore('retiredTouch')}/>
-  </Surface>:null}
   <Action title="Restore Original Settings" icon="reset" disabled={!available||!anyBackup} onPress={()=>restore('all')}/>
  </PageScroll>;
 }

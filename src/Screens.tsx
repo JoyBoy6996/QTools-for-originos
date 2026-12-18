@@ -16,6 +16,8 @@ import {FloatingNav,tabs} from './FloatingNav';
 import {TabSwipeGuard,TabSwipeGuardContext,useRootTabPager} from './TabPager';
 import {quickShortcuts,defaultShortcuts,type ShortcutId} from './UIModel';
 import {RangeSlider} from './RangeSlider';
+import {OverlayColorPicker} from './OverlayColorPicker';
+import {overlayPresets,overlayColorHex,customOverlayHex} from './OverlayColorModel';
 import {SessionList,PageScroll} from './HistoryScreen';
 import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from './ToolsLayout';
 const bridge=NativeModules.QTools;
@@ -202,6 +204,7 @@ export function OverlayPage(){
 function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const q=useQ(),{p}=useUI(),o=q.overlay;
  const [draft,setDraft]=useState<Partial<OverlayConfig>>({});
+ const [pickerOpen,setPickerOpen]=useState(false);
  useEffect(()=>{void q.refreshOverlay();return()=>onDrag(false);},[]);
  const preview={...o,...draft};
  const [previewWidth,setPreviewWidth]=useState(0);
@@ -209,7 +212,7 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const visibleAddons=addons.filter(a=>preview[a.key]);
  const width=76+72*visibleAddons.length;
  const scale=Math.min(.75+.75*preview.size/100,previewWidth>0?Math.max(1,previewWidth)/width:1);
- const color=preview.color==='white'?'#fff':preview.color==='amber'?'#ffd166':preview.color==='cyan'?'#67e8f9':'#a9e8ce';
+ const color=overlayColorHex(preview.color);
  const disabled=q.busy||q.overlayBusy;
  async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
  return <>
@@ -225,7 +228,9 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  <RangeSlider label="Background opacity" value={o.opacity} disabled={disabled} onDrag={onDrag} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
  <Copy muted style={{fontSize:12}}>0% makes the background transparent. FPS numbers and recording text stay fully visible. Use Show widget to hide the overlay.</Copy></Surface>
  <Section>Overlay add-ons</Section><Surface>{addons.map((a,i)=><React.Fragment key={a.key}>{i>0?<Divider/>:null}<Row title={a.title} tail={<ThemedSwitch accessibilityLabel={a.title} disabled={disabled} value={o[a.key]} onValueChange={value=>void commit({[a.key]:value})}/>}/></React.Fragment>)}<Divider/><Row title="Show metric labels" subtitle="Only applies when add-ons are enabled" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={o.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/><Copy muted style={{fontSize:12}}>Unavailable or stale readings appear as —. Hardware metrics follow FPS in a fixed order.</Copy></Surface>
- <Section>Overlay colour</Section><Surface>{['white','mint','cyan','amber'].map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled} onPress={()=>void commit({color:c})} tail={o.color===c?<Glyph name="check"/>:null}/>)}</Surface>
+ <Section>Overlay colour</Section><Surface>{Object.keys(overlayPresets).map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled||pickerOpen} onPress={()=>void commit({color:c})} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,borderWidth:1,borderColor:p.line,backgroundColor:overlayColorHex(c)}}/>{o.color===c?<Glyph name="check" color={p.accent}/>:null}</View>}/>)}
+ <Divider/><Row title="Custom colour" subtitle={customOverlayHex(o.color)??undefined} disabled={disabled} onPress={()=>{setPickerOpen(v=>!v);onDrag(false);}} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><Glyph name="palette" color={customOverlayHex(o.color)?overlayColorHex(o.color):p.muted}/>{customOverlayHex(o.color)?<Glyph name="check" color={p.accent}/>:null}</View>}/>
+ {pickerOpen?<OverlayColorPicker color={o.color} disabled={disabled} onDrag={onDrag} onCancel={()=>{onDrag(false);setPickerOpen(false);}} onApply={async hex=>{const saved=await q.changeOverlay({color:hex});if(saved){onDrag(false);setPickerOpen(false);}return saved;}}/>:null}</Surface>
  <ErrorText text={q.overlayError}/></>;
 }
 function Settings({nav}:{nav:Nav}){
@@ -246,16 +251,29 @@ export function AppearancePage({navigation}:NativeStackScreenProps<Routes,'Appea
  <Surface><Row title="Font" subtitle={font.label} icon="sliders" onPress={()=>navigation.navigate('Fonts')}/><Divider/><Row title="Haptic feedback" subtitle="Subtle feedback for app controls" tail={<ThemedSwitch accessibilityLabel="Haptic feedback" value={prefs.haptics} onValueChange={haptics=>save({haptics})}/>}/></Surface><ErrorText text={error}/></PageScroll>;
 }
 export function PermissionsPage({navigation:nav}:NativeStackScreenProps<Routes,'Permissions'>){
- useVisible('Permissions');const q=useQ(),{p}=useUI(),[error,setError]=useState('');
+ useVisible('Permissions');const q=useQ(),{p,showDialog}=useUI(),[error,setError]=useState('');
  const [background,setBackground]=useState<{unrestricted:boolean;active:boolean}|null>(null);
- useFocusEffect(useCallback(()=>{let alive=true;const update=()=>{void bridge.backgroundStatus().then((raw:string)=>{if(alive)setBackground(JSON.parse(raw));}).catch((e:unknown)=>{if(alive)setError(String(e));});};update();const sub=AppState.addEventListener('change',s=>{if(s==='active')update();});return()=>{alive=false;sub.remove();};},[]));
- return <PageScroll><ScreenContext icon="shield">QTools uses your selected access method and Android overlay access for the floating monitor. ADB Shell and legacy capture still require Shizuku.</ScreenContext>
- <Surface><Row title="Access" subtitle="Choose connection method" icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/><Row title="Shizuku" icon="shield" subtitle={q.connection==null?'Checking…':!q.connection.connected?'Not running':q.connection.authorized?'Connected':'Permission required'} tail={q.connection?.connected&&!q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}/>
- {q.connection?.connected===false?<Copy muted>Start Shizuku in its own app, then return here.</Copy>:null}<Divider/>
- <Row title="Display over other apps" icon="display" subtitle={q.overlay.permitted?'Allowed':'Required for FPS widget'} tail={!q.overlay.permitted?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>:null}/><Divider/>
- <Row title="Notifications" icon="info" subtitle={q.notificationAllowed==null?'Checking…':q.notificationAllowed?'Allowed':'Optional monitoring controls'} tail={q.notificationAllowed===false?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('notifications')}/>:null}/></Surface>
- <Section>Background usage</Section><Surface><Row title="Persistent FPS monitoring" subtitle={background?.active?"Native monitoring session active":"Continues after removing QTools from Recents"} icon="display"/><Divider/><Row title="Battery optimization" subtitle={background==null?"Checking…":background.unrestricted?"Exempt from Android battery optimization":"Optimized · allow unrestricted background activity"} icon="info"/><Action title="Open battery optimization settings" onPress={()=>void bridge.openBatterySettings().catch((e:unknown)=>setError(String(e)))}/><Copy muted>On OriginOS, allow background activity in app battery settings. System process termination, force-stop and Android Task Manager stop are not bypassed. Recovery requires a matching live Domain session.</Copy></Surface>
- <Action title="Open Android app settings" onPress={()=>void Linking.openSettings().catch(e=>setError(String(e)))}/><ErrorText text={error||q.connectionError}/></PageScroll>;
+ const refreshProvider=q.refreshProviderStatus;
+ useFocusEffect(useCallback(()=>{let alive=true;let sequence=0;const update=()=>{const token=++sequence;void refreshProvider();void bridge.backgroundStatus().then((raw:string)=>{if(alive&&token===sequence){setBackground(JSON.parse(raw));setError('');}}).catch((e:unknown)=>{if(alive&&token===sequence){setBackground(null);setError(String(e));}});};update();const sub=AppState.addEventListener('change',s=>{if(s==='active')update();else {sequence++;setBackground(null);}});return()=>{alive=false;sub.remove();};},[refreshProvider]));
+ const provider=q.providerStatus,selected=provider?.provider??q.connection?.provider;
+ const active=!!provider?.connected&&!!provider.authorized;
+ const status=(title:string,allowed:boolean|null)=><Copy style={{fontSize:12,color:allowed===true?p.good:p.muted,textAlign:'right'}}>{title}</Copy>;
+ return <PageScroll>
+ <Section>Access</Section><Surface>
+ <Row title={selected==='daemon'?'QTools Domain':selected==='shizuku'?'Shizuku':'Access method'} icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')} tail={status(q.providerStatusError?'Unverified':provider?(active?'Active':'Inactive'):'Checking…',active)}/>
+ <Divider/><Row title="Floating overlay" icon="display" tail={q.overlay.permitted?status('Allowed',true):<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>}/>
+ <Divider/><Row title="Notifications" icon="info" tail={q.notificationAllowed===false?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('notifications')}/>:status(q.notificationAllowed===true?'Allowed':'Checking…',q.notificationAllowed)}/>
+ {selected!=='shizuku'?<><Divider/><Row title="Shizuku" subtitle="Optional · ADB Shell and legacy capture" icon="shield" onPress={q.connection?.connected&&!q.connection.authorized?undefined:()=>nav.navigate('PrivilegeProvider')} tail={q.connection?.connected&& !q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:status(q.connection==null?'Checking…':q.connection.connected&&q.connection.authorized?'Connected':'Not connected',q.connection?.authorized??null)}/></>:null}
+ {selected==='shizuku'&&q.connection?.connected&&!q.connection.authorized?<Action title="Grant Shizuku access" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}
+ </Surface>
+ <Section>Background usage</Section><Surface>
+ <Row title="Persistent FPS monitoring" icon="display" tail={status(background==null?'Checking…':background.active?'Running':'Not running',background?.active??null)}/>
+ <Divider/><Row title="Battery optimization" icon="battery" tail={status(background==null?'Checking…':background.unrestricted?'Exempt':'Optimized',background?.unrestricted??null)}/>
+ <Action title="Manage battery settings" onPress={()=>void bridge.openBatterySettings().catch((e:unknown)=>setError(String(e)))}/>
+ <Row title="Background restrictions" icon="info" onPress={()=>showDialog('Background restrictions','On OriginOS, allow background activity in app battery settings. QTools cannot bypass force-stop, Android Task Manager stop, or system process termination. Recovery requires a matching live Domain session.')}/>
+ </Surface>
+ <Surface><Row title="Android app settings" icon="Settings" onPress={()=>void Linking.openSettings().catch(e=>setError(String(e)))}/></Surface>
+ <ErrorText text={error||q.connectionError||q.providerStatusError}/></PageScroll>;
 }
 export function AboutPage(){
  useVisible('About');const {p}=useUI(),[version,setVersion]=useState('-'),[error,setError]=useState('');
@@ -264,7 +282,7 @@ export function AboutPage(){
  return <PageScroll><View style={{alignItems:'center',gap:8,paddingVertical:20}}>
  <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:72,height:72,borderRadius:16}}/>
  <Copy style={{fontSize:24,fontWeight:'600'}}>QTools</Copy><Copy muted>Rootless tools for OriginOS</Copy><Copy style={{fontSize:13,color:p.accent}}>Version {version}</Copy></View><Section>Development</Section>
- <Surface><Copy muted style={{fontSize:12,fontWeight:'600'}}>Developed by</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="code" size={25}/><Copy style={{fontSize:20,fontWeight:'600'}}>JoyBoy</Copy></View><Divider/><Copy muted style={{fontSize:12,fontWeight:'600'}}>Contributors</Copy><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="users" size={25}/><View style={{flex:1,minWidth:0,gap:6}}>{['Mahesh & Aditya','Legend Junior','Atom','Soum'].map(name=><Copy key={name} style={{fontSize:18,fontWeight:'600'}}>{name}</Copy>)}</View></View></Surface>
+ <Surface style={{alignItems:'stretch',gap:14}}><View style={{alignItems:'center',gap:6}}><Glyph name="code" size={25}/><Copy muted style={{fontSize:12,fontWeight:'600',textAlign:'center'}}>Developed by</Copy><Copy style={{fontSize:20,fontWeight:'600',textAlign:'center'}}>JoyBoy</Copy></View><Divider/><View style={{alignItems:'center',gap:10}}><Glyph name="users" size={25}/><Copy muted style={{fontSize:12,fontWeight:'600',textAlign:'center'}}>Contributors</Copy>{['Mahesh & Aditya','Legend Junior','Atom','Soum'].map(name=><Copy key={name} style={{fontSize:18,fontWeight:'600',textAlign:'center'}}>{name}</Copy>)}</View></Surface>
  <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open(communityLinks.support)}/><Divider/><Row title="Support development" subtitle="Donate to support us" icon="heart" onPress={()=>open(communityLinks.donate)}/></Surface><ErrorText text={error}/>
  <Copy muted style={{textAlign:'center',fontSize:13,paddingVertical:12}}>Built with passion for the OriginOS community.</Copy>
  </PageScroll>;
