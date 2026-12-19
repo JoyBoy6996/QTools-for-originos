@@ -47,6 +47,8 @@ jobs:
           node tests/enhanced-touch-structure.test.mjs
           node --experimental-strip-types tests/coresync-model.test.mjs
           node tests/coresync-structure.test.mjs
+          node tests/domain-shell-structure.test.mjs
+          node --experimental-strip-types tests/session-circle-colors.test.mjs
           node tests/qpe-structure.test.mjs
           node --experimental-strip-types tests/hardware-model.test.mjs
           node --experimental-strip-types tests/cpu-apps-model.test.mjs

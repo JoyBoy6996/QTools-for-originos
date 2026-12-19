@@ -4,18 +4,18 @@ import Svg,{Circle} from 'react-native-svg';
 import {FontSvgText as SvgText} from './Fonts';
 import {Copy,Surface,useUI} from './Design';
 import {GameIcon} from './GameIcon';
-import {ReportSession,sessionSummary,SummaryCircle as CircleMetric,summaryStatusColor} from './ReportModel';
+import {ReportSession,sessionSummary,SummaryCircle as CircleMetric,summaryStatusColor,summaryCircleColors} from './ReportModel';
 import {sessionHeading} from './ReportPresentation';
 
 type Metric={label:string;value:string;unit:string};
 
 function SummaryCircle({metric,size}:{metric:CircleMetric;size:number}){
- const {p}=useUI(),color=summaryStatusColor(metric.status,p.light,p.muted);
+ const {p}=useUI(),color=summaryCircleColors(metric.status,p.light,p.muted);
  const meaning=metric.status==='green'?'Good':metric.status==='orange'?'Moderate':metric.status==='red'?'Poor':'Not rated';
  return <View accessible accessibilityLabel={metric.label+' '+metric.value+', '+metric.unit+', '+meaning} style={{flex:1,minWidth:0,alignItems:'center',gap:6}}>
    <Svg width={size} height={size} viewBox="0 0 100 100">
-     <Circle cx={50} cy={50} r={44} stroke={color} strokeWidth={5} fill="none"/>
-     <SvgText x={50} y={58} fill={color} fontSize={metric.value.length>6?17:metric.value.length>5?20:24} fontWeight="600" textAnchor="middle">{metric.value}</SvgText>
+     <Circle cx={50} cy={50} r={44} stroke={color.ring} strokeWidth={5} fill="none"/>
+     <SvgText x={50} y={58} fill={color.value} fontSize={metric.value.length>6?17:metric.value.length>5?20:24} fontWeight="600" textAnchor="middle">{metric.value}</SvgText>
    </Svg>
    <Copy muted style={{fontSize:12,textAlign:'center',fontWeight:'500'}}>{metric.label}</Copy>
  </View>;

@@ -23,7 +23,7 @@ assert.ok(summary.includes('sessionSummary(item)')&&model.includes('export funct
 assert.ok(summary.includes('title="PERFORMANCE"')&&summary.includes('title="THERMAL & POWER"'));
 assert.ok(summary.includes('summary.circles.map')&&summary.includes('<SummaryCircle')&&summary.includes('fontScale<=1.15'));
 assert.ok(summary.includes("flexDirection:wide?'row':'column'")&&summary.includes('available>=318'));
-assert.ok(summary.includes('summaryStatusColor(metric.status,p.light,p.muted)')&&read('src/ReportPresentation.ts').includes('FPS inferred cap'));
+assert.ok(summary.includes('summaryCircleColors(metric.status,p.light,p.muted)')&&read('src/ReportPresentation.ts').includes('FPS inferred cap'));
 assert.ok(!summary.includes('heroWide')&&!summary.includes('summary.average+'));
 assert.ok(visual.split('val blocks=blocks(context,Data(item),false)').length===3);
 assert.ok(visual.includes('y+=b.height+12')&&visual.includes('private fun drawReport'));
@@ -234,7 +234,7 @@ assert.ok(providerUI.includes('Recover Domain?')&&providerUI.includes('bridge.fo
 console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
 
 assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
-assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes('shizukuOnly')&&shellScreen.includes('Shizuku disconnected'));
+assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes("daemon={selected==='daemon'}")&&shellScreen.includes('Access provider disconnected'));
 assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('title="Band Lock"')&&networkScreen.includes("onPress={()=>open('rat')}")&&networkScreen.includes("onPress={()=>open('band')}")&&networkScreen.includes("native.launch(target,true)"));
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
@@ -255,7 +255,7 @@ assert.ok(rootDashboard.includes('if(focused){setTab(tab);void refreshProviderSt
 assert.ok(controller.includes('current.generation!==providerGeneration.current')&&controller.includes('return probe(force)')&&controller.includes("AppState.currentState!=='active'"),'Resume must join stale probes and retry after generation changes, never poll in background');
 
 assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
-assert.ok(shellScreen.includes('q.connection?.connected&&q.connection.authorized')&&shellScreen.includes('shizukuOnly'));
+assert.ok(shellScreen.includes('q.providerStatus.connected&&q.providerStatus.authorized')&&!shellScreen.includes('shizukuOnly'));
 assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("if(canOpen&&(target==='rat'?status?.rat:status?.band))void run(target)")&&!networkScreen.includes("Open NR Lock?")&&!networkScreen.includes("Open Band Lock?")&&networkScreen.includes("Restore assistant?"));
 assert.ok(providerUI.includes('shizukuStatus')&&providerUI.includes('void q.refreshProviderStatus()'));
 assert.ok(controller.includes('const invalidateProviderStatus=useCallback')&&providerUI.includes('q.invalidateProviderStatus()'));

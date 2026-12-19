@@ -60,6 +60,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val cpuAppsLane=PerformanceSingleFlight()
     private val tweaksLane=PerformanceSingleFlight()
     private val coreSync=CoreSyncRuntime(owner,"Domain")
+    private val shellLane=PerformanceSingleFlight()
+    private val shellEngine=ShellEngine(leased=true)
     private val ramReadBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private var compiler:AppCompilerEngine?=null
     private fun compiler()=compiler?:AppCompilerEngine().also{compiler=it}
@@ -141,6 +143,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         stopping=true;lease?.cancel(false);expiry?.cancel(false)
         try{fps?.closeForDaemon()}catch(_:Exception){}
         try{hardware?.closeForDaemon()}catch(_:Exception){}
+        try{shellEngine.close()}catch(_:Exception){}
         try{coreSync.close()}catch(_:Exception){}
         try{compiler?.close()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
@@ -225,6 +228,25 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==1)
                 tweaksLane.run{validate();coreSync.exchange(args.getString("raw"))}
+            }else if(op.startsWith("shell.")){
+                synchronized(lock){validate();renewExpiry()}
+                val args=request.getJSONObject("args")
+                shellLane.run{
+                    validate()
+                    check(android.os.Process.myUid()==2000){"Owner shell required"}
+                    when(op){
+                        "shell.identity"->{require(args.length()==0);JSONObject().put("uid",2000).put("provider","daemon").toString()}
+                        "shell.start"->{
+                            require(args.length()==2)
+                            DumpRunner(1500,4096).use{r->check(r.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}
+                            validate()
+                            shellEngine.start(args.getString("command"),args.getString("id"))
+                        }
+                        "shell.read"->{require(args.length()==2);shellEngine.read(args.getString("id"),args.getLong("after"))}
+                        "shell.cancel"->{require(args.length()==1);shellEngine.cancel(args.getString("id"));"Cancelled"}
+                        else->error("Unsupported shell operation")
+                    }
+                }
             }else if(op=="battery.usage"){
                 val args=request.getJSONObject("args");require(args.length()==0)
                 synchronized(lock){
@@ -243,14 +265,15 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                     // The persistent engine runs hardware, CPU and tweak work outside
                     // the control lock. Hold these non-queuing lanes until commit is set
                     // so an already-running operation cannot overlap the replacement.
-                    hardwareLane.run { cpuAppsLane.run { tweaksLane.run {
+                    hardwareLane.run { cpuAppsLane.run { tweaksLane.run { shellLane.run {
+                        check(!shellEngine.busy()){"Stop the active shell command before Domain update"}
                         synchronized(fileEngine){
                             fileEngine.requireIdleForHandover()
                             val signing=checkNotNull(pinnedSigners){"Update continuity unavailable; recover Domain"}
                             val candidate=DaemonContinuity.prepare(key,owner,apk,signing,request.getString("apk"))
                             replacement=candidate;stopping=true
                         }
-                    } } }
+                    } } } }
                     "Handover accepted"
                 }else dispatch(op,request.getJSONObject("args"))
                 stopAfterReply=(op=="stop"||op==DaemonContinuityPolicy.OP)&&stopping

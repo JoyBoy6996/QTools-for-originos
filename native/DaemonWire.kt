@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 
-/** Pure JVM protocol primitives; no generic execution opcode. */
+/** Pure JVM protocol primitives; no unscoped execution opcode. */
 internal object DaemonWire {
     const val VERSION=2
     const val NONCE=32
@@ -17,7 +17,7 @@ internal object DaemonWire {
     const val HOST="127.0.0.1"
     const val PORT=49377
     const val GCM_TAG_BYTES=16
-    val operations=setOf("status","resource","stop",DebuggingDisablePolicy.OP,DaemonContinuityPolicy.OP,"hardware","hardware.batch","battery.usage","cpu.apps","fps.start","fps.auto","fps.system","fps.snapshot","fps.stop","fps.record","fps.recordStop","fps.detail","fps.ack","fps.segments","fps.layers","fps.timeStats","game.inspect","game.apply","game.reset","frame.heartbeat","tweaks.exchange","coresync.exchange","package.inventory","package.inspect","package.change","package.parts","package.chunk","package.dbState","package.dbBegin","package.dbChunk","package.dbCommit","network.grant","network.assist","ram.processes","ram.boost","compiler.capabilities","compiler.inspect","compiler.start","compiler.poll","compiler.cancel","file.list","file.stat","file.chunk","file.create","file.rename","file.text","file.save","file.enqueue","file.jobs","file.control","file.result","file.clear")
+    val operations=setOf("status","resource","stop",DebuggingDisablePolicy.OP,DaemonContinuityPolicy.OP,"hardware","hardware.batch","battery.usage","cpu.apps","fps.start","fps.auto","fps.system","fps.snapshot","fps.stop","fps.record","fps.recordStop","fps.detail","fps.ack","fps.segments","fps.layers","fps.timeStats","game.inspect","game.apply","game.reset","frame.heartbeat","tweaks.exchange","coresync.exchange","shell.identity","shell.start","shell.read","shell.cancel","package.inventory","package.inspect","package.change","package.parts","package.chunk","package.dbState","package.dbBegin","package.dbChunk","package.dbCommit","network.grant","network.assist","ram.processes","ram.boost","compiler.capabilities","compiler.inspect","compiler.start","compiler.poll","compiler.cancel","file.list","file.stat","file.chunk","file.create","file.rename","file.text","file.save","file.enqueue","file.jobs","file.control","file.result","file.clear")
     private val rng=SecureRandom()
     fun random()=ByteArray(NONCE).also{rng.nextBytes(it)}
     fun hex(b:ByteArray)=b.joinToString(""){(it.toInt() and 255).toString(16).padStart(2,'0')}

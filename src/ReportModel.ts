@@ -284,6 +284,12 @@ export function toggleSeries(series:Series[],hidden:string[],id:string,exclusive
 export function summaryStatusColor(status:SummaryStatus,light:boolean,muted:string):string{
  return status==='green'?reportColor('#B2D780',light,muted):status==='orange'?reportColor('#F5D17F',light,muted):status==='red'?reportColor('#E56680',light,muted):muted;
 }
+/** Exact requested ring palette; darker value text on white keeps it legible. */
+export function summaryCircleColors(status:SummaryStatus,light:boolean,muted:string):{ring:string;value:string}{
+ const ring=status==='green'?'#c9ff5e':status==='orange'?'#ffda73':status==='red'?'#f56969':muted;
+ const value=!light?ring:status==='green'?'#466900':status==='orange'?'#795400':status==='red'?'#A92B36':muted;
+ return {ring,value};
+}
 export function reportColor(color:string,light:boolean,ink:string):string{
  if(!light)return color;
  const darker:Record<string,string>={'#2196F3':'#1565C0','#22C55E':'#15803D','#A855F7':'#7E22CE','#F97316':'#C2410C','#EAB308':'#854D0E','#06B6D4':'#0E7490','#2563EB':'#1D4ED8','#EF4444':'#B91C1C','#14B8A6':'#0F766E','#F59E0B':'#B45309','#737373':'#525252','#D946EF':'#A21CAF','#EEEEEE':ink,'#83CDEC':'#197998','#83B9F5':'#2564A2','#E9A252':'#9A5410','#B28BE0':'#7546AD','#22D3EE':'#087B8C','#18A4A9':'#086E73','#FB923C':'#B5540B','#DF83B8':'#A63C7A','#E79B50':'#A85C13','#419AEF':'#1B65A7','#83D0EF':'#167C9A','#8B9FF7':'#4958AB','#C6A65B':'#80651B','#B2D780':'#487C29','#F5D17F':'#94651C','#E56680':'#AF3855','#82B6F2':'#2564A2','#4265EB':'#1D4ED8'};

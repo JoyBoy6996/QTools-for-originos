@@ -1,5 +1,5 @@
 import type {ReportSession,ReportKind,Window} from './ReportModel';
-import {chartTitles,compactTitles,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,renderRuns,showCpuTickLabel} from './ReportModel';
+import {chartTitles,compactTitles,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,summaryCircleColors,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,renderRuns,showCpuTickLabel} from './ReportModel';
 import type {QualityPreferences} from './QualityModel';
 import {rememberedHidden} from './QualityModel';
 import {duration} from './UIModel';
@@ -54,5 +54,5 @@ export function buildReportPresentation(item:ReportSession,game:string,label:str
  });
  return {version:1,sessionId:item.id,startedAt:item.startedAt,width:w,fontScale:scale,fontId,theme:{bg:theme.bg,surface:theme.surface,raised:theme.raised,ink:theme.ink,muted:theme.muted,line:theme.line,warning:theme.warning},
   heading:sessionHeading(item,game,label,customName,summary),warning:thermalHeadline(item)??'',note,
-  summary:{...summary,color:summaryStatusColor(summary.status,theme.light,theme.muted),circles:summary.circles.map(m=>({...m,color:summaryStatusColor(m.status,theme.light,theme.muted)}))},charts};
+  summary:{...summary,color:summaryStatusColor(summary.status,theme.light,theme.muted),circles:summary.circles.map(m=>{const c=summaryCircleColors(m.status,theme.light,theme.muted);return {...m,color:c.ring,valueColor:c.value};})},charts};
 }

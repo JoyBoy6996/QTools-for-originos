@@ -17,7 +17,7 @@ assert.equal(layout.theme.bg,'#000000');
 assert.equal(layout.heading.title,'Custom');
 assert.equal(layout.heading.subtitle,'Game');
 assert.equal(layout.note,'Note');
-assert.deepEqual(layout.summary.circles.map(({color,...m})=>m),sessionSummary(item).circles);
+assert.deepEqual(layout.summary.circles.map(({color,valueColor,...m})=>m),sessionSummary(item).circles);
 assert.deepEqual(layout.summary.performance,sessionSummary(item).performance);
 assert.deepEqual(layout.charts.map(c=>c.title),primaryKinds.filter(k=>compactSeries(item,k).length).map(k=>sessionChart(item,k,false).title));
 assert.equal(layout.charts[0].rendered[0].color,'#2196F3');

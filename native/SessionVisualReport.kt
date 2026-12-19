@@ -150,7 +150,7 @@ internal object SessionVisualReport {
                     c.drawCircle(cx,cy,ring*.44f,paint);paint.style=Paint.Style.FILL
                     val v=m.getString("value")
                     val size=ring*(if(v.length>6).17f else if(v.length>5).20f else .24f)
-                    text(c,v,cx,cy+ring*.08f,size,co,true,Paint.Align.CENTER,false)
+                    text(c,v,cx,cy+ring*.08f,size,color(m.optString("valueColor",m.getString("color"))),true,Paint.Align.CENTER,false)
                     lines(c,labels[i],cx,y+padding+ring+6,Paint.Align.CENTER)
                 }
                 val div=y+padding+ring+6+labelH+12
