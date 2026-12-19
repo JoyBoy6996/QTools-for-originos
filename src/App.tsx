@@ -18,6 +18,8 @@ import {GameModePage} from './GameModeScreen';
 import {FrameEnginePage,FrameProfilePage,FrameThermalPage,FrameDiagnosticsPage} from './FrameEngineScreen';
 import {MonsterModePage} from './MonsterModeScreen';
 import {SystemTweaksPage} from './SystemTweaksScreen';
+import {CoreSyncPage,CoreSyncHistoryPage} from './CoreSyncScreen';
+import {ToolIcon} from './ToolCommon';
 import {RamMonitorPage} from './RamMonitorScreen';
 import {AppCompilerPage} from './AppCompilerScreen';
 import {BatteryMonitorPage} from './BatteryMonitorScreen';
@@ -81,6 +83,8 @@ function Navigator(){
  <Stack.Screen name="FrameProfile" component={FrameProfilePage} options={{title:'Application settings'}}/>
  <Stack.Screen name="FrameThermal" component={FrameThermalPage} options={{title:'Thermal protection'}}/>
  <Stack.Screen name="FrameDiagnostics" component={FrameDiagnosticsPage} options={{title:'Diagnostics'}}/>
+ <Stack.Screen name="CoreSync" component={CoreSyncPage} options={({navigation})=>({title:"CoreSync",headerRight:()=> <ToolIcon icon="history" label="CoreSync history" onPress={()=>navigation.navigate("CoreSyncHistory")}/>})}/>
+ <Stack.Screen name="CoreSyncHistory" component={CoreSyncHistoryPage} options={{title:"History"}}/>
  <Stack.Screen name="SystemTweaks" component={SystemTweaksPage} options={{title:"System Tweaks"}}/>
  <Stack.Screen name="MonsterMode" component={MonsterModePage} options={{title:"Hidden Ultra Monster Mode"}}/>
   <Stack.Screen name="RamMonitor" component={RamMonitorPage} options={{title:"RAM Monitor"}}/>

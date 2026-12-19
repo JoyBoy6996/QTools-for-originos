@@ -62,6 +62,7 @@ internal object DaemonProvider {
         save(c,true,false)
     }
     private fun save(c:Context,daemon:Boolean,offlineSwitch:Boolean){
+        if(selected(c)!=daemon)CoreSyncProviderGuard.checkSwitch(c)
         val notBefore=if(offlineSwitch)SystemClock.elapsedRealtime()+20000 else 0L
         if(QpeProcess.isEngine(c))persistSelection(c,daemon,notBefore)
         else QpeProcess.call(c,"provider.set",android.os.Bundle().apply{putBoolean("daemon",daemon);putLong("notBefore",notBefore)})

@@ -38,6 +38,8 @@ export function DesignProvider({children}:{children:React.ReactNode}){
  return <ThemeContext.Provider value={{p,prefs,quality,saveQuality,ready,reduce,error,save,tap,showDialog}}>{children}{dialog?<ThemedDialog request={dialog} onClose={action=>closeDialog(dialog,action)}/>:null}</ThemeContext.Provider>;
 }
 const paths:Record<string,string>={
+ history:'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l4 2',
+ doubleRight:'M5 6l6 6-6 6 M13 6l6 6-6 6',
  clock:'M12 8v4l3 2 M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
  refresh:'M20 7v5h-5 M20 12a8 8 0 1 0-2 6 M20 12l-3-3',
  more:'M12 5 H12.1 M12 12 H12.1 M12 19 H12.1',

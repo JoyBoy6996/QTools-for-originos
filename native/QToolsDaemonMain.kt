@@ -59,6 +59,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val hardwareLane=PerformanceSingleFlight()
     private val cpuAppsLane=PerformanceSingleFlight()
     private val tweaksLane=PerformanceSingleFlight()
+    private val coreSync=CoreSyncRuntime(owner,"Domain")
     private val ramReadBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private var compiler:AppCompilerEngine?=null
     private fun compiler()=compiler?:AppCompilerEngine().also{compiler=it}
@@ -140,6 +141,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         stopping=true;lease?.cancel(false);expiry?.cancel(false)
         try{fps?.closeForDaemon()}catch(_:Exception){}
         try{hardware?.closeForDaemon()}catch(_:Exception){}
+        try{coreSync.close()}catch(_:Exception){}
         try{compiler?.close()}catch(_:Exception){}
         try{game?.close()}catch(_:Exception){}
         try{frame?.close()}catch(_:Exception){}
@@ -219,6 +221,10 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 synchronized(lock){validate();renewExpiry()}
                 val args=request.getJSONObject("args");require(args.length()==1)
                 tweaksLane.run{validate();TweaksShell(owner).use{it.exchange(args.getString("raw"))}}
+            }else if(op=="coresync.exchange"){
+                synchronized(lock){validate();renewExpiry()}
+                val args=request.getJSONObject("args");require(args.length()==1)
+                tweaksLane.run{validate();coreSync.exchange(args.getString("raw"))}
             }else if(op=="battery.usage"){
                 val args=request.getJSONObject("args");require(args.length()==0)
                 synchronized(lock){
