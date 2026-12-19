@@ -34,5 +34,18 @@ assert.ok(second.charts[2].legend.length>=2);
 const empty=buildReportPresentation({id:'empty',packageName:'game',startedAt:0,updatedAt:0,historyStatus:'interrupted'},'Game','Game','','',theme,qualityDefaults,320,1);
 assert.equal(empty.charts.length,0);assert.equal(empty.summary.circles[0].value,'-');assert.equal(empty.summary.circles[0].color,theme.muted);
 assert.equal(JSON.stringify(item),before,'Export must not mutate recorded telemetry');
+// Modern PNG/PDF share this exact presentation palette and the same normalized peak.
+const policyTopology={0:'a',1:'a',2:'b',3:'b',4:'b',5:'c',6:'c',7:'d'};
+const clusterItem={...item,telemetry:{...item.telemetry,clusters:policyTopology,series:{...item.telemetry.series,...Object.fromEntries(Object.keys(policyTopology).flatMap(id=>[['core'+id+'MHz',track(1000+Number(id)*300)],['core'+id+'Usage',track(20+Number(id))]]))}}};
+const clusterBefore=JSON.stringify(clusterItem);
+const paletteLayout=buildReportPresentation(clusterItem,'Game','Game','','',theme,qualityDefaults,393,1);
+const frequency=paletteLayout.charts.find(c=>c.title==='CPU frequency (MHz)');
+assert.deepEqual(frequency.legend.map(l=>l.color),['#82B6F2','#F5D17F','#B2D780','#E56680']);
+assert.deepEqual(frequency.rendered.map(l=>l.color),frequency.legend.map(l=>l.color));
+const paletteLight=buildReportPresentation(clusterItem,'Game','Game','','',light,qualityDefaults,393,1);
+assert.deepEqual(paletteLight.charts.find(c=>c.title==='CPU frequency (MHz)').legend.map(l=>l.color),['#2564A2','#94651C','#487C29','#AF3855']);
+assert.equal(JSON.stringify(clusterItem),clusterBefore);
+assert.equal(paletteLayout.charts[1].rendered[0].base,1);
+assert.equal(paletteLayout.charts[1].spikes,true);
 hook.deregister();
 console.log('PASS: report presentation fixture, shared summary, chart order, hidden series, theme, normalized plots, missing data and immutable source');

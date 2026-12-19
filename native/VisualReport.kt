@@ -26,7 +26,7 @@ internal object VisualReport {
     private val MINT=0xff22c55e.toInt()
     private val ORANGE=0xfff97316.toInt()
     private val BLUE=0xff2196f3.toInt()
-    private val palette=intArrayOf(0xffa855f7.toInt(),0xff06b6d4.toInt(),0xff14b8a6.toInt(),0xfff97316.toInt(),0xff2563eb.toInt(),0xffef4444.toInt(),0xffeab308.toInt())
+    private val nonPrimePalette=intArrayOf(0xff82b6f2.toInt(),0xfff5d17f.toInt(),0xffb2d780.toInt(),0xff4265eb.toInt(),0xffa855f7.toInt(),0xff14b8a6.toInt(),0xfff97316.toInt(),0xff737373.toInt())
     internal data class Point(val start:Long,val end:Long,val avg:Double,val min:Double,val max:Double,val firstAt:Long?=null,val lastAt:Long?=null,val segment:Long?=null)
     internal data class Series(val label:String,val unit:String,val color:Int,val points:List<Point>,val expected:Long=0,val cpuAxisMax:Double?=null)
     internal data class Chart(val title:String,val series:List<Series>,val spikes:Boolean=false,val footer:String?=null)
@@ -44,7 +44,25 @@ internal object VisualReport {
         val clusters=telemetry?.optJSONObject("clusters")?:JSONObject()
         val stats=item.optJSONObject("frameStatistics")
         val bucket=telemetry?.optLong("bucketMs",500)?.coerceAtLeast(1)?:500L
-        val policies=series.keys().asSequence().filter{it.matches(Regex("core\\d+(MHz|Usage|Limit)"))}.mapNotNull{Regex("^core(\\d+)").find(it)?.groupValues?.get(1)}.map{clusters.optString(it,"core"+it)}.distinct().sortedWith(compareBy<String>{it.takeWhile{c->!c.isDigit()}}.thenBy{it.dropWhile{c->!c.isDigit()}.toIntOrNull()?:Int.MAX_VALUE}).toList()
+        // Match the same recorded policy membership and prime evidence as ReportModel.
+        private val policyColors:Map<String,Int> by lazy {
+            val ids=(clusters.keys().asSequence().mapNotNull{it.toIntOrNull()?.takeIf{v->v>=0}}+
+                series.keys().asSequence().mapNotNull{Regex("^core(\\d+)(?:MHz|Usage|Limit)$").matchEntire(it)?.groupValues?.get(1)?.toIntOrNull()}).distinct().sorted().toList()
+            val groups=ids.groupBy{clusters.optString(it.toString(),"core"+it)}
+            val requested=mapOf("0,1" to 0xff82b6f2.toInt(),"2,3,4" to 0xfff5d17f.toInt(),"5,6" to 0xffb2d780.toInt(),"7" to 0xffe56680.toInt())
+            if(groups.size==requested.size&&groups.values.all{requested.containsKey(it.joinToString(","))}){
+                groups.mapValues{requested.getValue(it.value.joinToString(","))}
+            }else{
+                val maxima=groups.mapValues{(_,members)->members.flatMap{id->listOf(value(series.optJSONObject("core"+id+"Limit"),"max"),value(series.optJSONObject("core"+id+"MHz"),"max"))}.filter{it.isFinite()&&it>0}.maxOrNull()?:0.0}
+                val highest=maxima.values.maxOrNull()?:0.0
+                val candidates=maxima.filterValues{it==highest}.keys
+                val hardwareMax=value(meta,"cpuMaxMHz")
+                val candidate=candidates.singleOrNull()
+                val prime=candidate?.takeIf{clusters.length()>0&&hardwareMax.isFinite()&&hardwareMax>0&&highest==hardwareMax&&maxima.values.all{v->v>0}&&groups[it]?.size==1}
+                var index=0
+                groups.keys.associateWith{if(it==prime)0xffe56680.toInt() else nonPrimePalette[index++%nonPrimePalette.size]}
+            }
+        }
         fun track(key:String,label:String,unit:String,color:Int,negate:Boolean=false):Series?{
             val tr=series.optJSONObject(key)?:return null
             val a=tr.optJSONArray("points")?:return null
@@ -73,11 +91,10 @@ internal object VisualReport {
                 val observed=ids.mapNotNull{track("core"+it+suffix,"",unit,0)}.flatMap{it.points}.maxOfOrNull{it.max}?:0.0
                 maxOf(value(meta,"cpuMaxMHz").takeIf{it.isFinite()&&it>0}?:0.0,recorded,observed).takeIf{it>0}?:300.0
             }else null
-            return groups.entries.mapIndexedNotNull { index,(policy,members)->
-                val i=policies.indexOf(policy).takeIf{it>=0}?:index
-                val color=palette[i%palette.size]
+            return groups.entries.mapNotNull { (policy,members)->
+                val color=policyColors[policy]?:nonPrimePalette[0]
                 val tracks=members.mapNotNull{track("core"+it+suffix,"CPU "+it,unit,color)}
-                if(tracks.isEmpty())return@mapIndexedNotNull null
+                if(tracks.isEmpty())return@mapNotNull null
                 val p=tracks.flatMap{it.points}.groupBy{it.start}.entries.sortedBy{it.key}.map{(at,points)->
                     Point(at,points.maxOf{it.end},points.map{it.avg}.average(),points.minOf{it.min},points.maxOf{it.max},points.mapNotNull{it.firstAt}.minOrNull(),points.mapNotNull{it.lastAt}.maxOrNull())
                 }
@@ -240,7 +257,7 @@ internal object VisualReport {
                 var prev:Point?=null
                 for(p in s.points){
                     val xx=px((p.firstAt?:p.start)+((p.lastAt?:p.end)-(p.firstAt?:p.start))/2)
-                    if(c.spikes){rect(px(p.start),py(p.avg,s.unit),maxOf(.5f,px(p.end)-px(p.start)),maxOf(0f,py(0.0,s.unit)-py(p.avg,s.unit)),s.color);line(xx,py(p.avg,s.unit),xx,py(p.max,s.unit),s.color,1.3f)}
+                    if(c.spikes){rect(px(p.start),py(p.avg,s.unit),maxOf(.5f,px(p.end)-px(p.start)),maxOf(0f,py(0.0,s.unit)-py(p.avg,s.unit)),s.color);line(xx,py(0.0,s.unit),xx,py(p.max,s.unit),s.color,1.3f)}
                     else{
                         val old=prev
                         val linked=old!=null&&when{s.unit=="FPS"->true;old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*1.7;else->p.start<=old.end+1}
@@ -316,7 +333,7 @@ internal object VisualReport {
         out.add(Block(heroHeight){s,y->
             s.rect(16f,y,568f,heroHeight,CARD,24f)
             val center=y+heroHeight/2
-            val accent=if(summary.hasAverage)MINT else MUTED
+            val accent=if(summary.hasAverage)0xffb2d780.toInt() else MUTED
             s.ring(110f,center,65f,accent)
             s.text(summary.average,110f,center+5,if(summary.average.length>5)29f else 36f,INK,true,Paint.Align.CENTER)
             s.text("avg FPS",110f,center+26,13f,MUTED,align=Paint.Align.CENTER)
@@ -334,7 +351,7 @@ internal object VisualReport {
                     val x=left+16+(j%2)*132
                     val top=y+47+(j/2)*60
                     s.label(m.label,x,top,122f,12f,MUTED)
-                    s.label(m.value,x,top+23,122f,22f,if(i==0&&m.label=="5% low"&&summary.lowWarning)ORANGE else INK,true)
+                    s.label(m.value,x,top+23,122f,22f,if(i==0&&m.label=="5% low"&&summary.lowWarning)0xfff5d17f.toInt() else INK,true)
                     s.label(m.unit,x,top+39,122f,10f,MUTED)
                 }
             }

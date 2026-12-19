@@ -62,3 +62,26 @@ assert.notDeepEqual(chartTicks('MHz',0,900),chartTicks('MHz',0,900,true));
 assert.equal(showCpuTickLabel([0,300,600,601],2,165),false);
 assert.equal(showCpuTickLabel([0,300,600,601],3,165),true);
 console.log('PASS: fixed FPS tiers, CPU ceiling and 300 MHz ticks, zoom/visibility stability');
+
+// Stable cluster colors are derived from recorded membership, even with missing tracks.
+const {cpuPolicyColors,compactSeries,renderRuns,reportColor}=await import('../src/ReportModel.ts');
+const topology={0:'first',1:'first',2:'middle',3:'middle',4:'middle',5:'big',6:'big',7:'prime'};
+const cpuTrack=(v)=>track([[0,v,v,v,1,100,100]]);
+const topologySeries=Object.fromEntries(Object.keys(topology).flatMap(id=>[['core'+id+'MHz',cpuTrack(1000+Number(id)*300)],['core'+id+'Usage',cpuTrack(20+Number(id))],['core'+id+'Limit',cpuTrack(1000+Number(id)*300)]]));
+const topologyItem={...item,telemetry:{...item.telemetry,series:topologySeries,clusters:topology}};
+const wanted=['#82B6F2','#F5D17F','#B2D780','#E56680'];
+assert.deepEqual([...cpuPolicyColors(topologyItem).values()],wanted);
+for(const kind of ['cpuFrequency','cpuUsage','limits'])assert.deepEqual(compactSeries(topologyItem,kind).map(s=>s.color),wanted);
+assert.deepEqual(graphSeries(topologyItem,'coreFrequency').map(s=>s.color),[wanted[0],wanted[0],wanted[1],wanted[1],wanted[1],wanted[2],wanted[2],wanted[3]]);
+const partial={...topologyItem,telemetry:{...topologyItem.telemetry,series:{core2MHz:cpuTrack(2000),core7MHz:cpuTrack(3700)}}};
+assert.deepEqual(compactSeries(partial,'cpuFrequency').map(s=>s.color),[wanted[1],wanted[3]]);
+const unknown={...topologyItem,telemetry:{...topologyItem.telemetry,series:{core0MHz:cpuTrack(1000),core1MHz:cpuTrack(3700)},clusters:{0:'lower',1:'higher'},metadata:{cpuMaxMHz:4000}}};
+assert.ok(![...cpuPolicyColors(unknown).values()].includes(wanted[3]));
+assert.equal(cpuPolicyColors({...unknown,telemetry:{...unknown.telemetry,metadata:{cpuMaxMHz:3700}}}).get('higher'),wanted[3]);
+assert.equal(new Set(wanted.map(c=>reportColor(c,true,'#171717'))).size,4);
+const longInterval={...interval,points:Array.from({length:3340},(_,i)=>({start:i*250,end:(i+1)*250,avg:i===1700?280:8.3,min:8.3,max:i===1700?457.3:8.4,count:1}))};
+const reduced=renderRuns(longInterval,{start:0,end:835000},300).flat();
+assert.equal(Math.max(...reduced.map(p=>p.max)),457.3);
+assert.ok(reduced.some(p=>p.avg===8.3));
+assert.equal(longInterval.points.length,3340);
+console.log('PASS: stable CPU cluster colors, verified prime fallback, missing tracks and dense frame-time extrema');

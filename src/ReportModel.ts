@@ -47,10 +47,31 @@ export function fpsSeries(s:ReportSession,interval=false):Series{
  return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:interval?undefined:finite(minimum)?minimum:finite(s.minimum)?s.minimum:undefined,max:interval?undefined:finite(maximum)?maximum:finite(s.maximum)?s.maximum:undefined,coveredMs:s.observedMs};
 }
 const nonNull=<T>(x:T|null):x is T=>x!==null;
+/** Stable policy colors shared by grouped and individual CPU charts.
+ * Match the requested 2+3+2+1 topology by membership, not by policy name.
+ * For other topologies only reserve red for a uniquely evidenced singleton prime. */
+export function cpuPolicyColors(s:ReportSession):Map<string,string>{
+ const t=s.telemetry,tracks=t?.series??{},topology=t?.clusters??{};
+ const ids=[...new Set([...Object.keys(topology).filter(k=>/^\d+$/.test(k)),...Object.keys(tracks).flatMap(k=>{const m=/^core(\d+)(?:MHz|Usage|Limit)$/.exec(k);return m?[m[1]]:[];})])].sort((a,b)=>Number(a)-Number(b));
+ const groups=new Map<string,string[]>();
+ for(const id of ids){const key=topology[id]??'core'+id,members=groups.get(key)??[];members.push(id);groups.set(key,members);}
+ const requested=new Map([['0,1','#82B6F2'],['2,3,4','#F5D17F'],['5,6','#B2D780'],['7','#E56680']]);
+ if(groups.size===requested.size&&[...groups.values()].every(m=>requested.has(m.join(','))))return new Map([...groups].map(([key,m])=>[key,requested.get(m.join(','))!]));
+ const nonPrime=['#82B6F2','#F5D17F','#B2D780','#4265EB','#A855F7','#14B8A6','#F97316','#737373'];
+ // A recorded limit/clock alone is not sufficient unless the reported hardware
+ // maximum agrees and every policy has evidence; unknown topology stays ungraded.
+ const hardwareMax=t?.metadata?.cpuMaxMHz;
+ const maxima=[...groups].map(([key,m])=>({key,m,max:Math.max(0,...m.flatMap(id=>[tracks['core'+id+'Limit']?.max,tracks['core'+id+'MHz']?.max]).filter(finite))}));
+ const highest=Math.max(0,...maxima.map(v=>v.max)),candidates=maxima.filter(v=>v.max===highest);
+ const prime=Object.keys(topology).length>0&&finite(hardwareMax)&&hardwareMax>0&&highest===hardwareMax&&maxima.every(v=>v.max>0)&&candidates.length===1&&candidates[0].m.length===1?candidates[0].key:undefined;
+ let index=0;
+ return new Map([...groups.keys()].map(key=>[key,key===prime?'#E56680':nonPrime[index++%nonPrime.length]]));
+}
 function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
  const unit=suffix==='Usage'?'%':'MHz';
  const ids=Object.keys(s.telemetry?.series??{}).filter(k=>new RegExp('^core[0-9]+'+suffix+'$').test(k)).map(k=>Number(k.slice(4,-suffix.length))).sort((a,b)=>a-b);
- const all=ids.map((id,i)=>trackSeries(s,'core'+id+suffix,'CPU '+id,unit,colors[(i+1)%colors.length])).filter(nonNull);
+ const policyColors=cpuPolicyColors(s);
+ const all=ids.map(id=>trackSeries(s,'core'+id+suffix,'CPU '+id,unit,policyColors.get(s.telemetry?.clusters?.[String(id)]??'core'+id)??colors[0])).filter(nonNull);
  if(suffix==='MHz'){
   const metadataMax=s.telemetry?.metadata?.cpuMaxMHz;
   let highest=finite(metadataMax)&&metadataMax>0?metadataMax:0;
@@ -61,12 +82,12 @@ function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
  if(!cluster)return all;
  const groups=new Map<string,Series[]>();
  for(const a of all){const id=a.id.slice(4,-suffix.length),policy=s.telemetry?.clusters?.[id]??'core'+id;const list=groups.get(policy)??[];list.push(a);groups.set(policy,list);}
- return [...groups.entries()].map(([key,list],i)=>{
+ return [...groups.entries()].map(([key,list])=>{
   const bins=new Map<number,Point[]>();
   for(const series of list)for(const p of series.points){const b=bins.get(p.start)??[];b.push(p);bins.set(p.start,b);}
   const points=[...bins.entries()].sort((a,b)=>a[0]-b[0]).map(([start,b])=>({start,end:Math.max(...b.map(p=>p.end)),avg:b.reduce((sum,p)=>sum+p.avg,0)/b.length,min:Math.min(...b.map(p=>p.min)),max:Math.max(...b.map(p=>p.max)),count:b.reduce((sum,p)=>sum+p.count,0),sampleStart:Math.min(...b.map(p=>p.sampleStart??p.start)),sampleEnd:Math.max(...b.map(p=>p.sampleEnd??p.end))}));
   const label=list.map(v=>v.label.replace('CPU ','')).join(',');
-  return {id:key+suffix,label:'CPU '+label,unit,color:colors[(i+1)%colors.length],points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs,cpuAxisMax:list[0]?.cpuAxisMax};
+  return {id:key+suffix,label:'CPU '+label,unit,color:policyColors.get(key)??list[0].color,points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs,cpuAxisMax:list[0]?.cpuAxisMax};
  });
 }
 export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
@@ -224,11 +245,9 @@ export function compactSeries(s:ReportSession,kind:ReportKind):Series[]{
  if(kind==='temperature')rows=rows.filter(v=>v.id==='cpuTemperature');
  const fixed:Record<string,string>={fps:'#2196F3',interval:'#06B6D4',cpuUsage:'#22C55E',gpuUsage:'#A855F7',batteryC:'#F97316',batteryPowerW:'#EAB308',batteryPercent:'#2563EB',cpuTemperature:'#F97316'};
  const clusters=['#A855F7','#06B6D4','#14B8A6','#F97316','#2563EB','#EF4444','#EAB308'];
- const policyIds=[...new Set(Object.keys(s.telemetry?.series??{}).filter(k=>/^core\d+(MHz|Usage|Limit)$/.test(k)).map(k=>{const id=k.match(/^core(\d+)/)?.[1]??'';return s.telemetry?.clusters?.[id]??'core'+id;}))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const cpuChart=['cpuUsage','cpuFrequency','coreUsage','coreFrequency','limits'].includes(kind);
  return rows.map((v,i)=>{
-   const core=v.id.match(/^core(\d+)/)?.[1],policy=v.id.match(/^(policy\d+)/)?.[1]??(core?s.telemetry?.clusters?.[core]??'core'+core:undefined),idx=policy?policyIds.indexOf(policy):-1;
-   const individual=kind==='coreUsage'||kind==='coreFrequency';
-   const styled={...v,color:fixed[v.id]??clusters[(individual?i:idx>=0?idx:i)%clusters.length],label:v.id==='batteryC'&&kind==='overview'?'Battery temp':v.id==='cpuUsage'?'Total':v.label};
+   const styled={...v,color:fixed[v.id]??(cpuChart?v.color:clusters[i%clusters.length]),label:v.id==='batteryC'&&kind==='overview'?'Battery temp':v.id==='cpuUsage'?'Total':v.label};
    // Present discharge as positive and charge as negative; keep signed source data intact.
    return v.id==='batteryPowerW'?{...styled,label:'Battery draw',points:v.points.map(p=>({...p,avg:-p.avg,min:-p.max,max:-p.min})),min:finite(v.max)?-v.max:undefined,max:finite(v.min)?-v.min:undefined,avg:finite(v.avg)?-v.avg:undefined}:styled;
  });
@@ -263,11 +282,11 @@ export function toggleSeries(series:Series[],hidden:string[],id:string,exclusive
  return next;
 }
 export function summaryStatusColor(status:SummaryStatus,light:boolean,muted:string):string{
- return status==='green'?(light?'#15803D':'#22C55E'):status==='orange'?(light?'#B45309':'#F59E0B'):status==='red'?(light?'#B91C1C':'#EF4444'):muted;
+ return status==='green'?reportColor('#B2D780',light,muted):status==='orange'?reportColor('#F5D17F',light,muted):status==='red'?reportColor('#E56680',light,muted):muted;
 }
 export function reportColor(color:string,light:boolean,ink:string):string{
  if(!light)return color;
- const darker:Record<string,string>={'#2196F3':'#1565C0','#22C55E':'#15803D','#A855F7':'#7E22CE','#F97316':'#C2410C','#EAB308':'#854D0E','#06B6D4':'#0E7490','#2563EB':'#1D4ED8','#EF4444':'#B91C1C','#14B8A6':'#0F766E','#F59E0B':'#B45309','#737373':'#525252','#D946EF':'#A21CAF','#EEEEEE':ink,'#83CDEC':'#197998','#83B9F5':'#2564A2','#E9A252':'#9A5410','#B28BE0':'#7546AD','#22D3EE':'#087B8C','#18A4A9':'#086E73','#FB923C':'#B5540B','#DF83B8':'#A63C7A','#E79B50':'#A85C13','#419AEF':'#1B65A7','#83D0EF':'#167C9A','#8B9FF7':'#4958AB','#C6A65B':'#80651B'};
+ const darker:Record<string,string>={'#2196F3':'#1565C0','#22C55E':'#15803D','#A855F7':'#7E22CE','#F97316':'#C2410C','#EAB308':'#854D0E','#06B6D4':'#0E7490','#2563EB':'#1D4ED8','#EF4444':'#B91C1C','#14B8A6':'#0F766E','#F59E0B':'#B45309','#737373':'#525252','#D946EF':'#A21CAF','#EEEEEE':ink,'#83CDEC':'#197998','#83B9F5':'#2564A2','#E9A252':'#9A5410','#B28BE0':'#7546AD','#22D3EE':'#087B8C','#18A4A9':'#086E73','#FB923C':'#B5540B','#DF83B8':'#A63C7A','#E79B50':'#A85C13','#419AEF':'#1B65A7','#83D0EF':'#167C9A','#8B9FF7':'#4958AB','#C6A65B':'#80651B','#B2D780':'#487C29','#F5D17F':'#94651C','#E56680':'#AF3855','#82B6F2':'#2564A2','#4265EB':'#1D4ED8'};
  return darker[color.toUpperCase()]??color;
 }
 export function displayDelta(a:unknown,b:unknown,d=1):string{

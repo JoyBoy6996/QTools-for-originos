@@ -12,3 +12,11 @@ assert.ok(renderer.includes('c.scale(scale,scale)')&&renderer.includes('pngDimen
 assert.ok(renderer.includes('add(heading());add(summary());add(metrics())')&&renderer.includes('circles.size==3')&&renderer.includes('pageGroups(layout.blocks.map'));
 assert.ok(!renderer.includes('1920')&&!renderer.includes('16:9'));
 console.log('PASS: shared session presentation, identical chart preferences and portrait PNG/PDF rendering');
+
+// Peaks must start at the true baseline in UI and both native export paths:
+assert.ok(charts.includes("base.toFixed(2)+' V'+y(point.max,s.unit)"));
+assert.ok(renderer.includes('rule(c,xx,base,xx,py(point.getDouble(3)),co,1.5f)'));
+const legacyRenderer=read('native/VisualReport.kt');
+assert.ok(legacyRenderer.includes('line(xx,py(0.0,s.unit),xx,py(p.max,s.unit)'));
+assert.ok(legacyRenderer.includes('"0,1" to 0xff82b6f2.toInt()')&&legacyRenderer.includes('"7" to 0xffe56680.toInt()'));
+console.log('PASS: baseline-anchored peaks and legacy export palette');

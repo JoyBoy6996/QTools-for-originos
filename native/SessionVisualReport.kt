@@ -272,7 +272,8 @@ internal object SessionVisualReport {
                             if(spikes){
                                 val base=py(s.getDouble("base"))
                                 box(c,px(point.getDouble(4)),minOf(base,yy),maxOf(.5f,px(point.getDouble(5))-px(point.getDouble(4))),abs(base-yy),co)
-                                rule(c,xx,yy,xx,py(point.getDouble(3)),co,1.5f)
+                                // Keep the peak visible from the baseline even when the average bar is sub-pixel.
+                                rule(c,xx,base,xx,py(point.getDouble(3)),co,1.5f)
                             }else{
                                 if(j==0){path.moveTo(xx,yy);paint.color=co;paint.style=Paint.Style.FILL;c.drawCircle(xx,yy,1.4f,paint)}else path.lineTo(xx,yy)
                                 if(s.getBoolean("range"))rule(c,xx,py(point.getDouble(2)),xx,py(point.getDouble(3)),co,.7f)
