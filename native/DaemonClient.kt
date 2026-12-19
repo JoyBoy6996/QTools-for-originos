@@ -126,6 +126,9 @@ internal class DaemonClient(private val context:Context) {
             {r->Thread(r,"qtools-daemon-cpu-apps-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
         val tweaksPool=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-tweaks-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
+        // Console output polling must not consume performance/control client slots.
+        val shellPool=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
+            {r->Thread(r,"qtools-daemon-shell-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
         val compilerPool=ThreadPoolExecutor(0,2,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-compiler-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
         val ramReadPool=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
