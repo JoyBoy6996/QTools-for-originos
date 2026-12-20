@@ -22,7 +22,6 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         check(cmd("/system/bin/am","get-current-user")=="0"){"Android owner profile must be active"}
     }
     private fun serviceIdentity():String{
-        check(Build.FINGERPRINT==CoreSyncPolicy.FINGERPRINT){"CoreSync is not validated for this firmware"}
         val descriptor=CoreSyncPolicy.SERVICE+": ["+CoreSyncPolicy.DESCRIPTOR+"]"
         check(cmd("/system/bin/service","list").lineSequence().any{it.trim().substringAfter('\t').trim()==descriptor||
                 it.trim().replaceFirst(Regex("^\\d+\\s+"),"")==descriptor}){"Unsupported performance service"}
@@ -32,8 +31,8 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         check(stat.state!='Z'&&stat.started>0){"Performance service is not live"}
         return "$pid:${stat.started}"
     }
-    private fun bounds(topology:Boolean=false):List<CoreSyncPolicy.Bounds>{
-        return CoreSyncPolicy.resources.map{r->
+    private fun bounds(map:List<CoreSyncPolicy.Resource>,topology:Boolean=false):List<CoreSyncPolicy.Bounds>{
+        return map.map{r->
             if(topology&&r.cpu){
                 val actual=File(r.path,"related_cpus").readText().trim().split(Regex("\\s+")).joinToString(" ")
                 check(actual==r.cores){"Unsupported CPU cluster topology"}
@@ -42,9 +41,100 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
             val max=CoreSyncPolicy.number(File(r.maxFile).readText())
             // Some bus clients do not export a frequency table. The validated
             // vendor interface performs rounding; the cap is never exceeded.
-            val steps=if(topology)runCatching{CoreSyncPolicy.steps(File(r.stepsFile).readText())}.getOrDefault(emptyList()) else emptyList()
+            val steps=if(topology)runCatching{
+                val file=File(r.stepsFile)
+                val actual=if(!r.cpu&&!file.exists())File(File(r.path).parentFile,"available_frequencies")else file
+                CoreSyncPolicy.steps(actual.readText())
+            }.getOrDefault(emptyList()) else emptyList()
+            if(topology&&r.cpu)check(steps.isNotEmpty()){"CPU frequency table unavailable"}
             CoreSyncPolicy.Bounds(min,max,steps)
         }
+    }
+    private fun paths(a:JSONArray)=List(a.length()){a.getString(it)}
+    private fun resourceMap(s:JSONObject):List<CoreSyncPolicy.Resource>{
+        val fingerprint=s.getString("fingerprint")
+        val ids=s.optJSONArray("resourceIds")?.let(::paths)?:CoreSyncPolicy.resources.map{it.path}
+        return CoreSyncPolicy.resolve(fingerprint,ids)
+    }
+    private fun discovered():JSONArray{
+        val rows=JSONArray()
+        val cpu=File("/sys/devices/system/cpu/cpufreq")
+        cpu.listFiles()?.filter{it.name.matches(Regex("policy[0-9]{1,3}"))}?.sortedBy{it.name.removePrefix("policy").toInt()}?.take(16)?.forEach{p->
+            runCatching{
+                val cores=File(p,"related_cpus").readText().trim().split(Regex("\\s+")).map{it.toInt()}
+                require(cores.isNotEmpty()&&cores.size<=64&&cores.all{it in 0..255})
+                val label=if(cores.size==1)"CPU "+cores.first() else if(cores== (cores.first()..cores.last()).toList())"CPU "+cores.first()+"–"+cores.last() else "CPU "+cores.joinToString(",")
+                rows.put(JSONObject().put("id",p.path).put("name",label).put("cpu",true))
+            }
+        }
+        val bus=File("/sys/devices/system/cpu/bus_dcvs")
+        bus.listFiles()?.filter{it.name in setOf("DDR","LLCC","L3")}?.sortedBy{it.name}?.forEach{group->
+            group.listFiles()?.sortedBy{it.name}?.take(24)?.forEach{p->
+                if(File(p,"min_freq").isFile&&File(p,"max_freq").isFile){
+                    val r=CoreSyncPolicy.candidates(Build.FINGERPRINT).firstOrNull{it.path==p.path}
+                    rows.put(JSONObject().put("id",p.path).put("name",r?.name?:group.name+" "+p.name.substringAfterLast(':')).put("cpu",false))
+                }
+            }
+        }
+        return rows
+    }
+    private fun configKey():String{
+        val md=java.security.MessageDigest.getInstance("SHA-256")
+        for(path in listOf("/vendor/etc/perf/commonresourceconfigs.xml","/vendor/etc/perf/targetresourceconfigs.xml","/vendor/etc/perf/targetconfig.xml","/vendor/etc/vperf/platform.xml","/vendor/etc/vperf/vperfmaps.xml")){
+            md.update(path.toByteArray())
+            val f=File(path)
+            if(!f.isFile)continue
+            f.inputStream().use{input->
+                val b=ByteArray(8192);var total=0
+                while(true){val n=input.read(b);if(n<0)break;total+=n;require(total<=2_000_000){"Performance configuration too large"};md.update(b,0,n)}
+            }
+        }
+        return md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
+    }
+    private fun candidates():List<CoreSyncPolicy.Resource> = CoreSyncPolicy.candidates(Build.FINGERPRINT).filter{r->
+        runCatching{bounds(listOf(r),true);true}.getOrDefault(false)
+    }
+    private fun verified(j:JSONObject,identity:String):List<CoreSyncPolicy.Resource>{
+        val cache=j.optJSONObject("compatibility")?:return emptyList()
+        if(cache.optString("fingerprint")!=Build.FINGERPRINT||cache.optString("boot")!=boot()||cache.optString("identity")!=identity||cache.optString("config")!=configKey())return emptyList()
+        val ids=cache.optJSONArray("resourceIds")?.let(::paths)?:return emptyList()
+        if(ids.isEmpty())return emptyList()
+        val map=CoreSyncPolicy.resolve(Build.FINGERPRINT,ids)
+        return map.takeIf{candidates().containsAll(it)}?:emptyList()
+    }
+    private fun test(store:CoreSyncJournal,j:JSONObject){
+        check(current(j)==null&&j.optJSONObject("probe")==null){"Resolve the existing request first"}
+        val status=CoreSyncPolicy.thermal(cmd("/system/bin/dumpsys","-t","2","thermalservice"))
+        check(status==0||status==1){"Let the device cool before checking compatibility"}
+        val identity=serviceIdentity(); val config=configKey()
+        val map=candidates()
+        check(map.isNotEmpty()){"No validated native resource mappings for this firmware"}
+        val observed=bounds(map,true)
+        val choices=map.indices.mapNotNull{i->CoreSyncPolicy.testTarget(map[i],observed[i])?.let{i to it}}
+        check(choices.isNotEmpty()){"No observable conservative frequency raise; retry while the device is idle"}
+        val chosen=choices.map{map[it.first]};val before=choices.map{observed[it.first].min};val values=choices.map{it.second}
+        guard();check(serviceIdentity()==identity&&configKey()==config){"Performance service changed"}
+        // Journal before acquisition; any interrupted/ambiguous probe blocks new locks until reboot.
+        val probe=JSONObject().put("boot",boot()).put("identity",identity).put("startedAt",System.currentTimeMillis())
+        j.put("probe",probe).remove("compatibility");store.save(j)
+        val handle=CoreSyncPolicy.handle(runner.run(CoreSyncPolicy.acquireArgs(chosen,CoreSyncPolicy.TEST_MS,values)))
+        probe.put("handle",handle);store.save(j)
+        val acquired=uptime()
+        Thread.sleep(1_000)
+        val active=bounds(chosen)
+        val responsive=CoreSyncPolicy.responsive(before,values,active)
+        // Never release a potentially expired/recycled handle. Native duration is the cleanup.
+        val expiry=acquired+CoreSyncPolicy.TEST_MS
+        while(uptime()<expiry)Thread.sleep(minOf(500L,expiry-uptime()).coerceAtLeast(1L))
+        Thread.sleep(3_000)
+        val deadline=uptime()+8_000
+        var recovered=CoreSyncPolicy.recovered(before,bounds(chosen))
+        while(!recovered&&uptime()<deadline){Thread.sleep(1_000);recovered=CoreSyncPolicy.recovered(before,bounds(chosen))}
+        check(serviceIdentity()==identity&&configKey()==config&&recovered){"Test expiry uncertain; restart device before testing again"}
+        j.remove("probe")
+        j.put("compatibility",JSONObject().put("fingerprint",Build.FINGERPRINT).put("boot",boot()).put("identity",identity).put("config",config)
+            .put("testedAt",System.currentTimeMillis()).put("resourceIds",JSONArray(responsive.map{chosen[it].path})))
+        store.save(j)
     }
     private fun ints(j:JSONObject,key:String)=j.getJSONArray(key).let{a->List(a.length()){a.getInt(it)}}
     private fun current(j:JSONObject)=j.optJSONObject("session")
@@ -81,7 +171,7 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
             // No native handle-query API is verified; only corroborating floor
             // readback can clear the timed request. Otherwise block until reboot.
             val verified=runCatching{
-                serviceIdentity()==s.getString("identity")&&CoreSyncPolicy.expiryEvidence(ints(s,"before"),ints(s,"targets"),bounds())
+                serviceIdentity()==s.getString("identity")&&CoreSyncPolicy.expiryEvidence(ints(s,"before"),ints(s,"targets"),bounds(resourceMap(s)))
             }.getOrDefault(false)
             if(verified){
                 val wasUnknown=s.getString("state")=="unknown"
@@ -110,8 +200,12 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         check(current(j)==null){"An existing CoreSync session must end first"}
         val duration=CoreSyncPolicy.durationMs(minutes)
         val identity=serviceIdentity()
-        val observed=bounds(true)
-        val values=CoreSyncPolicy.targets(observed,p)
+        check(j.optJSONObject("probe")==null){"Compatibility recovery required"}
+        val map=verified(j,identity)
+        check(map.isNotEmpty()){"Check compatibility first"}
+        val observed=bounds(map,true)
+        val values=CoreSyncPolicy.targets(map,observed,p)
+        check(values.indices.any{values[it]>observed[it].min}){"No observable frequency raise; retry while idle"}
         guard()
         check(serviceIdentity()==identity){"Performance service changed during preparation"}
         val startElapsed=now();val startUptime=uptime()
@@ -120,10 +214,10 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
             .put("state","pending").put("profile",p.name).put("minutes",minutes)
             .put("startedAt",System.currentTimeMillis()).put("startElapsed",startElapsed).put("startUptime",startUptime)
             .put("deadlineUptime",startUptime+duration+CoreSyncPolicy.EXPIRY_GRACE_MS)
-            .put("before",JSONArray(observed.map{it.min})).put("targets",JSONArray(values)).put("handle",JSONObject.NULL)
+            .put("resourceIds",JSONArray(map.map{it.path})).put("before",JSONArray(observed.map{it.min})).put("targets",JSONArray(values)).put("handle",JSONObject.NULL)
         j.put("session",s);store.save(j) // before the only acquisition
         try{
-            val handle=CoreSyncPolicy.handle(runner.run(CoreSyncPolicy.acquireArgs(minutes,values)))
+            val handle=CoreSyncPolicy.handle(runner.run(CoreSyncPolicy.acquireArgs(map,duration,values)))
             s.put("handle",handle).put("deadlineUptime",uptime()+duration+CoreSyncPolicy.EXPIRY_GRACE_MS)
             // Never retry a timed-out or ambiguous acquisition.
             mark(store,j,s,"active","")
@@ -155,6 +249,9 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         if(released){finish(j,s,if(thermal)"Thermal Stop" else "Stopped",if(thermal)"Severe thermal status" else "Native release confirmed");store.save(j)}
         else mark(store,j,s,"unknown","Release could not be confirmed; no blind retry")
     }
+    private fun resourceRows(map:List<CoreSyncPolicy.Resource>)=JSONArray(map.map{r->
+        JSONObject().put("id",r.path).put("name",r.name).put("cpu",r.cpu)
+    })
     private fun response(j:JSONObject,profile:CoreSyncPolicy.Profile,probe:Boolean):JSONObject{
         val s=current(j)
         val history=JSONArray()
@@ -167,19 +264,37 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         val past=j.getJSONArray("history")
         for(i in 0 until past.length())history.put(past.getJSONObject(i))
         val result=JSONObject().put("uid",2000).put("provider",provider).put("state",s?.getString("state")?:"idle")
-            .put("history",history)
+            .put("history",history).put("discovered",discovered())
+            .put("device",JSONObject().put("model",Build.MODEL).put("platform",runCatching{cmd("/system/bin/getprop","ro.board.platform")}.getOrDefault(Build.HARDWARE)).put("sdk",Build.VERSION.SDK_INT))
         if(s!=null){
             val elapsed=(now()-s.getLong("startElapsed")).coerceAtLeast(0)
             return result.put("supported",true).put("sessionId",s.getString("id")).put("profile",s.getString("profile")).put("minutes",s.getInt("minutes"))
                 .put("startedAt",s.getLong("startedAt")).put("remainingMs",(CoreSyncPolicy.durationMs(s.getInt("minutes"))-elapsed).coerceAtLeast(0))
-                .put("targets",s.getJSONArray("targets")).put("handle",if(s.isNull("handle"))JSONObject.NULL else s.getInt("handle"))
+                .put("resources",resourceRows(resourceMap(s))).put("targets",s.getJSONArray("targets")).put("handle",if(s.isNull("handle"))JSONObject.NULL else s.getInt("handle"))
                 .put("ownerProvider",s.getString("provider")).put("message",s.optString("message"))
         }
         if(!probe)return result.put("supported",false)
-        val check=runCatching{serviceIdentity();bounds(true)}
-        val b=check.getOrNull()
-        return if(b==null)result.put("supported",false).put("message",check.exceptionOrNull()?.message?:"Unsupported device")
-        else result.put("supported",true).put("profile",profile.name).put("targets",JSONArray(CoreSyncPolicy.targets(b,profile)))
+        if(j.optJSONObject("probe")!=null)return result.put("supported",false).put("compatibility","recovery").put("message","Compatibility test outcome uncertain; restart the device")
+        val check=runCatching{
+            val identity=serviceIdentity()
+            val eligible=candidates()
+            val map=verified(j,identity)
+            Triple(eligible,map,if(map.isEmpty())emptyList<Int>()else CoreSyncPolicy.targets(map,bounds(map,true),profile))
+        }
+        val v=check.getOrNull()?:return result.put("supported",false).put("compatibility","unsupported").put("message",check.exceptionOrNull()?.message?:"Unsupported device")
+        val (eligible,map,values)=v
+        if(eligible.isEmpty())return result.put("supported",false).put("compatibility","unsupported").put("message","No validated resource mappings for this firmware")
+        if(map.isEmpty()){
+            val c=j.optJSONObject("compatibility")
+            val inconclusive=c!=null&&c.optString("fingerprint")==Build.FINGERPRINT&&c.optString("boot")==boot()&&c.optJSONArray("resourceIds")?.length()==0
+            return result.put("supported",false).put("compatibility",if(inconclusive)"inconclusive" else "unchecked").put("canTest",true)
+                .put("message",if(inconclusive)"No resource demonstrated a verified frequency raise" else "Run the 10-second compatibility check")
+        }
+        val discoveredCpu=result.getJSONArray("discovered").let{a->(0 until a.length()).count{a.getJSONObject(it).getBoolean("cpu")}}
+        val full=map.size==eligible.size&&eligible.size==CoreSyncPolicy.candidates(Build.FINGERPRINT).size&&map.count{it.cpu}==discoveredCpu
+        return result.put("supported",true).put("compatibility",if(full)"supported" else "partial").put("canTest",true)
+            .put("profile",profile.name).put("resources",resourceRows(map)).put("targets",JSONArray(values))
+            .put("message",if(full)"Compatibility verified" else "Only verified resources will be applied")
     }
     fun exchange(raw:String):String {
         require(raw.length<=1024);guard()
@@ -188,9 +303,14 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         val profile=if(req.has("profile"))CoreSyncPolicy.Profile.valueOf(req.getString("profile")) else CoreSyncPolicy.Profile.Medium
         return CoreSyncJournal(owner).use{store->
             val j=store.load();reconcile(store,j)
+            if(j.optJSONObject("probe")?.optString("boot")?.let{it!=boot()}==true){j.remove("probe");store.save(j)}
             var failure:String?=null
             when(action){
                 "status"->require(req.length()==2&&req.has("profile"))
+                "test"->{
+                    require(req.length()==2&&req.has("profile"))
+                    try{test(store,j)}catch(e:Exception){failure=(e.message?:"Compatibility test failed").take(300)}
+                }
                 "start"->{
                     require(req.length()==3&&req.has("profile")&&req.get("minutes") is Int)
                     val minutes=req.getInt("minutes")
@@ -220,7 +340,7 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
                 "clearHistory"->{require(req.length()==1);j.put("history",JSONArray());store.save(j)}
                 else->error("Unknown CoreSync operation")
             }
-            response(j,profile,action!="clearHistory").apply{failure?.let{put("message",it)}}.toString()
+            response(j,profile,true).apply{failure?.let{put("message",it)}}.toString()
         }
     }
     /** Provider watchdog: no renewal, no repeated acquisition and no UI polling dependency. */

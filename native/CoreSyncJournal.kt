@@ -55,12 +55,25 @@ internal class CoreSyncJournal(private val owner:Int):AutoCloseable {
             out.toByteArray()
         }}catch(_:FileNotFoundException){
             check(listOf(path,File(path.path+".bak"),File(path.path+".new")).none{Files.exists(it.toPath(),LinkOption.NOFOLLOW_LINKS)}){"CoreSync journal unreadable"}
-            return JSONObject().put("version",1).put("owner",owner).put("history",JSONArray()).put("session",JSONObject.NULL)
+            return JSONObject().put("version",2).put("owner",owner).put("history",JSONArray()).put("session",JSONObject.NULL)
         }
         val j=JSONObject(bytes.toString(Charsets.UTF_8))
-        check(j.getInt("version")==1&&j.getInt("owner")==owner){"CoreSync journal owner mismatch"}
+        check(j.getInt("version") in 1..2&&j.getInt("owner")==owner){"CoreSync journal owner mismatch"}
         require(j.has("session"));require(j.getJSONArray("history").length()<=CoreSyncPolicy.MAX_HISTORY)
         j.optJSONObject("session")?.let(::validateSession)
+        j.optJSONObject("probe")?.let{probe->
+            require(j.isNull("session")&&probe.getString("boot").matches(Regex("[0-9a-f-]{36}")))
+            require(probe.getString("identity").matches(Regex("[0-9]+:[0-9]+"))&&probe.getLong("startedAt")>0)
+            if(probe.has("handle"))require(probe.getInt("handle")>0)
+        }
+        j.optJSONObject("compatibility")?.let{c->
+            require(c.getString("fingerprint").length in 1..200&&c.getString("identity").matches(Regex("[0-9]+:[0-9]+")))
+            require(c.getString("boot").matches(Regex("[0-9a-f-]{36}")))
+            require(c.getString("config").matches(Regex("[0-9a-f]{64}"))&&c.getLong("testedAt")>0)
+            val ids=c.getJSONArray("resourceIds").let{a->List(a.length()){a.getString(it)}}
+            require(ids.size<=9)
+            if(ids.isNotEmpty())CoreSyncPolicy.resolve(c.getString("fingerprint"),ids)
+        }
         return j
     }
     private fun validateSession(s:JSONObject){
@@ -75,8 +88,10 @@ internal class CoreSyncJournal(private val owner:Int):AutoCloseable {
         val elapsed=s.getLong("startElapsed");val uptime=s.getLong("startUptime");val deadline=s.getLong("deadlineUptime")
         require(elapsed>=0&&uptime>=0&&deadline>=uptime+duration&&deadline<=uptime+duration+120_000)
         require(s.getLong("startedAt")>0)
+        val ids=s.optJSONArray("resourceIds")?.let{a->List(a.length()){a.getString(it)}}?:CoreSyncPolicy.resources.map{it.path}
+        val map=CoreSyncPolicy.resolve(s.getString("fingerprint"),ids)
         for(key in listOf("before","targets")){
-            val arr=s.getJSONArray(key);require(arr.length()==CoreSyncPolicy.resources.size)
+            val arr=s.getJSONArray(key);require(arr.length()==map.size)
             for(i in 0 until arr.length())require(arr.getInt(i) in 1..10_000_000)
         }
         require(s.has("handle"))
@@ -86,6 +101,8 @@ internal class CoreSyncJournal(private val owner:Int):AutoCloseable {
     fun save(j:JSONObject){
         validateFiles()
         j.optJSONObject("session")?.let(::validateSession)
+        // A downgraded provider must fail closed rather than ignore a v2 probe.
+        j.put("version",2)
         val bytes=j.toString().toByteArray(Charsets.UTF_8)
         require(bytes.size<=262144)
         val out=file.startWrite()

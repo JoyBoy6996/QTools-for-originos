@@ -58,17 +58,17 @@ class CoreSyncModule(private val react:ReactApplicationContext):ReactContextBase
                 val action=request.getString("action")
                 val send:(String)->String=if(daemon){
                     val client=DaemonClient(react)
-                    val invoke:(String)->String={raw->client.call("coresync.exchange",JSONObject().put("raw",raw),timeoutOverrideMs=30000L)}
+                    val invoke:(String)->String={raw->client.call("coresync.exchange",JSONObject().put("raw",raw),timeoutOverrideMs=if(action=="test")60000L else 30000L)}
                     invoke
                 }else{
                     val service=access.get()
                     val invoke:(String)->String={raw->service.exchange(raw)}
                     invoke
                 }
-                if(action=="start"){foreground();CoreSyncProviderGuard.mark(react)}
+                if(action=="start"||action=="test"){foreground();CoreSyncProviderGuard.mark(react)}
                 val result=JSONObject(send(request.toString()))
                 check(result.getInt("uid")==2000&&result.getString("provider")== (if(daemon)"Domain" else "Shizuku")){"CoreSync response identity mismatch"}
-                if(result.getString("state")=="idle")CoreSyncProviderGuard.clear(react)
+                if(result.getString("state")=="idle"&&result.optString("compatibility")!="recovery")CoreSyncProviderGuard.clear(react)
                 else{CoreSyncProviderGuard.mark(react);keep=!daemon}
                 // History caching is only for offline display, never recovery.
                 runCatching{saveCache(result)}
@@ -80,6 +80,7 @@ class CoreSyncModule(private val react:ReactApplicationContext):ReactContextBase
         }}catch(e:Exception){p.reject("CORE_SYNC",e)}
     }
     @ReactMethod fun status(profile:String,p:Promise)=submit(p,JSONObject().put("action","status").put("profile",profile))
+    @ReactMethod fun checkCompatibility(profile:String,p:Promise)=submit(p,JSONObject().put("action","test").put("profile",profile))
     @ReactMethod fun start(profile:String,minutes:Int,p:Promise)=submit(p,JSONObject().put("action","start").put("profile",profile).put("minutes",minutes))
     @ReactMethod fun stop(sessionId:String,p:Promise)=submit(p,JSONObject().put("action","stop").put("sessionId",sessionId))
     @ReactMethod fun clearHistory(p:Promise)=submit(p,JSONObject().put("action","clearHistory"))

@@ -1,11 +1,11 @@
 export const coreProfiles=['Low','Medium','High'] as const;
 export type CoreProfile=typeof coreProfiles[number];
-export const coreResources=[
- {name:'CPU 0–1',color:'#82B6F2',light:'#245B9C'},
- {name:'CPU 2–4',color:'#F5D17F',light:'#805A07'},
- {name:'CPU 5–6',color:'#B2D780',light:'#46721A'},
- {name:'CPU 7',color:'#E56680',light:'#B52B48'},
- {name:'DDR'},{name:'LLCC'},{name:'DDR Gold'},{name:'DDR Prime'},{name:'LLCC Gold'}
+export type CoreResource={id:string;name:string;cpu:boolean};
+export const coreColors=[
+ {color:'#82B6F2',light:'#245B9C'},
+ {color:'#F5D17F',light:'#805A07'},
+ {color:'#B2D780',light:'#46721A'},
+ {color:'#E56680',light:'#B52B48'}
 ] as const;
 export const defaultCoreDuration=30;
 export function durationFromPercent(percent:number):number{return 10+5*Math.round(Math.max(0,Math.min(100,Number.isFinite(percent)?percent:0))*16/100);}
@@ -18,18 +18,20 @@ export function coreTime(ms:number):string{
 export function coreMHz(khz:number|undefined):string{return typeof khz==='number'&&Number.isFinite(khz)&&khz>0?Math.round(khz/1000)+' MHz':'—';}
 export type CoreStateName='idle'|'pending'|'active'|'stopping'|'unknown'|'verifying';
 export type CoreHistory={id:string;profile:CoreProfile;minutes:number;startedAt:number;endedAt?:number;elapsedMs:number|null;handle:number|null;status:string;message?:string};
-export type CoreState={uid:2000;provider:'Domain'|'Shizuku';supported:boolean;state:CoreStateName;sessionId?:string;profile?:CoreProfile;ownerProvider?:'Domain'|'Shizuku';minutes?:number;remainingMs?:number;targets?:number[];handle?:number|null;message?:string;history:CoreHistory[]};
+export type CoreState={uid:2000;provider:'Domain'|'Shizuku';supported:boolean;compatibility?:'unchecked'|'supported'|'partial'|'unsupported'|'inconclusive'|'recovery';canTest?:boolean;resources?:CoreResource[];discovered?:CoreResource[];state:CoreStateName;sessionId?:string;profile?:CoreProfile;ownerProvider?:'Domain'|'Shizuku';minutes?:number;remainingMs?:number;targets?:number[];handle?:number|null;message?:string;history:CoreHistory[]};
 export function decodeCore(raw:string):CoreState{
  const s=JSON.parse(raw) as CoreState;
  if(!s||s.uid!==2000||!['Domain','Shizuku'].includes(s.provider)||typeof s.supported!=='boolean'||
  !['idle','pending','active','stopping','unknown','verifying'].includes(s.state)||!Array.isArray(s.history))throw Error('Invalid CoreSync response');
- if(s.targets&&(!Array.isArray(s.targets)||s.targets.length!==9||s.targets.some(n=>!Number.isInteger(n)||n<=0||n>10000000)))throw Error('Invalid CoreSync frequency targets');
+ for(const rows of [s.resources,s.discovered])if(rows!==undefined&&(!Array.isArray(rows)||rows.length>96||rows.some(r=>!r||typeof r.id!=='string'||r.id.length>256||typeof r.name!=='string'||r.name.length>256||typeof r.cpu!=='boolean')||new Set(rows.map(r=>r.id)).size!==rows.length))throw Error('Invalid CoreSync resources');
+ if(s.targets&&(!Array.isArray(s.targets)||!s.resources?.length||s.targets.length!==s.resources.length||s.targets.some(n=>!Number.isInteger(n)||n<=0||n>10000000)))throw Error('Invalid CoreSync frequency targets');
+ if(s.supported&&(!s.targets||!s.resources?.length))throw Error('Missing verified resources');
  if(s.state!=='idle'&&(!coreProfiles.includes(s.profile as CoreProfile)||!validCoreDuration(s.minutes??0)||!Number.isFinite(s.remainingMs)||!s.targets||
  !['Domain','Shizuku'].includes(s.ownerProvider??'')||typeof s.sessionId!=='string'||!/^[0-9a-f-]{36}$/.test(s.sessionId)))throw Error('Invalid CoreSync session');
  return s;
 }
 export function canStartCore(s:CoreState|null,profile:CoreProfile,minutes:number):boolean{
- return !!s&&s.state==='idle'&&s.supported&&s.profile===profile&&s.targets?.length===9&&validCoreDuration(minutes);
+ return !!s&&s.state==='idle'&&s.supported&&s.profile===profile&&!!s.targets?.length&&s.targets.length===s.resources?.length&&validCoreDuration(minutes);
 }
 export function canStopCore(s:CoreState|null):boolean{
  return !!s&&s.state==='active'&&s.ownerProvider===s.provider&&!!s.sessionId&&Number.isInteger(s.handle)&&Number(s.handle)>0&&(s.remainingMs??0)>10000;

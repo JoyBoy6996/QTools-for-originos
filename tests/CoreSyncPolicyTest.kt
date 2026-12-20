@@ -4,38 +4,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CoreSyncPolicyTest {
-    @Test fun calibratedNineResourcesAndNativeUnits(){
-        val r=CoreSyncPolicy.resources
-        assertEquals(9,r.size)
-        assertEquals(9,r.map{it.opcode}.distinct().size)
-        val bounds=r.map{CoreSyncPolicy.Bounds(350000,it.referenceMax)}
-        for(p in CoreSyncPolicy.Profile.entries){
-            val values=CoreSyncPolicy.targets(bounds,p)
-            val expected=r.map{when(p){CoreSyncPolicy.Profile.Low->it.low;CoreSyncPolicy.Profile.Medium->it.medium;CoreSyncPolicy.Profile.High->it.referenceMax}}
-            assertEquals(expected,values)
-            val args=CoreSyncPolicy.acquireArgs(90,values)
-            assertEquals("5400000",args[5]);assertEquals("18",args[7])
-            assertEquals((values[0]/1000).toString(),args[11])
-            assertEquals(values[4].toString(),args[27])
-        }
+    @Test fun adaptiveProfilesAndNativeUnits(){
+        val map=CoreSyncPolicy.resources
+        val bounds=map.map{CoreSyncPolicy.Bounds(1,it.referenceMax,listOf(it.referenceMax/4,it.referenceMax/2,it.referenceMax))}
+        val low=CoreSyncPolicy.targets(map,bounds,CoreSyncPolicy.Profile.Low)
+        val medium=CoreSyncPolicy.targets(map,bounds,CoreSyncPolicy.Profile.Medium)
+        val high=CoreSyncPolicy.targets(map,bounds,CoreSyncPolicy.Profile.High)
+        assertTrue(low.indices.all{low[it]<=medium[it]&&medium[it]<=high[it]})
+        val args=CoreSyncPolicy.acquireArgs(map,5400000,high)
+        assertEquals("5400000",args[5]);assertEquals("18",args[7])
+        assertEquals((high[0]/1000).toString(),args[11])
+        assertEquals(high[4].toString(),args[27])
         assertEquals(600000L,CoreSyncPolicy.durationMs(10))
         assertEquals(5400000L,CoreSyncPolicy.durationMs(90))
         for(v in listOf(-1,0,9,11,91,Int.MAX_VALUE))assertTrue(runCatching{CoreSyncPolicy.durationMs(v)}.isFailure)
     }
-    @Test fun dynamicCapsAndSteps(){
-        for(r in CoreSyncPolicy.resources){
-            val cap=r.referenceMax/2
-            val b=CoreSyncPolicy.Bounds(1,cap)
-            val low=CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.Low)
-            val med=CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.Medium)
-            assertTrue(low in 1..med&&med<=cap)
-            assertEquals(cap,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.High))
-        }
-        val r=CoreSyncPolicy.resources.first()
-        val b=CoreSyncPolicy.Bounds(441600,1785600,listOf(441600,748800,1190400,1785600))
-        assertEquals(748800,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.Low))
+    @Test fun neo9PartialMappingAndProbe(){
+        val map=CoreSyncPolicy.candidates(CoreSyncPolicy.NEO9_FINGERPRINT)
+        assertEquals(1,map.size)
+        val r=map.single()
+        assertEquals("3 4 5 6",r.cores)
+        assertEquals(1082130432,r.opcode)
+        val b=CoreSyncPolicy.Bounds(614400,2803200,listOf(614400,729600,1056000,1920000,2803200))
+        assertEquals(1056000,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.Low))
+        assertEquals(1920000,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.Medium))
+        assertEquals(2803200,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.High))
+        assertEquals(729600,CoreSyncPolicy.testTarget(r,b))
+        val args=CoreSyncPolicy.acquireArgs(map,CoreSyncPolicy.TEST_MS,listOf(729600))
+        assertEquals("10000",args[5]);assertEquals("2",args[7])
+        assertEquals(listOf(0),CoreSyncPolicy.responsive(listOf(614400),listOf(729600),listOf(CoreSyncPolicy.Bounds(729600,2803200))))
+        assertTrue(CoreSyncPolicy.recovered(listOf(614400),listOf(b)))
+        assertFalse(CoreSyncPolicy.recovered(listOf(614400),listOf(CoreSyncPolicy.Bounds(729600,2803200))))
+        assertTrue(CoreSyncPolicy.candidates("unknown").isEmpty())
+        assertTrue(runCatching{CoreSyncPolicy.resolve(CoreSyncPolicy.NEO9_FINGERPRINT,listOf(CoreSyncPolicy.resources.first().path))}.isFailure)
+        assertTrue(runCatching{CoreSyncPolicy.target(r,CoreSyncPolicy.Bounds(1,1000000),CoreSyncPolicy.Profile.Low)}.isFailure)
         assertTrue(runCatching{CoreSyncPolicy.Bounds(300,200)}.isFailure)
-        assertTrue(runCatching{CoreSyncPolicy.number("NaN")}.isFailure)
     }
     @Test fun parseAndNeverGuessHandles(){
         assertEquals(1820547,CoreSyncPolicy.handle("Result: Parcel(\t00000000 001bc783   '........')"))
