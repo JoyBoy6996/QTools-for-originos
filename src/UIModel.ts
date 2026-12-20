@@ -21,7 +21,7 @@ export function preferences(raw:unknown):Preferences {
 export function palette(p:Preferences,systemLight:boolean){
   const light=p.mode==='Light'||(p.mode==='System'&&systemLight);
   const black=p.mode==='AMOLED';
-  const colors={Monochrome:light?'#171717':'#F5F5F5',Ice:light?'#005D9F':'#83C7FF',Mint:light?'#00694F':'#91E5C3',Violet:light?'#6743A7':'#C6AEFF',Amber:light?'#885000':'#FFD28A',Rose:light?'#A32B54':'#FF9CB7'};
+  const colors={Monochrome:light?'#171717':'#F5F5F5',Ice:light?'#425970':'#DFEBF6',Mint:light?'#00694F':'#91E5C3',Violet:light?'#6743A7':'#C6AEFF',Amber:light?'#885000':'#FFD28A',Rose:light?'#A32B54':'#FF9CB7'};
   return {light,bg:light?'#F6F6F7':black?'#000000':'#141414',surface:light?'#FFFFFF':black?'#141414':'#222222',raised:light?'#E9E9EC':black?'#242424':'#303030',ink:light?'#171717':'#F5F5F5',muted:light?'#59595F':'#A8A8AD',line:light?'#D7D7DA':'#373737',accent:colors[p.accent],onAccent:light?'#FFFFFF':'#101010',danger:light?'#AE2340':'#FF9BAF',good:light?'#00694F':'#91E5C3',warning:light?'#805100':'#FFD28A'};
 }
 export type LivePoint={at:number;fps:number|null};
@@ -34,6 +34,33 @@ export function appendLive(points:LivePoint[],at:number,fps:unknown,reset=false)
 }
 export const percent=(used:unknown,total:unknown)=>typeof used==='number'&&typeof total==='number'&&Number.isFinite(used)&&Number.isFinite(total)&&total>0?Math.max(0,Math.min(100,100*used/total)):null;
 export const numberText=(v:unknown,digits=1)=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(digits):'-';
+// The native dashboard reports capacities in GiB and CPU clock in MHz.
+const finiteIn=(v:unknown,min:number,max:number):number|null=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max?v:null;
+function capacityReading(used:unknown,total:unknown){
+  const t=finiteIn(total,Number.MIN_VALUE,Number.MAX_SAFE_INTEGER);
+  const u=t==null?null:finiteIn(used,0,t);
+  return {total:t,used:u,available:t!=null&&u!=null?t-u:null,percent:t!=null&&u!=null?100*(u/t):null};
+}
+export function homeHardware(raw:Record<string,unknown>|null|undefined){
+  const v=raw??{};
+  const clock=finiteIn(v.cpuFrequency,Number.MIN_VALUE,20000);
+  const cycles=finiteIn(v.batteryCycles,0,Number.MAX_SAFE_INTEGER);
+  return {
+    cpu:finiteIn(v.cpuUsage,0,100),clockGHz:clock==null?null:clock/1000,
+    memory:capacityReading(v.ramUsed,v.ramTotal),storage:capacityReading(v.storageUsed,v.storageTotal),
+    battery:finiteIn(v.batteryPercent,0,100),cycles:cycles!=null&&Number.isInteger(cycles)?cycles:null,
+    temperature:finiteIn(v.batteryC,-100,200)
+  };
+}
+export function homeTemperatureColor(value:number|null,light:boolean,neutral:string,muted:string){
+  if(value==null||!Number.isFinite(value))return muted;
+  if(value>42)return light?'#A92B36':'#F56969';
+  if(value<32)return light?'#005D9F':'#83C7FF';
+  return neutral;
+}
+export function homeHardwareColumns(width:number,fontScale:number){
+  return Number.isFinite(width)&&width/Math.max(1,Number.isFinite(fontScale)?fontScale:1)>=340?2:1;
+}
 export function duration(ms:unknown){
   if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return '-';
   const n=Math.floor(ms/1000),d=Math.floor(n/86400),h=Math.floor(n/3600)%24,m=Math.floor(n/60)%60,s=n%60;

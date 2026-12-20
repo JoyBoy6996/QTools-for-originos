@@ -40,13 +40,13 @@ assert.equal(new Set(grouped).size,grouped.length,'Duplicate tool category entry
 assert.deepEqual([...grouped].sort(),[...names].sort(),'Tool cards must all appear exactly once in visible categories');
 console.log('PASS: every Tools card is visible in exactly one category, including Frame Engine');
 
-assert.ok(cardsLine.includes("name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements'"));
+assert.ok(cardsLine.includes("name:'Frame Interpolation & Super Resolution',icon:'frameGraph',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements'"));
 assert.ok(read('src/Design.tsx').includes("layers:'M12 3"));
 assert.ok(app.includes('title:"Frame Interpolation & Super Resolution"'));
 assert.ok(service.includes('QTools · Frame Interpolation & Super Resolution'));
 assert.ok(!screen.includes('SolCube documented preset'));
 assert.ok(toolsScreen.includes("id==='FrameEngine'?'FI & SR'"));
-console.log('PASS: renamed graphics tool, layers icon, wrapping card title and compact shortcut');
+console.log('PASS: renamed graphics tool, graph icon, wrapping card title and compact shortcut');
 
 for(const route of ['FrameProfile','FrameThermal','FrameDiagnostics'])assert.ok(app.includes('<Stack.Screen name="'+route+'"'));
 assert.ok(screen.includes('native.edit(JSON.stringify(action))')&&screen.includes('Changes saved automatically'));

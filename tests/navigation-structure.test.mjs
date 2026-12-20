@@ -41,8 +41,8 @@ assert.ok(read('native/ReportExport.kt').includes('VisualReport.png(context,file
 console.log('PASS: compact session layout, separate diagnostics route and visual export integration (static checks)');
 
 const module=read('native/QToolsModule.kt'),local=read('native/LocalReports.kt');
-assert.ok(screens.includes('label="CPU usage"'));
-assert.ok(!screens.includes('<Meter label="Battery"'));
+assert.ok(screens.includes('label="PROCESSOR"')&&screens.includes('subtitle="Total utilisation"'));
+assert.ok(screens.includes('label="BATTERY"')&&screens.includes('color={p.good}')&&!screens.includes('<Meter '));
 assert.ok(screens.includes('<RefreshControl'));
 assert.ok(screens.includes('enabled&&running&&quality.keepAwake'));
 assert.ok(module.includes('FLAG_KEEP_SCREEN_ON'));
@@ -240,7 +240,7 @@ assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)'
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
 assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.indexOf('title="Access Domain"')<homeDashboard.indexOf('title="Hardware"'));
-assert.ok(!homeDashboard.includes('Battery temp')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes("accessibilityLabel={'Access Domain, '+privilege.status}"));
+assert.ok(homeDashboard.includes('<LiveHardware device={device}')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes("accessibilityLabel={'Access Domain, '+privilege.status}"));
 assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
 assert.ok(rootDashboard.includes("providerReady?'Active':providerStatus==='Checking'?'Checking':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
 assert.ok(screens.includes('function useHomePrivilege()')&&screens.includes('providerStatus?.connected===true&&providerStatus?.authorized===true'));
@@ -413,7 +413,7 @@ for(const call of port.matchAll(/\.padding\(([^()]*?)\)/g)){
 }
 assert.ok(port.includes('val listBottomPadding=bottomPadding+dockClearance')&&port.includes('bottom = listBottomPadding')&&port.includes('bottomPadding = listBottomPadding'));
 assert.ok(port.includes('Color.White.copy(alpha=.92f)')&&port.includes('Color(0xFF141414).copy(alpha=.86f)')&&port.includes('Color(0xFF222222).copy(alpha=.90f)')&&port.includes('color=dockColor'));
-assert.ok(floating.includes('rgba(255,255,255,0.92)')&&floating.includes('rgba(20,20,20,0.86)')&&floating.includes('rgba(34,34,34,0.90)'));
+assert.ok(floating.includes('backgroundColor:p.surface')&&floating.includes('backgroundColor:p.raised')&&!floating.includes('rgba('));
 const fileSelectionPolicy=read('native/FileSelectionUiPolicy.kt');
 assert.ok(port.includes('controls.chunked(5)')&&port.includes('enabled=control.action in allowed')&&port.includes('clickable(enabled=enabled,role=Role.Button')&&!port.includes('actionsMenu')&&!port.includes('FileActionMenu('));
 assert.ok(port.includes('parentPath(path)?.let { parent ->')&&port.indexOf('Text("Back directory"')<port.indexOf('val current = entries')&&port.includes('Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)'));

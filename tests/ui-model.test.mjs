@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from '../src/ToolsLayout.ts';
-import {modes,accents,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts} from '../src/UIModel.ts';
+import {modes,accents,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts,homeHardware,homeTemperatureColor,homeHardwareColumns} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
@@ -9,7 +9,7 @@ function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)
 assert.deepEqual(preferences(null),defaults);
 assert.equal(defaults.mode,'AMOLED');
 assert.equal(defaults.accent,'Ice');
-assert.equal(palette(defaults,false).accent,'#83C7FF');
+assert.equal(palette(defaults,false).accent,'#DFEBF6');
 assert.deepEqual(preferences({mode:'Light',accent:'Monochrome',haptics:false}),{...defaults,mode:'Light',accent:'Monochrome',haptics:false});
 assert.deepEqual(preferences({mode:'invalid',accent:'pink',haptics:false}),{...defaults,haptics:false});
 let combos=0;
@@ -188,3 +188,21 @@ const coldProviderForeground=providerForegroundHandler(false,()=>coldProviderEve
 coldProviderForeground('background');coldProviderForeground('active');
 assert.deepEqual(coldProviderEvents,['probe']);
 console.log('PASS: shared provider status on all main tabs, native activity return and foreground transition deduplication');
+
+// Hardware dashboard uses actual GiB, MHz and battery fields; never invents missing values.
+const h=homeHardware({cpuUsage:28,cpuFrequency:2840,ramUsed:4.2,ramTotal:8,storageUsed:112,storageTotal:256,batteryPercent:78,batteryCycles:69,batteryC:36.5});
+assert.equal(h.cpu,28);assert.equal(h.clockGHz,2.84);assert.equal(h.memory.available,3.8);assert.equal(h.memory.percent,52.5);assert.equal(h.storage.available,144);assert.equal(h.battery,78);assert.equal(h.cycles,69);
+const missing=homeHardware(null);assert.equal(missing.cpu,null);assert.equal(missing.memory.percent,null);assert.equal(missing.battery,null);assert.equal(missing.temperature,null);
+const invalid=homeHardware({cpuUsage:101,cpuFrequency:-1,ramUsed:9,ramTotal:8,storageUsed:-1,storageTotal:0,batteryPercent:-1,batteryCycles:1.5,batteryC:NaN});
+assert.equal(invalid.cpu,null);assert.equal(invalid.clockGHz,null);assert.equal(invalid.memory.used,null);assert.equal(invalid.storage.percent,null);assert.equal(invalid.battery,null);assert.equal(invalid.cycles,null);assert.equal(invalid.temperature,null);
+const zero=homeHardware({cpuUsage:0,batteryPercent:0,batteryCycles:0,ramUsed:0,ramTotal:8});assert.equal(zero.cpu,0);assert.equal(zero.battery,0);assert.equal(zero.cycles,0);assert.equal(zero.memory.percent,0);
+for(const light of [false,true]){
+  const p=palette({...defaults,mode:light?'Light':'AMOLED'},light);
+  for(const temp of [32,36.5,42])assert.equal(homeTemperatureColor(temp,light,p.ink,p.muted),p.ink);
+  assert.equal(homeTemperatureColor(null,light,p.ink,p.muted),p.muted);
+  assert.equal(homeTemperatureColor(31.9,light,p.ink,p.muted),light?'#005D9F':'#83C7FF');
+  assert.equal(homeTemperatureColor(42.1,light,p.ink,p.muted),light?'#A92B36':'#F56969');
+  for(const temp of [31.9,32,42,42.1])assert.ok(contrast(homeTemperatureColor(temp,light,p.ink,p.muted),p.bg)>=4.5);
+}
+assert.equal(homeHardwareColumns(360,1),2);assert.equal(homeHardwareColumns(320,1),1);assert.equal(homeHardwareColumns(420,1.5),1);
+console.log('PASS: actual hardware units, missing and zero readings, validated capacity, inclusive temperature boundaries and responsive grid');

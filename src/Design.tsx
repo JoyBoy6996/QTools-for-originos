@@ -72,6 +72,8 @@ const paths:Record<string,string>={
  thermal:'M10 4 A2 2 0 0 1 14 4 V14 A5 5 0 1 1 10 14 Z M12 9 V17',
  cpu:'M5 5 H19 V19 H5 Z M9 9 H15 V15 H9 Z M8 2 V5 M16 2 V5 M8 19 V22 M16 19 V22 M2 8 H5 M2 16 H5 M19 8 H22 M19 16 H22',
  display:'M3 3 H21 V17 H3 Z M12 17 V21 M7 21 H17',
+ hz:'M3 5 V19 M10 5 V19 M3 12 H10 M13 10 H21 L13 19 H21',
+ frameGraph:'M3 4 V20 H22 M6 15 L10 10 L14 13 L20 5 M16 5 H20 V9',
  layers:'M12 3 L22 8 L12 13 L2 8 Z M2 12 L12 17 L22 12 M2 16 L12 21 L22 16',
  wifi:'M2 8 Q12 0 22 8 M5 12 Q12 6 19 12 M8 16 Q12 13 16 16 M12 20 H12.1',
  network:'M2 8 Q12 0 22 8 M5 12 Q12 6 19 12 M9 16 Q12 13 15 16 M12 20 H12.1',
@@ -110,7 +112,7 @@ export function ModalFrame({children,sheet=false,onDismiss}:{children:React.Reac
  const inset=useSafeAreaInsets(),screen=useWindowDimensions();
  return <View style={{flex:1,justifyContent:sheet?'flex-end':'center',alignItems:'center',paddingHorizontal:16,paddingTop:inset.top+12,paddingBottom:inset.bottom+16,backgroundColor:'#0009'}}>{onDismiss?<Pressable accessibilityRole="button" accessibilityLabel="Dismiss dialog" onPress={onDismiss} style={StyleSheet.absoluteFillObject}/>:null}<View accessibilityViewIsModal style={{width:'100%',maxWidth:480,maxHeight:Math.max(120,screen.height-inset.top-inset.bottom-40),flexShrink:1}}>{children}</View></View>;
 }
-/** Same tinted surface as the floating navigation dock, with no opaque footer. */
+/** Translucent action panel; navigation dock uses an opaque surface. */
 export function FloatingPanel({title,children,onDismiss}:{title:string;children:React.ReactNode;onDismiss:()=>void}){
  const {p,reduce}=useUI(),inset=useSafeAreaInsets(),screen=useWindowDimensions();
  const tint=p.light?'rgba(255,255,255,0.92)':p.bg==='#000000'?'rgba(20,20,20,0.86)':'rgba(34,34,34,0.90)';

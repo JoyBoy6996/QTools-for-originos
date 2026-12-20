@@ -28,7 +28,7 @@ assert.ok(read('scripts/bootstrap.sh').includes('prepare-personal-fonts.py')&&re
 assert.ok(!policy.includes('qtf_soda')&&!policy.includes('qtf_wingdings')&&!picker.includes('previewOnly'));
 assert.ok(!read('scripts/prepare-personal-fonts.py').includes('soda.ttf')&&!read('scripts/prepare-personal-fonts.py').includes('wingding.ttf'));
 
-assert.ok(policy.includes('const val DEFAULT="qtf_librecaslon"')&&policy.includes('fun preferredId(saved:String?)=saved?:DEFAULT'));
+assert.ok(policy.includes('const val DEFAULT=SYSTEM')&&policy.includes('fun preferredId(saved:String?)=saved?:DEFAULT'));
 assert.ok(store.includes('AppFontPolicy.preferredId(prefs(c).getString("selected",null))')&&store.includes('catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM)'));
 const welcome=read('src/WelcomePopup.tsx'),ui=read('src/UIModel.ts');
 assert.ok(ui.includes("mode:'AMOLED',accent:'Ice'")&&read('native/QToolsModule.kt').includes('input.optString("accent", "Ice")'));

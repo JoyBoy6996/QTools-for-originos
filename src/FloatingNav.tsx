@@ -30,9 +30,9 @@ export function FloatingDock<T extends string>({items,selected,onSelect,position
   onPanResponderTerminationRequest:()=>true,
  })).current;
  return <View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom,zIndex:10}}>
-  <View style={{backgroundColor:p.light?'rgba(255,255,255,0.92)':p.bg==='#000000'?'rgba(20,20,20,0.86)':'rgba(34,34,34,0.90)',borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:999,padding:5}}>
+  <View style={{backgroundColor:p.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,borderRadius:999,padding:5}}>
    <View onLayout={e=>{const next=e.nativeEvent.layout.width;if(next!==width){if(dragging.current){dragging.current=false;latest.current.gesture.finish(0,0,true);}setWidth(next);}}} style={{flexDirection:'row',alignItems:'stretch'}} {...pan.panHandlers}>
-    {cell>0?<Animated.View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,width:cell,transform:[{translateX:x}],backgroundColor:p.light?'rgba(0,0,0,0.08)':'rgba(255,255,255,0.13)',borderRadius:999}}/>:null}
+    {cell>0?<Animated.View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,width:cell,transform:[{translateX:x}],backgroundColor:p.raised,borderRadius:999}}/>:null}
     {items.map((tab,i)=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:selected===tab}} onPress={()=>{if(!dragging.current)onSelect(tab);}} style={{flex:1,minHeight:58,minWidth:0,alignItems:'center',justifyContent:'center',gap:3,paddingVertical:6}}><Glyph name={icons?.[i]??tab} size={items.length>4?22:24} color={selected===tab?p.accent:p.muted}/><Copy style={{fontSize:items.length>4?10:12,lineHeight:16,fontWeight:selected===tab?'600':'500',color:selected===tab?p.accent:p.muted}}>{tab}</Copy></Pressable>)}
    </View>
   </View>

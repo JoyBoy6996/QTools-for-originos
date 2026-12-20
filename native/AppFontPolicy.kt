@@ -10,7 +10,7 @@ internal object AppFontPolicy {
     const val MAX_FILES=24
     const val MAX_ENTRIES=64
     const val SYSTEM="system"
-    const val DEFAULT="qtf_librecaslon"
+    const val DEFAULT=SYSTEM
     fun preferredId(saved:String?)=saved?:DEFAULT
     val builtins=linkedMapOf("qtf_arial" to "Arial MT Pro","qtf_billionthine" to "Billionthine","qtf_itcsymbol" to "ITC Symbol","qtf_lavineta" to "Lavineta","qtf_librecaslon" to "Libre Caslon Text","qtf_splash" to "Splash","qtf_times" to "Times New Roman MT Pro","qtf_splashpoint" to "Splashpoint","qtf_vodka" to "Vodka")
     val builtinAssets=mapOf("qtf_arial" to "fonts/ArialMTPro.otf","qtf_billionthine" to "fonts/Billionthine.otf","qtf_itcsymbol" to "fonts/ITCSymbol.otf","qtf_lavineta" to "fonts/Lavineta.ttf","qtf_librecaslon" to "fonts/LibreCaslonText.ttf","qtf_splash" to "fonts/Splash.ttf","qtf_times" to "fonts/TimesNRMTPro.ttf","qtf_splashpoint" to "fonts/Splashpoint.otf","qtf_vodka" to "fonts/Vodka.ttf")

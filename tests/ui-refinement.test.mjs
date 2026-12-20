@@ -55,7 +55,7 @@ assert.equal(ramGroups(rows,'System','')[0].label,'System');
 assert.deepEqual(ramBytes(rows.slice(0,1)),{bytes:50*1024,metric:'RSS'});
 for(const name of ['JoyBoy','Mahesh','Aditya','Legend Junior','Atom','Soum'])assert.ok(screens.includes(name));
 assert.ok(common.includes('borderRadius:999')&&design.includes('borderRadius:999'));
-for(const tint of ['rgba(255,255,255,0.92)','rgba(20,20,20,0.86)','rgba(34,34,34,0.90)'])assert.ok(design.includes(tint)&&read('src/FloatingNav.tsx').includes(tint));
+for(const tint of ['rgba(255,255,255,0.92)','rgba(20,20,20,0.86)','rgba(34,34,34,0.90)'])assert.ok(design.includes(tint)&&!read('src/FloatingNav.tsx').includes(tint));
 assert.equal(defaults.mode,'AMOLED');assert.equal(defaults.accent,'Ice');assert.equal(palette(defaults,false).bg,'#000000');assert.equal(ROOT_HEADER_FADE_HEIGHT,24);
 console.log('PASS: App Manager, refresh-rate states, auto-visible RAM, contributor names and shared theme controls');
 
@@ -91,3 +91,16 @@ assert.ok(about.includes("['Mahesh','Aditya','Legend Junior','Atom','Soum']")&&!
 assert.ok(about.includes('<Section>Contributors</Section>')&&about.includes("textAlign:'left'")&&about.includes('name="user"'));
 for(const item of ['JoyBoy','Developer','Version {version}','communityLinks.support','communityLinks.donate'])assert.ok(about.includes(item));
 console.log('PASS: adaptive equal-width animated selection dock, measured custom fonts and five independent contributor rows');
+
+// Opaque navigation rather than translucent panels, and dedicated tool glyphs.
+const dock=read('src/FloatingNav.tsx');
+assert.ok(dock.includes('backgroundColor:p.surface')&&dock.includes('backgroundColor:p.raised')&&!dock.includes('rgba('));
+for(const [name,icon] of [['Force Refresh Rate','hz'],['App Compiler','layers'],['Frame Interpolation & Super Resolution','frameGraph']]){
+  assert.ok(screens.includes("name:'"+name+"',icon:'"+icon+"'")&&design.includes(icon+":'"));
+}
+assert.ok(screens.includes("RefreshRate:{label:'Refresh Rate',icon:'hz'}")&&screens.includes("FrameEngine:{label:'Frame Interpolation & Super Resolution',icon:'frameGraph'}"));
+for(const group of ['processor','memory','battery','storage'])assert.ok(screens.includes("nav.navigate('Hardware',{group:'"+group+"'})"));
+const hardware=screens.slice(screens.indexOf('function LiveHardware('),screens.indexOf('const shortcutInfo'));
+assert.ok(hardware.includes('color={p.good}')&&hardware.includes('size={12} color={tempColor}')&&hardware.includes("marginLeft:'auto'")&&hardware.includes("alignSelf:'flex-end'"));
+assert.ok(hardware.includes('homeHardware(device)')&&hardware.includes('homeHardwareColumns(width,fontScale)')&&!hardware.includes('setInterval'));
+console.log('PASS: opaque dock, three tool icons, access routes, battery green and bottom-right temperature');

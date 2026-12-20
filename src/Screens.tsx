@@ -7,7 +7,7 @@ import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ThemedSwitch,ScreenContext} from './Design';
 import {TextInput,useAppFont} from './Fonts';
 import {useQ,OverlayConfig} from './Controller';
-import {duration,numberText,percent,LivePoint,modes,accents,palette,communityLinks,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
+import {duration,numberText,homeHardware,homeTemperatureColor,homeHardwareColumns,LivePoint,modes,accents,palette,communityLinks,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import type {Routes} from './Routes';
 export {HardwareDetails as HardwarePage} from './HardwareDetails';
 import {GameIcon} from './GameIcon';
@@ -24,16 +24,51 @@ const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
 const thermal=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=6?['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v]:'Unavailable';
 function useVisible(name:string){const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab(name);},[setTab,name]));}
-function Meter({label,value,amount,onPress,sub}:{label:string;value:string;amount:number|null;onPress:()=>void;sub:string}){
- const {p,tap}=useUI(),r=44,c=2*Math.PI*r;
- return <Pressable accessibilityRole="button" accessibilityLabel={label+', '+value} onPress={()=>{tap();onPress();}} style={({pressed})=>({flex:1,minWidth:0,backgroundColor:p.surface,borderColor:p.line,borderWidth:StyleSheet.hairlineWidth,borderRadius:16,padding:12,gap:8,opacity:pressed ? .7 : 1})}>
-  <Copy muted style={{fontSize:13}}>{label}</Copy><View style={{alignItems:'center',justifyContent:'center',height:104}}>
-   <Svg width={104} height={104} viewBox="0 0 110 110"><Circle cx={55} cy={55} r={r} stroke={p.raised} strokeWidth={7} fill="none"/>{amount!=null&&amount>0?<Circle cx={55} cy={55} r={r} stroke={p.accent} strokeWidth={7} fill="none" strokeDasharray={[c*amount/100,c]} strokeLinecap="round" rotation={-90} originX={55} originY={55}/>:null}</Svg>
-   <View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{alignItems:'center',justifyContent:'center'}]}><Copy style={{fontSize:value==='Sampling…'?12:24,fontWeight:'600',fontVariant:['tabular-nums']}}>{value}</Copy></View>
-  </View><Copy muted style={{fontSize:12,textAlign:'center'}}>{sub}</Copy>
+function HardwareBar({amount,color}:{amount:number|null;color:string}){
+ const {p}=useUI();
+ const valid=amount!=null&&Number.isFinite(amount)&&amount>=0&&amount<=100;
+ return <View accessible={false} style={{height:5,borderRadius:5,backgroundColor:p.raised,overflow:'hidden'}}>
+  {valid&&amount>0?<View style={{height:5,borderRadius:5,backgroundColor:color,width:(amount+'%') as `${number}%`}}/>:null}
+ </View>;
+}
+function HardwareTile({label,value,unit,subtitle,amount,color,details,onPress}:{label:string;value:string;unit?:string;subtitle:string;amount:number|null;color?:string;details:React.ReactNode;onPress:()=>void}){
+ const {p,tap}=useUI();
+ return <Pressable accessibilityRole="button" onPress={()=>{tap();onPress();}} style={({pressed})=>({flex:1,minWidth:0,gap:10,paddingHorizontal:4,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:p.line,opacity:pressed ? .72 : 1})}>
+  <Copy muted style={{fontSize:12,fontWeight:'600',letterSpacing:1}}>{label}</Copy>
+  <View style={{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:5}}>
+   <Copy style={{fontSize:value==='Sampling…'?16:32,fontWeight:'600',fontVariant:['tabular-nums'],flexShrink:1}}>{value}</Copy>
+   {unit&&value!=='—'?<Copy muted style={{fontSize:13}}>{unit}</Copy>:null}
+  </View>
+  <Copy muted style={{fontSize:12}}>{subtitle}</Copy>
+  <HardwareBar amount={amount} color={color??p.accent}/>
+  <View style={{flex:1,justifyContent:'flex-end'}}>{details}</View>
  </Pressable>;
 }
-const shortcutInfo:Record<ShortcutId,{label:string;icon:string}>={SystemTweaks:{label:'System Tweaks',icon:'sliders'},Games:{label:'Games',icon:'games'},BatteryMonitor:{label:'Battery',icon:'battery'},RamMonitor:{label:'RAM',icon:'memory'},RamBoost:{label:'RAM Boost',icon:'zap'},Shell:{label:'Shell',icon:'terminal'},MonsterMode:{label:'Monster Mode',icon:'flame'},NetworkLock:{label:'Network Lock',icon:'network'},FileManager:{label:'File Manager',icon:'folder'},AppManager:{label:'App Manager',icon:'package'},RefreshRate:{label:'Refresh Rate',icon:'display'},GameMode:{label:'Game Mode',icon:'sliders'},FrameEngine:{label:'Frame Interpolation & Super Resolution',icon:'layers'},ApkEditor:{label:'APK Editor',icon:'code'},FPS:{label:'FPS Monitor',icon:'FPS'}};
+const hardwareValue=(v:number|null,digits:number)=>v==null?'—':numberText(v,digits);
+const hardwareCapacity=(v:number|null)=>v==null?'—':hardwareValue(v,1)+' GiB';
+function HardwareDetail({label,value}:{label:string;value:string}){
+ return <View style={{flex:1,minWidth:0,gap:2}}><Copy style={{fontSize:15,fontWeight:'600',fontVariant:['tabular-nums']}}>{value}</Copy><Copy muted style={{fontSize:12}}>{label}</Copy></View>;
+}
+function LiveHardware({device,cpuLoading,nav}:{device:Record<string,unknown>|null;cpuLoading:boolean;nav:Nav}){
+ const {p}=useUI(),{width,fontScale}=useWindowDimensions(),h=homeHardware(device);
+ const direction=homeHardwareColumns(width,fontScale)===2?'row':'column';
+ const tempColor=homeTemperatureColor(h.temperature,p.light,p.ink,p.muted);
+ return <>
+  <View style={{flexDirection:direction,gap:16,alignItems:'stretch'}}>
+   <HardwareTile label="PROCESSOR" value={h.cpu==null?(cpuLoading?'Sampling…':'—'):hardwareValue(h.cpu,0)+'%'} subtitle="Total utilisation" amount={h.cpu} onPress={()=>nav.navigate('Hardware',{group:'processor'})}
+    details={<HardwareDetail label="Peak clock" value={h.clockGHz==null?'—':hardwareValue(h.clockGHz,2)+' GHz'}/>}/>
+   <HardwareTile label="MEMORY" value={hardwareValue(h.memory.used,1)} unit="GiB" subtitle="Used memory" amount={h.memory.percent} onPress={()=>nav.navigate('Hardware',{group:'memory'})}
+    details={<View style={{flexDirection:'row',gap:8,alignItems:'flex-start'}}><HardwareDetail label="Total" value={hardwareCapacity(h.memory.total)}/><HardwareDetail label="Available" value={hardwareCapacity(h.memory.available)}/></View>}/>
+  </View>
+  <View style={{flexDirection:direction,gap:16,alignItems:'stretch'}}>
+   <HardwareTile label="BATTERY" value={h.battery==null?'—':hardwareValue(h.battery,0)+'%'} subtitle="Charge level" amount={h.battery} color={p.good} onPress={()=>nav.navigate('Hardware',{group:'battery'})}
+    details={<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:6}}><HardwareDetail label="Cycles" value={hardwareValue(h.cycles,0)}/><View style={{marginLeft:'auto',alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:2}}><Glyph name="thermal" size={12} color={tempColor}/><Copy style={{fontSize:13,fontWeight:'500',color:tempColor,fontVariant:['tabular-nums']}}>{h.temperature==null?'—':hardwareValue(h.temperature,1)+'°C'}</Copy></View></View>}/>
+   <HardwareTile label="STORAGE" value={hardwareValue(h.storage.used,1)} unit="GiB" subtitle={h.storage.total==null?'Used storage':'of '+hardwareCapacity(h.storage.total)+' used'} amount={h.storage.percent} onPress={()=>nav.navigate('Hardware',{group:'storage'})}
+    details={<HardwareDetail label="Available" value={hardwareCapacity(h.storage.available)}/>}/>
+  </View>
+ </>;
+}
+const shortcutInfo:Record<ShortcutId,{label:string;icon:string}>={SystemTweaks:{label:'System Tweaks',icon:'sliders'},Games:{label:'Games',icon:'games'},BatteryMonitor:{label:'Battery',icon:'battery'},RamMonitor:{label:'RAM',icon:'memory'},RamBoost:{label:'RAM Boost',icon:'zap'},Shell:{label:'Shell',icon:'terminal'},MonsterMode:{label:'Monster Mode',icon:'flame'},NetworkLock:{label:'Network Lock',icon:'network'},FileManager:{label:'File Manager',icon:'folder'},AppManager:{label:'App Manager',icon:'package'},RefreshRate:{label:'Refresh Rate',icon:'hz'},GameMode:{label:'Game Mode',icon:'sliders'},FrameEngine:{label:'Frame Interpolation & Super Resolution',icon:'frameGraph'},ApkEditor:{label:'APK Editor',icon:'code'},FPS:{label:'FPS Monitor',icon:'FPS'}};
 function QuickAccess({nav,openFps}:{nav:Nav;openFps:()=>void}){
  const {p,prefs,save,tap,error}=useUI(),inset=useSafeAreaInsets();
  const selected=quickShortcuts(prefs.quickAccess);
@@ -62,18 +97,12 @@ function useHomePrivilege(){
 function Home({nav,openFps}:{nav:Nav;openFps:()=>void}){
  const {device,deviceError,refreshDevice,deviceRefreshing,cpuLoading}=useQ(),{p}=useUI();
  const privilege=useHomePrivilege();
- const cpu=typeof device?.cpuUsage==='number'&&Number.isFinite(device.cpuUsage)&&device.cpuUsage>=0&&device.cpuUsage<=100?device.cpuUsage:null;
- const ram=percent(device?.ramUsed,device?.ramTotal),storage=percent(device?.storageUsed,device?.storageTotal);
  const friendly=device?.device?.toLowerCase()==='vivo i2405'?'iQOO Neo 10':device?.device??'Your device';
  return <PageScroll docked refreshControl={<RefreshControl refreshing={deviceRefreshing} onRefresh={()=>void refreshDevice(true)} tintColor={p.accent} colors={[p.accent]} progressBackgroundColor={p.surface}/>}><View style={{gap:4,paddingBottom:8}}><Copy muted style={{fontSize:13}}>Device overview</Copy><Copy style={{fontSize:28,lineHeight:36,fontWeight:'600'}}>{friendly}</Copy>
  <Copy muted>{device?.soc??'Hardware information'} · {device?.os??'Android'}</Copy>
 </View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
- <Section>Live hardware</Section><View style={{flexDirection:'row',gap:8}}>
-   <Meter label="CPU usage" value={cpu==null?(cpuLoading?'Sampling…':'-'):numberText(cpu,0)+'%'} amount={cpu} sub="Processor usage" onPress={()=>nav.navigate('Hardware',{group:'processor'})}/>
-   <Meter label="RAM" value={ram==null?'-':numberText(ram,0)+'%'} amount={ram} sub="Memory usage" onPress={()=>nav.navigate('Hardware',{group:'memory'})}/>
- </View>
- <Surface style={{padding:12}}><Pressable accessibilityRole="button" accessibilityLabel={'Storage '+(storage==null?'Unavailable':numberText(storage,0)+'%')} onPress={()=>nav.navigate('Hardware',{group:'storage'})} style={{minHeight:48,flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="storage"/><View style={{flex:1,gap:8}}><View style={{flexDirection:'row',justifyContent:'space-between'}}><Copy>Storage</Copy><Copy>{storage==null?'-':numberText(storage,0)+'%'}</Copy></View><View style={{height:4,borderRadius:4,backgroundColor:p.raised}}>{storage!=null?<View style={{height:4,borderRadius:4,backgroundColor:p.accent,width:(storage+'%') as `${number}%`}}/>:null}</View></View></Pressable></Surface>
+ <Section>Live hardware</Section><LiveHardware device={device} cpuLoading={cpuLoading} nav={nav}/>
  <QuickAccess nav={nav} openFps={openFps}/>
  <Section>Device details</Section><Surface><Row title="Access Domain" icon="shield" accessibilityLabel={'Access Domain, '+privilege.status} tail={<View accessible={false} style={{width:8,height:8,borderRadius:4,backgroundColor:privilege.ready?(p.light?'#007A42':'#4ADE80'):privilege.status==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350')}}/>} onPress={()=>nav.navigate('PrivilegeProvider')}/><Divider/>
  <Row title="Hardware" icon="cpu" onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/>
@@ -136,7 +165,7 @@ function Tools({nav}:{nav:Nav}){
  const columns=toolColumnCount(toolsWidth,fontScale);
  const gridTitleLines=toolGridTitleLines(toolsWidth,fontScale,columns);
  const gridColumn={flexGrow:1,flexBasis:0,minWidth:0} as const;
- const cards=[{name:'CoreSync',icon:'cpu',subtitle:'CPU & memory performance profiles',open:()=>nav.navigate('CoreSync')},{name:'System Tweaks',icon:'sliders',subtitle:'Performance, display & system settings',open:()=>nav.navigate('SystemTweaks')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'App Compiler',icon:'package',subtitle:'ART compilation profiles',open:()=>nav.navigate('AppCompiler')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'display',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Frame Interpolation & Super Resolution',icon:'layers',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements',open:()=>nav.navigate('FrameEngine')},{name:'Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Open Ultra Monster Mode',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Memory diagnostics · Smart Boost',open:()=>nav.navigate('RamMonitor')},{name:'Battery Monitor',icon:'battery',subtitle:'Live tracking · Session history',open:()=>nav.navigate('BatteryMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')},{name:'QSpoof',icon:'gauge',subtitle:'Performance spoofing · Telegram',open:()=>{void Linking.openURL('https://t.me/iqoo_neo10_channel/700').catch(()=>ToastAndroid.show('Could not open QSpoof.',ToastAndroid.LONG));}}];
+ const cards=[{name:'CoreSync',icon:'cpu',subtitle:'CPU & memory performance profiles',open:()=>nav.navigate('CoreSync')},{name:'System Tweaks',icon:'sliders',subtitle:'Performance, display & system settings',open:()=>nav.navigate('SystemTweaks')},{name:'App Manager',icon:'package',subtitle:'Manage applications',open:()=>nav.navigate('AppManager')},{name:'App Compiler',icon:'layers',subtitle:'ART compilation profiles',open:()=>nav.navigate('AppCompiler')},{name:'ADB Shell',icon:'terminal',subtitle:'Execute commands',open:()=>nav.navigate('Shell')},{name:'Network Lock',icon:'network',subtitle:'NR & Band Lock',open:()=>nav.navigate('NetworkLock')},{name:'Force Refresh Rate',icon:'hz',subtitle:'Vivo RMS · no Shizuku',open:()=>nav.navigate('RefreshRate')},{name:'Game Mode Editor',icon:'sliders',tag:'BETA',subtitle:'Per-game interventions',open:()=>nav.navigate('GameMode')},{name:'Frame Interpolation & Super Resolution',icon:'frameGraph',tag:'EXPERIMENTAL',subtitle:'Native graphics enhancements',open:()=>nav.navigate('FrameEngine')},{name:'Ultra Monster Mode',icon:'flame',tag:'EXCLUSIVE',subtitle:'Open Ultra Monster Mode',open:()=>nav.navigate('MonsterMode')},{name:'RAM Monitor',icon:'memory',subtitle:'Memory diagnostics · Smart Boost',open:()=>nav.navigate('RamMonitor')},{name:'Battery Monitor',icon:'battery',subtitle:'Live tracking · Session history',open:()=>nav.navigate('BatteryMonitor')},{name:'APK Editor',icon:'code',tag:'BETA',subtitle:'Edit resources · Rebuild & sign',open:()=>nav.navigate('ApkEditor')},{name:'File Manager',icon:'folder',subtitle:'Files & archives',open:()=>nav.navigate('FileManager')},{name:'QSpoof',icon:'gauge',subtitle:'Performance spoofing · Telegram',open:()=>{void Linking.openURL('https://t.me/iqoo_neo10_channel/700').catch(()=>ToastAndroid.show('Could not open QSpoof.',ToastAndroid.LONG));}}];
  const groups=[{name:'Featured',layout:'featured',names:['Ultra Monster Mode']},{name:'Monitoring',layout:'grid',names:['Battery Monitor','RAM Monitor']},{name:'Gaming & performance',layout:'list',names:['Force Refresh Rate','Game Mode Editor','Frame Interpolation & Super Resolution','CoreSync']},{name:'System utilities',layout:'grid',names:['App Manager','App Compiler','ADB Shell','Network Lock','File Manager','APK Editor','System Tweaks','QSpoof']}];
  const matches=cards.filter(c=>toolMatches(c,query));
  type ToolCard=typeof cards[number];
