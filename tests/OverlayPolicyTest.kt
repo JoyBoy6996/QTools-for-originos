@@ -87,7 +87,7 @@ class OverlayPolicyTest {
                 cpuUsage = mask and 2 != 0, cpuTemperature = mask and 4 != 0, showMetricLabels = false)
             assertEquals(Integer.bitCount(mask), settings.addOnCount)
             assertEquals(settings, OverlaySettings.parse(settings.json()))
-            assertEquals(76f + 72f * settings.addOnCount, OverlayPolicy.widgetWidth(settings.addOnCount), 0f)
+            assertEquals(104f + 80f * settings.addOnCount, OverlayPolicy.widgetWidth(settings.addOnCount), 0f)
             assertEquals(53f, OverlayPolicy.widgetHeight(settings.addOnCount, false, true), 0f)
         }
         assertEquals(48f, OverlayPolicy.widgetHeight(3, true, false), 0f)
@@ -96,6 +96,9 @@ class OverlayPolicyTest {
     }
 
     @Test fun compactDurationAndFreshMetrics() {
+        assertEquals("69 FPS", OverlayPolicy.fpsText("69"))
+        assertEquals("— FPS", OverlayPolicy.fpsText("-"))
+        assertEquals("— FPS", OverlayPolicy.fpsText("—"))
         for (i in 0..3) assertEquals(i, OverlayPolicy.durationOption(i * 38f + 19f, 28f))
         assertNull(OverlayPolicy.durationOption(152f, 28f))
         assertNull(OverlayPolicy.durationOption(10f, 5f))

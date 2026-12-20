@@ -239,7 +239,8 @@ assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('tit
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
-assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.indexOf('title="Access Domain"')<homeDashboard.indexOf('title="Hardware"'));
+assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.includes('<Section>Connectivity</Section>'));
+for(const title of ['Hardware','Display','Network'])assert.ok(!homeDashboard.includes('title="'+title+'"'));
 assert.ok(homeDashboard.includes('<LiveHardware device={device}')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes("accessibilityLabel={'Access Domain, '+privilege.status}"));
 assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
 assert.ok(rootDashboard.includes("providerReady?'Active':providerStatus==='Checking'?'Checking':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
@@ -333,7 +334,7 @@ assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Auth
 const redesignedTools=screens.slice(screens.indexOf('function Tools('),screens.indexOf('export function GamesPage'));
 assert.ok(redesignedTools.includes("layout:'featured',names:['Ultra Monster Mode']")&&redesignedTools.includes("name:'Monitoring',layout:'grid'")&&redesignedTools.includes("name:'Gaming & performance',layout:'list'")&&redesignedTools.includes("name:'System utilities',layout:'grid'"));
 assert.ok(redesignedTools.includes('matches=cards.filter(c=>toolMatches(c,query))')&&!redesignedTools.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
-assert.ok(!redesignedTools.includes("nav.navigate('Games')")&&screens.includes("Games:{label:'Games',icon:'games'}")&&app.includes('<Stack.Screen name="Games"'));
+assert.ok(!redesignedTools.includes("nav.navigate('Games')")&&screens.includes("Games:{label:'Games',icon:'phosphor:game-controller'}")&&app.includes('<Stack.Screen name="Games"'));
 assert.ok(redesignedTools.includes('<PageScroll docked padding={16}>')&&history.includes('docked=false,padding=20')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
 assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&app.includes("status==='BETA'?p.danger:p.warning"));
 assert.ok(redesignedTools.includes('toolRows(items,columns)')&&redesignedTools.includes("alignItems:'stretch',gap:12")&&redesignedTools.includes('padding:16,gap:14'));

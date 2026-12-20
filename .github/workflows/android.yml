@@ -144,6 +144,7 @@ jobs:
           with ZipFile(apk) as archive:
               assert archive.read('assets/uad/uad_lists.json') == Path('assets/uad/uad_lists.json').read_bytes(), 'UAD database missing or changed'
               assert archive.read('assets/uad/LICENSE') == Path('assets/uad/LICENSE').read_bytes(), 'UAD license missing or changed'
+              assert archive.read('assets/licenses/phosphor-icons-MIT.txt') == Path('assets/licenses/phosphor-icons-MIT.txt').read_bytes(), 'Phosphor attribution missing or changed'
               assert archive.read('assets/licenses/forcehz-MIT.txt') == Path('assets/licenses/forcehz-MIT.txt').read_bytes(), 'RMS attribution missing or changed'
               assert not any(name.startswith('assets/hatchzip/') for name in archive.namelist()), 'Legacy archive worker packaged'
               assert archive.read('assets/licenses/shizuku-next-Apache-2.0.txt') == Path('assets/licenses/shizuku-next-Apache-2.0.txt').read_bytes(), 'Upstream license missing'

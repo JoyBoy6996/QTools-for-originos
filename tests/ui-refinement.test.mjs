@@ -3,7 +3,8 @@ import {readFileSync} from 'node:fs';
 import {customOverlayHex,overlayColorHex,overlayPresets,hexToHsv,hsvToHex} from '../src/OverlayColorModel.ts';
 import {ramGroups,ramBytes} from '../src/RamModel.ts';
 import {appPrefs,filters,risks,sorts,selectApps} from '../src/ToolsModel.ts';
-import {defaults,palette,ROOT_HEADER_FADE_HEIGHT} from '../src/UIModel.ts';
+import {defaults,palette,ROOT_HEADER_FADE_HEIGHT,shortcutIds} from '../src/UIModel.ts';
+import {modernIcon,modernIconPaths} from '../src/ModernIcons.ts';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const apk=read('src/ApkEditorScreen.tsx'),design=read('src/Design.tsx'),common=read('src/ToolCommon.tsx'),screens=read('src/Screens.tsx'),tweaks=read('src/SystemTweaksScreen.tsx'),manager=read('src/AppManager.tsx'),ram=read('src/RamMonitorScreen.tsx'),refresh=read('src/RefreshRateScreen.tsx');
@@ -98,9 +99,34 @@ assert.ok(dock.includes('backgroundColor:p.surface')&&dock.includes('backgroundC
 for(const [name,icon] of [['Force Refresh Rate','hz'],['App Compiler','layers'],['Frame Interpolation & Super Resolution','frameGraph']]){
   assert.ok(screens.includes("name:'"+name+"',icon:'"+icon+"'")&&design.includes(icon+":'"));
 }
-assert.ok(screens.includes("RefreshRate:{label:'Refresh Rate',icon:'hz'}")&&screens.includes("FrameEngine:{label:'Frame Interpolation & Super Resolution',icon:'frameGraph'}"));
+assert.ok(screens.includes("RefreshRate:{label:'Refresh Rate',icon:'hz'}")&&screens.includes("FrameEngine:{label:'Frame Interpolation & Super Resolution',icon:'phosphor:chart-line-up'}"));
 for(const group of ['processor','memory','battery','storage'])assert.ok(screens.includes("nav.navigate('Hardware',{group:'"+group+"'})"));
 const hardware=screens.slice(screens.indexOf('function LiveHardware('),screens.indexOf('const shortcutInfo'));
 assert.ok(hardware.includes('color={p.good}')&&hardware.includes('size={12} color={tempColor}')&&hardware.includes("marginLeft:'auto'")&&hardware.includes("alignSelf:'flex-end'"));
 assert.ok(hardware.includes('homeHardware(device)')&&hardware.includes('homeHardwareColumns(width,fontScale)')&&!hardware.includes('setInterval'));
 console.log('PASS: opaque dock, three tool icons, access routes, battery green and bottom-right temperature');
+
+// Quick access and relocated device information: exact shortcut coverage and a shared accent-aware vector renderer.
+const shortcutRegistry=screens.slice(screens.indexOf('const shortcutInfo'),screens.indexOf('function QuickAccess'));
+const shortcutUI=screens.slice(screens.indexOf('function QuickAccess'),screens.indexOf('function useHomePrivilege'));
+const shortcutEntries=[...shortcutRegistry.matchAll(/(\w+):\{label:'[^']+',icon:'([^']+)'\}/g)];
+assert.deepEqual(shortcutEntries.map(m=>m[1]).sort(),[...shortcutIds].sort());
+assert.equal(new Set(shortcutEntries.map(m=>m[2])).size,shortcutIds.length);
+for(const [,id,name] of shortcutEntries)if(name!=='hz')assert.equal(modernIcon(name)?.length,2,id);
+for(const [name,paths] of Object.entries(modernIconPaths))assert.ok(paths.every(p=>p.startsWith('M')&&/^[\w.,+\-\s]+$/.test(p)),name);
+assert.equal(modernIcon('phosphor:__proto__'),undefined);
+assert.equal(modernIcon('hz'),undefined);
+assert.ok(shortcutUI.includes('color={p.accent} size={28}')&&shortcutUI.includes('color={p.accent} size={24}'));
+assert.ok(shortcutUI.includes('quickShortcuts(prefs.quickAccess)')&&shortcutUI.includes('save({quickAccess:[...draft]})')&&shortcutUI.includes('Array.from({length:4}'));
+assert.ok(design.includes('tint=color??p.accent')&&design.includes('viewBox="0 0 256 256"')&&design.includes('opacity={0.2}'));
+assert.ok(read('assets/licenses/phosphor-icons-MIT.txt').includes('Copyright (c) 2023 Phosphor Icons'));
+const homeUI=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
+assert.ok(homeUI.includes('<Section>Connectivity</Section>')&&homeUI.includes('title="Access Domain"')&&homeUI.includes("nav.navigate('PrivilegeProvider')"));
+for(const name of ['Hardware','Display','Network'])assert.ok(!homeUI.includes('title="'+name+'"'));
+const deviceSettings=screens.slice(screens.indexOf('function Settings('),screens.indexOf('export function AppearancePage'));
+const systemRows=deviceSettings.slice(deviceSettings.indexOf('<Section>System</Section>'));
+assert.deepEqual([...systemRows.matchAll(/<Row title="([^"]+)"/g)].map(m=>m[1]),['Hardware','Display','Network','Permissions','About QTools']);
+for(const group of ['processor','display','network'])assert.ok(systemRows.includes("nav.navigate('Hardware',{group:'"+group+"'})"));
+for(const [,name] of systemRows.matchAll(/icon="(phosphor:[^"]+)"/g))assert.ok(modernIcon(name));
+assert.ok(systemRows.includes("nav.navigate('Permissions')")&&systemRows.includes("nav.navigate('About')"));
+console.log('PASS: modern shortcut icons, preserved Hz symbol, accent, Connectivity and settings navigation');

@@ -1,4 +1,5 @@
 import {accessMessage} from './UIModel';
+import {modernIcon} from './ModernIcons';
 import {Text} from './Fonts';
 import React,{createContext,useContext,useEffect,useState,useRef,useCallback} from 'react';
 import {AccessibilityInfo,NativeModules,Pressable,View,StyleSheet,useColorScheme,ActivityIndicator,StyleProp,ViewStyle,TextStyle,Modal,ScrollView,useWindowDimensions} from 'react-native';
@@ -97,7 +98,7 @@ const paths:Record<string,string>={
  play:'M7 4 L20 12 L7 20 Z',stop:'M6 6 H18 V18 H6 Z',
  check:'M5 12 L10 17 L20 7',plus:'M12 5 V19 M5 12 H19',
 };
-export function Glyph({name,size=20,color}:{name:string;size?:number;color?:string}){const {p}=useUI();return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={paths[name]??paths.info} fill="none" stroke={color??p.muted} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"/></Svg>;}
+export function Glyph({name,size=20,color}:{name:string;size?:number;color?:string}){const {p}=useUI(),modern=modernIcon(name);if(modern){const tint=color??p.accent;return <Svg width={size} height={size} viewBox="0 0 256 256"><Path d={modern[0]} fill={tint} opacity={0.2}/><Path d={modern[1]} fill={tint}/></Svg>;}return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={paths[name]??paths.info} fill="none" stroke={color??p.muted} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"/></Svg>;}
 export function Copy({children,muted=false,style}:{children:React.ReactNode;muted?:boolean;style?:StyleProp<TextStyle>}){const {p}=useUI();return <Text style={[{fontSize:15,color:muted?p.muted:p.ink},style]}>{children}</Text>;}
 export function Section({children}:{children:React.ReactNode}){return <Copy style={{fontSize:18,fontWeight:'600',marginTop:8}}>{children}</Copy>;}
 export function Surface({children,style}:{children:React.ReactNode;style?:StyleProp<ViewStyle>}){const {p}=useUI();return <View style={[{backgroundColor:p.surface,borderRadius:16,padding:16,gap:12},style]}>{children}</View>;}
