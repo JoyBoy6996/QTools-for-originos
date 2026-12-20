@@ -503,3 +503,13 @@ console.log('PASS: manual command activation, shell-only ticket handoff, encrypt
 
 assert.ok(sizeKeepRules.includes('-dontwarn com.android.org.conscrypt.SSLParametersImpl')&&sizeKeepRules.includes('-dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl'));
 console.log('PASS: exact legacy Conscrypt R8 compatibility rules');
+
+ // Explicit activation paths are independent; Shizuku permission must resolve before starting.
+ const activationMenu=providerUI.slice(providerUI.indexOf("const start=()=>showDialog('Activate Domain'"),providerUI.indexOf('const showDebugging='));
+ assert.ok(activationMenu.includes("text:'Wireless ADB'")&&activationMenu.includes('onPress:startWireless')&&activationMenu.includes("text:'Shizuku'")&&activationMenu.includes("onPress:()=>void action('start')")&&activationMenu.includes("text:'Manual command'")&&activationMenu.includes('onPress:openManual'));
+ assert.ok(providerUI.includes('disabled={blocked||!state||state.updatePending} icon="play" onPress={start}')&&!providerUI.includes('onPress={()=>adb?.supported?start()'));
+ const shizukuStart=providerUI.slice(providerUI.indexOf("if(kind==='start'){"),providerUI.indexOf("const s=JSON.parse(kind==='wirelessStart'"));
+ assert.ok(shizukuStart.includes('await bridge.authorizeDomainActivation()')&&shizukuStart.includes('if(!granted)throw Error')&&shizukuStart.includes("activationBridge==='wrong_uid'")&&shizukuStart.includes("activationBridge==='offline'")&&shizukuStart.includes("activationBridge!=='ready'")&&!shizukuStart.includes('beginSetup'));
+ assert.ok(providerUI.includes('if(s.connected!==true)throw Error')&&providerUI.includes('if(startConfirmed&&!s.connected)')&&providerUI.includes('Promise.allSettled'));
+ assert.ok(module.includes('fun authorizeDomainActivation(promise: Promise)')&&module.includes('Shizuku.OnRequestPermissionResultListener')&&module.includes('if(requestCode==code)')&&module.includes('Shizuku.removeRequestPermissionResultListener(listener)')&&module.includes('main.postDelayed(timeout,30_000L)')&&module.includes('domainPermissionCancel?.invoke()'));
+ console.log('PASS: separate Domain activation methods, explicit permission result, bounded cleanup, ADB UID guard and authenticated success');

@@ -10,7 +10,7 @@ class FileThemeSpecTest {
         .put("onAccent","#101010").put("danger","#FF9BAF").put("good","#91E5C3").put("warning","#FFD28A")
     private fun packet(l:JSONObject,d:JSONObject)=JSONObject().put("light",l).put("dark",d).put("haptics",false).put("reduce",true)
     @Test fun acceptsAllAccentColoursWithoutOverridingPreferences(){
-        for((light,dark) in listOf("#171717" to "#F5F5F5","#425970" to "#DFEBF6","#00694F" to "#91E5C3","#6743A7" to "#C6AEFF","#885000" to "#FFD28A","#A32B54" to "#FF9CB7")){
+        for((light,dark) in listOf("#171717" to "#F5F5F5","#28627A" to "#ABE0F6","#00694F" to "#91E5C3","#6743A7" to "#C6AEFF","#885000" to "#FFD28A","#A32B54" to "#FF9CB7")){
             val a=FileThemeSpec.parse(packet(palette(true,light),palette(false,dark)).toString())
             assertEquals(light,a.resolve(true)["accent"]);assertEquals(dark,a.resolve(false)["accent"])
             assertFalse(a.haptics);assertTrue(a.reduce)

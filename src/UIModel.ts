@@ -2,6 +2,7 @@ export const modes=['AMOLED','Dark','Light','System'] as const;
 export type Mode=typeof modes[number];
 export const accents=['Monochrome','Ice','Mint','Violet','Amber','Rose'] as const;
 export type Accent=typeof accents[number];
+export const accentLabel=(accent:Accent)=>accent==='Ice'?'Sky Blue':accent;
 // Shared with the main-tab scroll inset so the first row starts below the fade.
 export const ROOT_HEADER_FADE_HEIGHT=24;
 export const communityLinks={support:'https://t.me/iqoo_neo10',donate:'https://t.me/iqoo_neo10_channel/1235'} as const;
@@ -21,7 +22,7 @@ export function preferences(raw:unknown):Preferences {
 export function palette(p:Preferences,systemLight:boolean){
   const light=p.mode==='Light'||(p.mode==='System'&&systemLight);
   const black=p.mode==='AMOLED';
-  const colors={Monochrome:light?'#171717':'#F5F5F5',Ice:light?'#425970':'#DFEBF6',Mint:light?'#00694F':'#91E5C3',Violet:light?'#6743A7':'#C6AEFF',Amber:light?'#885000':'#FFD28A',Rose:light?'#A32B54':'#FF9CB7'};
+  const colors={Monochrome:light?'#171717':'#F5F5F5',Ice:light?'#28627A':'#ABE0F6',Mint:light?'#00694F':'#91E5C3',Violet:light?'#6743A7':'#C6AEFF',Amber:light?'#885000':'#FFD28A',Rose:light?'#A32B54':'#FF9CB7'};
   return {light,bg:light?'#F6F6F7':black?'#000000':'#141414',surface:light?'#FFFFFF':black?'#141414':'#222222',raised:light?'#E9E9EC':black?'#242424':'#303030',ink:light?'#171717':'#F5F5F5',muted:light?'#59595F':'#A8A8AD',line:light?'#D7D7DA':'#373737',accent:colors[p.accent],onAccent:light?'#FFFFFF':'#101010',danger:light?'#AE2340':'#FF9BAF',good:light?'#00694F':'#91E5C3',warning:light?'#805100':'#FFD28A'};
 }
 export type LivePoint={at:number;fps:number|null};

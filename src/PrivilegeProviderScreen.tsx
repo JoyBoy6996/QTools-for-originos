@@ -36,7 +36,15 @@ export function PrivilegeProviderPage(){
  const refresh=useCallback(async(silent=false)=>{
   if(working.current||!live.current||AppState.currentState!=='active')return;
   working.current=true;setBusy('refresh');const epoch=shutdownEpoch.current;
-  try{const next=await refreshWireless();const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(epoch===shutdownEpoch.current&&AppState.currentState==='active')setShutdownSnapshot({developer:next.developer,debugging:next.debugging,connected:s.connected});}}
+  try{
+   const [domain,wirelessResult]=await Promise.allSettled([bridge.daemonStatus().then((raw:string)=>JSON.parse(raw) as Status),refreshWireless()]);
+   if(live.current&&domain.status==='fulfilled'){
+    setState(domain.value);
+    if(wirelessResult.status==='fulfilled'&&epoch===shutdownEpoch.current&&AppState.currentState==='active')setShutdownSnapshot({developer:wirelessResult.value.developer,debugging:wirelessResult.value.debugging,connected:domain.value.connected});
+   }
+   if(domain.status==='rejected')throw domain.reason;
+   if(wirelessResult.status==='rejected')throw wirelessResult.reason;
+  }
   catch(e){if(live.current&&!silent)setError(errorText(e));}
   finally{working.current=false;if(live.current)setBusy(null);}
  },[refreshWireless]);
@@ -54,11 +62,36 @@ export function PrivilegeProviderPage(){
   if(working.current||!live.current)return;
   working.current=true;setBusy(kind);setError('');setNotice('');
   q.invalidateProviderStatus();
+  let startConfirmed=false;
   try{
    if(kind==='start'||kind==='wirelessStart'){
+    if(kind==='start'){
+     let status=JSON.parse(await bridge.daemonStatus()) as Status;
+     if(live.current)setState(status);
+     if(status.updatePending)throw Error('Domain update pending. Refresh status before activating.');
+     if(status.monitoring)throw Error('Stop monitoring before activating.');
+     if(!status.connected&&status.activationBridge==='permission'){
+      const granted=await bridge.authorizeDomainActivation();
+      if(!granted)throw Error('Shizuku permission was not granted. Allow access and try again.');
+      // Permission Activity may be finishing when the callback is delivered.
+      for(let i=0;i<20&&live.current&&AppState.currentState!=='active';i++)await new Promise(resolve=>setTimeout(resolve,100));
+      if(!live.current||AppState.currentState!=='active')throw Error('Return to Access and start Domain again.');
+      status=JSON.parse(await bridge.daemonStatus()) as Status;
+      if(live.current)setState(status);
+     }
+     if(!live.current||AppState.currentState!=='active')return;
+     if(status.updatePending||status.monitoring)throw Error('Domain is busy. Refresh status before activating.');
+     if(!status.connected){
+      if(status.activationBridge==='offline')throw Error('Start Shizuku in ADB mode, then return to Access.');
+      if(status.activationBridge==='wrong_uid')throw Error('Shizuku must be running in ADB shell mode, not root mode.');
+      if(status.activationBridge!=='ready')throw Error('Shizuku authorization could not be verified. Refresh and try again.');
+     }
+    }
     const s=JSON.parse(kind==='wirelessStart'?await bridge.startWirelessDaemon():await bridge.startDaemon()) as Status;
     if(live.current){
      setState(s);
+     if(s.connected!==true)throw Error('Domain connection could not be verified. Refresh status before retrying.');
+     startConfirmed=true;
      if(kind==='wirelessStart')ToastAndroid.show('Domain connected successfully.',ToastAndroid.SHORT);
       setNotice('Domain active.');
     }
@@ -95,7 +128,15 @@ export function PrivilegeProviderPage(){
   }}
   finally{
    q.invalidateProviderStatus();
-   try{if(live.current){const epoch=shutdownEpoch.current;const next=await refreshWireless();const s=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current){setState(s);if(epoch===shutdownEpoch.current&&AppState.currentState==='active')setShutdownSnapshot({developer:next.developer,debugging:next.debugging,connected:s.connected});if(kind==='stop'&&!s.connected)setNotice('Domain stopped.');}}}catch{}
+   try{if(live.current){
+    const epoch=shutdownEpoch.current;
+    const [domain,wirelessResult]=await Promise.allSettled([bridge.daemonStatus().then((raw:string)=>JSON.parse(raw) as Status),refreshWireless()]);
+    if(live.current&&domain.status==='fulfilled'){
+     const s=domain.value;setState(s);if(kind==='stop'&&!s.connected)setNotice('Domain stopped.');
+     if(startConfirmed&&!s.connected){setNotice('');setError('Domain connection could not be verified. Refresh status before retrying.');}
+     if(wirelessResult.status==='fulfilled'&&epoch===shutdownEpoch.current&&AppState.currentState==='active')setShutdownSnapshot({developer:wirelessResult.value.developer,debugging:wirelessResult.value.debugging,connected:s.connected});
+    }
+   }}catch{}
    working.current=false;if(live.current)setBusy(null);
    void q.refreshProviderStatus();
   }
@@ -186,8 +227,9 @@ export function PrivilegeProviderPage(){
  const shizukuStatus=activation==='ready'?'Connected':activation==='permission'?'Permission required':activation==='wrong_uid'?'Use ADB mode':activation==='offline'?'Not running':'Checking…';
  const adbStatus=!adb?'Checking…':!adb.supported?'Unavailable':adb.running?(adb.phase==='pairing'?'Pairing…':adb.phase==='code'?'Enter code in notification':'Setting up…'):adb.saved?'Paired':'Not paired';
  const stop=()=>showDialog('Stop Domain?','Connected tools and transfers may stop. Reactivate Domain with Wireless ADB or Shizuku.',[{text:'Cancel',style:'cancel'},{text:'Stop',onPress:()=>void action('stop')}]);
- const start=()=>{
-  if(!adb?.saved){void beginSetup('pair');return;}
+ const startWireless=()=>{
+  if(!adb?.supported)return;
+  if(!adb.saved){void beginSetup('pair');return;}
   if(adb.developer&&adb.debugging)void action('wirelessStart');else void beginSetup('activate');
  };
  const recover=(viaWireless:boolean)=>showDialog('Recover Domain?','Stops verified old and current QTools Domain processes, including those that cannot connect. Active monitoring and transfers may stop. Existing game, app and network changes are not undone.',[{text:'Cancel',style:'cancel'},{text:'Recover',style:'destructive',onPress:()=>{
@@ -223,7 +265,7 @@ export function PrivilegeProviderPage(){
  };
  const shizukuMenu=()=>showDialog('Shizuku',shizukuStatus,[
   ...(activation==='permission'?[{text:'Grant Shizuku permission',icon:'shield',onPress:()=>void action('permission')}]:[]),
-  ...(!active&&activation==='ready'?[{text:'Start Domain with Shizuku',icon:'play',onPress:()=>void action('start')}]:[]),
+  ...(!active&&!state?.updatePending?[{text:'Start Domain with Shizuku',icon:'play',onPress:()=>void action('start')}]:[]),
   ...(activation==='ready'&&adb?.saved?[{text:'Recover with Shizuku',icon:'refresh',onPress:()=>recover(false)}]:[]),
   ...(selected?[{text:'Switch to Shizuku',icon:'shield',onPress:()=>void action('shizuku')}]:[]),
   {text:'Close',style:'cancel'}
@@ -251,6 +293,13 @@ export function PrivilegeProviderPage(){
  }
  const commandPending=commandState?.phase==='waiting';
  const commandLabel=commandPending?'Command ready':manualActivating?'Activating…':'Computer or Android shell';
+ const openManual=()=>{if(commandPending&&commandState?.mode)setManualMode(commandState.mode);setManualError('');setManualOpen(true);};
+ const start=()=>showDialog('Activate Domain','Choose an activation method.',[
+  ...(adb?.supported?[{text:'Wireless ADB',icon:'wifi',onPress:startWireless}]:[]),
+  {text:'Shizuku',icon:'shield',onPress:()=>void action('start')},
+  {text:'Manual command',icon:'terminal',onPress:openManual},
+  {text:'Cancel',style:'cancel'}
+ ],'menu');
  const showDebugging=active&&adb?.supported===true;
  const statusText=!state?'Checking…':active?'● Active':state.updatePending?'Update pending':'● Inactive';
  const statusColor=!state||state.updatePending?p.muted:active?p.good:p.danger;
@@ -258,7 +307,7 @@ export function PrivilegeProviderPage(){
  return <PageScroll>
   <Surface style={{gap:12}}>
    <Row title="QTools Domain" icon="cpu" tail={<Copy style={{color:statusColor,fontSize:13,fontWeight:'600'}}>{statusText}</Copy>}/>
-   {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'||busy==='wirelessStart'?'Starting…':'Start Domain'} disabled={blocked||!state||state.updatePending||!adb||(!adb.supported&&activation!=='ready')} icon="play" onPress={()=>adb?.supported?start():void action('start')}/>}
+   {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" onPress={stop}/>:<Action primary title={busy==='start'||busy==='wirelessStart'?'Starting…':'Start Domain'} disabled={blocked||!state||state.updatePending} icon="play" onPress={start}/>}
    <View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Recovery" disabled={!!busy||q.connectionBusy||!!setup||setupBusy||manualActivating||manualOpen||shutdown!==null||adb?.running||(!adb?.saved&&activation!=='ready')} onPress={recovery}/></View><View style={{flex:1}}><Action title="Reset" disabled={blocked||!active} onPress={reset}/></View></View>
    {state?.updatePending?<Copy muted>{state.error||'Waiting for automatic Domain update.'}</Copy>:null}
    {active&&state?.continuityEnabled===false?<Copy muted>Update continuity unavailable. Recovery may be required after installing a new APK.</Copy>:null}
@@ -276,7 +325,7 @@ export function PrivilegeProviderPage(){
   <Surface style={{gap:4}}>
    <Row title="Wireless ADB" icon="wifi" subtitle={adbStatus} onPress={openWirelessSetup} disabled={!adb?.supported||!!busy||setupBusy||q.running||!!setup||manualActivating||manualOpen||shutdown!==null}/>
    {adb?.running&&adb.message?<Copy muted style={{fontSize:12}}>{adb.message}</Copy>:null}
-   {!active?<><Divider/><Row title="Activate using command" icon="terminal" subtitle={commandLabel} onPress={()=>{if(commandPending&&commandState?.mode)setManualMode(commandState.mode);setManualError('');setManualOpen(true);}} disabled={blocked||!state||state.updatePending===true}/></>:null}
+   {!active?<><Divider/><Row title="Activate using command" icon="terminal" subtitle={commandLabel} onPress={openManual} disabled={blocked||!state||state.updatePending===true}/></>:null}
    <Divider/>
    <Row title="Shizuku" icon="shield" subtitle={shizukuStatus+(activation==='ready'&&!selected?' · Selected':'')} onPress={shizukuMenu} disabled={blocked||!state}/>
   </Surface>

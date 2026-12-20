@@ -98,6 +98,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun connectionStatus(promise: Promise) { runtime.connectionStatus(QpeResult.react(promise)) }
     @ReactMethod fun status(promise: Promise) { runtime.status(QpeResult.react(promise)) }
     @ReactMethod fun authorize(promise: Promise) { runtime.authorize(QpeResult.react(promise)) }
+    @ReactMethod fun authorizeDomainActivation(promise: Promise) { runtime.authorizeDomainActivation(QpeResult.react(promise)) }
     @ReactMethod fun timeStats(packageName: String, promise: Promise) { rpc("timeStats",promise,Bundle().apply{putString("packageName",packageName)}) }
     @ReactMethod fun layers(promise: Promise) { rpc("layers",promise) }
     @ReactMethod fun captureFrameTimes(packageName: String, promise: Promise) { rpc("captureFrameTimes",promise,Bundle().apply{putString("packageName",packageName)}) }
@@ -193,6 +194,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
     }
 
+    private var domainPermissionCancel:(()->Unit)?=null
+    private var nextDomainPermissionCode=0x5200
     private var folderRequest:QpeResult?=null
     private var awakeRequested=false
     private val folderCode=0x5147
@@ -239,6 +242,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun detachNow(react:ReactApplicationContext){
         if(bridge!==react)return
         applyAwake(false);awakeRequested=false
+        domainPermissionCancel?.invoke()
         folderRequest?.reject("CLOSED","QTools UI closed");folderRequest=null
         react.removeActivityEventListener(activityEvents)
         react.removeLifecycleEventListener(lifecycle)
@@ -629,6 +633,41 @@ internal class QToolsRuntime private constructor(private val context: android.co
             }
         } catch (error: Exception) {
             promise.reject("PERMISSION", error)
+        }
+    }
+
+    // Only explicit Domain activation waits for a permission result. Ordinary
+    // Shizuku authorization retains its original non-blocking behavior.
+    fun authorizeDomainActivation(promise:QpeResult){
+        main.post{
+            if(bridge==null){promise.reject("CLOSED","QTools UI closed");return@post}
+            if(domainPermissionCancel!=null){promise.reject("BUSY","Shizuku permission request already pending");return@post}
+            try{
+                if(!Shizuku.pingBinder()){promise.reject("OFFLINE","Start Shizuku first");return@post}
+                if(isAuthorized()){promise.resolve(true);return@post}
+                val code=nextDomainPermissionCode++
+                var completed=false
+                lateinit var listener:Shizuku.OnRequestPermissionResultListener
+                lateinit var timeout:Runnable
+                fun finish(granted:Boolean){
+                    if(completed)return
+                    completed=true
+                    main.removeCallbacks(timeout)
+                    Shizuku.removeRequestPermissionResultListener(listener)
+                    domainPermissionCancel=null
+                    promise.resolve(granted)
+                }
+                listener=Shizuku.OnRequestPermissionResultListener{requestCode,result->
+                    if(requestCode==code)main.post{finish(result==PackageManager.PERMISSION_GRANTED)}
+                }
+                timeout=Runnable{finish(false)}
+                domainPermissionCancel={finish(false)}
+                try{
+                    Shizuku.addRequestPermissionResultListener(listener)
+                    main.postDelayed(timeout,30_000L)
+                    Shizuku.requestPermission(code)
+                }catch(_:Exception){finish(false)}
+            }catch(e:Exception){promise.reject("PERMISSION",e)}
         }
     }
 

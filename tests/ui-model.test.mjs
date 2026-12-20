@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from '../src/ToolsLayout.ts';
-import {modes,accents,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts,homeHardware,homeTemperatureColor,homeHardwareColumns} from '../src/UIModel.ts';
+import {modes,accents,accentLabel,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts,homeHardware,homeTemperatureColor,homeHardwareColumns} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
@@ -9,7 +9,11 @@ function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)
 assert.deepEqual(preferences(null),defaults);
 assert.equal(defaults.mode,'AMOLED');
 assert.equal(defaults.accent,'Ice');
-assert.equal(palette(defaults,false).accent,'#DFEBF6');
+assert.equal(palette(defaults,false).accent,'#ABE0F6');
+assert.equal(palette({...defaults,mode:'Light'},false).accent,'#28627A');
+assert.equal(accentLabel('Ice'),'Sky Blue');
+assert.equal(preferences({accent:'Ice'}).accent,'Ice');
+for(const accent of accents.filter(a=>a!=='Ice'))assert.equal(accentLabel(accent),accent);
 assert.deepEqual(preferences({mode:'Light',accent:'Monochrome',haptics:false}),{...defaults,mode:'Light',accent:'Monochrome',haptics:false});
 assert.deepEqual(preferences({mode:'invalid',accent:'pink',haptics:false}),{...defaults,haptics:false});
 let combos=0;
