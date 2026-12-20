@@ -133,7 +133,7 @@ function parseCustom(source:string,target:string):{source:number;target:number}|
 }
 function PresetButton({title,selected,disabled,onPress,custom=false}:{title:string;selected:boolean;disabled:boolean;onPress:()=>void;custom?:boolean}){
  const {p,tap}=useUI();
- return <Pressable accessibilityRole="radio" accessibilityState={{checked:selected,disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={{width:'48%',minHeight:48,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:5,paddingHorizontal:6,borderRadius:10,backgroundColor:selected?p.accent:p.raised,borderWidth:1,borderColor:selected?p.accent:p.line,opacity:disabled ? .65 : 1}}>
+ return <Pressable accessibilityRole="radio" accessibilityState={{checked:selected,disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={{width:'48%',minHeight:48,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:5,paddingHorizontal:6,borderRadius:10,backgroundColor:selected?p.accent:p.raised,opacity:disabled ? .65 : 1}}>
   {custom?<Glyph name="sliders" size={16} color={selected?p.onAccent:p.ink}/>:null}<Copy style={{fontWeight:'600',textAlign:'center',flexShrink:1,color:selected?p.onAccent:p.ink}}>{title}</Copy>
  </Pressable>;
 }

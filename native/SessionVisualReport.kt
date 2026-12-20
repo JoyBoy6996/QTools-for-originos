@@ -77,7 +77,7 @@ internal object SessionVisualReport {
             canvas.drawRoundRect(RectF(x,y,x+w,y+h),r,r,paint);paint.style=Paint.Style.FILL
         }
         private fun card(canvas:Canvas,x:Float,y:Float,w:Float,h:Float,r:Float=16f){
-            box(canvas,x,y,w,h,surface,r);box(canvas,x,y,w,h,line,r,true)
+            box(canvas,x,y,w,h,surface,r)
         }
         private fun rule(canvas:Canvas,x1:Float,y1:Float,x2:Float,y2:Float,c:Int=line,stroke:Float=1f,dash:Boolean=false){
             paint.style=Paint.Style.STROKE;paint.strokeWidth=stroke;paint.color=c

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -378,7 +377,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
         parentPath(path)?.let { parent ->
             Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileActionShape,
-                color=MaterialTheme.colorScheme.surface,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant)){
+                color=MaterialTheme.colorScheme.surface){
                 Row(Modifier.fillMaxWidth().defaultMinSize(minHeight=48.dp).clickable(enabled=progress==null,role=Role.Button){
                     tap();selected=emptySet();path=parent
                 }.padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically){
@@ -634,8 +633,7 @@ private fun FileRow(
     Surface(
         modifier=Modifier.fillMaxWidth(),
         shape=FileActionShape,
-        color=if(selected)MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface,
-        border=BorderStroke(if(selected)1.dp else 0.5.dp,if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+        color=if(selected)MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface
     ){
         Row(
             Modifier.fillMaxWidth().defaultMinSize(minHeight=56.dp)
@@ -659,7 +657,7 @@ private fun FileRow(
     val total=listing.total
     val free=listing.free
     val fraction=if(total!=null&&free!=null&&total>0)(1.0-free.toDouble()/total).toFloat().coerceIn(0f,1f) else null
-    Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileActionShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant)){
+    Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),shape=FileActionShape){
         Column(Modifier.padding(horizontal=24.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Icon(FileGlyphs.icon("storage"),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(26.dp))
@@ -721,7 +719,7 @@ private data class SelectionControl(val action:FileSelectionAction,val label:Str
     }
     val gap=minOf(20.dp,maxHeight*.18f)
     Surface(modifier.fillMaxWidth().heightIn(max=maxHeight).padding(start=16.dp,end=16.dp,bottom=gap),
-        shape=FileCardShape,border=BorderStroke(0.5.dp,MaterialTheme.colorScheme.outlineVariant),color=dockColor){
+        shape=FileCardShape,color=dockColor){
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp)){
             val cell=maxWidth/5
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -793,8 +791,7 @@ private data class SelectionControl(val action:FileSelectionAction,val label:Str
 @Composable private fun FileOptionChoice(label:String,active:Boolean,modifier:Modifier,onClick:()->Unit){
     val colors=MaterialTheme.colorScheme
     Surface(modifier=modifier.clip(FileActionShape).selectable(selected=active,role=Role.RadioButton,onClick=onClick),
-        shape=FileActionShape,color=if(active)colors.primary.copy(alpha=.12f) else colors.surfaceContainerHighest,
-        border=BorderStroke(1.dp,if(active)colors.primary else colors.outlineVariant)){
+        shape=FileActionShape,color=if(active)colors.primary.copy(alpha=.12f) else colors.surfaceContainerHighest){
         Row(Modifier.defaultMinSize(minHeight=48.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
             Text(label,Modifier.weight(1f),color=if(active)colors.primary else colors.onSurface,style=MaterialTheme.typography.bodyMedium)
             if(active){Spacer(Modifier.width(4.dp));Icon(FileGlyphs.icon("check"),"Selected",tint=colors.primary,modifier=Modifier.size(16.dp))}
@@ -821,11 +818,7 @@ private fun RootChip(label: String, selected: Boolean, onClick: () -> Unit) {
             MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
-        )
+        }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp),

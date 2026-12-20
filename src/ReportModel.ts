@@ -1,3 +1,4 @@
+import {accentColor} from './UIModel';
 export type FrameStatistics={low5?:number|null;low1?:number|null;low01?:number|null;p50?:number|null;p95?:number|null;p99?:number|null;p999?:number|null;jitter?:number|null;over33?:number;over50?:number;over100?:number;ranges?:number[];rangeMs?:number[]};
 export type Track={points:([number,number,number,number,number]|[number,number,number,number,number,number,number])[];count:number;avg:number;min:number;max:number;first:number;last:number;coveredMs:number;expectedMs?:number;firstAt?:number;lastAt?:number;above90Ms?:number;sources?:string[]};
 export type Telemetry={version:number;bucketMs:number;series:Record<string,Track>;metadata?:Record<string,string|number|null>;clusters?:Record<string,string>;energyWh?:number|null;chargingWh?:number|null;dischargeMs?:number;powerCoverageMs?:number;averageDischargeW?:number|null;hourlyDrainPct?:number|null;hourlyDrainCoverageMs?:number;receivedBytes?:number|null;sentBytes?:number|null;networkScope?:'device';appNetworkStatus?:'unavailable';appEventScope?:'trackedTarget';failedReads?:number;discardedSamples?:number;appEvents?:{ms:number;packageName:string}[]};
@@ -55,17 +56,23 @@ export function cpuPolicyColors(s:ReportSession):Map<string,string>{
  const ids=[...new Set([...Object.keys(topology).filter(k=>/^\d+$/.test(k)),...Object.keys(tracks).flatMap(k=>{const m=/^core(\d+)(?:MHz|Usage|Limit)$/.exec(k);return m?[m[1]]:[];})])].sort((a,b)=>Number(a)-Number(b));
  const groups=new Map<string,string[]>();
  for(const id of ids){const key=topology[id]??'core'+id,members=groups.get(key)??[];members.push(id);groups.set(key,members);}
- const requested=new Map([['0,1','#82B6F2'],['2,3,4','#F5D17F'],['5,6','#B2D780'],['7','#E56680']]);
+ const blue=accentColor('Ice',false),purple=accentColor('Violet',false),green=accentColor('Mint',false),red=accentColor('Rose',false);
+ const requested=new Map([['0,1',blue],['2,3,4',purple],['5,6',green],['7',red]]);
  if(groups.size===requested.size&&[...groups.values()].every(m=>requested.has(m.join(','))))return new Map([...groups].map(([key,m])=>[key,requested.get(m.join(','))!]));
- const nonPrime=['#82B6F2','#F5D17F','#B2D780','#4265EB','#A855F7','#14B8A6','#F97316','#737373'];
+ const nonPrime=[blue,purple,green,accentColor('Amber',false),'#4265EB','#14B8A6','#F97316','#737373'];
  // A recorded limit/clock alone is not sufficient unless the reported hardware
  // maximum agrees and every policy has evidence; unknown topology stays ungraded.
  const hardwareMax=t?.metadata?.cpuMaxMHz;
  const maxima=[...groups].map(([key,m])=>({key,m,max:Math.max(0,...m.flatMap(id=>[tracks['core'+id+'Limit']?.max,tracks['core'+id+'MHz']?.max]).filter(finite))}));
  const highest=Math.max(0,...maxima.map(v=>v.max)),candidates=maxima.filter(v=>v.max===highest);
  const prime=Object.keys(topology).length>0&&finite(hardwareMax)&&hardwareMax>0&&highest===hardwareMax&&maxima.every(v=>v.max>0)&&candidates.length===1&&candidates[0].m.length===1?candidates[0].key:undefined;
- let index=0;
- return new Map([...groups.keys()].map(key=>[key,key===prime?'#E56680':nonPrime[index++%nonPrime.length]]));
+ // Rank other recorded policies only when each has a distinct observed ceiling;
+ // otherwise preserve deterministic membership order without claiming a role.
+ const other=maxima.filter(v=>v.key!==prime);
+ const ranked=other.every(v=>v.max>0)&&new Set(other.map(v=>v.max)).size===other.length
+  ? [...other].sort((a,b)=>a.max-b.max):other;
+ const assigned=new Map(ranked.map((v,i)=>[v.key,ranked.length===3?[blue,green,purple][i]:nonPrime[i%nonPrime.length]]));
+ return new Map([...groups.keys()].map(key=>[key,key===prime?red:assigned.get(key)??blue]));
 }
 function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
  const unit=suffix==='Usage'?'%':'MHz';
@@ -94,7 +101,7 @@ export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
  const keys:Partial<Record<ReportKind,string[]>>={gpu:['gpuFrequency','gpuUsage','gpuMaxFrequency'],temperature:['cpuTemperature'],gpuTemperature:['gpuTemperature'],batteryTemperature:['batteryC'],power:['batteryPowerW','batteryPercent'],electrical:['batteryMa','batteryVoltage'],thermal:['thermalStatus','thermalHeadroom'],memory:['ramUsed','ramAvailable','swapUsed','memoryFrequency'],network:['rxKBps','txKBps'],storage:['diskReadMiBs','diskWriteMiBs'],display:['dashboardDisplayHz']};
  if(kind==='fps'||kind==='interval')return [fpsSeries(s,kind==='interval')];
  if(kind==='overview')return [fpsSeries(s),...['cpuUsage','gpuUsage','batteryC'].map((k,i)=>metric(s,k,i+1)).filter(nonNull)];
- if(kind==='cpuUsage')return [metric(s,'cpuUsage',0),...coreSeries(s,'Usage',true)].filter(nonNull);
+ if(kind==='cpuUsage')return coreSeries(s,'Usage',true);
  if(kind==='cpuFrequency')return coreSeries(s,'MHz',true);
  if(kind==='coreUsage')return coreSeries(s,'Usage',false);
  if(kind==='coreFrequency')return coreSeries(s,'MHz',false);
@@ -284,14 +291,18 @@ export function toggleSeries(series:Series[],hidden:string[],id:string,exclusive
 export function summaryStatusColor(status:SummaryStatus,light:boolean,muted:string):string{
  return status==='green'?reportColor('#B2D780',light,muted):status==='orange'?reportColor('#F5D17F',light,muted):status==='red'?reportColor('#E56680',light,muted):muted;
 }
-/** Exact requested ring palette; darker value text on white keeps it legible. */
-export function summaryCircleColors(status:SummaryStatus,light:boolean,muted:string):{ring:string;value:string}{
- const ring=status==='green'?'#c9ff5e':status==='orange'?'#ffda73':status==='red'?'#f56969':muted;
- const value=!light?ring:status==='green'?'#466900':status==='orange'?'#795400':status==='red'?'#A92B36':muted;
- return {ring,value};
+/** Metric identity uses the same theme accents; missing readings remain neutral.
+ * Performance grades stay in sessionSummary and its overall status heading. */
+export function summaryCircleColors(metric:SummaryCircle,light:boolean,muted:string):{ring:string;value:string}{
+ const accent=metric.label==='Avg FPS'?'Rose':metric.label==='5% Low'?'Amber':metric.label==='Jitter'?'Mint':null;
+ const color=accent&&metric.value!=='-'?accentColor(accent,light):muted;
+ return {ring:color,value:color};
 }
 export function reportColor(color:string,light:boolean,ink:string):string{
  if(!light)return color;
+ for(const accent of ['Ice','Violet','Mint','Rose','Amber'] as const){
+  if(color.toUpperCase()===accentColor(accent,false))return accentColor(accent,true);
+ }
  const darker:Record<string,string>={'#2196F3':'#1565C0','#22C55E':'#15803D','#A855F7':'#7E22CE','#F97316':'#C2410C','#EAB308':'#854D0E','#06B6D4':'#0E7490','#2563EB':'#1D4ED8','#EF4444':'#B91C1C','#14B8A6':'#0F766E','#F59E0B':'#B45309','#737373':'#525252','#D946EF':'#A21CAF','#EEEEEE':ink,'#83CDEC':'#197998','#83B9F5':'#2564A2','#E9A252':'#9A5410','#B28BE0':'#7546AD','#22D3EE':'#087B8C','#18A4A9':'#086E73','#FB923C':'#B5540B','#DF83B8':'#A63C7A','#E79B50':'#A85C13','#419AEF':'#1B65A7','#83D0EF':'#167C9A','#8B9FF7':'#4958AB','#C6A65B':'#80651B','#B2D780':'#487C29','#F5D17F':'#94651C','#E56680':'#AF3855','#82B6F2':'#2564A2','#4265EB':'#1D4ED8'};
  return darker[color.toUpperCase()]??color;
 }

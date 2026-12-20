@@ -97,7 +97,7 @@ export function ShellPage(){
  return <View style={{flex:1,paddingHorizontal:12,paddingTop:ROOT_HEADER_FADE_HEIGHT,paddingBottom:keyboardVisible?4:inset.bottom+8,gap:6}}>
   {!keyboardVisible||uid!==2000?<ToolConnection uid={connectedProvider===selected?uid:undefined} daemon={selected==='daemon'} onRefresh={()=>{void q.refreshProviderStatus(true).then(()=>connect());}}/>:null}
   {!keyboardVisible?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Copy muted style={{fontSize:12}}>QTools Shell · Non-PTY</Copy><View style={{flexDirection:'row',gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Favourites" onPress={()=>openPanel('favorites')} style={{padding:9}}><Glyph name="bookmark" size={20}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Shell actions" onPress={options} style={{padding:9}}><Glyph name="menu" size={20}/></Pressable></View></View>:null}
-  <View style={{flex:1,minHeight:48,borderRadius:12,backgroundColor:p.light?p.surface:'#0D0D0D',borderColor:p.line,borderWidth:1,overflow:'hidden'}}>
+  <View style={{flex:1,minHeight:48,borderRadius:12,backgroundColor:p.light?p.surface:'#0D0D0D',overflow:'hidden'}}>
    {buffer.truncated?<Copy muted style={{fontSize:12,padding:8}}>Earlier output truncated · 256 KiB / 320 chunks</Copy>:null}
    <FlatList ref={list} data={buffer.lines} keyExtractor={v=>String(v.key)} contentContainerStyle={{padding:12,flexGrow:1}} keyboardShouldPersistTaps="handled" initialNumToRender={8} maxToRenderPerBatch={4} windowSize={5} updateCellsBatchingPeriod={80}
     onScroll={e=>{const n=e.nativeEvent;nearEnd.current=n.contentSize.height-n.layoutMeasurement.height-n.contentOffset.y<60;}} scrollEventThrottle={100}

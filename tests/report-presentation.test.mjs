@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 // Metro resolves extensionless TS imports; restrict the equivalent test resolution to this pure model.
 const hook=registerHooks({resolve(specifier,context,nextResolve){
+ if(context.parentURL?.endsWith('/src/ReportModel.ts')&&specifier==='./UIModel')return nextResolve(specifier+'.ts',context);
  if(context.parentURL?.endsWith('/src/ReportPresentation.ts')&&['./ReportModel','./QualityModel','./UIModel'].includes(specifier))return nextResolve(specifier+'.ts',context);
  return nextResolve(specifier,context);
 }});
@@ -40,12 +41,22 @@ const clusterItem={...item,telemetry:{...item.telemetry,clusters:policyTopology,
 const clusterBefore=JSON.stringify(clusterItem);
 const paletteLayout=buildReportPresentation(clusterItem,'Game','Game','','',theme,qualityDefaults,393,1);
 const frequency=paletteLayout.charts.find(c=>c.title==='CPU frequency (MHz)');
-assert.deepEqual(frequency.legend.map(l=>l.color),['#82B6F2','#F5D17F','#B2D780','#E56680']);
+assert.deepEqual(frequency.legend.map(l=>l.color),['#ABE0F6','#C6AEFF','#91E5C3','#FF9CB7']);
 assert.deepEqual(frequency.rendered.map(l=>l.color),frequency.legend.map(l=>l.color));
 const paletteLight=buildReportPresentation(clusterItem,'Game','Game','','',light,qualityDefaults,393,1);
-assert.deepEqual(paletteLight.charts.find(c=>c.title==='CPU frequency (MHz)').legend.map(l=>l.color),['#2564A2','#94651C','#487C29','#AF3855']);
+assert.deepEqual(paletteLight.charts.find(c=>c.title==='CPU frequency (MHz)').legend.map(l=>l.color),['#28627A','#6743A7','#00694F','#A32B54']);
 assert.equal(JSON.stringify(clusterItem),clusterBefore);
 assert.equal(paletteLayout.charts[1].rendered[0].base,1);
 assert.equal(paletteLayout.charts[1].spikes,true);
 hook.deregister();
 console.log('PASS: report presentation fixture, shared summary, chart order, hidden series, theme, normalized plots, missing data and immutable source');
+
+const {accentColor}=await import('../src/UIModel.ts');
+for(const [layout,isLight] of [[paletteLayout,false],[paletteLight,true]]){
+ for(const [i,accent] of ['Rose','Amber','Mint'].entries()){
+  const circle=layout.summary.circles[i];
+  assert.equal(circle.color,circle.value==='-'?layout.theme.muted:accentColor(accent,isLight));
+  assert.equal(circle.valueColor,circle.color);
+ }
+ assert.ok(!layout.charts.find(c=>c.title==='CPU usage (%)').legend.some(l=>l.label==='Total'));
+}

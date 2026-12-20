@@ -478,7 +478,8 @@ class FpsOverlayService : Service() {
             canvas.save()
             canvas.scale(scale, scale)
             paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),20,20,21); paint.style = Paint.Style.FILL
-            canvas.drawRoundRect(0f, 0f, baseW, baseH, 8f, 8f, paint)
+            val radius=if(menu)8f else baseH/2f
+            canvas.drawRoundRect(0f, 0f, baseW, baseH, radius, radius, paint)
             val accent = style.textColor
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
                 paint.color = color; paint.alpha = 255; paint.textSize = size
@@ -499,26 +500,23 @@ class FpsOverlayService : Service() {
                 return
             }
             paint.textAlign = Paint.Align.CENTER
-            if (style.addOnCount == 0) {
-                text(fps, baseW / 2f, 27f, 23f, accent, true)
-            } else {
-                val labelColor = 0xffaaaaaa.toInt()
-                text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
-                if (style.showMetricLabels) text("FPS", OverlayPolicy.FPS_WIDTH / 2f, 40f, 9f, labelColor)
-                var x = OverlayPolicy.FPS_WIDTH
-                fun metric(value: String, label: String) {
-                    paint.color = 0xff444444.toInt()
-                    paint.strokeWidth = 1f
-                    canvas.drawLine(x, 8f, x, if (style.showMetricLabels) 40f else 30f, paint)
-                    val center = x + OverlayPolicy.METRIC_WIDTH / 2f
-                    text(value, center, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
-                    if (style.showMetricLabels) text(label, center, 40f, 9f, labelColor)
-                    x += OverlayPolicy.METRIC_WIDTH
-                }
-                if (style.batteryTemperature) metric(batteryText, "BAT TEMP")
-                if (style.cpuUsage) metric(usageText, "CPU LOAD")
-                if (style.cpuTemperature) metric(temperatureText, "CPU TEMP")
+            val labels=style.addOnCount>0&&style.showMetricLabels
+            val metricBaseline=25f
+            text(OverlayPolicy.fpsText(fps), OverlayPolicy.FPS_WIDTH / 2f, metricBaseline, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
+            if(labels)text("FRAME RATE",OverlayPolicy.FPS_WIDTH/2f,40f,9f,0xffaaaaaa.toInt())
+            var x = OverlayPolicy.FPS_WIDTH
+            fun metric(value: String, label: String) {
+                paint.color = 0xff666666.toInt()
+                paint.strokeWidth = 1f
+                canvas.drawLine(x, 9f, x, if(labels)40f else 29f, paint)
+                val center=x+OverlayPolicy.METRIC_WIDTH/2f
+                text(value, center, metricBaseline, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
+                if(labels)text(label,center,40f,9f,0xffaaaaaa.toInt())
+                x+=OverlayPolicy.METRIC_WIDTH
             }
+            if (style.batteryTemperature) metric(batteryText, "BAT TEMP")
+            if (style.cpuUsage) metric(usageText, "CPU LOAD")
+            if (style.cpuTemperature) metric(temperatureText, "CPU TEMP")
             if (recording) text("● " + recTime, baseW / 2f, baseH - 8f, if(recTime.length > 5) 9f else 11f, 0xffff6969.toInt(), true)
             paint.textAlign = Paint.Align.LEFT
             canvas.restore()

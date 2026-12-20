@@ -10,7 +10,7 @@ import {sessionHeading} from './ReportPresentation';
 type Metric={label:string;value:string;unit:string};
 
 function SummaryCircle({metric,size}:{metric:CircleMetric;size:number}){
- const {p}=useUI(),color=summaryCircleColors(metric.status,p.light,p.muted);
+ const {p}=useUI(),color=summaryCircleColors(metric,p.light,p.muted);
  const meaning=metric.status==='green'?'Good':metric.status==='orange'?'Moderate':metric.status==='red'?'Poor':'Not rated';
  return <View accessible accessibilityLabel={metric.label+' '+metric.value+', '+metric.unit+', '+meaning} style={{flex:1,minWidth:0,alignItems:'center',gap:6}}>
    <Svg width={size} height={size} viewBox="0 0 100 100">

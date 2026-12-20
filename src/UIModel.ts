@@ -19,11 +19,14 @@ export function preferences(raw:unknown):Preferences {
   const v=(raw && typeof raw==='object'?raw:{}) as Partial<Preferences>;
   return {mode:modes.includes(v.mode as Mode)?v.mode!:defaults.mode,accent:accents.includes(v.accent as Accent)?v.accent!:defaults.accent,haptics:typeof v.haptics==='boolean'?v.haptics:defaults.haptics,quickAccess:quickShortcuts(v.quickAccess)};
 }
+export function accentColor(accent:Accent,light:boolean):string{
+  const colors={Monochrome:light?'#171717':'#F5F5F5',Ice:light?'#28627A':'#ABE0F6',Mint:light?'#00694F':'#91E5C3',Violet:light?'#6743A7':'#C6AEFF',Amber:light?'#885000':'#FFD28A',Rose:light?'#A32B54':'#FF9CB7'};
+  return colors[accent];
+}
 export function palette(p:Preferences,systemLight:boolean){
   const light=p.mode==='Light'||(p.mode==='System'&&systemLight);
   const black=p.mode==='AMOLED';
-  const colors={Monochrome:light?'#171717':'#F5F5F5',Ice:light?'#28627A':'#ABE0F6',Mint:light?'#00694F':'#91E5C3',Violet:light?'#6743A7':'#C6AEFF',Amber:light?'#885000':'#FFD28A',Rose:light?'#A32B54':'#FF9CB7'};
-  return {light,bg:light?'#F6F6F7':black?'#000000':'#141414',surface:light?'#FFFFFF':black?'#141414':'#222222',raised:light?'#E9E9EC':black?'#242424':'#303030',ink:light?'#171717':'#F5F5F5',muted:light?'#59595F':'#A8A8AD',line:light?'#D7D7DA':'#373737',accent:colors[p.accent],onAccent:light?'#FFFFFF':'#101010',danger:light?'#AE2340':'#FF9BAF',good:light?'#00694F':'#91E5C3',warning:light?'#805100':'#FFD28A'};
+  return {light,bg:light?'#F6F6F7':black?'#000000':'#141414',surface:light?'#FFFFFF':black?'#141414':'#222222',raised:light?'#E9E9EC':black?'#242424':'#303030',ink:light?'#171717':'#F5F5F5',muted:light?'#59595F':'#A8A8AD',line:light?'#D7D7DA':'#373737',accent:accentColor(p.accent,light),onAccent:light?'#FFFFFF':'#101010',danger:light?'#AE2340':'#FF9BAF',good:light?'#00694F':'#91E5C3',warning:light?'#805100':'#FFD28A'};
 }
 export type LivePoint={at:number;fps:number|null};
 export function appendLive(points:LivePoint[],at:number,fps:unknown,reset=false):LivePoint[]{

@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import {fpsSeries,graphSeries,pointAt,connected,zoomWindow,normalizeWindow,analysis,efficiency,domains,chartTicks,showCpuTickLabel} from '../src/ReportModel.ts';
+import {registerHooks} from 'node:module';
+registerHooks({resolve(specifier,context,nextResolve){
+ if(context.parentURL?.endsWith('/src/ReportModel.ts')&&specifier==='./UIModel')return nextResolve(specifier+'.ts',context);
+ return nextResolve(specifier,context);
+}});
+const {fpsSeries,graphSeries,pointAt,connected,zoomWindow,normalizeWindow,analysis,efficiency,domains,chartTicks,showCpuTickLabel}=await import('../src/ReportModel.ts');
 const track=(points,extra={})=>({points,count:points.length,avg:points[0][1],min:Math.min(...points.map(p=>p[2])),max:Math.max(...points.map(p=>p[3])),first:points[0][1],last:points.at(-1)[1],coveredMs:9000,expectedMs:1000,...extra});
 const item={id:'a',packageName:'game.test',startedAt:0,updatedAt:10000,historyStatus:'completed',average:100,observedMs:9000,recordingElapsedMs:10000,bucketMs:1000,points:[{ms:500,fps:100,count:100,peakMs:50,minMs:7},{ms:2500,fps:50,count:50,peakMs:70,minMs:10}],telemetry:{version:2,bucketMs:500,clusters:{'0':'policy0','1':'policy0','2':'policy2'},averageDischargeW:4,dischargeMs:9000,energyWh:.01,series:{
  core0MHz:track([[0,1000,900,1100,1,100,100],[2,1200,1100,1300,1,1100,1100]]),
@@ -69,7 +74,8 @@ const topology={0:'first',1:'first',2:'middle',3:'middle',4:'middle',5:'big',6:'
 const cpuTrack=(v)=>track([[0,v,v,v,1,100,100]]);
 const topologySeries=Object.fromEntries(Object.keys(topology).flatMap(id=>[['core'+id+'MHz',cpuTrack(1000+Number(id)*300)],['core'+id+'Usage',cpuTrack(20+Number(id))],['core'+id+'Limit',cpuTrack(1000+Number(id)*300)]]));
 const topologyItem={...item,telemetry:{...item.telemetry,series:topologySeries,clusters:topology}};
-const wanted=['#82B6F2','#F5D17F','#B2D780','#E56680'];
+const {accentColor}=await import('../src/UIModel.ts');
+const wanted=['Ice','Violet','Mint','Rose'].map(a=>accentColor(a,false));
 assert.deepEqual([...cpuPolicyColors(topologyItem).values()],wanted);
 for(const kind of ['cpuFrequency','cpuUsage','limits'])assert.deepEqual(compactSeries(topologyItem,kind).map(s=>s.color),wanted);
 assert.deepEqual(graphSeries(topologyItem,'coreFrequency').map(s=>s.color),[wanted[0],wanted[0],wanted[1],wanted[1],wanted[1],wanted[2],wanted[2],wanted[3]]);

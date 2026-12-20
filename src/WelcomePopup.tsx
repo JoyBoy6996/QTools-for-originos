@@ -9,7 +9,7 @@ function WelcomeAction({title,icon,variant='secondary',disabled=false,onPress}:{
  const {p,tap}=useUI();
  const primary=variant==='primary',plain=variant==='text';
  const color=primary?p.onAccent:plain?p.muted:p.ink;
- return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>[styles.action,{backgroundColor:primary?p.accent:plain?'transparent':p.raised,borderColor:p.line,borderWidth:variant==='secondary'?1:0,minHeight:plain?48:52,opacity:disabled ? .45 : pressed ? .75 : 1}]}>
+ return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={({pressed})=>[styles.action,{backgroundColor:primary?p.accent:plain?'transparent':p.raised,minHeight:plain?48:52,opacity:disabled ? .45 : pressed ? .75 : 1}]}>
   <View pointerEvents="none" style={styles.actionGroup}>
    {icon?<View style={styles.actionIcon}><Glyph name={icon} size={20} color={primary?p.onAccent:p.danger}/></View>:null}
    <Copy style={{flexShrink:1,minWidth:0,textAlign:'center',fontWeight:plain?'500':'600',color}}>{title}</Copy>
@@ -40,7 +40,7 @@ export function WelcomePopup({onClose}:{onClose:()=>void}){
   <SafeAreaProvider style={[styles.safe,{backgroundColor:'#0009'}]}>
    <SafeAreaView style={styles.safe}>
     <View style={styles.center}>
-     <View accessibilityViewIsModal style={[styles.dialog,{backgroundColor:p.surface,borderColor:p.line}]}>
+     <View accessibilityViewIsModal style={[styles.dialog,{backgroundColor:p.surface}]}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false}>
        <View style={styles.heading}>
         <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={styles.logo}/>
@@ -65,7 +65,7 @@ export function WelcomePopup({onClose}:{onClose:()=>void}){
 const styles=StyleSheet.create({
  safe:{flex:1},
  center:{flex:1,justifyContent:'center',alignItems:'center',padding:20},
- dialog:{width:'100%',maxWidth:340,maxHeight:'100%',flexShrink:1,borderRadius:28,borderWidth:1,overflow:'hidden'},
+ dialog:{width:'100%',maxWidth:340,maxHeight:'100%',flexShrink:1,borderRadius:28,overflow:'hidden'},
  scroll:{flexGrow:0,flexShrink:1},
  content:{padding:24,paddingVertical:28,gap:22},
  heading:{alignItems:'center',gap:10},

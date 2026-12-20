@@ -98,7 +98,7 @@ export function AppCompilerPage(){
   </Pressable><Divider/><Row title="Current profile" tail={<Copy style={{color:p.accent}}>{actual.length?actual.join(' / '):'—'}</Copy>}/></Surface>
   <Section>Compilation profile</Section>
   <View style={{flexDirection:'row',gap:6}}>
-   {profiles.map(m=><Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m,disabled:!canApply}} disabled={!canApply} onPress={()=>{tap();setMode(m);}} style={{flex:1,minWidth:0,minHeight:48,borderRadius:12,borderWidth:1,borderColor:mode===m?p.accent:p.line,backgroundColor:mode===m?p.raised:p.surface,paddingHorizontal:4,paddingVertical:10,alignItems:'center',justifyContent:'center',opacity:canApply?1:.55}}><Copy style={{fontSize:13,textAlign:'center',fontWeight:'600',color:mode===m?p.accent:p.ink}}>{labels[m]}</Copy></Pressable>)}
+   {profiles.map(m=><Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m,disabled:!canApply}} disabled={!canApply} onPress={()=>{tap();setMode(m);}} style={{flex:1,minWidth:0,minHeight:48,borderRadius:12,backgroundColor:mode===m?p.raised:p.surface,paddingHorizontal:4,paddingVertical:10,alignItems:'center',justifyContent:'center',opacity:canApply?1:.55}}><Copy style={{fontSize:13,textAlign:'center',fontWeight:'600',color:mode===m?p.accent:p.ink}}>{labels[m]}</Copy></Pressable>)}
   </View>
   <Copy muted style={{fontSize:12}}>{descriptions[mode]}</Copy>
   <Action title="Apply" primary disabled={!canApply} onPress={()=>confirm(mode)}/>

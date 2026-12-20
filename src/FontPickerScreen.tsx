@@ -24,7 +24,7 @@ export function FontPickerPage(){
  return <PageScroll>
   <Copy muted>Choose a font for QTools. The phone's system font stays unchanged.</Copy>
   {rows.map(font=><Pressable key={font.id} accessibilityRole="radio" accessibilityLabel={font.label} accessibilityState={{checked:selected.id===font.id,disabled:busy}} disabled={busy} onPress={()=>{tap();void select(font.id);}}>
-   <Surface style={{padding:13,borderColor:selected.id===font.id?p.accent:p.line}}>
+   <Surface style={{padding:13,backgroundColor:selected.id===font.id?p.raised:p.surface}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,minWidth:0,gap:6}}>
      <Copy style={{fontWeight:'600'}}>{font.label}</Copy>
      <Copy style={{fontFamily:font.id==='system'?'sans-serif':font.id,fontSize:17}}>The quick brown fox jumps over the lazy dog. 0123456789</Copy>

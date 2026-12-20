@@ -43,13 +43,13 @@ assert.ok(app.includes('<WelcomePopup onClose={()=>setWelcomeVisible(false)}/>')
 console.log('PASS: AMOLED/Ice defaults, native default font fallback, shared community links, welcome UI and launch gating');
 
 assert.ok(welcome.includes("dialog:{width:'100%',maxWidth:340,maxHeight:'100%',flexShrink:1,borderRadius:28")&&welcome.includes("center:{flex:1,justifyContent:'center',alignItems:'center',padding:20}"));
-assert.ok(welcome.includes("backgroundColor:p.surface,borderColor:p.line")&&welcome.includes("statusBarTranslucent navigationBarTranslucent"));
+assert.ok(welcome.includes("{backgroundColor:p.surface}")&&welcome.includes("statusBarTranslucent navigationBarTranslucent"));
 assert.ok(welcome.includes('logo:{width:76,height:76')&&welcome.includes("fontSize:24,fontWeight:'700'")&&welcome.includes("fontSize:12,fontWeight:'600',color:p.accent"));
 assert.ok(welcome.includes("versionPill:{maxWidth:'100%',borderRadius:999")&&welcome.includes("backgroundColor:p.accent+'1A'"));
 assert.ok(welcome.includes("content:{padding:24,paddingVertical:28,gap:22}")&&welcome.includes("scroll:{flexGrow:0,flexShrink:1}")&&welcome.includes("minHeight:plain?48:52"));
 assert.ok(welcome.includes("action:{alignSelf:'stretch',alignItems:'center',justifyContent:'center'")&&welcome.includes("actionGroup:{maxWidth:'100%',flexShrink:1,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:10}")&&welcome.includes('actionIcon:{flexShrink:0}'));
 assert.ok(!welcome.includes('iconSlot')&&welcome.includes("flexShrink:1,minWidth:0,textAlign:'center'")&&welcome.includes("accessibilityLabel={title}"));
-assert.ok(welcome.includes("backgroundColor:primary?p.accent:plain?'transparent':p.raised")&&welcome.includes("borderWidth:variant==='secondary'?1:0")&&welcome.includes("color={primary?p.onAccent:p.danger}"));
+assert.ok(welcome.includes("backgroundColor:primary?p.accent:plain?'transparent':p.raised")&&!welcome.includes("borderWidth:variant==='secondary'?1:0")&&welcome.includes("color={primary?p.onAccent:p.danger}"));
 assert.ok(welcome.includes('title="Join support group" icon="send" variant="primary"')&&welcome.includes('title="Donate" icon="heart"')&&welcome.includes('title="Close" variant="text" onPress={onClose}'));
 assert.ok(!welcome.includes('Helloo')&&!welcome.includes('Maybe later')&&welcome.includes('Thanks for using QTools. Your support keeps it free and getting better.'));
 console.log('PASS: reference-inspired theme-adaptive welcome, version pill, centered icon-label groups, plain Close and scrollable safe-area layout');

@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import {primaryKinds,secondaryKinds,reportSummary,sessionSummary,compactSeries,thermalHeadline,axisTicks,defaultHidden,toggleSeries,displayDelta,reportColor} from '../src/ReportModel.ts';
+import {registerHooks} from 'node:module';
+registerHooks({resolve(specifier,context,nextResolve){
+ if(context.parentURL?.endsWith('/src/ReportModel.ts')&&specifier==='./UIModel')return nextResolve(specifier+'.ts',context);
+ return nextResolve(specifier,context);
+}});
+const {primaryKinds,secondaryKinds,reportSummary,sessionSummary,compactSeries,thermalHeadline,axisTicks,defaultHidden,toggleSeries,displayDelta,reportColor}=await import('../src/ReportModel.ts');
 const t=(avg,min=avg,max=avg)=>({points:[[0,avg,min,max,1,100,100]],count:1,avg,min,max,first:avg,last:avg,coveredMs:0,expectedMs:1000});
 const legacy={id:'legacy',packageName:'game',startedAt:0,updatedAt:10000,historyStatus:'completed',average:119.2,minimum:108,maximum:121,minimumKind:'interval',recordingElapsedMs:10000,bucketMs:1000,points:[{ms:500,fps:120,count:120,peakMs:66,minMs:8}]};
 const s={...legacy,frameStatistics:{low5:115.5,jitter:1.1},telemetry:{version:2,bucketMs:500,averageDischargeW:3.74,clusters:{0:'policy0',1:'policy0',2:'policy2'},series:{cpuUsage:t(54),core0Usage:t(20),core1Usage:t(30),core2Usage:t(65),core0MHz:t(1000),core1MHz:t(1200),core2MHz:t(2000),gpuUsage:t(89),cpuTemperature:{...t(78.9,64.2,104.2),above90Ms:22000},gpuTemperature:t(70),batteryC:t(31,30,32.2),batteryPowerW:t(-3.74,-7.86,2),batteryPercent:t(65)}}};
@@ -20,8 +25,10 @@ assert.equal(compactSeries(s,'interval')[0].points[0].max,66);
 assert.equal(compactSeries(s,'gpuTemperature')[0].label,'GPU temperature');
 assert.equal(compactSeries(s,'temperature').length,1);
 const use=compactSeries(s,'cpuUsage'),freq=compactSeries(s,'cpuFrequency');
-assert.equal(use[1].color,freq[0].color);
-assert.equal(use[2].color,freq[1].color);
+assert.equal(use[0].color,freq[0].color);
+assert.equal(use[1].color,freq[1].color);
+assert.ok(!use.some(v=>v.id==='cpuUsage'));
+assert.ok(compactSeries(s,'overview').some(v=>v.id==='cpuUsage'));
 assert.equal(freq[0].points[0].avg,1100);
 const power=compactSeries(s,'power').find(v=>v.id==='batteryPowerW');
 assert.equal(power.points[0].avg,3.74);

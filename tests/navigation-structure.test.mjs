@@ -23,7 +23,7 @@ assert.ok(summary.includes('sessionSummary(item)')&&model.includes('export funct
 assert.ok(summary.includes('title="PERFORMANCE"')&&summary.includes('title="THERMAL & POWER"'));
 assert.ok(summary.includes('summary.circles.map')&&summary.includes('<SummaryCircle')&&summary.includes('fontScale<=1.15'));
 assert.ok(summary.includes("flexDirection:wide?'row':'column'")&&summary.includes('available>=318'));
-assert.ok(summary.includes('summaryCircleColors(metric.status,p.light,p.muted)')&&read('src/ReportPresentation.ts').includes('FPS inferred cap'));
+assert.ok(summary.includes('summaryCircleColors(metric,p.light,p.muted)')&&read('src/ReportPresentation.ts').includes('FPS inferred cap'));
 assert.ok(!summary.includes('heroWide')&&!summary.includes('summary.average+'));
 assert.ok(visual.split('val blocks=blocks(context,Data(item),false)').length===3);
 assert.ok(visual.includes('y+=b.height+12')&&visual.includes('private fun drawReport'));
@@ -101,7 +101,7 @@ const overlayView=read('native/FpsOverlayService.kt'),overlaySettings=read('nati
 assert.ok(!overlayView.includes('ACTION_LOCK')&&!overlayView.includes('FLAG_NOT_TOUCHABLE'));
 assert.ok(!screens.includes('accessibilityLabel="Touch-through"'));
 assert.ok(overlaySettings.includes('false,\n                false, false,'));
-assert.ok(overlayView.includes('text(fps, baseW / 2f')&&overlayView.includes('text("● " + recTime, baseW / 2f'));
+assert.ok(overlayView.includes('text(OverlayPolicy.fpsText(fps), OverlayPolicy.FPS_WIDTH / 2f')&&overlayView.includes('text("● " + recTime, baseW / 2f'));
 assert.ok(packageService.includes('queryStatsForPackage')&&toolModule.includes('ACTION_USAGE_ACCESS_SETTINGS'));
 assert.ok(manager.includes('storageBreakdown(a.storage)')&&manager.includes('Allow Usage Access'));
 console.log('PASS: simplified interactive overlay and storage fallback wiring (static checks)');
@@ -423,10 +423,11 @@ assert.ok(fileSelectionPolicy.includes('MAX_TRANSFER_ITEMS=100')&&fileManagerEng
 assert.ok(port.includes('targets.toSet()!=selectedPaths().toSet()')&&port.includes('FileSelectionAction.DELETE !in allowed'));
 
 
-// Expanded overlay values share the same size and weight; legacy FPS-only stays unchanged.
-assert.ok(overlayView.includes('text(fps, OverlayPolicy.FPS_WIDTH / 2f, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)')&&overlayView.includes('text(value, center, 27f, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)'));
-assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE = 19f')&&overlayView.includes('text(fps, baseW / 2f, 27f, 23f, accent, true)'));
-assert.ok(screens.includes('fontSize:(visibleAddons.length>0?19:23)*scale')&&screens.includes('fontSize:19*scale'));
+// The expanded and FPS-only overlays share pill geometry and metric text sizing.
+assert.ok(overlayView.includes('val radius=if(menu)8f else baseH/2f')&&overlayView.includes('OverlayPolicy.fpsText(fps)')&&overlayView.includes('text(value, center, metricBaseline, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)'));
+assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE = 19f')&&read('native/OverlayPolicy.kt').includes('const val FPS_WIDTH = 104f')&&read('native/OverlayPolicy.kt').includes('const val METRIC_WIDTH = 80f'));
+assert.ok(screens.includes('const width=104+80*visibleAddons.length')&&screens.includes('borderRadius:height*scale/2')&&screens.includes('120 FPS')&&screens.includes("borderLeftColor:'#666'"));
+assert.ok(screens.includes("modeColor=accentColor(mode==='eco'?'Mint':mode==='balanced'?'Ice':'Rose',p.light)")&&screens.includes("backgroundColor:active?modeColor:'transparent'"));
 
 // Quick Boost retains the provider gate and is never executed directly by a tile.
 const ramTile=read('native/RamBoostTileService.kt');
@@ -513,3 +514,11 @@ console.log('PASS: exact legacy Conscrypt R8 compatibility rules');
  assert.ok(providerUI.includes('if(s.connected!==true)throw Error')&&providerUI.includes('if(startConfirmed&&!s.connected)')&&providerUI.includes('Promise.allSettled'));
  assert.ok(module.includes('fun authorizeDomainActivation(promise: Promise)')&&module.includes('Shizuku.OnRequestPermissionResultListener')&&module.includes('if(requestCode==code)')&&module.includes('Shizuku.removeRequestPermissionResultListener(listener)')&&module.includes('main.postDelayed(timeout,30_000L)')&&module.includes('domainPermissionCancel?.invoke()'));
  console.log('PASS: separate Domain activation methods, explicit permission result, bounded cleanup, ADB UID guard and authenticated success');
+
+// Decorative container outlines are removed without deleting interactive boundaries.
+const designSurface=read('src/Design.tsx').split('export function Surface(')[1].split('export function ')[0];
+assert.ok(designSurface.includes('backgroundColor:p.surface')&&!designSurface.includes('borderWidth'));
+for(const path of ['src/FloatingNav.tsx','src/SegmentedPill.tsx','src/WelcomePopup.tsx'])assert.ok(!read(path).includes('borderWidth'),path);
+assert.ok(!read('native/FilesScreen.kt').includes('BorderStroke')&&!read('native/SessionVisualReport.kt').includes('box(canvas,x,y,w,h,line,r,true)'));
+assert.ok(screens.includes('borderColor:checked?p.accent:p.muted')&&read('src/FrameEngineScreen.tsx').includes('borderColor:p.line,borderRadius:10,paddingHorizontal:12'));
+console.log('PASS: borderless cards, nav, sheets, native file surfaces and export; input and checkbox boundaries preserved');

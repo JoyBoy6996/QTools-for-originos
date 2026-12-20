@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Animated,Pressable,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
+import {Animated,Pressable,ScrollView,View,useWindowDimensions} from 'react-native';
 import {useUI} from './Design';
 import {Text} from './Fonts';
 import {segmentedLayout,segmentedScrollOffset} from './SegmentedPillModel';
@@ -24,7 +24,7 @@ export function SegmentedPill<T extends string>({items,selected,onSelect,disable
  },[index,position,reduce]);
  const offset=segmentedScrollOffset(index,cell,available,items.length);
  useEffect(()=>{scroll.current?.scrollTo({x:offset,animated:!reduce});},[offset,reduce]);
- return <View style={{alignSelf:'stretch',borderRadius:999,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,backgroundColor:p.surface,padding:4,overflow:'hidden',opacity:disabled ? .65 : 1}}>
+ return <View style={{alignSelf:'stretch',borderRadius:999,backgroundColor:p.surface,padding:4,overflow:'hidden',opacity:disabled ? .65 : 1}}>
   {/* Measure the actual selected font independently of the cell widths, including custom fonts. */}
   <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',top:0,left:0,width:4096,opacity:0,alignItems:'flex-start'}}>
    {items.map(item=><Text key={item} style={{fontSize,fontWeight:'600'}} onLayout={e=>{const width=e.nativeEvent.layout.width;setLabelWidths(old=>old[item]===width?old:{...old,[item]:width});}}>{item}</Text>)}

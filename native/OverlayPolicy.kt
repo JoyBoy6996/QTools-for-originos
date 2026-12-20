@@ -17,8 +17,8 @@ internal object OverlayPolicy {
         else -> (0xff000000L or color.substring(1).toLong(16)).toInt()
     }
 
-    const val FPS_WIDTH = 76f
-    const val METRIC_WIDTH = 72f
+    const val FPS_WIDTH = 104f
+    const val METRIC_WIDTH = 80f
     const val METRIC_TEXT_SIZE = 19f
     const val MENU_WIDTH = 152f
     const val MENU_HEIGHT = 44f
@@ -28,6 +28,7 @@ internal object OverlayPolicy {
     fun widgetHeight(count: Int, labels: Boolean, recording: Boolean): Float =
         (if (count > 0 && labels) 48f else 38f) + (if (recording) 15f else 0f)
 
+    fun fpsText(value:String):String=if(value=="-"||value=="—")"— FPS" else "$value FPS"
     fun durationOption(x: Float, y: Float): Int? {
         if (!x.isFinite() || !y.isFinite() || x < 0f || x >= MENU_WIDTH || y < 14f || y >= MENU_HEIGHT) return null
         return (x / MENU_CELL).toInt().takeIf { it in 0..3 }
