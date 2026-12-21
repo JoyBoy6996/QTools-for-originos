@@ -46,6 +46,28 @@ internal class CoreSyncJournal(private val owner:Int):AutoCloseable {
         check(lock.isValid)
         listOf(path,File(path.path+".bak"),File(path.path+".new")).forEach(::validate)
     }
+    private fun emptyJournal()=JSONObject().put("version",2).put("owner",owner)
+        .put("history",JSONArray()).put("session",JSONObject.NULL)
+    private fun recordBoot(j:JSONObject,key:String):String?{
+        val record=j.opt(key)
+        if(record==null||record==JSONObject.NULL)return null
+        require(record is JSONObject){"Invalid CoreSync journal record"}
+        return record.getString("boot")
+    }
+    private fun resetForeignJournal(j:JSONObject):JSONObject{
+        // Only the current installed owner can replace a foreign journal.
+        check(DaemonContinuity.installed().uid==owner){"Reconnect QTools access for the current installation"}
+        require(j.has("session")){"Invalid CoreSync journal"}
+        val boot=File("/proc/sys/kernel/random/boot_id").readText().trim()
+        check(CoreSyncPolicy.canResetForeignJournal(boot,recordBoot(j,"session"),recordBoot(j,"probe"))){
+            "Previous CoreSync request may still be active; restart device to reset"
+        }
+        // Atomically discard old history, handles and compatibility data.
+        // Keep the shared lock inode; never release a previous owner's handle.
+        val fresh=emptyJournal()
+        save(fresh)
+        return fresh
+    }
     fun load():JSONObject{
         validateFiles()
         val bytes=try{file.openRead().use{input->
@@ -55,10 +77,13 @@ internal class CoreSyncJournal(private val owner:Int):AutoCloseable {
             out.toByteArray()
         }}catch(_:FileNotFoundException){
             check(listOf(path,File(path.path+".bak"),File(path.path+".new")).none{Files.exists(it.toPath(),LinkOption.NOFOLLOW_LINKS)}){"CoreSync journal unreadable"}
-            return JSONObject().put("version",2).put("owner",owner).put("history",JSONArray()).put("session",JSONObject.NULL)
+            return emptyJournal()
         }
         val j=JSONObject(bytes.toString(Charsets.UTF_8))
-        check(j.getInt("version") in 1..2&&j.getInt("owner")==owner){"CoreSync journal owner mismatch"}
+        check(j.getInt("version") in 1..2){"Unsupported CoreSync journal version"}
+        val previousOwner=j.getInt("owner")
+        check(previousOwner in 10000..99999){"Invalid CoreSync journal owner"}
+        if(previousOwner!=owner)return resetForeignJournal(j)
         require(j.has("session"));require(j.getJSONArray("history").length()<=CoreSyncPolicy.MAX_HISTORY)
         j.optJSONObject("session")?.let(::validateSession)
         j.optJSONObject("probe")?.let{probe->

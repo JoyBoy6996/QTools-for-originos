@@ -18,6 +18,11 @@ validated. An unsupported or inaccessible service identity also blocks activatio
   finite native acquisition. CPU requests use integer MHz; bus requests use kHz.
 - The provider journal is owner-shell-only under /data/local/tmp, shared by
   Domain and Shizuku, locked across processes and persisted with AtomicFile.
+  After reinstall, a different app UID causes the old journal (history, handles,
+  and compatibility) to be atomically replaced with a fresh empty journal.
+  The currently installed app UID must match the requesting provider. A pending
+  session or probe from the current boot requires a reboot before reset; no old
+  handles are released. Run the compatibility check again after reset.
   A UI-side private marker also prevents provider switching until CoreSync status
   confirms idle. Profile/duration are immutable for the session.
 - A stop requires the original provider, session ID, boot identity, fingerprint,

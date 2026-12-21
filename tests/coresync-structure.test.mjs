@@ -15,6 +15,11 @@ assert.ok(!policy.includes('fun thermal(')&&!runtime.includes('thermal release')
 const reconcile=shell.slice(shell.indexOf('private fun reconcile('),shell.indexOf('private fun start('));
 assert.ok(!reconcile.includes('stop(')&&!reconcile.includes('releaseArgs')&&shell.includes('reconcile(store,j)'));
 assert.ok(journal.includes('channel.tryLock()')&&journal.includes('AtomicFile(path)')&&journal.includes('LinkOption.NOFOLLOW_LINKS')&&journal.includes('st_nlink==1L'));
+const reset=journal.slice(journal.indexOf('private fun resetForeignJournal('),journal.indexOf('fun load()'));
+assert.ok(journal.includes('if(previousOwner!=owner)return resetForeignJournal(j)')&&journal.includes('Unsupported CoreSync journal version'));
+assert.ok(reset.includes('DaemonContinuity.installed().uid==owner')&&reset.includes('canResetForeignJournal(boot,recordBoot(j,"session"),recordBoot(j,"probe"))'));
+assert.ok(reset.indexOf('canResetForeignJournal')<reset.indexOf('save(fresh)')&&!reset.includes('releaseArgs')&&!reset.includes('file.delete'));
+assert.ok(journal.includes('private fun emptyJournal()=JSONObject().put("version",2).put("owner",owner)')&&policy.includes('id.matches(it)&&it!=boot'));
 assert.ok(runtime.includes('Binder.getCallingUid()==owner')&&runtime.includes('15,TimeUnit.SECONDS')&&!runtime.includes('acquireArgs'));
 assert.ok(module.includes('CoreSyncProviderGuard.mark(react)')&&module.includes('DaemonProvider.beginGame()')&&module.includes('ToolsAccess(react,CoreSyncService::class.java'));
 assert.ok(read('native/DaemonClient.kt').includes('CoreSyncProviderGuard.checkSwitch(c)'));

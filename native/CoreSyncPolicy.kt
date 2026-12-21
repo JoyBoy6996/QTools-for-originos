@@ -10,6 +10,12 @@ internal object CoreSyncPolicy {
     const val EXPIRY_GRACE_MS=30_000L
     const val STOP_MARGIN_MS=10_000L
     const val MAX_HISTORY=100
+    /** Only idle journals or requests from a verified different boot can be discarded. */
+    fun canResetForeignJournal(boot:String,sessionBoot:String?,probeBoot:String?):Boolean {
+        val id=Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        if(!id.matches(boot))return false
+        return listOfNotNull(sessionBoot,probeBoot).all{id.matches(it)&&it!=boot}
+    }
     enum class Profile { Low, Medium, High }
     data class Resource(val name:String,val path:String,val opcode:Int,val low:Int,val medium:Int,val referenceMax:Int,val cores:String?=null){
         val cpu get()=cores!=null

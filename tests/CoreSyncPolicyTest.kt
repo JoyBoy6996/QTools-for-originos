@@ -49,6 +49,18 @@ class CoreSyncPolicyTest {
         assertFalse(CoreSyncPolicy.released("Result: Parcel( 00000000 00000001 '........')"))
         assertEquals(listOf("/system/bin/service","call","vendor.vivoperfservice","2","i32","123"),CoreSyncPolicy.releaseArgs(123))
     }
+    @Test fun reinstallJournalResetOnlyWhenNoLiveForeignRequest(){
+        val current="01234567-89ab-cdef-0123-456789abcdef"
+        val old="12345678-9abc-def0-1234-56789abcdef0"
+        assertTrue(CoreSyncPolicy.canResetForeignJournal(current,null,null))
+        assertTrue(CoreSyncPolicy.canResetForeignJournal(current,old,null))
+        assertTrue(CoreSyncPolicy.canResetForeignJournal(current,null,old))
+        assertFalse(CoreSyncPolicy.canResetForeignJournal(current,current,null))
+        assertFalse(CoreSyncPolicy.canResetForeignJournal(current,null,current))
+        assertFalse(CoreSyncPolicy.canResetForeignJournal(current,old,current))
+        assertFalse(CoreSyncPolicy.canResetForeignJournal(current,"invalid",null))
+        assertFalse(CoreSyncPolicy.canResetForeignJournal("",null,null))
+    }
     @Test fun handleExpiryAndServiceIdentity(){
         assertTrue(CoreSyncPolicy.canRelease(100,100,10))
         assertFalse(CoreSyncPolicy.canRelease(590100,100,10))
