@@ -49,7 +49,7 @@ class CoreSyncPolicyTest {
         assertFalse(CoreSyncPolicy.released("Result: Parcel( 00000000 00000001 '........')"))
         assertEquals(listOf("/system/bin/service","call","vendor.vivoperfservice","2","i32","123"),CoreSyncPolicy.releaseArgs(123))
     }
-    @Test fun handleExpiryAndThermals(){
+    @Test fun handleExpiryAndServiceIdentity(){
         assertTrue(CoreSyncPolicy.canRelease(100,100,10))
         assertFalse(CoreSyncPolicy.canRelease(590100,100,10))
         assertFalse(CoreSyncPolicy.canRelease(99,100,10))
@@ -62,8 +62,6 @@ class CoreSyncPolicyTest {
         assertFalse(CoreSyncPolicy.expiryEvidence(before,targets,r.map{CoreSyncPolicy.Bounds(it.referenceMax-1,it.referenceMax-1)}))
         assertFalse(CoreSyncPolicy.expiryEvidence(before,targets,r.map{CoreSyncPolicy.Bounds(it.referenceMax,it.referenceMax)}))
         assertFalse(CoreSyncPolicy.expiryEvidence(targets,targets,r.map{CoreSyncPolicy.Bounds(100,it.referenceMax)}))
-        assertEquals(3,CoreSyncPolicy.thermal("Thermal Status: 3"))
-        assertNull(CoreSyncPolicy.thermal("Thermal Status: 3\nThermal Status: 0"))
         assertEquals(123,CoreSyncPolicy.pid("PID: 123"))
         assertNull(CoreSyncPolicy.pid("PID: 123\nPID: 456"))
     }

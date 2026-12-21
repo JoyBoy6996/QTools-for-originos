@@ -8,7 +8,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** One lightweight worker per existing provider, only while a session is known.
- * Best effort thermal release; native expiry is independent of the worker. */
+ * Reconciles session identity and expiry; native expiry is independent of the worker. */
 internal class CoreSyncRuntime(private val owner:Int,private val provider:String):AutoCloseable {
     private val scheduler=Executors.newSingleThreadScheduledExecutor{r->Thread(r,"qtools-coresync").apply{isDaemon=true}}
     private var task:ScheduledFuture<*>?=null

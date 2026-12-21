@@ -104,8 +104,6 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
     }
     private fun test(store:CoreSyncJournal,j:JSONObject){
         check(current(j)==null&&j.optJSONObject("probe")==null){"Resolve the existing request first"}
-        val status=CoreSyncPolicy.thermal(cmd("/system/bin/dumpsys","-t","2","thermalservice"))
-        check(status==0||status==1){"Let the device cool before checking compatibility"}
         val identity=serviceIdentity(); val config=configKey()
         val map=candidates()
         check(map.isNotEmpty()){"No validated native resource mappings for this firmware"}
@@ -153,7 +151,7 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
     private fun mark(store:CoreSyncJournal,j:JSONObject,s:JSONObject,state:String,message:String){
         s.put("state",state).put("message",message);store.save(j)
     }
-    private fun reconcile(store:CoreSyncJournal,j:JSONObject,thermal:Boolean=false){
+    private fun reconcile(store:CoreSyncJournal,j:JSONObject){
         val s=current(j)?:return
         if(s.getString("boot")!=boot()){
             finish(j,s,"Interrupted","Device restarted");store.save(j);return
@@ -190,11 +188,6 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
             val same=runCatching{serviceIdentity()==s.getString("identity")}.getOrDefault(false)
             if(!same){mark(store,j,s,"unknown","Performance service changed or cannot be verified");return}
         }
-        if(s.getString("state")=="active"&&thermal){
-            // Runtime-only best-effort safety, never an activation precondition.
-            val level=runCatching{CoreSyncPolicy.thermal(cmd("/system/bin/dumpsys","-t","2","thermalservice"))}.getOrNull()
-            if(level!=null&&level>=3)stop(store,j,s,true)
-        }
     }
     private fun start(store:CoreSyncJournal,j:JSONObject,p:CoreSyncPolicy.Profile,minutes:Int){
         check(current(j)==null){"An existing CoreSync session must end first"}
@@ -225,7 +218,7 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
             mark(store,j,s,"unknown","Acquisition could not be confirmed; wait for recovery or restart")
         }
     }
-    private fun stop(store:CoreSyncJournal,j:JSONObject,s:JSONObject,thermal:Boolean=false){
+    private fun stop(store:CoreSyncJournal,j:JSONObject,s:JSONObject){
         check(s.getString("state")=="active"&&!s.isNull("handle")){"Session cannot be released safely"}
         check(s.getString("provider")==provider){"Reconnect the original CoreSync provider"}
         if(!CoreSyncPolicy.canRelease(now(),s.getLong("startElapsed"),s.getInt("minutes"))){
@@ -246,7 +239,7 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
             check(CoreSyncPolicy.canRelease(now(),s.getLong("startElapsed"),s.getInt("minutes")))
             CoreSyncPolicy.released(runner.run(CoreSyncPolicy.releaseArgs(s.getInt("handle"))))
         }.getOrDefault(false)
-        if(released){finish(j,s,if(thermal)"Thermal Stop" else "Stopped",if(thermal)"Severe thermal status" else "Native release confirmed");store.save(j)}
+        if(released){finish(j,s,"Stopped","Native release confirmed");store.save(j)}
         else mark(store,j,s,"unknown","Release could not be confirmed; no blind retry")
     }
     private fun resourceRows(map:List<CoreSyncPolicy.Resource>)=JSONArray(map.map{r->
@@ -348,7 +341,7 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         guard()
         return CoreSyncJournal(owner).use{store->
             val j=store.load()
-            reconcile(store,j,thermal=true)
+            reconcile(store,j)
             current(j)?.let{it.getString("provider")==provider&&!CoreSyncPolicy.expectedExpiryReached(uptime(),it.getLong("deadlineUptime"))}==true
         }
     }

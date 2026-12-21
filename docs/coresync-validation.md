@@ -28,11 +28,11 @@ validated. An unsupported or inaccessible service identity also blocks activatio
   observable raised floors have dropped below both requests and current caps.
   This is corroboration only; there is no verified handle-query API. Ambiguous
   results remain blocked until further status checks or a device reboot.
-- No thermal condition in activation; no thermal override. Runtime severe
-  thermal status (3 or higher) attempts early release every 15 seconds while
-  the existing provider worker is alive; it does not renew or reacquire locks.
-  Provider crash/disconnection can prevent early thermal release; native expiry
-  is the fallback. No process can guarantee continued thermal monitoring.
+- CoreSync has no app-level thermal status gate for compatibility testing or
+  activation and does not stop sessions automatically based on temperature.
+  Native thermal protections and current frequency caps remain untouched.
+  The provider worker reconciles session identity and native expiry only;
+  it does not renew or reacquire locks. Stop manually if the phone becomes hot.
 - History records recent 100 finished sessions plus the current session, with
   local device time, profile, selected duration, elapsed time, returned handle
   and outcome. Cached history is read-only offline. Reboot ends the previous

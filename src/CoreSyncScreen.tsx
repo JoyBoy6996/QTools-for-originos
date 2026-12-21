@@ -14,7 +14,7 @@ const native=NativeModules.QToolsCoreSync;
 const notes=[
  'Higher FPS or better performance is not guaranteed.',
  'Use an external phone cooler, especially for High or longer sessions. Stop if the device becomes unusually hot.',
- 'CoreSync can increase power consumption and heat. Native thermal and frequency limits remain in control.',
+ 'CoreSync can increase power consumption and heat. It does not stop automatically based on temperature; native thermal and frequency protections remain in control.',
  'If release or expiry is uncertain, do not start another session. Reconnect the original provider or restart the device.'
 ];
 function SwipeControl({title,stop,disabled,onSubmit,onDrag}:{title:string;stop:boolean;disabled:boolean;onSubmit:()=>void;onDrag:(v:boolean)=>void}){

@@ -114,5 +114,4 @@ internal object CoreSyncPolicy {
         return raised.isNotEmpty()&&raised.all{i->observed[i].min<minOf(targets[i],observed[i].max)}
     }
     fun pid(raw:String):Int?=Regex("""^(?:PID:\s*)?(\d+)$""").matchEntire(raw.trim())?.groupValues?.get(1)?.toIntOrNull()?.takeIf{it>1}
-    fun thermal(raw:String):Int?=Regex("""(?m)^\s*Thermal Status:\s*([0-6])\s*$""").findAll(raw).map{it.groupValues[1].toInt()}.toList().singleOrNull()
 }

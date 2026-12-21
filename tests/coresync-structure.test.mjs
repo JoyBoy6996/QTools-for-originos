@@ -8,7 +8,12 @@ assert.ok(policy.includes("NEO9_FINGERPRINT")&&policy.includes("fun candidates")
 assert.ok(policy.includes('duration.toString()')&&policy.includes('minutes in 10..90')&&policy.includes('p==Profile.High->b.max'));
 assert.ok(!start.includes('thermal')&&start.includes('check(current(j)==null)')&&start.indexOf('store.save(j) // before')<start.indexOf('runner.run(CoreSyncPolicy.acquireArgs'));
 assert.ok(stop.indexOf('mark(store,j,s,"stopping"')<stop.indexOf('runner.run(CoreSyncPolicy.releaseArgs')&&stop.includes('serviceIdentity()==s.getString("identity")'));
-assert.ok(shell.includes('level>=3')&&shell.includes('expiryEvidence')&&shell.includes('Device restarted'));
+assert.ok(shell.includes('expiryEvidence')&&shell.includes('Device restarted'));
+// CoreSync never gates compatibility or activation on Android thermal status, and never auto-releases on a thermal event.
+assert.ok(!/thermalservice|CoreSyncPolicy\.thermal|thermal\s*[:=]|Thermal Stop|level\s*>=\s*3|cool before checking/i.test(shell));
+assert.ok(!policy.includes('fun thermal(')&&!runtime.includes('thermal release'));
+const reconcile=shell.slice(shell.indexOf('private fun reconcile('),shell.indexOf('private fun start('));
+assert.ok(!reconcile.includes('stop(')&&!reconcile.includes('releaseArgs')&&shell.includes('reconcile(store,j)'));
 assert.ok(journal.includes('channel.tryLock()')&&journal.includes('AtomicFile(path)')&&journal.includes('LinkOption.NOFOLLOW_LINKS')&&journal.includes('st_nlink==1L'));
 assert.ok(runtime.includes('Binder.getCallingUid()==owner')&&runtime.includes('15,TimeUnit.SECONDS')&&!runtime.includes('acquireArgs'));
 assert.ok(module.includes('CoreSyncProviderGuard.mark(react)')&&module.includes('DaemonProvider.beginGame()')&&module.includes('ToolsAccess(react,CoreSyncService::class.java'));
