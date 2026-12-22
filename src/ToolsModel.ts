@@ -65,6 +65,18 @@ export function shellPrefs(raw:unknown):ShellPrefs{
  return {history,favorites,acknowledged:p.acknowledged===true};
 }
 export function rememberCommand(history:string[],command:string){return shellPrefs({history:[command,...history.filter(x=>x!==command)]}).history;}
+export function moveShellHistory(history:string[],index:number,delta:number,command:string,draft:string){
+ const next=Math.max(-1,Math.min(history.length-1,index+delta));
+ return {index:next,draft:index===-1?command:draft,command:next===-1?(index===-1?command:draft):history[next]??''};
+}
+export function insertShellClipboard(command:string,clip:string,selection:{start:number;end:number}){
+ if(!clip||clip.includes('\0'))return null;
+ const lo=Math.max(0,Math.min(command.length,Math.min(selection.start,selection.end)));
+ const hi=Math.max(lo,Math.min(command.length,Math.max(selection.start,selection.end)));
+ const value=command.slice(0,lo)+clip+command.slice(hi);
+ return value.length<=16384?value:null;
+}
+
 export type Chunk={seq:number;stream:'stdout'|'stderr';text:string};
 export type ShellResult={id:string;state:string;exit:number|null;durationMs:number;cursor:number;more:boolean;truncated:boolean;chunks:Chunk[]};
 export type ConsoleLine={key:number;kind:'command'|'stdout'|'stderr'|'status';text:string;bytes:number};
@@ -86,6 +98,22 @@ export function appendConsole(old:ConsoleBuffer,items:{kind:ConsoleLine['kind'];
  while(lines.length&&(bytes>limit||lines.length>320)){bytes-=lines.shift()!.bytes;truncated=true;}
  return {lines,bytes,next,truncated};
 }
+/** Search the retained transcript, including matches across native output chunk boundaries. */
+export function searchConsole(buffer:ConsoleBuffer,query:string):ConsoleLine[]{
+ const needle=query.trim().slice(0,256).toLowerCase();
+ if(!needle)return buffer.lines;
+ const chunks=buffer.lines.map(l=>l.text.toLowerCase()),source=chunks.join('');
+ const ends:number[]=[];let length=0;
+ for(const chunk of chunks){length+=chunk.length;ends.push(length);}
+ const matched=new Set<number>();let offset=0,row=0;
+ while(offset<source.length){
+  const found=source.indexOf(needle,offset);if(found<0)break;
+  while(row<ends.length&&ends[row]<=found)row++;
+  for(let i=row;i<ends.length&&(i===0?0:ends[i-1])<found+needle.length;i++)matched.add(i);
+  offset=found+1;
+ }
+ return buffer.lines.filter((_,i)=>matched.has(i));
+}
 export function shellStatus(result:ShellResult):string{
  const label=result.state==='finished'?'Exit '+valueText(result.exit):result.state==='timeout'?'Timed out':result.state==='cancelled'?'Cancelled':result.state==='incomplete'?'Output incomplete':result.state==='failed'?'Execution failed':'Running';
  return label+' · '+(Math.max(0,result.durationMs)/1000).toFixed(2)+'s';
@@ -98,5 +126,5 @@ export const library:Record<string,[string,string][]>={
  Display:[['Resolution','wm size'],['Density','wm density']],
  Battery:[['Battery information','dumpsys battery'],['Thermal information','dumpsys thermalservice'],['Save battery statistics to Download','dumpsys -t 20 batterystats --charged > /sdcard/Download/QTools-batterystats-$(date +%Y%m%d-%H%M%S).txt 2>&1']],
  Apps:[['Installed packages','pm list packages'],['User packages','pm list packages -3'],['Disabled packages','pm list packages -d']],
- Storage:[['Filesystem usage','df -h']],Network:[['Interfaces','ip addr'],['Routes','ip route']]
+ Storage:[['Filesystem usage','df -h']],CPU:[['CPU policies','for p in /sys/devices/system/cpu/cpufreq/policy*; do echo "${p##*/}"; cat "$p/related_cpus" "$p/scaling_cur_freq" "$p/scaling_max_freq"; done'],['CPU information','cat /proc/cpuinfo']],Memory:[['Memory information','cat /proc/meminfo'],['Memory summary','dumpsys meminfo']],Thermal:[['Thermal status','dumpsys thermalservice']],Network:[['Interfaces','ip addr'],['Routes','ip route']]
 };

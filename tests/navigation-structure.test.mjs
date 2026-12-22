@@ -157,7 +157,7 @@ assert.ok(rootFade.includes('<LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2=
 assert.ok(rootHeader.includes('<RootHeaderFade tab={t} color={p.bg}/>')&&rootHeader.includes("backgroundColor:p.bg,paddingHorizontal:22")&&rootHeader.indexOf('<RootHeaderFade tab={t}')<rootHeader.indexOf('</Animated.View>'));
 assert.ok(history.includes('paddingTop:Math.max(20,ROOT_HEADER_FADE_HEIGHT)')&&history.includes('paddingTop:Math.max(padding,ROOT_HEADER_FADE_HEIGHT)'));
 assert.ok(app.includes("screenLayout={({children,route})=>route.name==='Root'")&&app.includes('<RootHeaderFade tab={route.key} color={p.bg}/>'));
-for(const path of ['src/AppManager.tsx','src/RamMonitorScreen.tsx','src/ShellScreen.tsx','src/PerformanceReport.tsx'])assert.ok(read(path).includes('paddingTop:ROOT_HEADER_FADE_HEIGHT'),path+' fade clearance');
+for(const path of ['src/AppManager.tsx','src/RamMonitorScreen.tsx','src/PerformanceReport.tsx'])assert.ok(read(path).includes('paddingTop:ROOT_HEADER_FADE_HEIGHT'),path+' fade clearance');
 assert.equal((history.match(/showsVerticalScrollIndicator=\{!docked\}/g)||[]).length,2);
 assert.equal((screens.match(/<PageScroll docked/g)||[]).length,3);
 assert.ok(screens.includes('<SessionList header={header} enabled={enabled} onOpen={openSession} docked/>'));
@@ -234,7 +234,7 @@ assert.ok(providerUI.includes('Recover Domain?')&&providerUI.includes('bridge.fo
 console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
 
 assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
-assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes("daemon={selected==='daemon'}")&&shellScreen.includes('Access provider disconnected'));
+assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes("connectedProvider==='daemon'&&selected==='daemon'")&&shellScreen.includes('Access provider disconnected'));
 assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('title="Band Lock"')&&networkScreen.includes("onPress={()=>open('rat')}")&&networkScreen.includes("onPress={()=>open('band')}")&&networkScreen.includes("native.launch(target,true)"));
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));

@@ -50,3 +50,19 @@ assert.equal(ramGroups(ramRows,'All','does not exist').length,0);
 console.log('PASS: RAM grouping, PID search, filters, deduplication and memory metric fallbacks');
 
 const large=appendConsole(emptyConsole,Array.from({length:1000},()=>({kind:'stdout',text:'x'.repeat(2048)})));assert.ok(large.bytes<=262144&&large.lines.length<=320&&large.truncated);
+
+const {moveShellHistory,insertShellClipboard,searchConsole,library}=await import('../src/ToolsModel.ts');
+assert.deepEqual(moveShellHistory(['id','uptime'],-1,1,'draft',''),{index:0,draft:'draft',command:'id'});
+assert.deepEqual(moveShellHistory(['id','uptime'],0,-1,'id','draft'),{index:-1,draft:'draft',command:'draft'});
+assert.equal(moveShellHistory([], -1,1,'draft','').command,'draft');
+assert.equal(insertShellClipboard('abc','X',{start:1,end:2}),'aXc');
+assert.equal(insertShellClipboard('abc','X',{start:3,end:3}),'abcX');
+assert.equal(insertShellClipboard('a'.repeat(16384),'X',{start:0,end:0}),null);
+assert.equal(insertShellClipboard('','a\0b',{start:0,end:0}),null);
+const split=appendConsole(emptyConsole,[{kind:'stdout',text:'a'.repeat(2048)+'hel'},{kind:'stdout',text:'lo'},{kind:'stderr',text:'unrelated'}]);
+assert.equal(searchConsole(split,'HELLO').length,2);
+assert.equal(searchConsole(split,'unrelated').length,1);
+assert.equal(searchConsole(split,'').length,3);
+assert.equal(searchConsole(split,'not present').length,0);
+for(const name of ['Battery','Storage','CPU','Memory','Thermal','Display','Network'])assert.ok(library[name].length);
+console.log('PASS: draft recovery, bounded clipboard insert, cross-chunk search and read-only command categories');

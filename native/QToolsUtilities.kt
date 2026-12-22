@@ -219,6 +219,16 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     @ReactMethod fun copyText(value:String,p:Promise){
         main.post{try{require(value.length<=1_100_000);val mgr=context.getSystemService(ClipboardManager::class.java)?:error("Clipboard unavailable");mgr.setPrimaryClip(ClipData.newPlainText("QTools",value));p.resolve(true)}catch(e:Exception){p.reject("CLIPBOARD",e)}}
     }
+    @ReactMethod fun readShellClipboard(p:Promise){
+        main.post{try{
+            shellForeground()
+            val mgr=context.getSystemService(ClipboardManager::class.java)?:error("Clipboard unavailable")
+            val clip=mgr.primaryClip
+            val value=if(clip!=null&&clip.itemCount>0)clip.getItemAt(0).text?.toString()?:"" else ""
+            require(value.length<=16384&&!value.contains('\u0000')){"Clipboard command is too long or invalid"}
+            p.resolve(value)
+        }catch(e:Exception){p.reject("CLIPBOARD",e)}}
+    }
     @ReactMethod fun openAppInfo(pkg:String,p:Promise){
         main.post{try{require(PackagePolicy.validPackage.matches(pkg));(currentActivity?:error("Open QTools first")).startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));p.resolve(true)}catch(e:Exception){p.reject("APP_INFO",e)}}
     }

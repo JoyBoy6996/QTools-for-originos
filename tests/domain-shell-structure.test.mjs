@@ -14,3 +14,15 @@ assert.ok(screen.includes('tools.startShell(cmd,connectedProvider)')&&screen.inc
 assert.ok(!settings.includes('<Row title="Diagnostics"')&&settings.includes('export function DiagnosticsPage'));
 assert.ok(summary.includes('stroke={color.ring}')&&summary.includes('fill={color.value}')&&presentation.includes('valueColor:c.value')&&renderer.includes('m.optString("valueColor"'));
 console.log('PASS: authenticated Domain shell, dedicated lane, fixed timeout, read lease, provider ownership, lifecycle cancellation, Settings cleanup and exact session palette export');
+
+const app=read('src/App.tsx');
+assert.ok(app.includes('name="Shell" component={ShellPage} options={{title:"ADB Shell",headerShown:false}}')&&app.includes("route.name==='Shell'?"));
+assert.ok(screen.includes("connectedProvider!=='daemon'")&&screen.includes("selectedRef.current!=='daemon'")&&screen.includes("navigation.navigate('PrivilegeProvider')"));
+assert.ok(!screen.includes('<ToolConnection')&&!screen.includes('QTools Shell · Non-PTY'));
+assert.ok(screen.includes('paddingTop:inset.top')&&screen.includes('paddingBottom:keyboardVisible?4:inset.bottom+8')&&screen.includes('removeClippedSubviews={false}'));
+assert.ok(screen.includes('tools.readShellClipboard()')&&module.includes('fun readShellClipboard')&&module.includes('clip.getItemAt(0).text')&&module.includes('shellForeground()'));
+assert.ok(screen.includes('searchConsole(buffer,outputQuery)')&&screen.includes('buffer.lines.map(l=>l.text).join')&&screen.includes("tools.exportToolText('Shell Logs',transcript())"));
+assert.ok(screen.includes('moveShellHistory(prefs.history')&&screen.includes("shortcut('History'")&&screen.includes("shortcut('Saved'")&&screen.includes("shortcut('Library'"));
+assert.ok(screen.includes("busy?'Stop command':'Run command'")&&screen.includes('stopRef.current')&&screen.includes('potentiallyMutating(cmd)'));
+assert.ok(screen.includes('Exit expanded view')&&screen.includes('BackHandler.addEventListener')&&screen.includes('onSelectionChange'));
+console.log('PASS: full-space terminal, Domain-only execution UI, explicit clipboard paste, retained transcript search/export, shortcuts, keyboard insets and cancellation');
