@@ -26,3 +26,11 @@ assert.ok(screen.includes('moveShellHistory(prefs.history')&&screen.includes("sh
 assert.ok(screen.includes("busy?'Stop command':'Run command'")&&screen.includes('stopRef.current')&&screen.includes('potentiallyMutating(cmd)'));
 assert.ok(screen.includes('Exit expanded view')&&screen.includes('BackHandler.addEventListener')&&screen.includes('onSelectionChange'));
 console.log('PASS: full-space terminal, Domain-only execution UI, explicit clipboard paste, retained transcript search/export, shortcuts, keyboard insets and cancellation');
+
+// The terminal and command dock share a keyboard-aware flex viewport. Avoid
+// adding raw IME height to the safe-area padding (double resize on Android).
+assert.ok(screen.includes('<KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={{flex:1')&&screen.includes('</KeyboardAvoidingView>'));
+assert.ok(screen.includes('useState(()=>Keyboard.isVisible())')&&screen.includes("Keyboard.addListener('keyboardDidShow'")&&screen.includes("Keyboard.addListener('keyboardDidHide'")&&screen.includes('show.remove();hide.remove()'));
+assert.ok(screen.indexOf('<KeyboardAvoidingView')<screen.indexOf('accessibilityLabel="Shell command"')&&screen.indexOf('accessibilityLabel="Shell command"')<screen.indexOf('</KeyboardAvoidingView>'));
+assert.ok(screen.includes('<View style={{flex:1,minHeight:0}}>')&&!screen.includes('minHeight:40'));
+console.log('PASS: IME-aware shell viewport, shrinking output, safe-area restoration and command dock placement');

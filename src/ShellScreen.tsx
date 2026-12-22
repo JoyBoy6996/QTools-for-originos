@@ -1,5 +1,5 @@
 import React,{useState,useRef,useCallback,useEffect,useMemo} from 'react';
-import {AppState,FlatList,View,Pressable,Modal,ScrollView,Keyboard,BackHandler,StyleSheet} from 'react-native';
+import {AppState,FlatList,View,Pressable,Modal,ScrollView,Keyboard,KeyboardAvoidingView,BackHandler,StyleSheet} from 'react-native';
 import {Text,TextInput} from './Fonts';
 import {useFocusEffect} from '@react-navigation/native';
 import {visiblePolling} from './VisiblePolling';
@@ -20,7 +20,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const [uid,setUid]=useState<number|undefined>(),[buffer,setBuffer]=useState<ConsoleBuffer>(emptyConsole),[command,setCommand]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
  const [prefs,setPrefs]=useState<ShellPrefs>(shellPrefs(null)),prefsRef=useRef(prefs),[loaded,setLoaded]=useState(false);
  const [panel,setPanel]=useState<'library'|'history'|'favorites'|null>(null),[category,setCategory]=useState('Device'),[search,setSearch]=useState(''),[favoriteEdit,setFavoriteEdit]=useState<{index:number;name:string;command:string}|null>(null);
- const [message,setMessage]=useState(''),[historyIndex,setHistoryIndex]=useState(-1),[keyboardVisible,setKeyboardVisible]=useState(false);
+ const [message,setMessage]=useState(''),[historyIndex,setHistoryIndex]=useState(-1),[keyboardVisible,setKeyboardVisible]=useState(()=>Keyboard.isVisible());
  const [expanded,setExpanded]=useState(false),[menuOpen,setMenuOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false),[outputQuery,setOutputQuery]=useState(''),[stopping,setStopping]=useState(false);
  const commandRef=useRef(command);commandRef.current=command;
  const draftRef=useRef(''),selectionRef=useRef({start:0,end:0}),stopRef=useRef(false);
@@ -28,7 +28,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const shownLines=useMemo(()=>searchOpen?searchConsole(buffer,outputQuery):buffer.lines,[buffer,searchOpen,outputQuery]);
  const categories=['Battery','Storage','CPU','Memory','Thermal','Display','Network'] as const;
 
- useEffect(()=>{const show=Keyboard.addListener('keyboardDidShow',()=>setKeyboardVisible(true)),hide=Keyboard.addListener('keyboardDidHide',()=>setKeyboardVisible(false));return()=>{show.remove();hide.remove();};},[]);
+ useEffect(()=>{const show=Keyboard.addListener('keyboardDidShow',()=>setKeyboardVisible(true)),hide=Keyboard.addListener('keyboardDidHide',()=>setKeyboardVisible(false));setKeyboardVisible(Keyboard.isVisible());return()=>{show.remove();hide.remove();};},[]);
  const list=useRef<FlatList<ConsoleLine>>(null),nearEnd=useRef(true),focused=useRef(false),generation=useRef(0),locked=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null),messageTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const active=useRef<{id:string;cursor:number}|null>(null),connectLock=useRef(false);
  const append=useCallback((items:{kind:ConsoleLine['kind'];text:string}[])=>setBuffer(old=>appendConsole(old,items)),[]);
@@ -120,7 +120,8 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const headerIcon=(icon:string,label:string,onPress:()=>void,disabled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={{width:44,height:44,alignItems:'center',justifyContent:'center',opacity:disabled ? .4 : 1}}><Glyph name={icon} color={p.ink} size={22}/></Pressable>;
  const shortcut=(name:string,onPress:()=>void,icon?:string)=><Pressable key={name} accessibilityRole="button" onPress={()=>{tap();onPress();}} style={{minHeight:42,paddingHorizontal:13,borderRadius:999,backgroundColor:p.raised,flexDirection:'row',alignItems:'center',gap:6}}>{icon?<Glyph name={icon} color={p.accent} size={16}/>:null}<Copy style={{fontSize:13,fontWeight:'600'}}>{name}</Copy></Pressable>;
  const menuItems=[{label:'Copy output',icon:'copy',action:copy,disabled:!buffer.lines.length},{label:'Save as TXT',icon:'download',action:exportLog,disabled:busy||!buffer.lines.length},{label:expanded?'Exit expanded view':'Expand terminal',icon:'expand',action:toggleExpanded,disabled:false},{label:'Clear terminal',icon:'trash',action:clear,disabled:busy||!buffer.lines.length}];
- return <View style={{flex:1,backgroundColor:p.bg,paddingTop:inset.top,paddingBottom:keyboardVisible?4:inset.bottom+8}}>
+ return <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={{flex:1,backgroundColor:p.bg}}>
+  <View style={{flex:1,minHeight:0,paddingTop:inset.top,paddingBottom:keyboardVisible?4:inset.bottom+8}}>
   <View style={{flexDirection:'row',alignItems:'center',paddingHorizontal:8,minHeight:56}}>
    {headerIcon('back',expanded?'Exit expanded view':'Back',()=>expanded?setExpanded(false):navigation.goBack())}
    <View style={{flex:1,minWidth:0,paddingHorizontal:4}}>
@@ -133,7 +134,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
   </View>
   {searchOpen?<View style={{flexDirection:'row',alignItems:'center',marginHorizontal:14,marginBottom:5,gap:8}}><TextInput autoFocus value={outputQuery} onChangeText={setOutputQuery} maxLength={256} autoCapitalize="none" autoCorrect={false} placeholder="Search output" placeholderTextColor={p.muted} accessibilityLabel="Search terminal output" style={{flex:1,minHeight:44,color:p.ink,backgroundColor:p.raised,borderRadius:22,paddingHorizontal:14}}/>{headerIcon('close','Close search',closeSearch)}</View>:null}
   {searchOpen&&outputQuery.trim()?<Copy muted style={{fontSize:12,paddingHorizontal:16,paddingBottom:4}}>{shownLines.length} matching output chunks</Copy>:null}
-  <View style={{flex:1,minHeight:40}}>
+  <View style={{flex:1,minHeight:0}}>
    {buffer.truncated?<Copy muted style={{fontSize:12,paddingHorizontal:14,paddingVertical:4}}>Earlier output truncated</Copy>:null}
    <FlatList ref={list} data={shownLines} keyExtractor={v=>String(v.key)} contentContainerStyle={{paddingHorizontal:14,paddingTop:8,paddingBottom:12,flexGrow:1}} keyboardShouldPersistTaps="handled" initialNumToRender={8} maxToRenderPerBatch={4} windowSize={5} updateCellsBatchingPeriod={80} removeClippedSubviews={false}
     onScroll={e=>{if(searchOpen)return;const n=e.nativeEvent;nearEnd.current=n.contentSize.height-n.layoutMeasurement.height-n.contentOffset.y<60;}} scrollEventThrottle={100}
@@ -156,10 +157,11 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
    </View>
   </View>:busy?<View style={{alignItems:'flex-end',paddingHorizontal:14}}>{headerIcon('stop','Stop command',stop,stopping||!active.current)}</View>:null}
   {menuOpen?<View style={StyleSheet.absoluteFillObject}><Pressable accessibilityLabel="Dismiss shell menu" onPress={()=>setMenuOpen(false)} style={StyleSheet.absoluteFillObject}/><View accessibilityViewIsModal style={{position:'absolute',top:inset.top+52,right:12,backgroundColor:p.surface,borderRadius:18,padding:6,minWidth:196,elevation:8}}>{menuItems.map(item=><Pressable key={item.label} accessibilityRole="button" accessibilityState={{disabled:item.disabled}} disabled={item.disabled} onPress={()=>{setMenuOpen(false);item.action();}} style={{minHeight:48,flexDirection:'row',gap:10,alignItems:'center',paddingHorizontal:12,opacity:item.disabled ? .4 : 1}}><Glyph name={item.icon} color={p.muted} size={18}/><Copy>{item.label}</Copy></Pressable>)}</View></View>:null}
+  </View>
   <Modal transparent visible={panel!==null} animationType={reduce?'none':'fade'} onRequestClose={()=>setPanel(null)}><ModalFrame sheet><Surface style={{maxHeight:'100%'}}><Copy style={{fontSize:20,fontWeight:'600'}}>{panel==='library'?'Command library':panel==='history'?'Command history':'Saved commands'}</Copy>{panel==='library'?<ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0,flexShrink:0}} contentContainerStyle={{gap:6}}>{Object.keys(library).map(c=><Chip key={c} title={c} active={category===c} onPress={()=>setCategory(c)}/>)}</ScrollView>:null}<ToolInput value={search} onChangeText={setSearch} placeholder="Search commands"/>
   <ScrollView style={{flexGrow:0,flexShrink:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>
    {panel==='library'?(library[category]??[]).filter(([name,cmd])=>(name+' '+cmd).toLowerCase().includes(search.toLowerCase())).map(([name,cmd])=><Row key={cmd} title={name} subtitle={cmd} onPress={()=>fill(cmd)} tail={<Pressable accessibilityLabel="Save command" onPress={()=>openFavorite(cmd)} style={{padding:8}}><Glyph name="bookmark" size={18}/></Pressable>}/>):panel==='history'?prefs.history.filter(c=>c.toLowerCase().includes(search.toLowerCase())).map(cmd=><Row key={cmd} title={cmd} onPress={()=>fill(cmd)} tail={<Pressable accessibilityLabel="Save command" onPress={()=>openFavorite(cmd)} style={{padding:8}}><Glyph name="bookmark" size={18}/></Pressable>}/>):prefs.favorites.map((f,i)=>({...f,i})).filter(f=>(f.name+' '+f.command).toLowerCase().includes(search.toLowerCase())).map(f=><View key={f.i}><Row title={f.name} subtitle={f.command} onPress={()=>fill(f.command)} tail={<Pressable accessibilityLabel="Edit saved command" onPress={()=>openFavorite(f.command,f.i)} style={{padding:8}}><Glyph name="note" size={18}/></Pressable>}/><Divider/></View>)}
   </ScrollView>{panel==='history'?<Action title="Clear history" disabled={!prefs.history.length} onPress={()=>{setPanel(null);showDialog('Clear command history?','Saved commands and terminal output remain unchanged.',[{text:'Cancel',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>{savePrefs({history:[]});setHistoryIndex(-1);}}]);}}/>:null}{panel==='favorites'?<Action title="Save current command" disabled={!command.trim()} onPress={()=>openFavorite(command)}/>:null}<Action title="Close" onPress={()=>setPanel(null)}/></Surface></ModalFrame></Modal>
   <Modal transparent visible={favoriteEdit!==null} animationType={reduce?'none':'fade'} onRequestClose={()=>setFavoriteEdit(null)}><ModalFrame sheet>{favoriteEdit?<Surface><Copy style={{fontWeight:'600',fontSize:18}}>Saved command</Copy><ToolInput value={favoriteEdit.name} onChangeText={v=>setFavoriteEdit(old=>old?{...old,name:v}:old)} placeholder="Name"/><ToolInput value={favoriteEdit.command} onChangeText={v=>setFavoriteEdit(old=>old?{...old,command:v}:old)} placeholder="Command" multiline/><Action title="Save command" primary disabled={!favoriteEdit.name.trim()||!favoriteEdit.command.trim()} onPress={saveFavorite}/>{favoriteEdit.index>=0?<Action title="Delete saved command" onPress={()=>{savePrefs({favorites:prefsRef.current.favorites.filter((_,i)=>i!==favoriteEdit.index)});setFavoriteEdit(null);}}/>:null}<Action title="Cancel" onPress={()=>setFavoriteEdit(null)}/></Surface>:null}</ModalFrame></Modal>
- </View>;
+ </KeyboardAvoidingView>;
 }
