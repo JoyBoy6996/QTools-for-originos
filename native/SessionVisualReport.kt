@@ -249,12 +249,12 @@ internal object SessionVisualReport {
                 }
                 text(c,a.getString("unit"),if(index==0)left else right,top-8,10f,muted,align=if(index==0)Paint.Align.LEFT else Paint.Align.RIGHT,scaled=false)
             }
-            val labels=ch.getJSONArray("labels").strings(6)
-            require(labels.size==6)
+            val labels=ch.getJSONArray("labels").strings(9)
+            require(labels.isNotEmpty())
             for((i,label) in labels.withIndex()){
-                val xx=left+(right-left)*i/5
+                val xx=left+(right-left)*i/maxOf(1,labels.lastIndex)
                 rule(c,xx,top,xx,bottom,line,.5f)
-                text(c,label,xx,y+h-10,10f,muted,align=if(i==0)Paint.Align.LEFT else if(i==5)Paint.Align.RIGHT else Paint.Align.CENTER,scaled=false)
+                text(c,label,xx,y+h-10,10f,muted,align=if(i==0)Paint.Align.LEFT else if(i==labels.lastIndex)Paint.Align.RIGHT else Paint.Align.CENTER,scaled=false)
             }
             val spikes=ch.getBoolean("spikes")
             c.save()

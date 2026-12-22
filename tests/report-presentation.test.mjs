@@ -60,3 +60,18 @@ for(const [layout,isLight] of [[paletteLayout,false],[paletteLight,true]]){
  }
  assert.ok(!layout.charts.find(c=>c.title==='CPU usage (%)').legend.some(l=>l.label==='Total'));
 }
+
+const {timeTicks}=await import('../src/ReportPresentation.ts');
+for(const width of [130,200,300,500,800])for(const scale of [1,1.4,2]){
+ const ticks=timeTicks(0,1200000,width,scale);
+ assert.ok(ticks.length>=1);
+ const sizes=ticks.map(t=>t.label.length*7*scale);
+ for(let i=1;i<ticks.length;i++){
+  const delta=(ticks[i].at-ticks[i-1].at)/1200000*width;
+  assert.ok(delta+1e-6>=(i===1?sizes[i-1]:sizes[i-1]/2)+(i===ticks.length-1?sizes[i]:sizes[i]/2)+12);
+ }
+}
+assert.ok(timeTicks(0,1200000,600).length>timeTicks(0,1200000,200).length);
+assert.ok(layout.charts.find(c=>c.title==='Power (W)').legend.some(l=>l.label==='Battery draw'&&l.color===accentColor('Ice',false)));
+assert.ok(layout.charts.find(c=>c.title==='Power (W)').legend.some(l=>l.label==='Charge level'&&l.color===accentColor('Mint',false)));
+console.log('PASS: responsive time-label spacing and shared power colours');

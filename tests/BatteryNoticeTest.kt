@@ -45,6 +45,7 @@ class BatteryNoticeTest{
         assertTrue(body.contains("Active drain: 8.00%/h"))
         assertTrue(body.contains("Idle drain: 2.00%/h"))
         assertTrue(body.contains("Recorded duration: 2h 0m"))
+        assertFalse(body.contains("Current QTools session"))
         assertTrue(body.contains("Tracking gaps: 1"))
         assertTrue(body.contains("Unrecorded time: 2m 0s"))
     }

@@ -22,6 +22,29 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private val timeline=RecordingTimeline(if(fineDetail)250L else 1000L)
     private val summaryTimeline=if(fineDetail)RecordingTimeline(1000,false)else timeline
     private val appTotals=linkedMapOf<String,Bucket>()
+    private val foregroundTotals=linkedMapOf<String,Long>()
+    private var foregroundPkg:String?=null
+    private var foregroundAt=0L
+    private fun eligible(pkg:String?)=pkg!=null&&pkg.isNotBlank()&&pkg !in setOf(
+        "android","com.android.systemui","com.qtools"+".originos","com.qtools","com.qtools.workbench",
+        "com.bbk.launcher2","com.vivo.launcher","com.android.launcher","com.android.launcher3","com.google.android.apps.nexuslauncher"
+    )&&!pkg.endsWith(".launcher")
+    private fun foregroundTail(now:Long):Long=(now-foregroundAt).takeIf{it in 0L..2_500_000_000L}?:0L
+    @Synchronized fun observeForeground(packageName:String?) {
+        if(!active)return
+        val now=minOf(timerClock(),deadline())
+        val previous=foregroundPkg
+        if(previous!=null)foregroundTotals[previous]=(foregroundTotals[previous]?:0L)+foregroundTail(now)
+        foregroundPkg=packageName?.takeIf{eligible(it)&&(it in foregroundTotals||foregroundTotals.size<128)}
+        foregroundAt=now
+        if(foregroundPkg!=null)foregroundTotals.putIfAbsent(foregroundPkg!!,0L)
+    }
+    private fun primaryPackage(now:Long):String{
+        val candidate=foregroundTotals.maxByOrNull{(name,time)->time+if(name==foregroundPkg)foregroundTail(now)else 0L}
+        if(candidate!=null&&(candidate.value>0||candidate.key==foregroundPkg))return candidate.key
+        return appTotals.filterKeys{eligible(it)&&it!="Other applications"}.maxByOrNull{it.value.ns}?.key
+            ?:pkg.takeIf{eligible(it)}?:"android"
+    }
     private var id = ""
     private var pkg = ""
     private val apps = linkedSetOf<String>()
@@ -46,7 +69,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     private var widthNs = 1_000_000_000L
     init { require(capacity >= 2) }
 
-    @Synchronized fun clear() { cachedStatsAt=-1L;cachedStats=null;active = false; id = ""; recent.clear(); bins.clear(); distribution.clear(); timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); apps.clear() }
+    @Synchronized fun clear() { cachedStatsAt=-1L;cachedStats=null;active = false; id = ""; recent.clear(); bins.clear(); distribution.clear(); timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); apps.clear(); foregroundTotals.clear(); foregroundPkg=null; foregroundAt=0 }
 
     @Synchronized fun start(packageName: String?, duration: Int): RecordingSnapshot {
         require(duration in setOf(0,5,10,15,20))
@@ -56,7 +79,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         apps.clear()
         start = clock(); startTimer = timerClock(); elapsedOffset = 0L; startWall = wall(); end = startTimer; minutes = duration
         last = start; frames = 0; total = 0.0; minimum = null; maximum = null
-        recent.clear(); bins.clear(); distribution.clear(); cachedStatsAt=-1L;cachedStats=null;timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); widthNs = 1_000_000_000L
+        recent.clear(); bins.clear(); distribution.clear(); cachedStatsAt=-1L;cachedStats=null;timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); foregroundTotals.clear(); foregroundPkg=null; foregroundAt=startTimer; widthNs = 1_000_000_000L
         status = "recording"; active = true
         return snapshot()!!
     }
@@ -146,7 +169,7 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         val iterator = recent.descendingIterator()
         while (iterator.hasNext() && graph.size < 120) graph.add(iterator.next()/1e6)
         graph.reverse()
-        return RecordingSnapshot(id, pkg.ifBlank { "android" }, apps.toList(), startWall, startWall + elapsed,
+        return RecordingSnapshot(id, primaryPackage(if(active)now else end), apps.toList(), startWall, startWall + elapsed,
             elapsed, minutes, active, status, frames, total / 1e6,
             if (frames > 0) frames * 1e9 / total else null, minimum, maximum, stats.low1,
             bins.map { (key,value) -> RecordingPoint(minOf(elapsed.toDouble(), (key + .5) * widthNs / 1e6),

@@ -26,9 +26,9 @@ internal object OverlayPolicy {
 
     fun widgetWidth(count: Int): Float = FPS_WIDTH + METRIC_WIDTH * count.coerceIn(0, 3)
     fun widgetHeight(count: Int, labels: Boolean, recording: Boolean): Float =
-        (if (count > 0 && labels) 48f else 38f) + (if (recording) 15f else 0f)
+        if (count > 0 && labels) 48f else 38f
 
-    fun fpsText(value:String):String=if(value=="-"||value=="—")"— FPS" else "$value FPS"
+    fun fpsText(value:String):String=if(value=="-"||value=="—")"—" else value
     fun durationOption(x: Float, y: Float): Int? {
         if (!x.isFinite() || !y.isFinite() || x < 0f || x >= MENU_WIDTH || y < 14f || y >= MENU_HEIGHT) return null
         return (x / MENU_CELL).toInt().takeIf { it in 0..3 }
@@ -38,7 +38,7 @@ internal object OverlayPolicy {
     fun metricText(metric: Metric?, now: Long, usage: Boolean): String {
         if (metric == null || metric.at < 0 || now - metric.at !in 0L..(if (usage) 3000L else 5000L) ||
             !metric.value.isFinite() || metric.value !in (if (usage) 0.0..100.0 else -40.0..150.0)) return "—"
-        return java.lang.Math.round(metric.value).toString() + if (usage) "%" else "°C"
+        return java.lang.Math.round(metric.value).toString() + if (usage) "%" else "°"
     }
 
     // The foreground argument is the resolved primary window. Keep the matching
@@ -61,6 +61,9 @@ internal object OverlayPolicy {
         val safe = if (requested.isFinite()) requested.coerceIn(0f, 1f) else 0.75f
         return if (locked) safe.coerceAtMost(maximum.coerceIn(0f, 1f)) else safe
     }
+
+    fun backgroundColor(percent:Int, recording:Boolean):Int =
+        if(recording) (maxOf(backgroundAlpha(percent), 204) shl 24) or 0x00A42835 else (backgroundAlpha(percent) shl 24) or 0x00141415
 
     fun backgroundAlpha(percent:Int):Int=(percent.coerceIn(0,100)*255+50)/100
 

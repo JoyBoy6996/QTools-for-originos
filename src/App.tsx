@@ -68,7 +68,7 @@ function Navigator(){
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>
  <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>void onNavigatorReady()} onStateChange={()=>{if(navigationRef.getCurrentRoute()?.name!=='Root')setWelcomeVisible(false);}}>
- <Stack.Navigator screenLayout={({children,route})=>route.name==='Root'?<>{children}</>:<View style={{flex:1,backgroundColor:p.bg,overflow:'hidden'}}>{children}<RootHeaderFade tab={route.key} color={p.bg}/></View>} screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
+ <Stack.Navigator screenLayout={({children,route})=>route.name==='Root'||route.name==='Graph'?<>{children}</>:<View style={{flex:1,backgroundColor:p.bg,overflow:'hidden'}}>{children}<RootHeaderFade tab={route.key} color={p.bg}/></View>} screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
  <Stack.Screen name="AppManager" component={AppManagerPage} options={{title:"App Manager"}}/>
@@ -97,7 +97,7 @@ function Navigator(){
  <Stack.Screen name="Session" component={SessionPage} options={{title:'Session details'}}/>
  <Stack.Screen name="ReportDetails" component={ReportDetailsPage} options={{title:"More metrics"}}/>
  <Stack.Screen name="Compare" component={ComparePage} options={{title:'Compare sessions'}}/>
- <Stack.Screen name="Graph" component={GraphPage} options={{title:'Graph inspection'}}/>
+ <Stack.Screen name="Graph" component={GraphPage} options={{title:'Graph inspection',headerShown:false,animation:'none'}}/>
  <Stack.Screen name="Overlay" component={OverlayPage} options={{title:'Overlay customization'}}/>
  <Stack.Screen name="Appearance" component={AppearancePage} options={{title:'Appearance'}}/>
  <Stack.Screen name="Fonts" component={FontPickerPage} options={{title:'Fonts'}}/>

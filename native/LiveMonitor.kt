@@ -137,7 +137,12 @@ internal class LiveMonitor(
                 catch (_: Exception) { ForegroundObservation(null) }
                 val now = System.nanoTime()
                 // Slow probes cannot establish a fresh foreground observation.
-                gate.updateObservation(if (now - probeStart <= 2_000_000_000L) found else ForegroundObservation(null), now)
+                val observation=if (now - probeStart <= 2_000_000_000L) found else ForegroundObservation(null)
+                gate.updateObservation(observation, now)
+                if(token==generation&&recorder.active){
+                    val primary=observation.primaryPackage.takeUnless{observation.screenBlocked}
+                    recorder.observeForeground(primary?.takeIf{systemWide||if(automatic)it in autoGames.orEmpty() else it==packageName})
+                }
             }, 0, foregroundIntervalMs, TimeUnit.MILLISECONDS)
         }
         fun publishCurrent(state: String, error: String? = null) {

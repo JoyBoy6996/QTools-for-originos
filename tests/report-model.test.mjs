@@ -52,9 +52,9 @@ assert.equal(energyDelta(1,NaN),'-');
 console.log('PASS: legacy missing telemetry, valid zero transfer, and signed energy differences');
 
 // Fixed report axes are independent of zoom and CPU cluster visibility.
-assert.deepEqual(domains([fps],{start:4000,end:5000}).FPS,[0,144]);
-assert.deepEqual(chartTicks('FPS',0,144),[0,30,60,90,120,144]);
-assert.deepEqual(chartTicks('FPS',0,155),[0,30,60,90,120,144,180]);
+assert.deepEqual(domains([fps],{start:4000,end:5000}).FPS,[0,100]);
+assert.deepEqual(chartTicks('FPS',0,144),[0,30,60,90,120,144,165]);
+assert.deepEqual(chartTicks('FPS',0,155),[0,30,60,90,120,144,165]);
 assert.deepEqual(domains(clusters,{start:5000,end:6000}).MHz,[0,2100]);
 assert.deepEqual(domains([clusters[0]]).MHz,[0,2100]);
 const capped={...item,telemetry:{...item.telemetry,metadata:{cpuMaxMHz:3210}}};

@@ -72,7 +72,41 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     }
     override fun getName() = "QTools"
     override fun initialize(){super.initialize();uiAvailable=true;runtime.attach(react)}
-    override fun invalidate(){uiAvailable=false;controlWorker.shutdownNow();readWorker.shutdownNow();runtime.detach(react);super.invalidate()}
+    override fun invalidate(){react.runOnUiQueueThread{exitGraphFullscreen()};uiAvailable=false;controlWorker.shutdownNow();readWorker.shutdownNow();runtime.detach(react);super.invalidate()}
+    private var graphActivity:android.app.Activity?=null
+    private var graphOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    private var graphStatusVisible=true
+    private var graphNavVisible=true
+    private var graphBarsBehavior=0
+    private fun exitGraphFullscreen(){
+        val activity=graphActivity?:return
+        graphActivity=null
+        val controller=androidx.core.view.WindowCompat.getInsetsController(activity.window,activity.window.decorView)
+        controller.systemBarsBehavior=graphBarsBehavior
+        if(graphStatusVisible)controller.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+        else controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+        if(graphNavVisible)controller.show(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+        else controller.hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+        activity.requestedOrientation=graphOrientation
+    }
+    @ReactMethod fun setGraphFullscreen(enabled:Boolean){
+        react.runOnUiQueueThread{
+            if(!enabled){exitGraphFullscreen();return@runOnUiQueueThread}
+            val activity=currentActivity?:return@runOnUiQueueThread
+            if(graphActivity===activity)return@runOnUiQueueThread
+            exitGraphFullscreen()
+            graphActivity=activity
+            graphOrientation=activity.requestedOrientation
+            val root=androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
+            graphStatusVisible=root?.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars())?:true
+            graphNavVisible=root?.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?:true
+            activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            val controller=androidx.core.view.WindowCompat.getInsetsController(activity.window,activity.window.decorView)
+            graphBarsBehavior=controller.systemBarsBehavior
+            controller.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
     @ReactMethod fun setScreenAwake(enabled:Boolean) { runtime.setScreenAwake(enabled) }
     @ReactMethod fun consumeCompletedSession(promise:Promise) { runtime.consumeCompletedSession(QpeResult.react(promise)) }
     @ReactMethod fun getReportFolder(promise:Promise) { runtime.getReportFolder(QpeResult.react(promise)) }
@@ -470,7 +504,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private var metadataPackage=""
     // Metadata is captured at recording start, not inferred from the current app at report time.
     private fun recordingMetadata(pkg: String): JSONObject {
-        val out=JSONObject().put("packageName",pkg).put("device",Build.MANUFACTURER+" "+Build.MODEL).put("android",Build.VERSION.RELEASE)
+        val out=JSONObject().put("packageName",pkg).put("appVersion",JSONObject.NULL).put("device",Build.MANUFACTURER+" "+Build.MODEL).put("android",Build.VERSION.RELEASE)
             .put("soc",if(Build.VERSION.SDK_INT>=31) Build.SOC_MODEL else Build.HARDWARE)
         try {
             @Suppress("DEPRECATION") val info=context.packageManager.getPackageInfo(pkg,0)
@@ -511,7 +545,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             },0,250,TimeUnit.MILLISECONDS)
         }
         val pkg=record.optString("packageName")
-        if(telemetry.currentId()==id&&metadataPackage in setOf("","android")&&pkg.isNotBlank()&&pkg!="android"){metadataPackage=pkg;telemetry.updateMetadata(id,recordingMetadata(pkg))}
+        if(telemetry.currentId()==id&&metadataPackage!=pkg&&pkg.isNotBlank()){metadataPackage=pkg;telemetry.updateMetadata(id,recordingMetadata(pkg))}
         // Checkpoint attribution follows the measured package, not the focused window.
         // Do not report stale, paused, disconnected or post-recording app observations.
         val current=checkpoint.readOnlyJson()

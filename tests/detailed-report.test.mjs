@@ -35,7 +35,7 @@ const partial={...item,detailStoredThrough:2};
 assert.equal(hasDetailedFps(partial),false);
 assert.equal(fpsSeries(partial).points[0].avg,60);
 assert.ok(fpsResolution(partial).includes('Compact'));
-assert.deepEqual(domains([fps],{start:1000,end:2000}).FPS,[0,144]);
+assert.deepEqual(domains([fps],{start:1000,end:2000}).FPS,[0,120]);
 assert.deepEqual(chartTicks('FPS',0,123),[0,30,60,90,120,144]);
 const points=Array.from({length:7200},(_,i)=>({start:i*1000,end:(i+1)*1000,avg:i===99?2:i===100?125:60,min:i===99?2:60,max:i===100?125:60,count:60,segment:0}));
 const run=renderRuns({...fps,points},{start:0,end:7200000},100).flat();
@@ -67,3 +67,14 @@ assert.equal(hasDetailedFps({...fine,detailThrough:-1,detailStoredThrough:-1}),f
 const fineLong={...fps,points:Array.from({length:28800},(_,i)=>({start:i*250,end:(i+1)*250,avg:i===12345?8:120,min:i===12345?8:120,max:i===12345?8:120,count:30,segment:0}))};
 const reduced=renderRuns(fineLong,{start:0,end:7200000},100).flat();
 assert.ok(reduced.some(p=>p.avg===8));assert.ok(reduced.length<=600);
+
+const beforeFill=JSON.stringify(fps);
+const filled=renderRuns(fps,{start:0,end:5000},500,true);
+assert.equal(filled.length,1);
+assert.ok(filled[0].some(p=>p.avg===0&&p.count===0));
+assert.equal(JSON.stringify(fps),beforeFill);
+for(const [peak,max] of [[30,60],[60,90],[90,120],[120,144],[144,165],[165,185],[185,185],[199,210]]){
+ const ticks=chartTicks('FPS',0,peak);
+ assert.equal(ticks.at(-1),max);
+ assert.ok(ticks.every((t,i)=>i===0||t>ticks[i-1]));
+}

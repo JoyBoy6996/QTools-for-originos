@@ -68,7 +68,6 @@ internal object BatteryNotice {
                 if(total!=null&&!plugged)lines.add("Recorded duration: "+time(total))
                 lines.add("Tracking gaps: "+gaps);num(session,"gapMs")?.let{lines.add("Unrecorded time: "+time(it))}
             }
-            if(session.optString("state")=="active")lines.add("Current QTools session")
         }
         return Text(title,lines.joinToString("\n").ifEmpty{"Waiting for battery samples"},num(raw,"wall")?.takeIf{it>0}?.toLong())
     }

@@ -449,22 +449,19 @@ class FpsOverlayService : Service() {
         private var style=OverlaySettings()
         private var menu=false
         private var recording=false
-        private var recTime=""
         private val normalTypeface=Typeface.create("sans-serif",Typeface.NORMAL)
         private val boldTypeface=Typeface.create("sans-serif",Typeface.BOLD)
         fun update(j:JSONObject,settings:OverlaySettings,record:JSONObject?,choosingDuration:Boolean,hardware:OverlayRuntime.HardwareValues?){
             val number=j.optDouble("fps",Double.NaN)
             val nextFps=if(number.isFinite())String.format(Locale.US,"%.0f",number)else "-"
             val active=record?.optBoolean("active")==true
-            val seconds=(record?.optLong("recordingElapsedMs")?:0L)/1000
-            val time=if(active)String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60)else ""
             val now = SystemClock.elapsedRealtime()
             val bat = if(settings.batteryTemperature) OverlayPolicy.metricText(hardware?.battery, now, false) else "—"
             val usage = if(settings.cpuUsage) OverlayPolicy.metricText(hardware?.usage, now, true) else "—"
             val temp = if(settings.cpuTemperature) OverlayPolicy.metricText(hardware?.temperature, now, false) else "—"
             // Only visible fields can invalidate the window.
-            if(fps==nextFps&&style==settings&&menu==choosingDuration&&recording==active&&recTime==time&&batteryText==bat&&usageText==usage&&temperatureText==temp)return
-            fps=nextFps;style=settings;menu=choosingDuration;recording=active;recTime=time
+            if(fps==nextFps&&style==settings&&menu==choosingDuration&&recording==active&&batteryText==bat&&usageText==usage&&temperatureText==temp)return
+            fps=nextFps;style=settings;menu=choosingDuration;recording=active
             batteryText=bat;usageText=usage;temperatureText=temp
             invalidate()
         }
@@ -477,7 +474,7 @@ class FpsOverlayService : Service() {
             val scale = min(w / baseW, h / baseH)
             canvas.save()
             canvas.scale(scale, scale)
-            paint.color = Color.argb(OverlayPolicy.backgroundAlpha(style.opacity),20,20,21); paint.style = Paint.Style.FILL
+            paint.color = OverlayPolicy.backgroundColor(style.opacity, recording&&!menu); paint.style = Paint.Style.FILL
             val radius=if(menu)8f else baseH/2f
             canvas.drawRoundRect(0f, 0f, baseW, baseH, radius, radius, paint)
             val accent = style.textColor
@@ -517,7 +514,6 @@ class FpsOverlayService : Service() {
             if (style.batteryTemperature) metric(batteryText, "BAT TEMP")
             if (style.cpuUsage) metric(usageText, "CPU LOAD")
             if (style.cpuTemperature) metric(temperatureText, "CPU TEMP")
-            if (recording) text("● " + recTime, baseW / 2f, baseH - 8f, if(recTime.length > 5) 9f else 11f, 0xffff6969.toInt(), true)
             paint.textAlign = Paint.Align.LEFT
             canvas.restore()
         }

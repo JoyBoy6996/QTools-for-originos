@@ -105,8 +105,8 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  useEffect(()=>{navigation.setOptions({title:groupNames[group]});},[navigation,group]);
  const {quality}=useUI(),period=hardwarePeriod(quality.efficiencyMode,group);
  const {sample,series,error,loading,retry}=useHardware(group,period);
- const [showMissing,setShowMissing]=useState(false),[showSources,setShowSources]=useState(false),[showThermal,setShowThermal]=useState(false);
- useEffect(()=>{setShowMissing(false);setShowSources(false);setShowThermal(false);},[group]);
+ const [showMissing,setShowMissing]=useState(false),[showThermal,setShowThermal]=useState(false);
+ useEffect(()=>{setShowMissing(false);setShowThermal(false);},[group]);
  const values:Record<string,unknown>=sample?.values??{};
  const end=sample?.sampledAt??0,cores=validCores(values.cores);
  const available=fields[group].filter(([,key])=>values[key]!=null);
@@ -117,7 +117,7 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  }
  const shellGroup=['processor','memory','storage','battery'].includes(group);
  return <PageScroll>
- <ScreenContext icon={group==='processor'?'cpu':group==='memory'?'memory':group==='storage'?'storage':group==='battery'?'battery':group==='display'?'display':'network'}>Live device readings and their sources. Unavailable values are shown separately.</ScreenContext>
+ <ScreenContext icon={group==='processor'?'cpu':group==='memory'?'memory':group==='storage'?'storage':group==='battery'?'battery':group==='display'?'display':'network'}>Live device readings. Unavailable values are shown separately.</ScreenContext>
  {loading&&!sample?<Loading text="Reading hardware…"/>:null}
  <ErrorText text={error}/>{error?<Action title="Retry" onPress={retry}/>:null}
  {sample?<><Copy muted style={{fontSize:12}}>Live · {period} ms target interval{shellGroup?' · '+sample.shell:''}</Copy>
@@ -135,9 +135,9 @@ export function HardwareDetails({route,navigation}:NativeStackScreenProps<Routes
  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><View style={{flex:1,minWidth:100}}><Copy muted>Cycles</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryCycles)?numberText(values.batteryCycles,0):'-'}</Copy></View><View style={{flex:1,minWidth:100}}><Copy muted>Capacity health</Copy><Copy style={{fontSize:23,fontWeight:'600'}}>{finite(values.batteryHealthPercent)?numberText(values.batteryHealthPercent)+'%':'-'}</Copy></View></View></Surface>
  <Section>Live battery readings</Section><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('Current','batteryMa',' mA',{digits:0})}{graph('Battery power','batteryPowerW',' W',{digits:2})}{graph('Voltage','batteryVoltage',' V',{digits:2})}{graph('Temperature','batteryC',' °C')}</View></>:null}
  {group==='network'?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{graph('Receive','rxKBps',' kB/s')}{graph('Send','txKBps',' kB/s')}</View>:null}
- <Section>Details</Section><Surface><Row title="Show reading sources" subtitle="Android API, direct sensor or Shizuku" onPress={()=>setShowSources(v=>!v)} tail={<Copy muted>{showSources?'On':'Off'}</Copy>}/><Divider/>
- {available.map(([label,key,unit,digits],i)=><React.Fragment key={key}>{i>0?<Divider/>:null}<Row title={label} subtitle={showSources?sample.sources[key]:undefined} tail={<Copy style={{fontWeight:'600',flexShrink:1,maxWidth:'52%',textAlign:'right'}}>{shown(values[key],key,unit,digits)}</Copy>}/></React.Fragment>)}</Surface>
- {sensors.length?<Surface><Row title="Thermal sensors" subtitle={sensors.length+' readable sensors'} onPress={()=>setShowThermal(v=>!v)} icon="thermal"/>{showThermal?sensors.map((s,i)=><Row key={s.name+':'+i} title={s.name} subtitle={s.kind+(showSources?' · '+s.source:'')} tail={<Copy>{numberText(s.c)} °C</Copy>}/>):null}</Surface>:null}
+ <Section>Details</Section><Surface>
+ {available.map(([label,key,unit,digits],i)=><React.Fragment key={key}>{i>0?<Divider/>:null}<Row title={label} tail={<Copy style={{fontWeight:'600',flexShrink:1,maxWidth:'52%',textAlign:'right'}}>{shown(values[key],key,unit,digits)}</Copy>}/></React.Fragment>)}</Surface>
+ {sensors.length?<Surface><Row title="Thermal sensors" subtitle={sensors.length+' readable sensors'} onPress={()=>setShowThermal(v=>!v)} icon="thermal"/>{showThermal?sensors.map((s,i)=><Row key={s.name+':'+i} title={s.name} subtitle={s.kind} tail={<Copy>{numberText(s.c)} °C</Copy>}/>):null}</Surface>:null}
  {missing.length?<Surface><Row title="Unavailable readings" subtitle={missing.length+' metrics · tap for reasons'} icon="info" onPress={()=>setShowMissing(v=>!v)}/>{showMissing?missing.map(([label,key])=><Row key={key} title={label} subtitle={sample.status[key]??'Not exposed or unreadable'} tail={<Copy muted>-</Copy>}/>):null}</Surface>:null}
  {shellGroup&&sample.shell!=='Connected'&&sample.shell!=='Direct readings sufficient'?<Row title="Shizuku permissions" subtitle={sample.shell==='Connecting'?'Connecting to the read-only service…':'Additional readings may be available with access'} icon="shield" onPress={()=>navigation.navigate('Permissions')}/>:null}
  </>:null}

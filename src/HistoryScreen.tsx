@@ -121,10 +121,15 @@ export function ReportDetailsPage({route,navigation}:NativeStackScreenProps<Rout
  const h=useSession(route.params.id),[drag,setDrag]=useState(false);
  return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}><ScreenContext icon="FPS">Detailed metrics and recorded device information for this session.</ScreenContext>{h.item?<AdvancedReport item={h.item} labels={labels} onDrag={setDrag} onFull={kind=>navigation.navigate('Graph',{id:route.params.id,kind})}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
 }
-export function GraphPage({route}:NativeStackScreenProps<Routes,'Graph'>){
- const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Graph');},[setTab]));
- const h=useSession(route.params.id),[drag,setDrag]=useState(false);
- return h.busy?<Loading/>:<PageScroll scrollEnabled={!drag}><ScreenContext icon="FPS">Inspect the timeline and choose the series you want to see.</ScreenContext>{h.item?<FullReportGraph key={h.item.id+':'+route.params.kind} item={h.item} kind={route.params.kind} onDrag={setDrag} initialCursor={route.params.cursor} initialWindow={route.params.window}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}</PageScroll>;
+const ignoreGraphDrag=()=>{};
+export function GraphPage({route,navigation}:NativeStackScreenProps<Routes,'Graph'>){
+ const {setTab}=useQ(),{p}=useUI(),inset=useSafeAreaInsets();
+ useFocusEffect(useCallback(()=>{setTab('Graph');native.setGraphFullscreen(true);return()=>native.setGraphFullscreen(false);},[setTab]));
+ const h=useSession(route.params.id);
+ return <View style={{flex:1,backgroundColor:p.bg,paddingLeft:Math.max(8,inset.left),paddingRight:Math.max(8,inset.right),paddingTop:inset.top,paddingBottom:inset.bottom}}>
+  <Pressable accessibilityRole="button" accessibilityLabel="Exit fullscreen graph" onPress={()=>navigation.goBack()} style={{position:'absolute',right:Math.max(8,inset.right),top:inset.top,zIndex:2,width:44,height:36,alignItems:'center',justifyContent:'center'}}><Glyph name="close" color={p.ink}/></Pressable>
+  {h.busy?<Loading/>:h.item?<FullReportGraph key={h.item.id+':'+route.params.kind} item={h.item} kind={route.params.kind} onDrag={ignoreGraphDrag} initialCursor={route.params.cursor} initialWindow={route.params.window}/>:<><ErrorText text={h.error}/><Action title="Retry" onPress={h.retry}/></>}
+ </View>;
 }
 export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Compare');},[setTab]));

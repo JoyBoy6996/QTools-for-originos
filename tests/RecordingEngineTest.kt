@@ -32,6 +32,22 @@ class RecordingEngineTest {
         assertNull(recorder.snapshot())
     }
 
+    @Test fun titleUsesForegroundDurationNotInitialAppOrFrameCount(){
+        var now=1_000_000_000L
+        val recorder=RecordingEngine({now},{1000L})
+        recorder.start("android",0)
+        recorder.observeForeground("com.qtools.originos")
+        repeat(10){now+=1_000_000_000L;recorder.observeForeground("com.qtools.originos")}
+        recorder.observeForeground("game.first")
+        repeat(5){now+=1_000_000_000L;recorder.observeForeground("game.first")}
+        recorder.observeForeground("game.second")
+        repeat(60){now+=1_000_000_000L;recorder.observeForeground("game.second")}
+        recorder.observeForeground("com.bbk.launcher2")
+        repeat(90){now+=1_000_000_000L;recorder.observeForeground("com.bbk.launcher2")}
+        assertEquals("game.second",recorder.stop()!!.pkg)
+        assertEquals(0L,recorder.snapshot()!!.frames)
+    }
+
     @Test fun timedRecordingUsesElapsedClockIncludingSuspend() {
         var now = 1_000_000_000L
         var elapsed = 5_000_000_000L

@@ -33,7 +33,7 @@ assert.ok(main.includes('ListHeaderComponentStyle={{marginBottom:chartKinds.leng
 assert.ok(main.includes('ItemSeparatorComponent={()=> <View style={{height:12}}/>}')&&main.includes('ListFooterComponent={<Surface style={{marginTop:12,padding:12}}>'));
 assert.ok(!main.includes('<Fold'));
 assert.ok(main.includes('More metrics'));
-assert.ok(charts.includes('Chart options'));
+assert.ok(!charts.includes('Chart options')&&charts.includes('Reset zoom')&&charts.includes('tall&&'));
 assert.ok(charts.includes('onMoveShouldSetResponder'));
 assert.ok(history.includes("navigation.navigate('ReportDetails'"));
 assert.ok(read('native/ReportExport.kt').includes('VisualReport.pdf(context,file,item)'));
@@ -101,7 +101,7 @@ const overlayView=read('native/FpsOverlayService.kt'),overlaySettings=read('nati
 assert.ok(!overlayView.includes('ACTION_LOCK')&&!overlayView.includes('FLAG_NOT_TOUCHABLE'));
 assert.ok(!screens.includes('accessibilityLabel="Touch-through"'));
 assert.ok(overlaySettings.includes('false,\n                false, false,'));
-assert.ok(overlayView.includes('text(OverlayPolicy.fpsText(fps), OverlayPolicy.FPS_WIDTH / 2f')&&overlayView.includes('text("● " + recTime, baseW / 2f'));
+assert.ok(overlayView.includes('text(OverlayPolicy.fpsText(fps), OverlayPolicy.FPS_WIDTH / 2f')&&overlayView.includes('OverlayPolicy.backgroundColor(style.opacity, recording&&!menu)')&&!overlayView.includes('recTime'));
 assert.ok(packageService.includes('queryStatsForPackage')&&toolModule.includes('ACTION_USAGE_ACCESS_SETTINGS'));
 assert.ok(manager.includes('storageBreakdown(a.storage)')&&manager.includes('Allow Usage Access'));
 console.log('PASS: simplified interactive overlay and storage fallback wiring (static checks)');
@@ -140,7 +140,7 @@ assert.ok(pager.includes('useNativeDriver:true')&&floating.includes('onPanRespon
 assert.ok(screens.includes('<FloatingNav selected={tab}')&&screens.includes('<QuickAccess nav={nav}')&&screens.includes('quickShortcuts(prefs.quickAccess)'));
 assert.ok(screens.includes('position={pager.position} gesture={pager.dock}')&&floating.includes('Animated.multiply(position,cell)')&&pager.includes('position.interpolate(pageTranslation(index,width,presentation))'));
 assert.equal((pager.match(/Animated\.timing\(/g)||[]).length,1);
-assert.ok(!floating.includes('Animated.timing(')&&pager.includes('duration:TAB_SLIDE_MS,easing:Easing.out(Easing.cubic)')&&swipe.includes('TAB_SLIDE_MS=280'));
+assert.ok(floating.includes('Animated.timing(progress,')&&floating.includes('useNativeDriver:true')&&!floating.includes('Animated.timing(position,')&&pager.includes('duration:TAB_SLIDE_MS,easing:Easing.out(Easing.cubic)')&&swipe.includes('TAB_SLIDE_MS=280'));
 assert.ok(pager.includes("phase.current.kind==='idle'")&&pager.includes("drag.source!==source")&&pager.includes('serial.current!==id')&&pager.includes('if(finished)complete(target);else reset()'));
 assert.ok(pager.includes('if(!focused)reset()')&&pager.includes("if(s!=='active')reset()")&&pager.includes("widthRef.current>0&&phase.current.kind!=='idle'"));
 assert.ok(pager.includes('swipeInside(touch.current.x,latest.current.windowWidth)')&&pager.includes("intent==='vertical'")&&pager.includes('g.numberActiveTouches!==1')&&pager.includes("finish('page',0,0,true)")&&pager.includes("dragTab(committed.current,g.dx,widthRef.current,count,'page')!==committed.current"));
@@ -266,7 +266,7 @@ assert.ok(ramLoading.includes('summaryGeneration=useRef(0)')&&ramLoading.include
 assert.ok(!ramLoading.includes('q.providerStatus')&&!ramLoading.includes('q.refreshProviderStatus')&&gameModeUI.includes('provider?.provider??q.connection?.provider'));
 assert.ok(ramLoading.includes('Checking provider…')&&ramLoading.includes('updateReady(true)')&&ramLoading.includes('async function reserve')&&ramLoading.includes("while(task.current==='read'")&&!ramLoading.includes("setWorking('read')"));
 assert.ok(read('src/ToolCommon.tsx').includes('uid!==2000&&!checking'));
-assert.ok(read('src/ReportCharts.tsx').includes('tooltipPointAt(s,cursor)')&&read('src/ReportCharts.tsx').includes('gaps are not measured values'));
+assert.ok(read('src/ReportCharts.tsx').includes('pointAt(s,cursor)')&&read('src/ReportCharts.tsx').includes('statistics use measured values only'));
 assert.ok(read('native/VisualReport.kt').includes('s.unit=="FPS"->true'));
 
 
@@ -427,7 +427,7 @@ assert.ok(port.includes('targets.toSet()!=selectedPaths().toSet()')&&port.includ
 // The expanded and FPS-only overlays share pill geometry and metric text sizing.
 assert.ok(overlayView.includes('val radius=if(menu)8f else baseH/2f')&&overlayView.includes('OverlayPolicy.fpsText(fps)')&&overlayView.includes('text(value, center, metricBaseline, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)'));
 assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE = 19f')&&read('native/OverlayPolicy.kt').includes('const val FPS_WIDTH = 104f')&&read('native/OverlayPolicy.kt').includes('const val METRIC_WIDTH = 80f'));
-assert.ok(screens.includes('const width=104+80*visibleAddons.length')&&screens.includes('borderRadius:height*scale/2')&&screens.includes('120 FPS')&&screens.includes("borderLeftColor:'#666'"));
+assert.ok(screens.includes('const width=104+80*visibleAddons.length')&&screens.includes('borderRadius:height*scale/2')&&screens.includes('>120</Copy>')&&screens.includes("borderLeftColor:'#666'"));
 assert.ok(screens.includes("modeColor=accentColor(mode==='eco'?'Mint':mode==='balanced'?'Ice':'Rose',p.light)")&&screens.includes("backgroundColor:active?modeColor:'transparent'"));
 
 // Quick Boost retains the provider gate and is never executed directly by a tile.

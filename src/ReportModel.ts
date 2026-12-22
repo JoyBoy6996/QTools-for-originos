@@ -23,7 +23,7 @@ function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:s
  if(!points.length)return null;
  return {id:key,label,unit,color,points,avg:t.avg,min:t.min,max:t.max,coveredMs:t.coveredMs,sources:t.sources,expectedMs:t.expectedMs};
 }
-function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,colors[i%colors.length]);}
+function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,key==='batteryPowerW'?accentColor('Ice',false):key==='batteryPercent'?accentColor('Mint',false):colors[i%colors.length]);}
 export function hasDetailedFps(s:ReportSession):boolean{
  return (s.detailVersion===1||s.detailVersion===2)&&Array.isArray(s.fpsDetail)&&finite(s.detailThrough)&&Number.isInteger(s.detailThrough)&&s.detailThrough>=0&&s.detailThrough<=(s.detailVersion===2?28800:7200)&&s.detailThrough===s.detailStoredThrough&&finite(s.detailLimitMs)&&elapsed(s)<=s.detailLimitMs;
 }
@@ -149,11 +149,32 @@ export function connected(a:Point,b:Point,expectedMs?:number):boolean{
 /** Separate true continuity runs before selecting chronological extrema per screen column.
  * FPS intentionally links valid samples even across missing windows; other series
  * retain continuity runs. Preserve first/last and chronological extrema. */
-export function renderRuns(series:Series,window:Window,pixels:number):Point[][]{
- const runs:Point[][]=[];let run:Point[]=[];let previous:Point|undefined;
+export function displayPoints(series:Series,window:Window):Point[]{
+ const result:Point[]=[];let end=window.start;
+ const zero=(start:number,stop:number)=>{
+  if(stop<=start)return;
+  const middle=(start+stop)/2;
+  result.push({start,end:middle,avg:0,min:0,max:0,count:0,sampleStart:start,sampleEnd:start});
+  result.push({start:middle,end:stop,avg:0,min:0,max:0,count:0,sampleStart:stop,sampleEnd:stop});
+ };
  for(const p of series.points){
   if(p.end<=window.start||p.start>=window.end)continue;
-  if(previous&&series.unit!=='FPS'&&!connected(previous,p,series.expectedMs)){if(run.length)runs.push(run);run=[];}
+  const start=Math.max(window.start,p.start);
+  if(start>end)zero(end,start);
+  result.push(p);end=Math.max(end,p.end);
+ }
+ zero(end,window.end);
+ return result;
+}
+export function fpsAxisCeiling(peak:number):number{
+ const levels=[30,60,90,120,144,165,185];
+ return levels.find(v=>v>Math.max(0,peak))??(peak<=185?185:Math.ceil(peak/30)*30);
+}
+export function renderRuns(series:Series,window:Window,pixels:number,fillMissing=false):Point[][]{
+ const runs:Point[][]=[];let run:Point[]=[];let previous:Point|undefined;
+ for(const p of fillMissing?displayPoints(series,window):series.points){
+  if(p.end<=window.start||p.start>=window.end)continue;
+  if(!fillMissing&&previous&&series.unit!=='FPS'&&!connected(previous,p,series.expectedMs)){if(run.length)runs.push(run);run=[];}
   run.push(p);previous=p;
  }
  if(run.length)runs.push(run);
@@ -172,7 +193,7 @@ export function renderRuns(series:Series,window:Window,pixels:number):Point[][]{
   flush();return out;
  });
 }
-export function domains(series:Series[],window?:Window):Record<string,[number,number]>{
+export function domains(series:Series[],window?:Window,fillMissing=false):Record<string,[number,number]>{
  const raw:Record<string,[number,number]>={};
  for(const s of series)for(const p of s.points){
   if((s.unit!=='FPS'&&s.cpuAxisMax===undefined&&window&&(p.end<=window.start||p.start>=window.end))||!finite(p.min)||!finite(p.max))continue;
@@ -180,22 +201,28 @@ export function domains(series:Series[],window?:Window):Record<string,[number,nu
  }
  const map:Record<string,[number,number]>={};
  for(const [unit,[lo,hi]] of Object.entries(raw)){
-  if(unit==='FPS')map[unit]=[0,Math.max(144,hi)];
+  if(unit==='FPS')map[unit]=[0,hi];
   else if(unit==='MHz'&&series.some(s=>s.cpuAxisMax!==undefined))map[unit]=[0,series.reduce((max,s)=>Math.max(max,s.cpuAxisMax??0),hi)];
-  else if(unit==='°C'||unit==='MHz'){const pad=Math.max(unit==='°C'?2:1,(hi-lo)*.12,Math.abs(hi)*.025);map[unit]=[unit==='MHz'?Math.max(0,lo-pad):lo-pad,hi+pad];}
+  else if(unit==='°C'||unit==='MHz'){const pad=Math.max(unit==='°C'?2:1,(hi-lo)*.12,Math.abs(hi)*.025);map[unit]=[fillMissing?Math.min(0,lo-pad):unit==='MHz'?Math.max(0,lo-pad):lo-pad,hi+pad];}
   else map[unit]=[Math.min(0,lo),Math.max(unit==='%'?100:unit==='FPS'?60:1,hi)];
  }
  return map;
 }
 export function chartTicks(unit:string,lo:number,hi:number,cpuFrequency=false):number[]{
- if(unit==='FPS'&&lo===0&&hi<=600){const ticks=[0,30,60,90,120,144];if(hi>144)for(let v=180;v<=Math.max(180,Math.ceil(hi/30)*30);v+=30)ticks.push(v);return ticks;}
+ if(unit==='FPS'&&lo===0&&hi<=600){const cap=fpsAxisCeiling(hi),ticks=[0,30,60,90,120,144,165,185].filter(v=>v<=cap);for(let v=210;v<=cap;v+=30)ticks.push(v);if(ticks[ticks.length-1]<cap)ticks.push(cap);return ticks;}
  if(unit==='MHz'&&cpuFrequency&&finite(hi)&&hi>0&&hi<=15000){const ticks=[0];for(let v=300;v<hi;v+=300)ticks.push(v);ticks.push(hi);return ticks;}
  return axisTicks(lo,hi);
 }
 /** Retain every gridline; omit only a penultimate label that would collide with the exact maximum. */
 export function showCpuTickLabel(ticks:number[],index:number,plotHeight:number):boolean{
  const last=ticks.length-1;
- return index===0||index!==last-1||(ticks[last]-ticks[index])*plotHeight/(ticks[last]-ticks[0])>=13;
+ if(index===0||index===last)return true;
+ const scale=plotHeight/Math.max(1,ticks[last]-ticks[0]);
+ let previous=0;
+ for(let i=1;i<=index;i++){
+  if((ticks[i]-ticks[previous])*scale>=13&&(ticks[last]-ticks[i])*scale>=13){if(i===index)return true;previous=i;}
+ }
+ return false;
 }
 export function analysis(s:ReportSession,socThreshold=90,batteryThreshold=45):string[]{
  const notes:string[]=[],t=s.telemetry?.series??{},f=s.frameStatistics;
@@ -250,7 +277,7 @@ export function reportSummary(s:ReportSession):SummaryValue[]{
 export function compactSeries(s:ReportSession,kind:ReportKind):Series[]{
  let rows=graphSeries(s,kind).filter(v=>v.points.length);
  if(kind==='temperature')rows=rows.filter(v=>v.id==='cpuTemperature');
- const fixed:Record<string,string>={fps:'#2196F3',interval:'#06B6D4',cpuUsage:'#22C55E',gpuUsage:'#A855F7',batteryC:'#F97316',batteryPowerW:'#EAB308',batteryPercent:'#2563EB',cpuTemperature:'#F97316'};
+ const fixed:Record<string,string>={fps:'#2196F3',interval:'#06B6D4',cpuUsage:'#22C55E',gpuUsage:'#A855F7',batteryC:'#F97316',batteryPowerW:accentColor('Ice',false),batteryPercent:accentColor('Mint',false),cpuTemperature:'#F97316'};
  const clusters=['#A855F7','#06B6D4','#14B8A6','#F97316','#2563EB','#EF4444','#EAB308'];
  const cpuChart=['cpuUsage','cpuFrequency','coreUsage','coreFrequency','limits'].includes(kind);
  return rows.map((v,i)=>{
