@@ -239,6 +239,7 @@ assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('tit
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));
 const rootDashboard=screens.slice(screens.indexOf('export function RootPage'));
+assert.ok(homeDashboard.includes("privilege.ready?accentColor('Mint',p.light)"));
 assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.includes('<Section>Connectivity</Section>'));
 for(const title of ['Hardware','Display','Network'])assert.ok(!homeDashboard.includes('title="'+title+'"'));
 assert.ok(homeDashboard.includes('<LiveHardware device={device}')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes("accessibilityLabel={'Access Domain, '+privilege.status}"));

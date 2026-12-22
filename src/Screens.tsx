@@ -104,7 +104,7 @@ function Home({nav,openFps}:{nav:Nav;openFps:()=>void}){
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
  <Section>Live hardware</Section><LiveHardware device={device} cpuLoading={cpuLoading} nav={nav}/>
  <QuickAccess nav={nav} openFps={openFps}/>
- <Section>Connectivity</Section><Surface><Row title="Access Domain" icon="phosphor:shield-check" accessibilityLabel={'Access Domain, '+privilege.status} tail={<View accessible={false} style={{width:8,height:8,borderRadius:4,backgroundColor:privilege.ready?(p.light?'#007A42':'#4ADE80'):privilege.status==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350')}}/>} onPress={()=>nav.navigate('PrivilegeProvider')}/></Surface>
+ <Section>Connectivity</Section><Surface><Row title="Access Domain" icon="phosphor:shield-check" accessibilityLabel={'Access Domain, '+privilege.status} tail={<View accessible={false} style={{width:8,height:8,borderRadius:4,backgroundColor:privilege.ready?accentColor('Mint',p.light):privilege.status==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350')}}/>} onPress={()=>nav.navigate('PrivilegeProvider')}/></Surface>
  <ErrorText text={deviceError}/>{deviceError?<Action title="Retry device readings" onPress={()=>void refreshDevice()}/>:null}
  </PageScroll>;
 }

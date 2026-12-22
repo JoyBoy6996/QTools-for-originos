@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from '../src/ToolsLayout.ts';
-import {modes,accents,accentLabel,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts,homeHardware,homeTemperatureColor,homeHardwareColumns} from '../src/UIModel.ts';
+import {modes,accents,accentLabel,accentColor,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts,homeHardware,homeTemperatureColor,homeHardwareColumns} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
@@ -41,7 +41,7 @@ assert.equal(ROOT_HEADER_FADE_HEIGHT,24);
 for(const mode of modes)for(const accent of accents)for(const systemLight of [false,true]){
  const p=palette({mode,accent,haptics:true},systemLight);
  assert.match(p.bg,/^#[0-9A-F]{6}$/i);
- for(const fg of [p.light?'#007A42':'#4ADE80',p.light?'#B91C1C':'#EF5350',p.muted])
+ for(const fg of [accentColor('Mint',p.light),p.light?'#B91C1C':'#EF5350',p.muted])
   assert.ok(contrast(fg,p.bg)>=4.5,mode+'/'+accent+' access status contrast');
 }
 console.log('PASS: root header fade height and access-status contrast for all 48 theme combinations');
