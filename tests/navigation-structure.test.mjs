@@ -169,7 +169,7 @@ console.log('PASS: touch-transparent theme header fade, docked scroll indicator 
 
 
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
-assert.ok(screens.includes("['Mahesh','Aditya','Legend Junior','Atom','Soum']"),'All five distinct contributors and requested name order must be preserved');
+assert.ok(screens.includes("['Mahesh','Aditya','##UNKNOWN','Atom','Soum']"),'All five distinct contributors and requested name order must be preserved');
 assert.ok(read('src/UIModel.ts').includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes('open(communityLinks.donate)')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
@@ -266,7 +266,7 @@ assert.ok(ramLoading.includes('summaryGeneration=useRef(0)')&&ramLoading.include
 assert.ok(!ramLoading.includes('q.providerStatus')&&!ramLoading.includes('q.refreshProviderStatus')&&gameModeUI.includes('provider?.provider??q.connection?.provider'));
 assert.ok(ramLoading.includes('Checking provider…')&&ramLoading.includes('updateReady(true)')&&ramLoading.includes('async function reserve')&&ramLoading.includes("while(task.current==='read'")&&!ramLoading.includes("setWorking('read')"));
 assert.ok(read('src/ToolCommon.tsx').includes('uid!==2000&&!checking'));
-assert.ok(read('src/ReportCharts.tsx').includes('pointAt(s,cursor)')&&read('src/ReportCharts.tsx').includes('statistics use measured values only'));
+assert.ok(read('src/ReportCharts.tsx').includes('pointAt(s,cursor)')&&!read('src/ReportCharts.tsx').includes('Missing samples appear as zero'));
 assert.ok(read('native/VisualReport.kt').includes('s.unit=="FPS"->true'));
 
 
@@ -426,8 +426,8 @@ assert.ok(port.includes('targets.toSet()!=selectedPaths().toSet()')&&port.includ
 
 // The expanded and FPS-only overlays share pill geometry and metric text sizing.
 assert.ok(overlayView.includes('val radius=if(menu)8f else baseH/2f')&&overlayView.includes('OverlayPolicy.fpsText(fps)')&&overlayView.includes('text(value, center, metricBaseline, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)'));
-assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE = 19f')&&read('native/OverlayPolicy.kt').includes('const val FPS_WIDTH = 104f')&&read('native/OverlayPolicy.kt').includes('const val METRIC_WIDTH = 80f'));
-assert.ok(screens.includes('const width=104+80*visibleAddons.length')&&screens.includes('borderRadius:height*scale/2')&&screens.includes('>120</Copy>')&&screens.includes("borderLeftColor:'#666'"));
+assert.ok(read('native/OverlayPolicy.kt').includes('const val METRIC_TEXT_SIZE = 19f')&&read('native/OverlayPolicy.kt').includes('const val FPS_WIDTH = 56f')&&read('native/OverlayPolicy.kt').includes('const val METRIC_WIDTH = 80f'));
+assert.ok(screens.includes('const width=56+80*visibleAddons.length')&&screens.includes('borderRadius:height*scale/2')&&screens.includes('>120</Copy>')&&screens.includes("borderLeftColor:'#666'"));
 assert.ok(screens.includes("modeColor=accentColor(mode==='eco'?'Mint':mode==='balanced'?'Ice':'Rose',p.light)")&&screens.includes("backgroundColor:active?modeColor:'transparent'"));
 
 // Quick Boost retains the provider gate and is never executed directly by a tile.

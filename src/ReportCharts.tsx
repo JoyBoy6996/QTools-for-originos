@@ -6,8 +6,8 @@ import {Copy,Surface,useUI,Glyph} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
 import {chartTimeLabel,compactPlotHeight,plotMargins,timeTicks} from './ReportPresentation';
 import {Series,Window,domains,pointAt,normalizeWindow,zoomWindow,fmt,chartTicks,showCpuTickLabel,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
-type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;onToggleCores?:()=>void;individual?:boolean;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
-export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,onToggleCores,individual,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
+type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
+export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
  const {p,tap,quality,saveQuality}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[localHidden,setLocalHidden]=useState<string[]>(()=>defaultHidden(series,exclusiveOverlay)),[plotHeight,setPlotHeight]=useState(0);
  const hidden=useMemo(()=>preferenceKey?rememberedHidden(series,quality.hiddenSeries[preferenceKey],defaultHidden(series,exclusiveOverlay),exclusiveOverlay):localHidden,[series,quality.hiddenSeries,preferenceKey,exclusiveOverlay,localHidden]);
  const touch=useRef<{x:number;y:number;localX:number;moved:boolean}|null>(null);
@@ -93,9 +93,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:tall?28:44,paddingHorizontal:4,opacity:v?1:.5}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:12,color}}>{s.label}</Copy></Pressable>;
   })}</View>
   {footer&&!tall?<Copy muted style={{fontSize:12,textAlign:'center'}}>{footer}</Copy>:null}
-   {!tall?<Copy muted style={{fontSize:11,textAlign:'center'}}>Missing samples appear as zero; statistics use measured values only.</Copy>:null}
   {selected&&cursor!==null?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}</Copy>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {fmt(v?(spikes?v.max:v.avg):0)} {s.unit}{!v?' (missing)':''}</Copy>;})}</View>:null}
-  {onToggleCores?<Pressable onPress={onToggleCores}><Copy muted>{individual?'Show CPU clusters':'Show individual cores'}</Copy></Pressable>:null}
   {tall?<Pressable accessibilityRole="button" onPress={()=>{setWindow({start:0,end:total});setCursor(null);}}><Copy muted style={{fontSize:12}}>Reset zoom</Copy></Pressable>:null}
   {units.length>2?<Copy muted style={{fontSize:12}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
 

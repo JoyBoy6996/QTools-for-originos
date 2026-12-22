@@ -236,7 +236,7 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const [previewWidth,setPreviewWidth]=useState(0);
  const addons=[{key:'batteryTemperature',label:'BAT TEMP',title:'Battery temperature',value:'39°'},{key:'cpuUsage',label:'CPU LOAD',title:'CPU usage',value:'46%'},{key:'cpuTemperature',label:'CPU TEMP',title:'CPU temperature',value:'58°'}] as const;
  const visibleAddons=addons.filter(a=>preview[a.key]);
- const width=104+80*visibleAddons.length;
+ const width=56+80*visibleAddons.length;
  const labels=visibleAddons.length>0&&preview.showMetricLabels;
  const rowHeight=labels?48:38;
  const height=rowHeight;
@@ -250,7 +250,7 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
  <View style={{width:'100%',alignItems:'center'}} onLayout={e=>setPreviewWidth(e.nativeEvent.layout.width)}>
  <View style={{backgroundColor:recordingPreview?'rgba(164,40,53,'+Math.max(.8,preview.opacity/100)+')':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:height*scale/2,width:width*scale,height:height*scale,alignItems:'center',justifyContent:'center'}}>
- <View style={{flexDirection:'row',alignItems:'center',height:rowHeight*scale}}><View style={{width:104*scale,alignItems:'center',justifyContent:'center'}}><Copy style={{color,fontSize:19*scale,lineHeight:23*scale,fontWeight:'700',includeFontPadding:false}}>120</Copy>{labels?<Copy style={{color:'#aaa',fontSize:9*scale,lineHeight:13*scale,includeFontPadding:false}}>FRAME RATE</Copy>:null}</View>
+ <View style={{flexDirection:'row',alignItems:'center',height:rowHeight*scale}}><View style={{width:56*scale,alignItems:'center',justifyContent:'center'}}><Copy style={{color,fontSize:19*scale,lineHeight:23*scale,fontWeight:'700',fontVariant:['tabular-nums'],includeFontPadding:false}}>120</Copy>{labels?<Copy style={{color:'#aaa',fontSize:8*scale,lineHeight:13*scale,includeFontPadding:false}}>FRAME RATE</Copy>:null}</View>
  {visibleAddons.map(a=><View key={a.key} style={{width:80*scale,alignItems:'center',justifyContent:'center',borderLeftWidth:1,borderLeftColor:'#666'}}><Copy style={{color,fontSize:19*scale,lineHeight:23*scale,fontWeight:'700',includeFontPadding:false}}>{a.value}</Copy>{labels?<Copy style={{color:'#aaa',fontSize:9*scale,lineHeight:13*scale,includeFontPadding:false}}>{a.label}</Copy>:null}</View>)}</View>
  </View></View><Row title="Recording preview" tail={<ThemedSwitch accessibilityLabel="Recording preview" value={recordingPreview} onValueChange={setRecordingPreview}/>}/></Surface>
  <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Tap to record or stop · drag to move.</Copy></Surface>
@@ -317,7 +317,7 @@ export function AboutPage(){
   <View style={{flex:1,minWidth:0,gap:3}}><Copy style={{fontSize:20,fontWeight:'600'}}>JoyBoy</Copy><Copy muted style={{fontSize:13}}>Developer</Copy></View>
  </View></Surface>
  <Section>Contributors</Section><Surface style={{paddingVertical:8,paddingHorizontal:14,gap:4}}>
-  {['Mahesh','Aditya','Legend Junior','Atom','Soum'].map((name,i)=><React.Fragment key={name}>{i>0?<Divider/>:null}
+  {['Mahesh','Aditya','##UNKNOWN','Atom','Soum'].map((name,i)=><React.Fragment key={name}>{i>0?<Divider/>:null}
    <View style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:40,paddingVertical:4}}>
     <View style={{width:32,height:32,borderRadius:16,backgroundColor:p.raised,alignItems:'center',justifyContent:'center'}}><Glyph name="user" size={18} color={p.accent}/></View>
     <Copy style={{flex:1,minWidth:0,fontSize:16,fontWeight:'500',textAlign:'left'}}>{name}</Copy>

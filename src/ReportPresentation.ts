@@ -1,5 +1,5 @@
 import type {ReportSession,ReportKind,Window} from './ReportModel';
-import {chartTitles,compactTitles,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,summaryCircleColors,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,renderRuns,showCpuTickLabel} from './ReportModel';
+import {chartTitles,compactTitles,clusterReportKind,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,summaryCircleColors,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,renderRuns,showCpuTickLabel} from './ReportModel';
 import type {QualityPreferences} from './QualityModel';
 import {rememberedHidden} from './QualityModel';
 import {duration} from './UIModel';
@@ -12,15 +12,14 @@ export function sessionHeading(item:ReportSession,game:string,label:string,custo
   status:[item.historyStatus==='interrupted'?'Interrupted':item.historyStatus==='recording'?'Recording':'Completed',meta?.soc,meta?.android?'Android '+meta.android:''].filter(Boolean).join(' · '),
   cap:summary.cap===null?'FPS cap unavailable':summary.cap+' FPS inferred cap'};
 }
-export function sessionChart(item:ReportSession,kind:ReportKind,individualCpu:boolean,compact=true){
- const coreKind=kind==='cpuUsage'?'coreUsage':kind==='cpuFrequency'?'coreFrequency':null;
- const hasCores=coreKind!==null&&compactSeries(item,coreKind).length>0;
- const individual=individualCpu&&hasCores,actual=individual&&coreKind?coreKind:kind;
+export function sessionChart(item:ReportSession,kind:ReportKind,compact=true){
+ const actual=clusterReportKind(kind);
+ kind=actual;
  const series=compact?compactSeries(item,actual):graphSeries(item,actual);
  const track=item.telemetry?.series,temp=track?.cpuTemperature,power=track?.batteryPowerW;
  const peakRecorded=Boolean(item.fpsDetail?.length)||item.points?.some(p=>finite(p.peakMs)&&p.peakMs>0);
  const footer=kind==='overview'||kind==='fps'?undefined:kind==='interval'?(peakRecorded?'MAX ':'MAX AVG ')+fmt(series[0]?.points.length?Math.max(...series[0].points.map(p=>p.max)):null)+' ms':kind==='temperature'&&temp?'MAX '+fmt(temp.max)+'°   MIN '+fmt(temp.min)+'°   AVG '+fmt(temp.avg)+'°':kind==='power'&&power?'MAX '+fmt(-power.min,2)+' W   MIN '+fmt(-power.max,2)+' W   AVG '+fmt(-power.avg,2)+' W':undefined;
- return {actual,series,individual,hasCores,title:compactTitles[kind]??chartTitles[kind],footer,peakRecorded:Boolean(peakRecorded)};
+ return {actual,series,title:compactTitles[kind]??chartTitles[kind],footer,peakRecorded:Boolean(peakRecorded)};
 }
 export function chartTimeLabel(v:number,span:number){
  if(span<10000)return (v/1000).toFixed(span<2000?2:1)+'s';
@@ -48,7 +47,7 @@ export function buildReportPresentation(item:ReportSession,game:string,label:str
  const w=Math.round(Math.max(280,Math.min(600,width))),scale=Math.max(0.85,Math.min(2,fontScale));
  const summary=sessionSummary(item),window:Window={start:0,end:elapsed(item)},span=Math.max(1,window.end);
  const charts=primaryKinds.filter(k=>compactSeries(item,k).length>0).map(kind=>{
-  const chart=sessionChart(item,kind,quality.individualCpu);
+  const chart=sessionChart(item,kind);
   const exclusive=kind==='overview',hidden=rememberedHidden(chart.series,quality.hiddenSeries[chart.actual],defaultHidden(chart.series,exclusive),exclusive);
   const active=chart.series.filter(s=>s.points.length&&!hidden.includes(s.id));
   const cpu=active.some(s=>s.cpuAxisMax!==undefined),fixed=new Set(active.filter(s=>s.unit==='FPS'||s.cpuAxisMax!==undefined).map(s=>s.unit));
@@ -61,7 +60,7 @@ export function buildReportPresentation(item:ReportSession,game:string,label:str
   const axes=units.map((unit,index)=>({unit,ticks:(scales[unit]??[]).map((value,i)=>({at:y(value,unit),label:index===0&&cpu&&unit==='MHz'&&!showCpuTickLabel(scales[unit],i,ph)?'':String(index===0&&cpu&&unit==='MHz'?Number(value.toFixed(3)):Number(value.toPrecision(4)))}))}));
   const rendered=active.map(s=>({id:s.id,color:reportColor(s.color,theme.light,theme.ink),range:kind!=='fps'&&kind!=='overview'&&kind!=='recent'||exclusive&&s.unit!=='FPS',base:y(0,s.unit),runs:renderRuns(s,window,pw,true).map(run=>run.map(point=>[
    x(((point.sampleStart??point.start)+(point.sampleEnd??point.end))/2),y(point.avg,s.unit),y(point.min,s.unit),y(point.max,s.unit),x(point.start),x(point.end)]))}));
-  return {title:chart.title,footer:chart.footer??'',height,m,axes,spikes:kind==='interval',labels:timeTicks(0,span,pw,scale).map(t=>t.label),rendered,legend:chart.series.filter(s=>s.points.length).map(s=>({label:s.label,color:reportColor(s.color,theme.light,theme.ink),visible:!hidden.includes(s.id)})),fpsNote:active.some(s=>s.unit==='FPS')?'Missing samples appear as zero; statistics use measured values only.':'',otherScales:units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')};
+  return {title:chart.title,footer:chart.footer??'',height,m,axes,spikes:kind==='interval',labels:timeTicks(0,span,pw,scale).map(t=>t.label),rendered,legend:chart.series.filter(s=>s.points.length).map(s=>({label:s.label,color:reportColor(s.color,theme.light,theme.ink),visible:!hidden.includes(s.id)})),fpsNote:'',otherScales:units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')};
  });
  return {version:1,sessionId:item.id,startedAt:item.startedAt,width:w,fontScale:scale,fontId,theme:{bg:theme.bg,surface:theme.surface,raised:theme.raised,ink:theme.ink,muted:theme.muted,line:theme.line,warning:theme.warning},
   heading:sessionHeading(item,game,label,customName,summary),warning:thermalHeadline(item)??'',note,

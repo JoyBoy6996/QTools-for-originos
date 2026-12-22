@@ -81,6 +81,8 @@ for(const kind of ['cpuFrequency','cpuUsage','limits'])assert.deepEqual(compactS
 assert.deepEqual(graphSeries(topologyItem,'coreFrequency').map(s=>s.color),[wanted[0],wanted[0],wanted[1],wanted[1],wanted[1],wanted[2],wanted[2],wanted[3]]);
 const partial={...topologyItem,telemetry:{...topologyItem.telemetry,series:{core2MHz:cpuTrack(2000),core7MHz:cpuTrack(3700)}}};
 assert.deepEqual(compactSeries(partial,'cpuFrequency').map(s=>s.color),[wanted[1],wanted[3]]);
+assert.deepEqual(compactSeries(partial,'cpuFrequency').map(s=>s.label),['CPU 2,3,4','CPU 7']);
+assert.deepEqual(compactSeries({...topologyItem,telemetry:{...topologyItem.telemetry,clusters:{}}},'cpuFrequency'),[]);
 const unknown={...topologyItem,telemetry:{...topologyItem.telemetry,series:{core0MHz:cpuTrack(1000),core1MHz:cpuTrack(3700)},clusters:{0:'lower',1:'higher'},metadata:{cpuMaxMHz:4000}}};
 assert.ok(![...cpuPolicyColors(unknown).values()].includes(wanted[3]));
 assert.equal(cpuPolicyColors({...unknown,telemetry:{...unknown.telemetry,metadata:{cpuMaxMHz:3700}}}).get('higher'),wanted[3]);

@@ -84,7 +84,7 @@ internal object VisualReport {
         }
         fun core(suffix:String):List<Series>{
             val ids=series.keys().asSequence().filter { it.matches(Regex("core\\d+"+suffix)) }.mapNotNull{it.removePrefix("core").removeSuffix(suffix).toIntOrNull()}.sorted().toList()
-            val groups=ids.groupBy{clusters.optString(it.toString(),"core"+it)}
+            val groups=ids.filter{clusters.optString(it.toString()).isNotBlank()}.groupBy{clusters.optString(it.toString())}
             val unit=if(suffix=="Usage")"%" else "MHz"
             val cpuMax=if(suffix=="MHz"){
                 val recorded=series.keys().asSequence().filter{it.matches(Regex("core\\d+(MHz|Limit)"))}.mapNotNull{value(series.optJSONObject(it),"max").takeIf{v->v.isFinite()&&v>0}}.maxOrNull()?:0.0
@@ -98,7 +98,8 @@ internal object VisualReport {
                 val p=tracks.flatMap{it.points}.groupBy{it.start}.entries.sortedBy{it.key}.map{(at,points)->
                     Point(at,points.maxOf{it.end},points.map{it.avg}.average(),points.minOf{it.min},points.maxOf{it.max},points.mapNotNull{it.firstAt}.minOrNull(),points.mapNotNull{it.lastAt}.maxOrNull())
                 }
-                Series("CPU "+members.joinToString(","),unit,color,p,tracks.first().expected,cpuMax)
+                val clusterMembers=clusters.keys().asSequence().mapNotNull{it.toIntOrNull()}.filter{it>=0&&clusters.optString(it.toString())==policy}.sorted().toList()
+                Series("CPU "+clusterMembers.joinToString(","),unit,color,p,tracks.first().expected,cpuMax)
             }
         }
         fun footer(key:String,unit:String,negate:Boolean=false):String?{
@@ -109,14 +110,14 @@ internal object VisualReport {
         fun primary():List<Chart>{
             val f=fps(false);val frame=fps(true)
             val battery=track("batteryC","Battery temp","°C",ORANGE)
-            val cpu=track("cpuUsage","Total","%",0xff22c55e.toInt())
+            val cpu=core("Usage")
             val gpu=track("gpuUsage","GPU","%",0xffa855f7.toInt())
             val power=track("batteryPowerW","Battery draw","W",0xffeab308.toInt(),true)
             val charge=track("batteryPercent","Charge","%",0xff2563eb.toInt())
             return listOf(
-                Chart(if(battery!=null)"FPS & temperature"else if(cpu!=null||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+listOfNotNull(cpu,gpu)else it},footer=ReportFpsTimeline.resolution(item)+" · valid samples linked"),
+                Chart(if(battery!=null)"FPS & temperature"else if(cpu.isNotEmpty()||gpu!=null)"FPS & utilization"else "FPS",listOfNotNull(f,battery).let{if(battery==null)it+cpu+listOfNotNull(gpu)else it},footer=ReportFpsTimeline.resolution(item)+" · valid samples linked"),
                 Chart("Frame time (bucket intervals)",listOfNotNull(frame),true,frame?.let{val a=item.optJSONArray("points");val peaks=ReportFpsTimeline.detailed(item)||a!=null&&(0 until a.length()).any{i->value(a.optJSONObject(i),"peakMs")>0};(if(peaks)"MAX "else "MAX AVG ")+fmt(it.points.maxOf{p->p.max})+" ms"}),
-                Chart("CPU usage",listOfNotNull(cpu)+core("Usage")),
+                Chart("CPU usage",cpu),
                 Chart("CPU frequency",core("MHz")),
                 Chart("Power & battery capacity",listOfNotNull(power,charge),footer=footer("batteryPowerW","W",true)),
                 Chart("CPU temperature",listOfNotNull(track("cpuTemperature","CPU temperature","°C",ORANGE)),footer=footer("cpuTemperature","°C"))

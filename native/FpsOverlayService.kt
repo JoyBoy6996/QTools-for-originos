@@ -500,7 +500,7 @@ class FpsOverlayService : Service() {
             val labels=style.addOnCount>0&&style.showMetricLabels
             val metricBaseline=25f
             text(OverlayPolicy.fpsText(fps), OverlayPolicy.FPS_WIDTH / 2f, metricBaseline, OverlayPolicy.METRIC_TEXT_SIZE, accent, true)
-            if(labels)text("FRAME RATE",OverlayPolicy.FPS_WIDTH/2f,40f,9f,0xffaaaaaa.toInt())
+            if(labels)text("FRAME RATE",OverlayPolicy.FPS_WIDTH/2f,40f,8f,0xffaaaaaa.toInt())
             var x = OverlayPolicy.FPS_WIDTH
             fun metric(value: String, label: String) {
                 paint.color = 0xff666666.toInt()

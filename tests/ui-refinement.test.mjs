@@ -54,7 +54,7 @@ const rows=[{pid:1,uid:2000,name:'sys',rssKiB:50,pssKiB:null,packageName:null,la
 assert.equal(ramGroups(rows,'All','')[0].label,'App');
 assert.equal(ramGroups(rows,'System','')[0].label,'System');
 assert.deepEqual(ramBytes(rows.slice(0,1)),{bytes:50*1024,metric:'RSS'});
-for(const name of ['JoyBoy','Mahesh','Aditya','Legend Junior','Atom','Soum'])assert.ok(screens.includes(name));
+for(const name of ['JoyBoy','Mahesh','Aditya','##UNKNOWN','Atom','Soum'])assert.ok(screens.includes(name));
 assert.ok(common.includes('borderRadius:999')&&design.includes('borderRadius:999'));
 for(const tint of ['rgba(255,255,255,0.92)','rgba(20,20,20,0.86)','rgba(34,34,34,0.90)'])assert.ok(design.includes(tint)&&!read('src/FloatingNav.tsx').includes(tint));
 assert.equal(defaults.mode,'AMOLED');assert.equal(defaults.accent,'Ice');assert.equal(palette(defaults,false).bg,'#000000');assert.equal(ROOT_HEADER_FADE_HEIGHT,24);
@@ -88,7 +88,7 @@ assert.equal(segmentedLayout(320,appFilters,1,80).cell,90);
 assert.equal(segmentedScrollOffset(-10,60,200,5),0);
 assert.equal(segmentedScrollOffset(100,60,200,5),100);
 const about=screens.slice(screens.indexOf('export function AboutPage'),screens.indexOf('export function DiagnosticsPage'));
-assert.ok(about.includes("['Mahesh','Aditya','Legend Junior','Atom','Soum']")&&!about.includes('Mahesh & Aditya'));
+assert.ok(about.includes("['Mahesh','Aditya','##UNKNOWN','Atom','Soum']")&&!about.includes('Mahesh & Aditya'));
 assert.ok(about.includes('<Section>Contributors</Section>')&&about.includes("textAlign:'left'")&&about.includes('name="user"'));
 for(const item of ['JoyBoy','Developer','Version {version}','communityLinks.support','communityLinks.donate'])assert.ok(about.includes(item));
 console.log('PASS: adaptive equal-width animated selection dock, measured custom fonts and five independent contributor rows');

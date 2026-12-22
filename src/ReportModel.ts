@@ -88,19 +88,19 @@ function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
  }
  if(!cluster)return all;
  const groups=new Map<string,Series[]>();
- for(const a of all){const id=a.id.slice(4,-suffix.length),policy=s.telemetry?.clusters?.[id]??'core'+id;const list=groups.get(policy)??[];list.push(a);groups.set(policy,list);}
+ for(const a of all){const id=a.id.slice(4,-suffix.length),policy=s.telemetry?.clusters?.[id];if(!policy)continue;const list=groups.get(policy)??[];list.push(a);groups.set(policy,list);}
  return [...groups.entries()].map(([key,list])=>{
   const bins=new Map<number,Point[]>();
   for(const series of list)for(const p of series.points){const b=bins.get(p.start)??[];b.push(p);bins.set(p.start,b);}
   const points=[...bins.entries()].sort((a,b)=>a[0]-b[0]).map(([start,b])=>({start,end:Math.max(...b.map(p=>p.end)),avg:b.reduce((sum,p)=>sum+p.avg,0)/b.length,min:Math.min(...b.map(p=>p.min)),max:Math.max(...b.map(p=>p.max)),count:b.reduce((sum,p)=>sum+p.count,0),sampleStart:Math.min(...b.map(p=>p.sampleStart??p.start)),sampleEnd:Math.max(...b.map(p=>p.sampleEnd??p.end))}));
-  const label=list.map(v=>v.label.replace('CPU ','')).join(',');
+  const label=Object.entries(s.telemetry?.clusters??{}).filter(([id,policy])=>/^\d+$/.test(id)&&policy===key).map(([id])=>Number(id)).sort((a,b)=>a-b).join(',');
   return {id:key+suffix,label:'CPU '+label,unit,color:policyColors.get(key)??list[0].color,points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs,cpuAxisMax:list[0]?.cpuAxisMax};
  });
 }
 export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
  const keys:Partial<Record<ReportKind,string[]>>={gpu:['gpuFrequency','gpuUsage','gpuMaxFrequency'],temperature:['cpuTemperature'],gpuTemperature:['gpuTemperature'],batteryTemperature:['batteryC'],power:['batteryPowerW','batteryPercent'],electrical:['batteryMa','batteryVoltage'],thermal:['thermalStatus','thermalHeadroom'],memory:['ramUsed','ramAvailable','swapUsed','memoryFrequency'],network:['rxKBps','txKBps'],storage:['diskReadMiBs','diskWriteMiBs'],display:['dashboardDisplayHz']};
  if(kind==='fps'||kind==='interval')return [fpsSeries(s,kind==='interval')];
- if(kind==='overview')return [fpsSeries(s),...['cpuUsage','gpuUsage','batteryC'].map((k,i)=>metric(s,k,i+1)).filter(nonNull)];
+ if(kind==='overview')return [fpsSeries(s),...coreSeries(s,'Usage',true),...['gpuUsage','batteryC'].map((k,i)=>metric(s,k,i+1)).filter(nonNull)];
  if(kind==='cpuUsage')return coreSeries(s,'Usage',true);
  if(kind==='cpuFrequency')return coreSeries(s,'MHz',true);
  if(kind==='coreUsage')return coreSeries(s,'Usage',false);
@@ -259,7 +259,7 @@ export function energyDelta(a:unknown,b:unknown):string{
 
 /** Approved primary report presentation. Stored telemetry and definitions are unchanged. */
 export const primaryKinds:ReportKind[]=['overview','interval','cpuUsage','cpuFrequency','power','temperature'];
-export const secondaryKinds:ReportKind[]=['gpu','coreUsage','coreFrequency','limits','gpuTemperature','batteryTemperature','electrical','thermal','memory','network','storage','display','recent'];
+export const secondaryKinds:ReportKind[]=['gpu','limits','gpuTemperature','batteryTemperature','electrical','thermal','memory','network','storage','display','recent'];
 export const compactTitles:Partial<Record<ReportKind,string>>={overview:'FPS',interval:'Frame time (ms)',cpuUsage:'CPU usage (%)',cpuFrequency:'CPU frequency (MHz)',power:'Power (W)',temperature:'CPU temperature (°C)'};
 export type SummaryValue={label:string;value:string;unit:string};
 export function reportSummary(s:ReportSession):SummaryValue[]{
@@ -274,14 +274,16 @@ export function reportSummary(s:ReportSession):SummaryValue[]{
  {label:'MAX',value:fmt(t?.batteryC?.max),unit:'Battery °C'},
  {label:'AVG',value:fmt(s.telemetry?.averageDischargeW,2),unit:'Discharge W'}];
 }
+export function clusterReportKind(kind:ReportKind):ReportKind{return kind==='coreUsage'?'cpuUsage':kind==='coreFrequency'?'cpuFrequency':kind;}
 export function compactSeries(s:ReportSession,kind:ReportKind):Series[]{
+ kind=clusterReportKind(kind);
  let rows=graphSeries(s,kind).filter(v=>v.points.length);
  if(kind==='temperature')rows=rows.filter(v=>v.id==='cpuTemperature');
- const fixed:Record<string,string>={fps:'#2196F3',interval:'#06B6D4',cpuUsage:'#22C55E',gpuUsage:'#A855F7',batteryC:'#F97316',batteryPowerW:accentColor('Ice',false),batteryPercent:accentColor('Mint',false),cpuTemperature:'#F97316'};
+ const fixed:Record<string,string>={fps:'#2196F3',interval:'#06B6D4',gpuUsage:'#A855F7',batteryC:'#F97316',batteryPowerW:accentColor('Ice',false),batteryPercent:accentColor('Mint',false),cpuTemperature:'#F97316'};
  const clusters=['#A855F7','#06B6D4','#14B8A6','#F97316','#2563EB','#EF4444','#EAB308'];
  const cpuChart=['cpuUsage','cpuFrequency','coreUsage','coreFrequency','limits'].includes(kind);
  return rows.map((v,i)=>{
-   const styled={...v,color:fixed[v.id]??(cpuChart?v.color:clusters[i%clusters.length]),label:v.id==='batteryC'&&kind==='overview'?'Battery temp':v.id==='cpuUsage'?'Total':v.label};
+   const styled={...v,color:fixed[v.id]??(cpuChart||kind==='overview'&&v.unit==='%'?v.color:clusters[i%clusters.length]),label:v.id==='batteryC'&&kind==='overview'?'Battery temp':v.label};
    // Present discharge as positive and charge as negative; keep signed source data intact.
    return v.id==='batteryPowerW'?{...styled,label:'Battery draw',points:v.points.map(p=>({...p,avg:-p.avg,min:-p.max,max:-p.min})),min:finite(v.max)?-v.max:undefined,max:finite(v.min)?-v.min:undefined,avg:finite(v.avg)?-v.avg:undefined}:styled;
  });

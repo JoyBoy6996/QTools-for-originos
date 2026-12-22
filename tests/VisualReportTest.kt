@@ -35,7 +35,8 @@ class VisualReportTest {
         assertEquals(6,charts.size)
         assertEquals(listOf("FPS & temperature","Frame time (bucket intervals)","CPU usage","CPU frequency","Power & battery capacity","CPU temperature"),charts.map{it.title})
         assertEquals(listOf("FPS","°C"),charts[0].series.map{it.unit})
-        assertEquals(charts[2].series[1].color,charts[3].series[0].color)
+        assertEquals(listOf("CPU 0,1"),charts[2].series.map{it.label})
+        assertEquals(charts[2].series[0].color,charts[3].series[0].color)
         assertEquals(1100.0,charts[3].series[0].points[0].avg,0.001)
         val p=charts[4].series[0].points[0]
         assertEquals(3.74,p.avg,0.001);assertEquals(7.86,p.max,0.001);assertEquals(-2.0,p.min,0.001)
@@ -112,6 +113,8 @@ class VisualReportTest {
         assertFalse(VisualReport.showCpuTickLabel(listOf(0.0,300.0,600.0,601.0),2,165f))
         val tracks=JSONObject().put("core0MHz",track(1200.0,900.0,1400.0)).put("core1Limit",track(3000.0))
         val item=legacy().put("telemetry",JSONObject().put("bucketMs",500).put("series",tracks))
+        assertTrue(VisualReport.Data(item).core("MHz").isEmpty())
+        item.getJSONObject("telemetry").put("clusters",JSONObject().put("0","policy0").put("1","policy1"))
         assertEquals(3000.0,VisualReport.Data(item).core("MHz").first().cpuAxisMax!!,0.001)
         item.getJSONObject("telemetry").put("metadata",JSONObject().put("cpuMaxMHz",3210))
         assertEquals(3210.0,VisualReport.Data(item).core("MHz").first().cpuAxisMax!!,0.001)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const presentation=read('src/ReportPresentation.ts'),ui=read('src/PerformanceReport.tsx'),charts=read('src/ReportCharts.tsx'),summary=read('src/SessionSummary.tsx'),module=read('native/QToolsModule.kt'),exporter=read('native/ReportExport.kt'),renderer=read('native/SessionVisualReport.kt');
-assert.ok(ui.includes('sessionChart(item,kind,quality.individualCpu,compact)')&&presentation.includes('sessionChart(item,kind,quality.individualCpu)'));
+assert.ok(ui.includes('sessionChart(item,kind,compact)')&&presentation.includes('sessionChart(item,kind)')&&!charts.includes('Show individual cores')&&!ui.includes('quality.individualCpu'));
 assert.ok(summary.includes('sessionHeading(item,game,label,customName,summary)')&&presentation.includes('sessionHeading(item,game,label,customName,summary)'));
 assert.ok(presentation.includes('sessionSummary(item)')&&presentation.includes('summaryStatusColor')&&presentation.includes('rememberedHidden')&&presentation.includes('renderRuns(s,window,pw,true)'));
 assert.ok(charts.includes('compactPlotHeight(cpuFrequency')&&presentation.includes('compactPlotHeight(cpu,')&&charts.includes('plotMargins(cpuFrequency')&&presentation.includes('plotMargins(cpu,'));

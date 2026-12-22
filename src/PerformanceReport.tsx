@@ -6,7 +6,7 @@ import {TextInput,useAppFont} from './Fonts';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ReportChart} from './ReportCharts';
 import {sessionChart,buildReportPresentation} from './ReportPresentation';
-import {ReportSession,ReportKind,Window,chartTitles,graphSeries,compactSeries,compactTitles,primaryKinds,secondaryKinds,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
+import {ReportSession,ReportKind,Window,chartTitles,graphSeries,clusterReportKind,compactSeries,compactTitles,primaryKinds,secondaryKinds,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
 import {duration,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import {exportFormats,ExportFormat,ExportDestination,sessionLabel} from './QualityModel';
 const native=NativeModules.QTools;
@@ -19,11 +19,10 @@ function Fold({title,subtitle,initial=false,children}:{title:string;subtitle?:st
  const [open,setOpen]=useState(initial);return <Surface><Row title={title} subtitle={subtitle} onPress={()=>setOpen(v=>!v)} tail={<Copy muted>{open?'−':'+'}</Copy>}/>{open?<View style={{gap:12}}><Divider/>{children}</View>:null}</Surface>;
 }
 const ChartBlock=React.memo(function ChartBlock({item,kind,cursor,setCursor,window,setWindow,onDrag,onFull,compact=false}:{item:ReportSession;kind:ReportKind;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag:(b:boolean)=>void;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;compact?:boolean}){
- const {quality,saveQuality}=useUI();
- const {actual,series,individual,hasCores,title,footer,peakRecorded}=useMemo(()=>sessionChart(item,kind,quality.individualCpu,compact),[item,kind,quality.individualCpu,compact]);
+ const {actual,series,title,footer,peakRecorded}=useMemo(()=>sessionChart(item,kind,compact),[item,kind,compact]);
  const recent=kind==='recent',recentTotal=Math.max(1,item.frameTimes?.length??0);
  const [rw,setRW]=useState<Window>({start:0,end:recentTotal}),[rc,setRC]=useState<number|null>(null);
- return <ReportChart title={title} series={series} total={recent?recentTotal:elapsed(item)} cursor={recent?rc:cursor} setCursor={recent?setRC:setCursor} window={recent?rw:window} setWindow={recent?setRW:setWindow} indices={recent} onDrag={onDrag} showRange={kind!=='fps'&&kind!=='overview'&&kind!=='recent'} spikes={kind==='interval'} bucketPeak={Boolean(peakRecorded)} exclusiveOverlay={kind==='overview'} footer={footer} onFull={()=>onFull(actual,recent?rc:cursor,recent?rw:window)} individual={individual} preferenceKey={actual} onToggleCores={hasCores?()=>saveQuality(current=>({individualCpu:!current.individualCpu})):undefined}/>;
+ return <ReportChart title={title} series={series} total={recent?recentTotal:elapsed(item)} cursor={recent?rc:cursor} setCursor={recent?setRC:setCursor} window={recent?rw:window} setWindow={recent?setRW:setWindow} indices={recent} onDrag={onDrag} showRange={kind!=='fps'&&kind!=='overview'&&kind!=='recent'} spikes={kind==='interval'} bucketPeak={Boolean(peakRecorded)} exclusiveOverlay={kind==='overview'} footer={footer} onFull={()=>onFull(actual,recent?rc:cursor,recent?rw:window)} preferenceKey={actual}/>;
 });
 type MainProps={item:ReportSession;labels:Record<string,string>;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;onMore:()=>void;onCompare:()=>void;onDelete:()=>void;setHeader:(actions:()=>React.ReactNode)=>void};
 export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,setHeader}:MainProps){
@@ -126,12 +125,13 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  {(t?.appEvents??[]).slice(0,512).map((e,i)=><Row key={i} title={labels[e.packageName]??e.packageName} tail={<Copy muted>{duration(e.ms)}</Copy>}/>)}
  <Stats items={[[ 'Elapsed',duration(total)],['Observed',duration(item.observedMs)],['Read errors',String(t?.failedReads??'-')],['Discarded',String(t?.discardedSamples??'-')],['Hardware resolution',t?fmt(t.bucketMs/1000,1)+'s':'-']]}/>
  {Object.entries(tracks).map(([k,v])=><Row key={k} title={k} subtitle={(v.sources??[]).join(', ')} tail={<Copy muted>{fmt(100*v.coveredMs/total,0)}%</Copy>}/>)}
- <Copy muted>Coverage is estimated from adjacent valid samples. Missing samples display as zero in graphs only.</Copy>
+ <Copy muted>Coverage is estimated from adjacent valid samples.</Copy>
  </Fold>
 
  </>;
 }
 export function FullReportGraph({item,kind,onDrag,initialCursor,initialWindow}:{item:ReportSession;kind:ReportKind;onDrag:(v:boolean)=>void;initialCursor?:number|null;initialWindow?:Window}){
+ kind=clusterReportKind(kind);
  const total=kind==='recent'?Math.max(1,item.frameTimes?.length??0):elapsed(item),series=useMemo(()=>compactSeries(item,kind),[item,kind]);
  const [cursor,setCursor]=useState<number|null>(initialCursor??null),[window,setWindow]=useState<Window>(initialWindow?normalizeWindow(initialWindow,total,kind==='recent'?1:item.detailVersion===2?250:1000):{start:0,end:total});
  return <ReportChart title={compactTitles[kind]??chartTitles[kind]} tall series={series} total={total} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={onDrag} indices={kind==='recent'} preferenceKey={kind} spikes={kind==='interval'} bucketPeak={Boolean(item.fpsDetail?.length||item.points?.some(p=>finite(p.peakMs)&&p.peakMs>0))} exclusiveOverlay={kind==='overview'}/>;
