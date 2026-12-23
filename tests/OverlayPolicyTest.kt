@@ -78,21 +78,40 @@ class OverlayPolicyTest {
         assertEquals(0f,OverlayPolicy.fraction(20,0),0.001f)
     }
 
-    @Test fun addOnsPreserveLegacyDefaultsAndRoundTrip() {
-        val legacy = OverlaySettings.parse("{}")
-        assertEquals(0, legacy.addOnCount)
-        assertTrue(legacy.showMetricLabels)
-        for (mask in 0..7) {
-            val settings = legacy.copy(batteryTemperature = mask and 1 != 0,
-                cpuUsage = mask and 2 != 0, cpuTemperature = mask and 4 != 0, showMetricLabels = false)
+    @Test fun addOnsPreserveSavedChoicesAndRoundTrip() {
+        val fresh = OverlaySettings.parse("{}")
+        assertEquals(6, fresh.addOnCount)
+        assertEquals("theme", fresh.color)
+        val compact = OverlaySettings.parse("""{"batteryTemperature":false,"cpuUsage":false,"cpuTemperature":false}""")
+        assertEquals(0, compact.addOnCount)
+        val expanded = OverlaySettings.parse("""{"batteryTemperature":true,"cpuUsage":false,"cpuTemperature":false}""")
+        assertEquals(4, expanded.addOnCount)
+        for (mask in 0..63) {
+            val settings = fresh.copy(batteryTemperature=mask and 1 != 0,
+                cpuUsage=mask and 2 != 0, cpuTemperature=mask and 4 != 0,
+                gpuUsage=mask and 8 != 0, gpuTemperature=mask and 16 != 0,
+                batteryPower=mask and 32 != 0, showMetricLabels=false)
             assertEquals(Integer.bitCount(mask), settings.addOnCount)
             assertEquals(settings, OverlaySettings.parse(settings.json()))
-            assertEquals(56f + 80f * settings.addOnCount, OverlayPolicy.widgetWidth(settings.addOnCount), 0f)
-            assertEquals(38f, OverlayPolicy.widgetHeight(settings.addOnCount, false, true), 0f)
         }
-        assertEquals(48f, OverlayPolicy.widgetHeight(3, true, false), 0f)
-        assertEquals(48f, OverlayPolicy.widgetHeight(3, true, true), 0f)
-        assertEquals(38f, OverlayPolicy.widgetHeight(0, true, false), 0f)
+        assertEquals(32f,OverlayPolicy.PILL_HEIGHT,0f)
+    }
+
+    @Test fun compactPillSegmentsAndPowerFreshness() {
+        assertEquals(listOf("120 FPS","CPU 48% 62°","GPU 76% 64°","Battery 38° 5.2W"),
+            OverlayPolicy.segments("120",true,"48%","62°","76%","64°","38°","5.2W"))
+        assertEquals(listOf("120 FPS","CPU —","Battery —"),
+            OverlayPolicy.segments("120",true,"—",null,"—","—","—",null))
+        assertEquals(listOf("120","64°"),OverlayPolicy.segments("120",false,null,null,"—","64°",null,null))
+        assertEquals(listOf("—"),OverlayPolicy.segments("-",false,null,null,null,null,null,null))
+        assertEquals("5.2W",OverlayPolicy.powerText(OverlayPolicy.Metric(-5.2,1000),2000))
+        assertEquals("-2.0W",OverlayPolicy.powerText(OverlayPolicy.Metric(2.0,1000),2000))
+        assertEquals("0.0W",OverlayPolicy.powerText(OverlayPolicy.Metric(0.01,1000),2000))
+        assertEquals("—",OverlayPolicy.powerText(OverlayPolicy.Metric(-5.2,1000),6001))
+        assertEquals("—",OverlayPolicy.powerText(OverlayPolicy.Metric(Double.NaN,1000),2000))
+        assertEquals("—",OverlayPolicy.powerText(null,2000))
+        assertEquals(0xffabe0f6.toInt(),OverlayPolicy.colorArgb("theme"))
+        assertEquals(0xff91e5c3.toInt(),OverlayPolicy.themeColor("Mint"))
     }
 
     @Test fun compactDurationAndFreshMetrics() {
@@ -103,8 +122,6 @@ class OverlayPolicyTest {
         assertEquals("999+", OverlayPolicy.fpsText("1000"))
         assertEquals("—", OverlayPolicy.fpsText("-1"))
         assertEquals("—", OverlayPolicy.fpsText("NaN"))
-        assertEquals(56f, OverlayPolicy.widgetWidth(0), 0f)
-        assertEquals(296f, OverlayPolicy.widgetWidth(3), 0f)
         assertEquals("—", OverlayPolicy.fpsText("-"))
         assertEquals("—", OverlayPolicy.fpsText("—"))
         for (i in 0..3) assertEquals(i, OverlayPolicy.durationOption(i * 38f + 19f, 28f))

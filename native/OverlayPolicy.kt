@@ -5,11 +5,12 @@ internal object OverlayPolicy {
 
     private val customColor = Regex("^#[0-9A-Fa-f]{6}$")
     fun normalizeColor(value: String): String = when {
-        value in setOf("white", "mint", "cyan", "amber") -> value
+        value in setOf("theme", "white", "mint", "cyan", "amber") -> value
         customColor.matches(value) -> value.uppercase(java.util.Locale.ROOT)
         else -> "mint"
     }
     fun colorArgb(value: String): Int = when (val color = normalizeColor(value)) {
+        "theme" -> themeColor("Ice")
         "white" -> 0xffffffff.toInt()
         "amber" -> 0xffffd166.toInt()
         "cyan" -> 0xff67e8f9.toInt()
@@ -17,16 +18,43 @@ internal object OverlayPolicy {
         else -> (0xff000000L or color.substring(1).toLong(16)).toInt()
     }
 
-    const val FPS_WIDTH = 56f
-    const val METRIC_WIDTH = 80f
-    const val METRIC_TEXT_SIZE = 19f
+    fun themeColor(accent: String): Int = when (accent) {
+        "Monochrome" -> 0xfff5f5f5.toInt()
+        "Mint" -> 0xff91e5c3.toInt()
+        "Violet" -> 0xffc6aeff.toInt()
+        "Amber" -> 0xffffd28a.toInt()
+        "Rose" -> 0xffff9cb7.toInt()
+        else -> 0xffabe0f6.toInt()
+    }
+    const val PILL_HEIGHT = 32f
+    const val PILL_PADDING = 10f
+    const val METRIC_TEXT_SIZE = 14f
+    const val MIN_PILL_WIDTH = 56f
+    const val SEPARATOR = " · "
+
+    // Null means disabled. A dash means enabled but no fresh reading.
+    // GPU groups disappear when neither GPU field is trustworthy.
+    fun segments(fps: String, labels: Boolean, usage: String?, cpuTemp: String?,
+                 gpuUsage: String?, gpuTemp: String?, battery: String?, power: String?): List<String> {
+        fun group(label: String, vararg values: String?): String? {
+            val fields=values.filterNotNull()
+            return if(fields.isEmpty()) null else (if(labels) "$label " else "")+fields.joinToString(" ")
+        }
+        return listOfNotNull(fpsText(fps)+(if(labels) " FPS" else ""),
+            group("CPU",usage,cpuTemp),
+            group("GPU",gpuUsage?.takeUnless{it=="—"},gpuTemp?.takeUnless{it=="—"}),
+            group("Battery",battery,power))
+    }
+    fun powerText(metric: Metric?, now: Long): String {
+        if(metric==null || metric.at<0 || now-metric.at !in 0L..5000L ||
+            !metric.value.isFinite() || metric.value !in -300.0..300.0) return "—"
+        // Android reports charging current as positive. Positive draw here means discharge.
+        val draw=if(kotlin.math.abs(metric.value)<0.05) 0.0 else -metric.value
+        return String.format(java.util.Locale.US,"%.1fW",draw)
+    }
     const val MENU_WIDTH = 152f
     const val MENU_HEIGHT = 44f
     const val MENU_CELL = 38f
-
-    fun widgetWidth(count: Int): Float = FPS_WIDTH + METRIC_WIDTH * count.coerceIn(0, 3)
-    fun widgetHeight(count: Int, labels: Boolean, recording: Boolean): Float =
-        if (count > 0 && labels) 48f else 38f
 
     fun fpsText(value:String):String {
         val number=value.toLongOrNull()?:return "—"

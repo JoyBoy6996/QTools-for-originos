@@ -446,7 +446,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private var overlayHardwareToken = 0L
     private var overlayProcessorAttempt = -1L
     private var overlayBatteryAttempt = -1L
-    private var overlayBatteryValue: OverlayPolicy.Metric? = null
+    private var overlayBatteryValue: JSONObject? = null
     private fun overlayField(raw: JSONObject?, key: String): OverlayPolicy.Metric? {
         val value = raw?.optJSONObject("values")?.opt(key) as? Number ?: return null
         val at = raw.optJSONObject("fieldSampledAt")?.optLong(key, -1L) ?: -1L
@@ -467,15 +467,14 @@ internal class QToolsRuntime private constructor(private val context: android.co
                     }
                     val now = SystemClock.elapsedRealtime()
                     val recording = telemetry.currentId() != null
-                    if (!recording && demand.battery && (overlayBatteryAttempt < 0 || now - overlayBatteryAttempt >= 2000L)) {
+                    if (!recording && (demand.battery || demand.power) && (overlayBatteryAttempt < 0 || now - overlayBatteryAttempt >= 2000L)) {
                         overlayBatteryAttempt = now
                         overlayBatteryValue = try {
-                            val raw = BatteryReadings.read(context, 1000L)
-                            (raw.opt("batteryC") as? Number)?.let { OverlayPolicy.Metric(it.toDouble(), raw.optLong("sampledAt", -1L)) }
+                            BatteryReadings.read(context, 1000L)
                         } catch (_: Exception) { null }
                     }
-                    if (!recording && (demand.usage || demand.temperature) && OverlayRuntime.hardwareDemand == demand) {
-                        val period = if (demand.usage) 1000L else 2000L
+                    if (!recording && (demand.usage || demand.temperature || demand.gpuUsage || demand.gpuTemperature) && OverlayRuntime.hardwareDemand == demand) {
+                        val period = if (demand.usage || demand.gpuUsage) 1000L else 2000L
                         val cacheAt = processorSample?.optLong("sampledAt", -1L) ?: -1L
                         if ((overlayProcessorAttempt < 0 || now - overlayProcessorAttempt >= period) &&
                             (cacheAt < 0 || now - cacheAt !in 0L until period) && telemetry.currentId() == null) {
@@ -487,11 +486,18 @@ internal class QToolsRuntime private constructor(private val context: android.co
                     }
                     val recordingNow = telemetry.currentId() != null
                     val processor = if (recordingNow) recordingHardwareCache["processor"] else processorSample
-                    val battery = if (recordingNow) overlayField(recordingHardwareCache["battery"], "batteryC") else overlayBatteryValue
+                    fun batteryField(key: String): OverlayPolicy.Metric? {
+                        if (recordingNow) return overlayField(recordingHardwareCache["battery"], key)
+                        val raw=overlayBatteryValue ?: return null
+                        return (raw.opt(key) as? Number)?.let { OverlayPolicy.Metric(it.toDouble(), raw.optLong("sampledAt", -1L)) }
+                    }
                     OverlayRuntime.publishHardware(demand, OverlayRuntime.HardwareValues(demand.token,
-                        if (demand.battery) battery else null,
+                        if (demand.battery) batteryField("batteryC") else null,
                         if (demand.usage) overlayField(processor, "cpuUsage") else null,
-                        if (demand.temperature) overlayField(processor, "cpuTemperature") else null))
+                        if (demand.temperature) overlayField(processor, "cpuTemperature") else null,
+                        if (demand.gpuUsage) overlayField(processor, "gpuUsage") else null,
+                        if (demand.gpuTemperature) overlayField(processor, "gpuTemperature") else null,
+                        if (demand.power) batteryField("batteryPowerW") else null))
                 } catch (_: Exception) {
                     OverlayRuntime.publishHardware(demand, OverlayRuntime.HardwareValues(demand.token, null, null, null))
                 } finally { overlayHardwareQueued.set(false) }

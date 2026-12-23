@@ -33,7 +33,7 @@ assert.equal(hsvToHex({h:360,s:100,v:100}),'#FF0000');
 assert.equal(hsvToHex({h:120,s:100,v:100}),'#00FF00');
 assert.equal(hsvToHex({h:240,s:100,v:100}),'#0000FF');
 assert.equal(hsvToHex({h:0,s:100,v:0}),'#000000');
-assert.ok(nativeSettings.includes('OverlayPolicy.normalizeColor')&&read('native/FpsOverlayService.kt').includes('val accent = style.textColor'));
+assert.ok(nativeSettings.includes('OverlayPolicy.normalizeColor')&&read('native/FpsOverlayService.kt').includes('val accent = fpsAccent'));
 const picker=read('src/OverlayColorPicker.tsx');
 for(const field of ['Hue','Saturation','Brightness','HEX overlay colour','Apply colour','Cancel'])assert.ok(picker.includes(field));
 assert.ok(screens.includes('return saved;')&&screens.includes('overlayColorHex(preview.color)'));

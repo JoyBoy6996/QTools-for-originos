@@ -228,39 +228,37 @@ export function OverlayPage(){
  useVisible('Overlay');const [dragging,setDragging]=useState(false);return <PageScroll scrollEnabled={!dragging}><OverlayControls onDrag={setDragging}/></PageScroll>;
 }
 function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
- const q=useQ(),{p}=useUI(),o=q.overlay;
+ const q=useQ(),{p,prefs}=useUI(),o=q.overlay;
  const [draft,setDraft]=useState<Partial<OverlayConfig>>({});
  const [pickerOpen,setPickerOpen]=useState(false);
  useEffect(()=>{void q.refreshOverlay();return()=>onDrag(false);},[]);
  const preview={...o,...draft};
  const [previewWidth,setPreviewWidth]=useState(0);
- const addons=[{key:'batteryTemperature',label:'BAT TEMP',title:'Battery temperature',value:'39°'},{key:'cpuUsage',label:'CPU LOAD',title:'CPU usage',value:'46%'},{key:'cpuTemperature',label:'CPU TEMP',title:'CPU temperature',value:'58°'}] as const;
- const visibleAddons=addons.filter(a=>preview[a.key]);
- const width=56+80*visibleAddons.length;
- const labels=visibleAddons.length>0&&preview.showMetricLabels;
- const rowHeight=labels?48:38;
- const height=rowHeight;
+ const addons=[{key:'cpuUsage',title:'CPU usage'},{key:'cpuTemperature',title:'CPU temperature'},{key:'gpuUsage',title:'GPU usage'},{key:'gpuTemperature',title:'GPU temperature'},{key:'batteryTemperature',title:'Battery temperature'},{key:'batteryPower',title:'Battery power'}] as const;
+ const group=(label:string,values:(string|false)[])=>{const active=values.filter(Boolean);return active.length?(preview.showMetricLabels?label+' ':'')+active.join(' '):null;};
+ const segments=[preview.showMetricLabels?'120 FPS':'120',group('CPU',[preview.cpuUsage&&'48%',preview.cpuTemperature&&'62°']),group('GPU',[preview.gpuUsage&&'76%',preview.gpuTemperature&&'64°']),group('Battery',[preview.batteryTemperature&&'38°',preview.batteryPower&&'5.2W'])].filter((v):v is string=>v!==null);
+ const height=32;
+ const estimatedWidth=20+segments.join(' · ').length*8;
  const [recordingPreview,setRecordingPreview]=useState(false);
- const scale=Math.min(.75+.75*preview.size/100,previewWidth>0?Math.max(1,previewWidth)/width:1);
- const color=overlayColorHex(preview.color);
+ const scale=Math.min(.75+.75*preview.size/100,previewWidth>0?Math.max(1,previewWidth)/estimatedWidth:1);
+ const color=preview.color==='theme'?accentColor(prefs.accent,false):overlayColorHex(preview.color);
  const disabled=q.busy||q.overlayBusy;
  async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
  return <>
  <ScreenContext icon="display">Customize the floating FPS widget, optional hardware metrics, size, background and colour.</ScreenContext>
  <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
  <View style={{width:'100%',alignItems:'center'}} onLayout={e=>setPreviewWidth(e.nativeEvent.layout.width)}>
- <View style={{backgroundColor:recordingPreview?'rgba(164,40,53,'+Math.max(.8,preview.opacity/100)+')':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:height*scale/2,width:width*scale,height:height*scale,alignItems:'center',justifyContent:'center'}}>
- <View style={{flexDirection:'row',alignItems:'center',height:rowHeight*scale}}><View style={{width:56*scale,alignItems:'center',justifyContent:'center'}}><Copy style={{color,fontSize:19*scale,lineHeight:23*scale,fontWeight:'700',fontVariant:['tabular-nums'],includeFontPadding:false}}>120</Copy>{labels?<Copy style={{color:'#aaa',fontSize:8*scale,lineHeight:13*scale,includeFontPadding:false}}>FRAME RATE</Copy>:null}</View>
- {visibleAddons.map(a=><View key={a.key} style={{width:80*scale,alignItems:'center',justifyContent:'center',borderLeftWidth:1,borderLeftColor:'#666'}}><Copy style={{color,fontSize:19*scale,lineHeight:23*scale,fontWeight:'700',includeFontPadding:false}}>{a.value}</Copy>{labels?<Copy style={{color:'#aaa',fontSize:9*scale,lineHeight:13*scale,includeFontPadding:false}}>{a.label}</Copy>:null}</View>)}</View>
+ <View style={{backgroundColor:recordingPreview?'rgba(164,40,53,'+Math.max(.8,preview.opacity/100)+')':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:height*scale/2,minHeight:height*scale,paddingHorizontal:10*scale,alignItems:'center',justifyContent:'center',maxWidth:'100%'}}>
+ <View style={{flexDirection:'row',alignItems:'center'}}>{segments.map((segment,i)=><React.Fragment key={i}>{i>0?<Copy style={{fontSize:14*scale,color:'#aaa',includeFontPadding:false}}> · </Copy>:null}<Copy style={{fontSize:14*scale,color:i===0?color:'#eee',fontWeight:i===0?'700':'400',includeFontPadding:false,fontVariant:['tabular-nums']}}>{segment}</Copy></React.Fragment>)}</View>
  </View></View><Row title="Recording preview" tail={<ThemedSwitch accessibilityLabel="Recording preview" value={recordingPreview} onValueChange={setRecordingPreview}/>}/></Surface>
  <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Tap to record or stop · drag to move.</Copy></Surface>
  <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={onDrag} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
  <RangeSlider label="Background opacity" value={o.opacity} disabled={disabled} onDrag={onDrag} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
  <Copy muted style={{fontSize:12}}>0% makes the normal background transparent. Recording stays visibly red. Use Show widget to hide the overlay.</Copy></Surface>
- <Section>Overlay add-ons</Section><Surface>{addons.map((a,i)=><React.Fragment key={a.key}>{i>0?<Divider/>:null}<Row title={a.title} tail={<ThemedSwitch accessibilityLabel={a.title} disabled={disabled} value={o[a.key]} onValueChange={value=>void commit({[a.key]:value})}/>}/></React.Fragment>)}<Divider/><Row title="Show metric labels" subtitle="Only applies when add-ons are enabled" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={o.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/><Copy muted style={{fontSize:12}}>Unavailable or stale readings appear as —. Hardware metrics follow FPS in a fixed order.</Copy></Surface>
- <Section>Overlay colour</Section><Surface>{Object.keys(overlayPresets).map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled||pickerOpen} onPress={()=>void commit({color:c})} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,borderWidth:1,borderColor:p.line,backgroundColor:overlayColorHex(c)}}/>{o.color===c?<Glyph name="check" color={p.accent}/>:null}</View>}/>)}
+ <Section>Overlay add-ons</Section><Surface>{addons.map((a,i)=><React.Fragment key={a.key}>{i>0?<Divider/>:null}<Row title={a.title} tail={<ThemedSwitch accessibilityLabel={a.title} disabled={disabled} value={o[a.key]} onValueChange={value=>void commit({[a.key]:value})}/>}/></React.Fragment>)}<Divider/><Row title="Show metric labels" subtitle="FPS, CPU, GPU and battery labels" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={o.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/><Copy muted style={{fontSize:12}}>Unavailable GPU readings are hidden; other missing values show —. Battery power is positive when discharging and negative when charging.</Copy></Surface>
+ <Section>Overlay colour</Section><Surface><Row title="Theme accent" onPress={()=>void commit({color:'theme'})} disabled={disabled||pickerOpen} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,backgroundColor:accentColor(prefs.accent,false)}}/>{o.color==='theme'?<Glyph name="check" color={p.accent}/>:null}</View>}/><Divider/>{Object.keys(overlayPresets).map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled||pickerOpen} onPress={()=>void commit({color:c})} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,borderWidth:1,borderColor:p.line,backgroundColor:overlayColorHex(c)}}/>{o.color===c?<Glyph name="check" color={p.accent}/>:null}</View>}/>)}
  <Divider/><Row title="Custom colour" subtitle={customOverlayHex(o.color)??undefined} disabled={disabled} onPress={()=>{setPickerOpen(v=>!v);onDrag(false);}} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><Glyph name="palette" color={customOverlayHex(o.color)?overlayColorHex(o.color):p.muted}/>{customOverlayHex(o.color)?<Glyph name="check" color={p.accent}/>:null}</View>}/>
- {pickerOpen?<OverlayColorPicker color={o.color} disabled={disabled} onDrag={onDrag} onCancel={()=>{onDrag(false);setPickerOpen(false);}} onApply={async hex=>{const saved=await q.changeOverlay({color:hex});if(saved){onDrag(false);setPickerOpen(false);}return saved;}}/>:null}</Surface>
+ {pickerOpen?<OverlayColorPicker color={o.color==='theme'?accentColor(prefs.accent,false):o.color} disabled={disabled} onDrag={onDrag} onCancel={()=>{onDrag(false);setPickerOpen(false);}} onApply={async hex=>{const saved=await q.changeOverlay({color:hex});if(saved){onDrag(false);setPickerOpen(false);}return saved;}}/>:null}</Surface>
  <ErrorText text={q.overlayError}/></>;
 }
 function Settings({nav}:{nav:Nav}){
