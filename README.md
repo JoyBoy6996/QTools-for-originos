@@ -16,7 +16,7 @@ The stable release is not published yet. The production-signing gate, dependency
 | FPS Monitor | System-wide presentation FPS, draggable numeric overlay, timed recording and local session reports |
 | Games | Manage the detected and manually included game library |
 | App Manager | Package details, storage, UAD data, guarded app management and APK backup/install |
-| ADB Shell | User-operated Shizuku shell with bounded output, history and TXT export |
+| ADB Shell | User-operated Access Domain shell with bounded output, background execution, history and TXT export |
 | Network Lock | Open supported Vivo/iQOO RAT and Band Lock screens |
 | Force Refresh Rate | Direct Vivo RMS controls, with supported display modes and opt-in reboot restoration |
 | Game Mode Editor (BETA) | Per-game modes, FPS caps and rendering resolution overrides, subject to firmware support |
@@ -61,4 +61,4 @@ Third-party notices: [UAD license](assets/uad/LICENSE), [UAD notice](assets/uad/
 
 ## Experimental native daemon
 
-See [native daemon integration and device tests](docs/native-daemon.md). The native daemon work is being integrated into main for continued prerelease testing. The earlier v1.0.0 beta remains in Git history. The optional provider supports FPS, hardware, Game Mode, App Manager and Network Lock through explicit one-tap activation using an authorized Shizuku shell bridge. ADB Shell and legacy capture retain Shizuku.
+See [native daemon integration and device tests](docs/native-daemon.md). The native daemon work is being integrated into main for continued prerelease testing. The earlier v1.0.0 beta remains in Git history. The optional provider supports FPS, hardware, Game Mode, App Manager and Network Lock through explicit one-tap activation using an authorized Shizuku shell bridge. ADB Shell uses the authenticated Access Domain; legacy capture can retain Shizuku.

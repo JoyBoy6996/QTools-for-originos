@@ -13,7 +13,7 @@ PRE_FILE_MANAGER = 28_993_416
 REQUIRED_CLASSES = {
     "MainApplication", "MainActivity", "QToolsDaemonMain", "DaemonActivationService",
     "QToolsPackage", "QToolsModule", "QToolsUtilities", "QpeStateProvider",
-    "QToolsService", "HardwareService", "PackageService", "ShellService",
+    "QToolsService", "HardwareService", "PackageService", "ShellEngine",
     "GameModeService", "RamMonitorModule", "BatteryUsageService", "FrameEngineService",
     "FpsOverlayService", "BatteryMonitorService", "FrameEngineMonitorService",
     "FrameEngineBootReceiver", "RefreshRateReceiver", "ToolInstallReceiver",
@@ -97,6 +97,8 @@ def inspect(apk):
     missing = sorted(name for name in REQUIRED_CLASSES if "Lcom/qtools/" + name + ";" not in classes)
     if missing:
         raise ValueError("Required runtime classes missing: " + ", ".join(missing))
+    if any(name.startswith(("Lcom/qtools/ShellService", "Lcom/qtools/IShellService")) for name in classes):
+        raise ValueError("Retired Shizuku shell adapter present")
     return {"apk_bytes": apk.stat().st_size, "categories": groups, "class_count": len(classes),
             "protected_sha256": protected, "required_classes_verified": len(REQUIRED_CLASSES)}
 

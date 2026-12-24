@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const engine=read('native/ShellService.kt'),module=read('native/QToolsUtilities.kt'),wire=read('native/DaemonWire.kt'),server=read('native/QToolsDaemonMain.kt'),client=read('native/DaemonClient.kt'),screen=read('src/ShellScreen.tsx'),common=read('src/ToolCommon.tsx'),settings=read('src/Screens.tsx'),summary=read('src/SessionSummary.tsx'),presentation=read('src/ReportPresentation.ts'),renderer=read('native/SessionVisualReport.kt');
+const engine=read('native/ShellEngine.kt'),module=read('native/QToolsUtilities.kt'),wire=read('native/DaemonWire.kt'),server=read('native/QToolsDaemonMain.kt'),client=read('native/DaemonClient.kt'),screen=read('src/ShellScreen.tsx'),common=read('src/ToolCommon.tsx'),settings=read('src/Screens.tsx'),summary=read('src/SessionSummary.tsx'),presentation=read('src/ReportPresentation.ts'),renderer=read('native/SessionVisualReport.kt');
 for(const op of ['shell.identity','shell.start','shell.read','shell.cancel','shell.ack'])assert.ok(wire.includes('"'+op+'"')&&server.includes('"'+op+'"'));
 assert.ok(!wire.includes('"exec"')&&!wire.includes('"shell"'));
-assert.ok(engine.includes('class ShellEngine')&&engine.includes('private val engine=ShellEngine()')&&engine.includes('Binder.getCallingUid()==context.applicationInfo.uid'));
+assert.ok(engine.includes('class ShellEngine')&&server.includes('private val shellEngine=ShellEngine()')&&server.includes('check(android.os.Process.myUid()==2000)')&&server.includes('DaemonWire.open(key,"request",sn,cn,encrypted)')&&server.includes('if(!s.inetAddress.isLoopbackAddress)return'));
 assert.ok(engine.includes('proc.waitFor(30,TimeUnit.SECONDS)')&&!engine.includes('lastRead')&&!engine.includes('leased')&&engine.includes('Command already submitted'));
 assert.ok(engine.includes('builder.environment().keys.removeAll')&&engine.includes('proc.destroyForcibly()')&&engine.includes('1024*1024'));
 assert.ok(/\bval shellPool\s*=\s*ThreadPoolExecutor\(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>\(\)/.test(client)&&client.includes('"shell.identity","shell.start","shell.read","shell.cancel","shell.ack"->shellPool')&&server.includes('shellLane.run')&&server.includes('ShellEngine()')&&server.includes('shellEngine.close()')&&server.includes('!shellEngine.busy()'));

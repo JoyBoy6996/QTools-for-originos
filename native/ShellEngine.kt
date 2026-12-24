@@ -1,8 +1,5 @@
 package com.qtools.originos
 
-import android.content.Context
-import android.os.Binder
-import android.os.Process
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -102,16 +99,4 @@ internal class ShellEngine(
     fun read(id:String,after:Long):String{require(after>=0);val j=job?:error("No command");require(j.id==id){"Command expired"};return j.result(after)}
     fun cancel(id:String){val j=job?:return;if(j.id==id){j.cancel=true;if(j.process.isAlive)j.process.destroyForcibly()}}
     @Synchronized override fun close(){closed=true;job?.let{it.cancel=true;it.process.destroyForcibly()};execution.shutdownNow();drains.shutdownNow()}
-}
-
-/** Shizuku adapter retains its caller-UID check. Domain uses the same engine
- * only behind its authenticated loopback protocol. */
-class ShellService(private val context:Context):IShellService.Stub(){
-    private val engine=ShellEngine()
-    private fun guard(){check(Process.myUid()==2000){"Start Shizuku through wireless debugging (shell UID 2000)"};check(Binder.getCallingUid()==context.applicationInfo.uid){"Unauthorized caller"}}
-    override fun identity():String{guard();return JSONObject().put("uid",Process.myUid()).toString()}
-    override fun start(command:String):String{guard();return engine.start(command)}
-    override fun read(id:String,after:Long):String{guard();return engine.read(id,after)}
-    override fun cancel(id:String){guard();engine.cancel(id)}
-    override fun destroy(){engine.close();kotlin.system.exitProcess(0)}
 }

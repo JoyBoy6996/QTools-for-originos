@@ -1,0 +1,4 @@
+# Local generated build output and caches
+/generated/
+**/__pycache__/
+*.py[cod]
