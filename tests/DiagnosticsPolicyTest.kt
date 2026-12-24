@@ -19,6 +19,7 @@ class DiagnosticsPolicyTest {
         assertEquals(17,DiagnosticsPolicy.originMajor("OriginOS 17.0"))
         assertEquals(0,DiagnosticsPolicy.originMajor("PD2453EF_EX_A_17.2.11.5.W30"))
         assertEquals("0.1.70-beta",DiagnosticsPolicy.version("0.1.70-beta"))
+        assertEquals("1.0.0",DiagnosticsPolicy.version("1.0.0"))
         assertEquals("unknown",DiagnosticsPolicy.version("private value"))
         assertEquals("null_pointer",DiagnosticsPolicy.crash(NullPointerException("private")))
         assertEquals("other",DiagnosticsPolicy.crash(Exception("private")))

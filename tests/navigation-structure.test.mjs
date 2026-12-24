@@ -179,7 +179,13 @@ const fpsPage=screens.slice(screens.indexOf('function FPS('),screens.indexOf('fu
 assert.ok(fpsPage.includes('Tap the FPS overlay to record or stop recording.'));
 assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.includes('Stop monitoring'));
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
-assert.ok(read('scripts/bootstrap.sh').includes('18.0.1 init')&&read('scripts/bootstrap.sh').includes('0.1.70-beta'));
+const releaseBootstrap=read('scripts/bootstrap.sh'),releaseWorkflow=read('.github/workflows/android.yml');
+assert.ok(releaseBootstrap.includes('18.0.1 init')&&releaseBootstrap.includes("npm pkg set 'version=1.0.0'"));
+assert.ok(releaseBootstrap.includes("'versionCode 12'")&&releaseBootstrap.includes('versionName "1.0.0"'));
+assert.ok(releaseWorkflow.includes("package: name='com.qtools.originos' versionCode='12' versionName='1.0.0'"));
+assert.equal(releaseWorkflow.split('QTools-v1.0.0-arm64.apk').length,4);
+assert.ok(!releaseBootstrap.includes('0.1.70-beta')&&!releaseWorkflow.includes('0.1.70-beta'));
+assert.ok(releaseWorkflow.includes("inputs.production_sign")&&releaseWorkflow.includes("unresolved high or critical npm runtime advisories"));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');

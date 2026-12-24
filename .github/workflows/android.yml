@@ -166,7 +166,7 @@ jobs:
           "$aapt" dump badging "$APK_PATH" > apk-badging.txt
           grep -F "package: name='com.qtools.originos'" apk-badging.txt
           grep -F "application-label:'QTools'" apk-badging.txt
-          grep -E "^package: name='com.qtools.originos' versionCode='11' versionName='0.1.70-beta'" apk-badging.txt
+          grep -F "package: name='com.qtools.originos' versionCode='12' versionName='1.0.0'" apk-badging.txt
           # Check that the APK declares a launcher icon, regardless of its format.
           grep -Eq "^application(-icon-[0-9]+:|:.* icon=)" apk-badging.txt
       - name: Compare APK size phases and protected payload
@@ -221,9 +221,9 @@ jobs:
           mkdir -p production
           "$apksigner" sign --ks "$keystore" --ks-key-alias "$QTOOLS_RELEASE_KEY_ALIAS" \
             --ks-pass env:QTOOLS_RELEASE_STORE_PASSWORD --key-pass env:QTOOLS_RELEASE_KEY_PASSWORD \
-            --out production/QTools-v0.1.70-beta-arm64.apk generated/android/app/build/outputs/apk/release/app-release.apk
-          "$apksigner" verify --print-certs production/QTools-v0.1.70-beta-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
-          (cd production && sha256sum QTools-v0.1.70-beta-arm64.apk > SHA256SUMS.txt)
+            --out production/QTools-v1.0.0-arm64.apk generated/android/app/build/outputs/apk/release/app-release.apk
+          "$apksigner" verify --print-certs production/QTools-v1.0.0-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
+          (cd production && sha256sum QTools-v1.0.0-arm64.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.production_sign }}
         with:

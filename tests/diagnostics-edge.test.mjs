@@ -16,6 +16,8 @@ assert.equal(calls.length,0);
 assert.equal((await request(valid)).status,200);
 assert.deepEqual(calls.at(-1).data,{p_version:'0.1.70-beta',p_model:'I2405',p_sdk:37,p_origin:17,p_events:[event]});
 assert.match(calls[1].data.p_scope,/^diagnostics:[0-9a-f]{64}$/);
+assert.equal((await request({...valid,version:'1.0.0'})).status,200);
+assert.equal(calls.at(-1).data.p_version,'1.0.0');
 rate=false;assert.equal((await request(valid)).status,429);rate=true;write=false;assert.equal((await request(valid)).status,507);
 assert.equal((await handler(new Request(url,{method:'POST',body:'x'.repeat(17000)}))).status,413);
 const native=read('native/DiagnosticsModule.kt'),client=read('src/DiagnosticsClient.ts'),consent=read('src/DiagnosticsConsent.tsx');
