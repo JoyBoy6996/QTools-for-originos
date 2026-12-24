@@ -11,6 +11,8 @@ import {SegmentedPill} from './SegmentedPill';
 import {ToolConnection,ToolIcon,errorText,useToolVisible} from './ToolCommon';
 import {useQ} from './Controller';
 import {canStartCore,canStopCore,coreMHz,coreProfiles,coreColors,coreTime,decodeCore,defaultCoreDuration,durationFromPercent,percentFromDuration,swipeComplete,type CoreHistory,type CoreProfile,type CoreState,type CoreResource} from './CoreSyncModel';
+// Hermes provides this monotonic clock; RN 0.79's ambient types omit it.
+declare const performance: {now():number};
 const native=NativeModules.QToolsCoreSync;
 const notes=[
  'Higher FPS or better performance is not guaranteed.',

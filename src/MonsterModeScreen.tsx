@@ -7,6 +7,8 @@ import {GameIcon} from './GameIcon';
 import {ToolAppPicker,type PickApp} from './ToolAppPicker';
 import {errorText,useToolVisible} from './ToolCommon';
 import {monsterProgress,MONSTER_URL} from './MonsterModel';
+// Hermes provides this monotonic clock; RN 0.79's ambient types omit it.
+declare const performance: {now():number};
 export function MonsterModePage(){
  useToolVisible('MonsterMode');const {p,tap}=useUI();
  const [apps,setApps]=useState<PickApp[]>([]),[selected,setSelected]=useState<PickApp|null>(null),[picker,setPicker]=useState(false),[loading,setLoading]=useState(false),[running,setRunning]=useState(false),[progress,setProgress]=useState<number|null>(null),[error,setError]=useState(''),[revealed,setRevealed]=useState(false);

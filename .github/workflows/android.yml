@@ -207,12 +207,17 @@ jobs:
           QTOOLS_RELEASE_STORE_PASSWORD: ${{ secrets.QTOOLS_RELEASE_STORE_PASSWORD }}
           QTOOLS_RELEASE_KEY_ALIAS: ${{ secrets.QTOOLS_RELEASE_KEY_ALIAS }}
           QTOOLS_RELEASE_KEY_PASSWORD: ${{ secrets.QTOOLS_RELEASE_KEY_PASSWORD }}
+          QTOOLS_RELEASE_CERT_SHA256: ${{ secrets.QTOOLS_RELEASE_CERT_SHA256 }}
         run: |
           set -euo pipefail
           : "${QTOOLS_RELEASE_KEYSTORE_B64:?Configure the release keystore secret}"
           : "${QTOOLS_RELEASE_STORE_PASSWORD:?Configure the store password}"
           : "${QTOOLS_RELEASE_KEY_ALIAS:?Configure the key alias}"
           : "${QTOOLS_RELEASE_KEY_PASSWORD:?Configure the key password}"
+          : "${QTOOLS_RELEASE_CERT_SHA256:?Configure the permanent signing certificate SHA-256 fingerprint}"
+          expected="${QTOOLS_RELEASE_CERT_SHA256//:/}"
+          expected="${expected,,}"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid expected certificate fingerprint"; exit 1; }
           umask 077
           keystore=$(mktemp "$RUNNER_TEMP/qtools-key.XXXXXX")
           trap 'rm -f "$keystore"' EXIT
@@ -223,6 +228,8 @@ jobs:
             --ks-pass env:QTOOLS_RELEASE_STORE_PASSWORD --key-pass env:QTOOLS_RELEASE_KEY_PASSWORD \
             --out production/QTools-v1.0.0-arm64.apk generated/android/app/build/outputs/apk/release/app-release.apk
           "$apksigner" verify --print-certs production/QTools-v1.0.0-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
+          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' production/SIGNING-CERTIFICATE.txt)
+          [[ "${actual,,}" == "$expected" ]] || { echo "Production signing certificate mismatch"; exit 1; }
           (cd production && sha256sum QTools-v1.0.0-arm64.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.production_sign }}

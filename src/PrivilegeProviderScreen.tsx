@@ -76,7 +76,7 @@ export function PrivilegeProviderPage(){
       const granted=await bridge.authorizeDomainActivation();
       if(!granted)throw Error('Shizuku permission was not granted. Allow access and try again.');
       // Permission Activity may be finishing when the callback is delivered.
-      for(let i=0;i<20&&live.current&&AppState.currentState!=='active';i++)await new Promise(resolve=>setTimeout(resolve,100));
+      for(let i=0;i<20&&live.current&&AppState.currentState!=='active';i++)await new Promise<void>(resolve=>setTimeout(()=>resolve(),100));
       if(!live.current||AppState.currentState!=='active')throw Error('Return to Access and start Domain again.');
       status=JSON.parse(await bridge.daemonStatus()) as Status;
       if(live.current)setState(status);

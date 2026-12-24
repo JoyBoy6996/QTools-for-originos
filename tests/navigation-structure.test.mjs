@@ -186,6 +186,10 @@ assert.ok(releaseWorkflow.includes("package: name='com.qtools.originos' versionC
 assert.equal(releaseWorkflow.split('QTools-v1.0.0-arm64.apk').length,4);
 assert.ok(!releaseBootstrap.includes('0.1.70-beta')&&!releaseWorkflow.includes('0.1.70-beta'));
 assert.ok(releaseWorkflow.includes("inputs.production_sign")&&releaseWorkflow.includes("unresolved high or critical npm runtime advisories"));
+const patchedDependencies=read('scripts/patch-js-security-dependencies.cjs');
+for(const override of ['overrides.metro.image-size=2.0.3','overrides.react-native-svg.css-select=7.0.0','overrides.domutils=4.1.0','overrides.css-what=8.1.0','overrides.fast-xml-parser=5.12.1','overrides.@typescript-eslint/typescript-estree.minimatch=11.0.10'])assert.ok(releaseBootstrap.includes(override));
+assert.ok(releaseBootstrap.includes('patch-js-security-dependencies.cjs')&&patchedDependencies.includes('getAssetSize')&&patchedDependencies.includes('getMainActivity'));
+assert.ok(releaseWorkflow.includes('QTOOLS_RELEASE_CERT_SHA256')&&releaseWorkflow.includes('Production signing certificate mismatch')&&releaseWorkflow.includes('apksigner'));
 console.log('PASS: overlay-only FPS recording UI and release version wiring');
 
 const daemonWire=read('native/DaemonWire.kt'), daemonMain=read('native/QToolsDaemonMain.kt'), daemonClient=read('native/DaemonClient.kt');

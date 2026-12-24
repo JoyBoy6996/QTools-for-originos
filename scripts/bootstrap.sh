@@ -5,7 +5,10 @@ npx --yes @react-native-community/cli@18.0.1 init QTools --version 0.79.5 --dire
 cd generated
 # Use patched RN 0.79-compatible CLI.
 npm pkg set 'version=1.0.0' 'devDependencies.@react-native-community/cli=18.0.1'
+# Patched parser releases; preserve RN 0.79.5 and all native library pins.
+npm pkg set 'overrides.metro.image-size=2.0.3' 'overrides.react-native-svg.css-select=7.0.0' 'overrides.domutils=4.1.0' 'overrides.css-what=8.1.0' 'overrides.fast-xml-parser=5.12.1' 'overrides.@typescript-eslint/typescript-estree.minimatch=11.0.10'
 npm install --save-exact react-native-safe-area-context@5.4.0 react-native-svg@15.13.0 @react-navigation/native@7.1.17 @react-navigation/native-stack@7.3.26 react-native-screens@4.14.0
+node "$ROOT/scripts/patch-js-security-dependencies.cjs" "$PWD" "$ROOT/assets/qtools_icon.webp"
 mkdir -p android/app/src/test/java/com/qtools
 for f in "$ROOT"/tests/*.kt; do sed 's/com.qtools.originos/com.qtools/g' "$f" > "android/app/src/test/java/com/qtools/$(basename "$f")"; done
 cp "$ROOT"/src/*.tsx "$ROOT"/src/*.ts .
