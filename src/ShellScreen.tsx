@@ -74,9 +74,10 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
    if(info.uid!==2000||info.provider!=='daemon')throw Error('Access provider changed');
    if(info.recoverable!==true)throw Error('Update or restart Access Domain to use background shell');
    if(typeof info.jobId==='string'){
-    if(completed.current?.id===info.jobId){
-     await tools.ackShell(completed.current.id,completed.current.cursor);
-     if(!focused.current||g!==generation.current||AppState.currentState!=='active')return;
+    const completedJob=completed.current;
+    if(completedJob!==null&&completedJob.id===info.jobId){
+     await tools.ackShell(completedJob.id,completedJob.cursor);
+     if(!focused.current||g!==generation.current||AppState.currentState!=='active'||selectedRef.current!=='daemon')return;
     }else{
      if(active.current?.id!==info.jobId){
       append([{kind:'status',text:'\n[Recovered Domain command]\n'}]);active.current={id:info.jobId,cursor:0};
