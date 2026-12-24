@@ -19,6 +19,7 @@ import {RangeSlider} from './RangeSlider';
 import {OverlayColorPicker} from './OverlayColorPicker';
 import {overlayPresets,overlayColorHex,customOverlayHex} from './OverlayColorModel';
 import {SessionList,PageScroll} from './HistoryScreen';
+import {UpdateRow} from './UpdateRow';
 import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from './ToolsLayout';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
@@ -261,7 +262,7 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  {pickerOpen?<OverlayColorPicker color={o.color==='theme'?accentColor(prefs.accent,false):o.color} disabled={disabled} onDrag={onDrag} onCancel={()=>{onDrag(false);setPickerOpen(false);}} onApply={async hex=>{const saved=await q.changeOverlay({color:hex});if(saved){onDrag(false);setPickerOpen(false);}return saved;}}/>:null}</Surface>
  <ErrorText text={q.overlayError}/></>;
 }
-function Settings({nav}:{nav:Nav}){
+function Settings({nav,enabled}:{nav:Nav;enabled:boolean}){
  const {p,prefs,save,quality,saveQuality,error}=useUI(),q=useQ(),{selected:font}=useAppFont();
  const [version,setVersion]=useState('');useEffect(()=>{let alive=true;void bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
  return <PageScroll docked><Section>Appearance</Section><Surface><Copy style={{fontWeight:'600'}}>Theme</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{modes.map(mode=>{const preview=palette({...prefs,mode},p.light),selected=prefs.mode===mode;return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{checked:selected}} onPress={()=>save({mode})} style={{width:'48%',gap:6,alignItems:'center',minHeight:76}}><View style={{width:'100%',backgroundColor:preview.bg,borderRadius:10,padding:8,gap:6}}><View style={{width:'50%',height:5,backgroundColor:preview.muted,borderRadius:3}}/><View style={{flexDirection:'row',gap:5}}><View style={{flex:1,height:20,backgroundColor:preview.surface,borderRadius:4}}/><View style={{flex:1,height:20,backgroundColor:preview.surface,borderRadius:4}}/></View><View style={{height:4,width:'60%',backgroundColor:preview.accent,borderRadius:2}}/></View><Copy style={{fontSize:12,color:selected?p.accent:p.ink}}>{mode}{selected?' ✓':''}</Copy></Pressable>;})}</View><Divider/><View style={{flexDirection:'row',justifyContent:'space-between'}}><Copy>Accent colour</Copy><Copy muted>{accentLabel(prefs.accent)}</Copy></View><View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'}}>{accents.map(accent=><Pressable key={accent} accessibilityRole="radio" accessibilityLabel={accentLabel(accent)} accessibilityState={{checked:prefs.accent===accent}} onPress={()=>save({accent})} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><View style={{width:32,height:32,borderRadius:16,backgroundColor:palette({...prefs,accent},p.light).accent,borderColor:p.line,borderWidth:1,alignItems:'center',justifyContent:'center'}}>{prefs.accent===accent?<Glyph name="check" color={p.onAccent}/>:null}</View></Pressable>)}</View><Divider/><Row title="Haptic feedback" subtitle="Subtle feedback for app controls" tail={<TabSwipeGuard><ThemedSwitch accessibilityLabel="Haptic feedback" value={prefs.haptics} onValueChange={haptics=>save({haptics})}/></TabSwipeGuard>}/></Surface>
@@ -269,7 +270,7 @@ function Settings({nav}:{nav:Nav}){
  <Section>Efficiency</Section><Surface><View style={{flexDirection:'row',backgroundColor:p.bg,borderRadius:12,padding:4,gap:4}}>{efficiencyModes.map(mode=>{const active=quality.efficiencyMode===mode,modeColor=accentColor(mode==='eco'?'Mint':mode==='balanced'?'Ice':'Rose',p.light);return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{checked:active}} onPress={()=>saveQuality({efficiencyMode:mode})} style={{flex:1,minWidth:0,minHeight:56,backgroundColor:active?modeColor:'transparent',borderRadius:9,alignItems:'center',justifyContent:'center',gap:4,padding:4}}><Glyph name={mode==='eco'?'leaf':mode==='balanced'?'balance':'zap'} color={active?p.onAccent:modeColor}/><Copy style={{color:active?p.onAccent:modeColor,fontSize:12,textAlign:'center'}}>{mode==='eco'?'Eco':mode==='balanced'?'Balanced':'Precision'}</Copy></Pressable>;})}</View><Copy muted>{quality.efficiencyMode==='eco'?'Less frequent live hardware refreshes':quality.efficiencyMode==='balanced'?'Balanced (default) · Responsive live readings with moderate overhead':'High Precision · Faster visible hardware refreshes'}</Copy></Surface>
  <Section>Monitoring</Section><Surface><Row title="Keep screen awake" subtitle="Only while live FPS monitoring is visible" tail={<TabSwipeGuard><ThemedSwitch accessibilityLabel="Keep screen awake" value={quality.keepAwake} onValueChange={keepAwake=>saveQuality({keepAwake})}/></TabSwipeGuard>}/><Divider/><Row title="Recording notifications" subtitle={q.notificationAllowed===false?'Android notification permission required':'Notify when a completed session is saved'} tail={<TabSwipeGuard><ThemedSwitch accessibilityLabel="Recording notifications" value={quality.recordingNotifications} onValueChange={recordingNotifications=>{saveQuality({recordingNotifications});if(recordingNotifications&&q.notificationAllowed===false)void q.requestConnection('notifications');}}/></TabSwipeGuard>}/></Surface><ErrorText text={error}/>
 
- <Section>System</Section><Surface><Row title="Hardware" icon="phosphor:cpu" onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/><Row title="Display" icon="phosphor:monitor" onPress={()=>nav.navigate('Hardware',{group:'display'})}/><Divider/><Row title="Network" icon="phosphor:wifi-high" onPress={()=>nav.navigate('Hardware',{group:'network'})}/><Divider/><Row title="Permissions" icon="phosphor:shield-check" onPress={()=>nav.navigate('Permissions')}/><Divider/><Row title="About QTools" icon="phosphor:info" tail={version?<Copy muted style={{fontSize:12}}>{version}</Copy>:null} onPress={()=>nav.navigate('About')}/></Surface>
+ <Section>System</Section><Surface><Row title="Hardware" icon="phosphor:cpu" onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/><Row title="Display" icon="phosphor:monitor" onPress={()=>nav.navigate('Hardware',{group:'display'})}/><Divider/><Row title="Network" icon="phosphor:wifi-high" onPress={()=>nav.navigate('Hardware',{group:'network'})}/><Divider/><Row title="Permissions" icon="phosphor:shield-check" onPress={()=>nav.navigate('Permissions')}/><Divider/><Row title="About QTools" icon="phosphor:info" tail={version?<Copy muted style={{fontSize:12}}>{version}</Copy>:null} onPress={()=>nav.navigate('About')}/><Divider/><UpdateRow enabled={enabled}/></Surface>
  </PageScroll>;
 }
 export function AppearancePage({navigation}:NativeStackScreenProps<Routes,'Appearance'>){
@@ -374,10 +375,11 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
    </View>
   </View>
   <View style={{flex:1,overflow:'hidden'}}>
-   {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation}/>}
+   {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation} enabled={focused&&tab==='Settings'}/>}
    <RootHeaderFade tab={t} color={p.bg}/>
   </View>
  </Animated.View>)}</View>
  </TabSwipeGuardContext.Provider>
  <FloatingNav selected={tab} onSelect={choose} position={pager.position} gesture={pager.dock}/></SafeAreaView>;
 }
+

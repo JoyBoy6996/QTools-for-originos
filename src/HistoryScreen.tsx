@@ -110,9 +110,22 @@ export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Se
  if(h.busy)return <Loading/>;
  if(!h.item)return <PageScroll><ErrorText text={h.error||'Session unavailable'}/><Action title="Retry" onPress={h.retry}/></PageScroll>;
  const item=h.item;
- function remove(){showDialog('Delete this recording?','This cannot be undone.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
- if(deletion.current)return;deletion.current=true;setDeleting(true);try{await native.deleteHistory(item.id);DeviceEventEmitter.emit('qtools.historyDeleted',item.id);if(navigation.isFocused())navigation.goBack();}catch(e){setError(String(e));}finally{deletion.current=false;setDeleting(false);}
- }}]);}
+ async function remove(){
+   let shared=false;
+   try{shared=await NativeModules.QToolsCloud.hasShare(item.id);}catch{}
+   const deleteLocal=async(revoke:boolean)=>{
+     if(deletion.current)return;deletion.current=true;setDeleting(true);
+     try{
+       if(revoke)await NativeModules.QToolsCloud.revokeShare(item.id);
+       await native.deleteHistory(item.id);DeviceEventEmitter.emit('qtools.historyDeleted',item.id);if(navigation.isFocused())navigation.goBack();
+     }catch(e){setError(String(e));}finally{deletion.current=false;setDeleting(false);}
+   };
+   showDialog('Delete this recording?',shared?'This recording has a cloud link. Revoke it before deleting, or keep the link active until it expires.':'This cannot be undone.',[
+     {text:'Cancel',style:'cancel'},
+     ...(shared?[{text:'Revoke and delete',style:'destructive' as const,onPress:()=>void deleteLocal(true)}]:[]),
+     {text:shared?'Delete locally':'Delete',style:'destructive',onPress:()=>void deleteLocal(false)}
+   ]);
+ }
  return <View style={{flex:1}}><PerformanceReport key={item.id} item={item} labels={labels} onFull={onFull} onCompare={onCompare} onMore={onMore} onDelete={remove} setHeader={setHeader}/>{deleting?<Loading text="Deleting…"/>:null}<ErrorText text={error}/></View>;
 }
 
@@ -145,3 +158,4 @@ export function ComparePage({route}:NativeStackScreenProps<Routes,'Compare'>){
   ItemSeparatorComponent={Divider} ListEmptyComponent={list.busy?<Loading/>:<Copy muted>No other sessions yet.</Copy>}
   ListFooterComponent={<View style={{gap:8}}><ErrorText text={list.error}/>{list.more?<Action title="Load more" disabled={list.busy} onPress={()=>void list.load(false)}/>:null}</View>}/>;
 }
+
