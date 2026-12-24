@@ -33,10 +33,15 @@ assert.ok(store.includes('AppFontPolicy.preferredId(prefs(c).getString("selected
 const welcome=read('src/WelcomePopup.tsx'),ui=read('src/UIModel.ts');
 assert.ok(ui.includes("mode:'AMOLED',accent:'Ice'")&&read('native/QToolsModule.kt').includes('input.optString("accent", "Ice")'));
 assert.ok(welcome.includes("require('./assets/qtools_icon.webp')")&&welcome.includes('NativeModules.QTools.appVersion()')&&welcome.includes('<Copy')&&welcome.includes('<SafeAreaProvider')&&welcome.includes('<SafeAreaView'));
-assert.equal((welcome.match(/<WelcomeAction title=/g)||[]).length,3);
-for(const title of ['Join support group','Donate','Close'])assert.ok(welcome.includes('<WelcomeAction title="'+title+'"'));
+const stages=welcome.split("{phase==='welcome'?<>");assert.equal(stages.length,2,'Welcome and consent share one modal frame');
+const [welcomeStage,consentStage]=stages[1].split('</>:<>');assert.ok(welcomeStage&&consentStage);
+assert.equal((welcomeStage.match(/<WelcomeAction title=/g)||[]).length,3,'Welcome retains its three original actions');
+for(const title of ['Join support group','Donate','Close'])assert.ok(welcomeStage.includes('<WelcomeAction title="'+title+'"'));
+assert.equal((consentStage.match(/<WelcomeAction title=/g)||[]).length,2,'Consent has exactly two choices');
+assert.ok(consentStage.includes("'Allow diagnostics'")&&consentStage.includes('title="Continue without sharing"'));
+assert.ok(consentStage.includes('onPress={()=>void decide(true)}')&&consentStage.includes('onPress={()=>void decide(false)}'));
 assert.ok(welcome.includes('communityLinks.support')&&welcome.includes('communityLinks.donate')&&settings.includes('open(communityLinks.support)')&&settings.includes('open(communityLinks.donate)'));
-assert.ok(welcome.includes('onRequestClose={onClose}')&&welcome.includes('Linking.openURL(url)')&&welcome.includes('<ScrollView'));
+assert.ok(welcome.includes('onRequestClose={back}')&&welcome.includes("if(phaseRef.current==='consent')void decide(false);else void advanceWelcome()")&&welcome.includes('Linking.openURL(url)')&&welcome.includes('<ScrollView'));
 assert.ok(app.includes('let welcomeOffered=false;')&&app.includes('const offer=!welcomeOffered;welcomeOffered=true;')&&app.includes('if(offer&&!blocked&&!recoverySeen.current')&&app.includes("navigationRef.getCurrentRoute()?.name==='Root'"));
 assert.ok(app.includes('recoverySeen.current=true;setWelcomeVisible(false);showDialog')&&app.includes('await Promise.all([openCompleted(),openBattery(),openRamBoost()])'));
 assert.ok(app.includes('<WelcomePopup onClose={()=>setWelcomeVisible(false)}/>'));
@@ -50,6 +55,6 @@ assert.ok(welcome.includes("content:{padding:24,paddingVertical:28,gap:22}")&&we
 assert.ok(welcome.includes("action:{alignSelf:'stretch',alignItems:'center',justifyContent:'center'")&&welcome.includes("actionGroup:{maxWidth:'100%',flexShrink:1,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:10}")&&welcome.includes('actionIcon:{flexShrink:0}'));
 assert.ok(!welcome.includes('iconSlot')&&welcome.includes("flexShrink:1,minWidth:0,textAlign:'center'")&&welcome.includes("accessibilityLabel={title}"));
 assert.ok(welcome.includes("backgroundColor:primary?p.accent:plain?'transparent':p.raised")&&!welcome.includes("borderWidth:variant==='secondary'?1:0")&&welcome.includes("color={primary?p.onAccent:p.danger}"));
-assert.ok(welcome.includes('title="Join support group" icon="send" variant="primary"')&&welcome.includes('title="Donate" icon="heart"')&&welcome.includes('title="Close" variant="text" onPress={onClose}'));
+assert.ok(welcome.includes('title="Join support group" icon="send" variant="primary"')&&welcome.includes('title="Donate" icon="heart"')&&welcomeStage.includes('title="Close" variant="text" disabled={checking} onPress={()=>void advanceWelcome()}'));
 assert.ok(!welcome.includes('Helloo')&&!welcome.includes('Maybe later')&&welcome.includes('Thanks for using QTools. Your support keeps it free and getting better.'));
 console.log('PASS: reference-inspired theme-adaptive welcome, version pill, centered icon-label groups, plain Close and scrollable safe-area layout');
