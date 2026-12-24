@@ -73,7 +73,7 @@ internal object OverlayPolicy {
     fun metricText(metric: Metric?, now: Long, usage: Boolean): String {
         if (metric == null || metric.at < 0 || now - metric.at !in 0L..(if (usage) 3000L else 5000L) ||
             !metric.value.isFinite() || metric.value !in (if (usage) 0.0..100.0 else -40.0..150.0)) return "—"
-        return java.lang.Math.round(metric.value).toString() + if (usage) "%" else "°"
+        return java.lang.Math.round(metric.value).toString() + if (usage) "%" else "°C"
     }
 
     // The foreground argument is the resolved primary window. Keep the matching

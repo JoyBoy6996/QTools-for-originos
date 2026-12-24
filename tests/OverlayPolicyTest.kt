@@ -98,11 +98,11 @@ class OverlayPolicyTest {
     }
 
     @Test fun compactPillSegmentsAndPowerFreshness() {
-        assertEquals(listOf("120 FPS","CPU 48% 62°","GPU 76% 64°","Battery 38° 5.2W"),
-            OverlayPolicy.segments("120",true,"48%","62°","76%","64°","38°","5.2W"))
+        assertEquals(listOf("120 FPS","CPU 48% 62°C","GPU 76% 64°C","Battery 38°C 5.2W"),
+            OverlayPolicy.segments("120",true,"48%","62°C","76%","64°C","38°C","5.2W"))
         assertEquals(listOf("120 FPS","CPU —","Battery —"),
             OverlayPolicy.segments("120",true,"—",null,"—","—","—",null))
-        assertEquals(listOf("120","64°"),OverlayPolicy.segments("120",false,null,null,"—","64°",null,null))
+        assertEquals(listOf("120","64°C"),OverlayPolicy.segments("120",false,null,null,"—","64°C",null,null))
         assertEquals(listOf("—"),OverlayPolicy.segments("-",false,null,null,null,null,null,null))
         assertEquals("5.2W",OverlayPolicy.powerText(OverlayPolicy.Metric(-5.2,1000),2000))
         assertEquals("-2.0W",OverlayPolicy.powerText(OverlayPolicy.Metric(2.0,1000),2000))
@@ -128,7 +128,11 @@ class OverlayPolicyTest {
         assertNull(OverlayPolicy.durationOption(152f, 28f))
         assertNull(OverlayPolicy.durationOption(10f, 5f))
         assertNull(OverlayPolicy.durationOption(Float.NaN, 28f))
-        assertEquals("39°", OverlayPolicy.metricText(OverlayPolicy.Metric(38.6, 1000L), 3000L, false))
+        assertEquals("39°C", OverlayPolicy.metricText(OverlayPolicy.Metric(38.6, 1000L), 3000L, false))
+        assertEquals("62°C", OverlayPolicy.metricText(OverlayPolicy.Metric(62.1, 1000L), 1000L, false))
+        assertEquals("64°C", OverlayPolicy.metricText(OverlayPolicy.Metric(64.0, 1000L), 6000L, false))
+        assertEquals("-5°C", OverlayPolicy.metricText(OverlayPolicy.Metric(-5.0, 1000L), 2000L, false))
+        assertEquals("—", OverlayPolicy.metricText(OverlayPolicy.Metric(Double.NaN, 1000L), 2000L, false))
         assertEquals("46%", OverlayPolicy.metricText(OverlayPolicy.Metric(46.0, 1000L), 4000L, true))
         assertEquals("—", OverlayPolicy.metricText(OverlayPolicy.Metric(46.0, 1000L), 4001L, true))
         assertEquals("—", OverlayPolicy.metricText(OverlayPolicy.Metric(58.0, 1000L), 6001L, false))

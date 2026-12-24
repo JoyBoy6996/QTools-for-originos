@@ -37,6 +37,7 @@ assert.ok(nativeSettings.includes('OverlayPolicy.normalizeColor')&&read('native/
 const picker=read('src/OverlayColorPicker.tsx');
 for(const field of ['Hue','Saturation','Brightness','HEX overlay colour','Apply colour','Cancel'])assert.ok(picker.includes(field));
 assert.ok(screens.includes('return saved;')&&screens.includes('overlayColorHex(preview.color)'));
+for(const sample of ['62°C','64°C','38°C'])assert.ok(screens.includes(sample),'Overlay preview must show Celsius units');
 console.log('PASS: APK UI, legacy recovery boundaries, permissions and custom-overlay colour compatibility');
 
 assert.ok(manager.includes('<SegmentedPill items={filters} selected={prefs.filter}')&&manager.includes('<FloatingPanel title="Filter & sort"')&&manager.includes('<FloatingPanel title="App Manager"'));

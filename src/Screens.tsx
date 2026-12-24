@@ -237,7 +237,7 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const [previewWidth,setPreviewWidth]=useState(0);
  const addons=[{key:'cpuUsage',title:'CPU usage'},{key:'cpuTemperature',title:'CPU temperature'},{key:'gpuUsage',title:'GPU usage'},{key:'gpuTemperature',title:'GPU temperature'},{key:'batteryTemperature',title:'Battery temperature'},{key:'batteryPower',title:'Battery power'}] as const;
  const group=(label:string,values:(string|false)[])=>{const active=values.filter(Boolean);return active.length?(preview.showMetricLabels?label+' ':'')+active.join(' '):null;};
- const segments=[preview.showMetricLabels?'120 FPS':'120',group('CPU',[preview.cpuUsage&&'48%',preview.cpuTemperature&&'62°']),group('GPU',[preview.gpuUsage&&'76%',preview.gpuTemperature&&'64°']),group('Battery',[preview.batteryTemperature&&'38°',preview.batteryPower&&'5.2W'])].filter((v):v is string=>v!==null);
+ const segments=[preview.showMetricLabels?'120 FPS':'120',group('CPU',[preview.cpuUsage&&'48%',preview.cpuTemperature&&'62°C']),group('GPU',[preview.gpuUsage&&'76%',preview.gpuTemperature&&'64°C']),group('Battery',[preview.batteryTemperature&&'38°C',preview.batteryPower&&'5.2W'])].filter((v):v is string=>v!==null);
  const height=32;
  const estimatedWidth=20+segments.join(' · ').length*8;
  const [recordingPreview,setRecordingPreview]=useState(false);
