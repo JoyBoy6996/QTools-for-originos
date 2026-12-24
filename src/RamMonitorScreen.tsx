@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import {ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import React,{useCallback,useMemo,useRef,useState} from 'react';
 import {AppState,FlatList,NativeModules,Pressable,RefreshControl,View} from 'react-native';
@@ -102,8 +103,9 @@ export function RamMonitorPage(){
   setResult(null);setBoostError('');
   try{
    const next=JSON.parse(await native.quickBoost(true)) as RamBoost;
+   diagnosticEvent('RamMonitor','operation','success');
    if(live.current&&token===generation.current)setResult(next);
-  }catch(e){if(live.current&&token===generation.current){updateReady(false);setBoostError(errorText(e)+' · Refresh memory before retrying.');}}
+  }catch(e){diagnosticEvent('RamMonitor','operation','failure');if(live.current&&token===generation.current){updateReady(false);setBoostError(errorText(e)+' · Refresh memory before retrying.');}}
   finally{
    task.current=null;
    if(live.current){setWorking(null);void readSummary();void readProcesses();}

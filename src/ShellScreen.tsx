@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useState,useRef,useCallback,useEffect,useMemo} from 'react';
 import {AppState,FlatList,View,Pressable,Modal,ScrollView,Keyboard,KeyboardAvoidingView,BackHandler,StyleSheet} from 'react-native';
 import {Text,TextInput} from './Fonts';
@@ -62,6 +63,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
   if(result.truncated)items.push({kind:'status',text:'\n[Earlier native output truncated.]\n'});
   for(const c of result.chunks)items.push({kind:c.stream,text:c.text});
   if(result.state!=='running'&&!result.more){
+   diagnosticEvent('Shell','operation',result.state==='cancelled'?'cancelled':result.exit===0?'success':typeof result.exit==='number'?'failure':'unverified');
    items.push({kind:'status',text:'\n'+shellStatus(result)+'\n'});
    append(items);active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');return false;
   }
@@ -72,7 +74,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
   const current=active.current;
   void tools.readShell(current.id,current.cursor).then((raw:string)=>{
    if(processResult(JSON.parse(raw),g))timer.current=setTimeout(()=>read(g),350);
-  }).catch((e:unknown)=>{if(g===generation.current){append([{kind:'status',text:'\n[Connection lost: '+errorText(e)+']\n'}]);active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');setUid(undefined);setConnectedProvider(undefined);tools.releaseShell();}});
+  }).catch((e:unknown)=>{if(g===generation.current){diagnosticEvent('Shell','operation','failure');append([{kind:'status',text:'\n[Connection lost: '+errorText(e)+']\n'}]);active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');setUid(undefined);setConnectedProvider(undefined);tools.releaseShell();}});
  },[append,processResult]);
  const run=useCallback(async(cmd:string)=>{
   if(locked.current||!focused.current||!cmd.trim()||uid!==2000||connectedProvider!=='daemon'||connectedProvider!==selectedRef.current||AppState.currentState!=='active')return;locked.current=true;setBusy(true);setStatus('Starting…');setError('');setCommand('');commandRef.current='';selectionRef.current={start:0,end:0};draftRef.current='';setHistoryIndex(-1);setStopping(false);stopRef.current=false;
@@ -83,7 +85,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
    if(g!==generation.current)return;
    savePrefs({history:rememberCommand(prefsRef.current.history,cmd)});
    if(processResult(result,g))poll(g);
-  }catch(e){if(g===generation.current){append([{kind:'status',text:'\n[Failed to start: '+errorText(e)+']\n'}]);locked.current=false;active.current=null;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');setUid(undefined);setConnectedProvider(undefined);if(!commandRef.current){commandRef.current=cmd;selectionRef.current={start:cmd.length,end:cmd.length};draftRef.current=cmd;setCommand(cmd);}}}
+  }catch(e){diagnosticEvent('Shell','operation','failure');if(g===generation.current){append([{kind:'status',text:'\n[Failed to start: '+errorText(e)+']\n'}]);locked.current=false;active.current=null;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');setUid(undefined);setConnectedProvider(undefined);if(!commandRef.current){commandRef.current=cmd;selectionRef.current={start:cmd.length,end:cmd.length};draftRef.current=cmd;setCommand(cmd);}}}
  },[append,poll,processResult,savePrefs,uid,connectedProvider]);
  function submit(){
   const cmd=command.trim();if(!cmd||busy||!loaded||!isReady)return;if(cmd.length>16384){setError('Command is too long');return;}

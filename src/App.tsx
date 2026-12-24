@@ -1,3 +1,4 @@
+import {diagnosticRoute,flushDiagnostics} from './DiagnosticsClient';
 import React,{useEffect,useCallback,useRef,useState} from 'react';
 import {StatusBar,View,AppState,DeviceEventEmitter,NativeModules,ToastAndroid,useWindowDimensions} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
@@ -54,10 +55,10 @@ function Navigator(){
  const openBattery=useCallback(async()=>{if(!navigationRef.isReady())return;try{if(await NativeModules.QToolsBatteryMonitor.consumeOpenBattery()&&navigationRef.isReady()&&navigationRef.getCurrentRoute()?.name!=='BatteryMonitor')navigationRef.navigate('BatteryMonitor');}catch{}},[]);
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openBattery',()=>void openBattery());const sub=AppState.addEventListener('change',state=>{if(state==='active')void openBattery();});return()=>{event.remove();sub.remove();};},[openBattery]);
  const openCompleted=useCallback(async function drain(){if(!navigationRef.isReady())return;if(checking.current){pending.current=true;return;}checking.current=true;try{const id=await NativeModules.QTools.consumeCompletedSession();if(typeof id==='string'&&id&&navigationRef.isReady()){const route=navigationRef.getCurrentRoute();if(route?.name!=='Session'||(route.params as {id?:string}|undefined)?.id!==id)navigationRef.navigate('Session',{id});}}catch{}finally{checking.current=false;if(pending.current){pending.current=false;void drain();}}},[]);
- useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
+ useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){flushDiagnostics(true);void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
  useEffect(()=>{if(!ready)return;let alive=true;void Promise.resolve().then(()=>NativeModules.QTools.consumeUpgradeNotice()).then((updated:boolean)=>{if(alive&&updated&&AppState.currentState==='active')ToastAndroid.show('QTools updated',ToastAndroid.SHORT);}).catch(()=>{});return()=>{alive=false;};},[ready]);
  const onNavigatorReady=useCallback(async()=>{
-  const offer=!welcomeOffered;welcomeOffered=true;
+  const offer=!welcomeOffered;welcomeOffered=true;flushDiagnostics(true);
   const recovery=checkNetworkRecovery();
   await Promise.all([openCompleted(),openBattery(),openRamBoost()]);
   const blocked=await recovery;
@@ -67,7 +68,7 @@ function Navigator(){
  const base=p.light?DefaultTheme:DarkTheme;
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>
- <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>void onNavigatorReady()} onStateChange={()=>{if(navigationRef.getCurrentRoute()?.name!=='Root')setWelcomeVisible(false);}}>
+ <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>void onNavigatorReady()} onStateChange={()=>{const route=navigationRef.getCurrentRoute()?.name;if(route!=='Root'){diagnosticRoute(route);setWelcomeVisible(false);}}}>
  <Stack.Navigator screenLayout={({children,route})=>route.name==='Root'||route.name==='Graph'||route.name==='Shell'?<>{children}</>:<View style={{flex:1,backgroundColor:p.bg,overflow:'hidden'}}>{children}<RootHeaderFade tab={route.key} color={p.bg}/></View>} screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>

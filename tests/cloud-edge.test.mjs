@@ -15,6 +15,7 @@ const mockFetch=async(input,options={})=>{
   if(!body.p_pdf)return Response.json('missing');
   records.set(body.p_id,{hash:body.p_hash,pdf_base64:body.p_pdf});return Response.json('created');
  }
+ if(url.pathname.endsWith('/qtools_record_share_activity'))return new Response(null,{status:204});
  if(url.pathname.endsWith('/qtools_record_download'))return new Response(null,{status:204});
  if(url.pathname.endsWith('/qtools_shared_reports')){
   const id=url.searchParams.get('id').slice(3),row=records.get(id);
@@ -48,4 +49,6 @@ assert.equal((await call('/download/124')).status,502);
 assert.equal((await call('/download/125')).status,404);
 assert.equal((await call('/download/0')).status,404);
 assert.equal((await call('/not-found')).status,404);
-console.log('Cloud edge route/ownership/redirect tests passed');
+assert.equal(calls.filter(x=>x.url.pathname.endsWith('/qtools_record_share_activity')&&x.body.p_event==='created').length,1);
+assert.equal(calls.filter(x=>x.url.pathname.endsWith('/qtools_record_share_activity')&&x.body.p_event==='viewed').length,2);
+console.log('Cloud edge route/ownership/redirect and aggregate share-count tests passed');

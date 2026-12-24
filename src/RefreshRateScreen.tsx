@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -25,8 +26,8 @@ export function RefreshRatePage(){
  async function perform(action:()=>Promise<string>,kind: "rate"|"boot"="rate"){
   if(mutating.current||!live.current||AppState.currentState!=='active')return;
   mutating.current=true;setBusy(true);setError('');setNotice('');
-  try{await reading.current;if(!live.current||AppState.currentState!=='active')return;const next=JSON.parse(await action()) as Status;if(live.current){setStatus(next);setReadError('');setNotice(next.pending?'':kind==='boot'?(next.boot?'Restore on reboot enabled':'Restore on reboot disabled'):next.selected?next.selected+' Hz requested':'System default requested');}}
-  catch(e){if(live.current)setError(errorText(e));}
+  try{await reading.current;if(!live.current||AppState.currentState!=='active')return;const next=JSON.parse(await action()) as Status;diagnosticEvent('RefreshRate','operation',next.pending?'unverified':'success');if(live.current){setStatus(next);setReadError('');setNotice(next.pending?'':kind==='boot'?(next.boot?'Restore on reboot enabled':'Restore on reboot disabled'):next.selected?next.selected+' Hz requested':'System default requested');}}
+  catch(e){diagnosticEvent('RefreshRate','operation','failure');if(live.current)setError(errorText(e));}
   finally{mutating.current=false;setBusy(false);if(live.current)void refresh();}
  }
  const canApply=!!status?.compatible&&!status.pending&&!busy&&choice!==null&&status.supported.includes(choice);

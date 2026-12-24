@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import {ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import React,{useState,useRef,useCallback,useEffect,useMemo} from 'react';
 import {AppState,DeviceEventEmitter,FlatList,View,Pressable,Share} from 'react-native';
@@ -58,8 +59,8 @@ export function AppManagerPage({navigation}:NativeStackScreenProps<Routes,'AppMa
     const app=eligible[i];setProgress((i+1)+' / '+eligible.length+' · '+app.label);
     try{
      const result=action==='backup'?{ok:true,message:await tools.backupApk(app.pkg)}:JSON.parse(await tools.packageAction(app.pkg,action,app.risk));
-     results.push((result.ok?'✓ ':'✕ ')+app.label+' — '+result.message);
-    }catch(e){results.push('✕ '+app.label+' — '+errorText(e));}
+     diagnosticEvent('AppManager','operation',result.ok?'success':'failure');results.push((result.ok?'✓ ':'✕ ')+app.label+' — '+result.message);
+    }catch(e){diagnosticEvent('AppManager','operation','failure');results.push('✕ '+app.label+' — '+errorText(e));}
    }
    if(live.current){setSelected([]);setMulti(false);showDialog('Operation results',results.join('\n\n'));}
   }catch(e){setError(errorText(e));}finally{batch.current=false;setProgress('');setBusy(false);if(live.current)void refresh();}
@@ -111,9 +112,9 @@ export function AppDetailsPage({route,navigation}:NativeStackScreenProps<Routes,
  const load=useCallback(async()=>{if(reading.current){repeat.current=true;return;}reading.current=true;try{do{repeat.current=false;try{const next=JSON.parse(await tools.inspectPackage(pkg)) as AppRow;if(live.current){setApp(next);setError('');navigation.setOptions({title:next.label});}}catch(e){if(live.current)setError(errorText(e));}}while(live.current&&repeat.current);}finally{reading.current=false;}},[pkg,navigation]);
  useFocusEffect(useCallback(()=>{live.current=true;void load();const sub=AppState.addEventListener('change',state=>{if(state==='active'&&live.current&&!lock.current)void load();});return()=>{live.current=false;sub.remove();};},[load]));
  const act=async(action:AppAction,a:AppRow)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');setMessage('');try{
-  if(action==='backup'){if(!await ensureFolder())return;setMessage('Saved · '+await tools.backupApk(a.pkg));}
-  else{const result=JSON.parse(await tools.packageAction(a.pkg,action,a.risk));if(result.ok){setMessage(result.message);if(action==='uninstall'&&!a.system)showDialog('Application removed',result.message,[{text:'Done',onPress:()=>navigation.goBack()}]);}else setError(result.message);}
- }catch(e){setError(errorText(e));}finally{lock.current=false;setBusy(false);if(live.current)void load();}};
+  if(action==='backup'){if(!await ensureFolder())return;setMessage('Saved · '+await tools.backupApk(a.pkg));diagnosticEvent('AppManager','operation','success');}
+  else{const result=JSON.parse(await tools.packageAction(a.pkg,action,a.risk));diagnosticEvent('AppManager','operation',result.ok?'success':'failure');if(result.ok){setMessage(result.message);if(action==='uninstall'&&!a.system)showDialog('Application removed',result.message,[{text:'Done',onPress:()=>navigation.goBack()}]);}else setError(result.message);}
+ }catch(e){diagnosticEvent('AppManager','operation','failure');setError(errorText(e));}finally{lock.current=false;setBusy(false);if(live.current)void load();}};
  if(!app)return <PageScroll><ErrorText text={error}/>{error?<Action title="Retry" onPress={()=>void load()}/>:<Loading/>}</PageScroll>;
  const a=app,storage=storageBreakdown(a.storage);
  function ask(action:AppAction){const reason=actionDenied(a,action);if(reason){showDialog('Operation restricted',reason+(a.description?'\n\n'+a.description:''));return;}

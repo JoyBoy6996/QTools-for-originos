@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import {accessMessage} from './UIModel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Linking,Modal,NativeModules,PermissionsAndroid,Platform,ScrollView,ToastAndroid,View} from 'react-native';
@@ -27,7 +28,7 @@ export function PrivilegeProviderPage(){
  const [manualOpen,setManualOpen]=useState(false),[manualMode,setManualMode]=useState<'computer'|'android'>('android'),[manualBusy,setManualBusy]=useState(false),[manualError,setManualError]=useState('');
  const selected=state?.selected===true,active=state?.connected===true;
  const period=qualityStatusPeriod(quality.efficiencyMode);
- const live=useRef(false),working=useRef(false),openedStep=useRef(0),setupLaunching=useRef(false),seenPairing=useRef(false),manualSuccessSeen=useRef(false),shutdownEpoch=useRef(0);
+ const live=useRef(false),working=useRef(false),openedStep=useRef(0),setupLaunching=useRef(false),seenPairing=useRef(false),manualSuccessSeen=useRef(false),manualAttempt=useRef(false),shutdownEpoch=useRef(0);
  const refreshWireless=useCallback(async()=>{
   const next=JSON.parse(await wireless.status()) as WirelessStatus;
   if(live.current)setAdb(next);
@@ -63,6 +64,7 @@ export function PrivilegeProviderPage(){
   working.current=true;setBusy(kind);setError('');setNotice('');
   q.invalidateProviderStatus();
   let startConfirmed=false;
+  const activation=kind==='start'||kind==='wirelessStart';let activationReported=false;
   try{
    if(kind==='start'||kind==='wirelessStart'){
     if(kind==='start'){
@@ -92,6 +94,7 @@ export function PrivilegeProviderPage(){
      setState(s);
      if(s.connected!==true)throw Error('Domain connection could not be verified. Refresh status before retrying.');
      startConfirmed=true;
+     diagnosticEvent('PrivilegeProvider','activation','success');activationReported=true;
      if(kind==='wirelessStart')ToastAndroid.show('Domain connected successfully.',ToastAndroid.SHORT);
       setNotice('Domain active.');
     }
@@ -115,8 +118,8 @@ export function PrivilegeProviderPage(){
    else if(kind==='forceStop')setNotice(await bridge.forceStopDaemons(true));
    else if(kind==='rotate')setNotice(await bridge.rotateDaemonKey());
    else if(kind==='resetPairing'){await wireless.resetPairing();setNotice('Local pairing credentials removed. Forget QTools in Android Wireless Debugging to revoke the saved host authorization.');}
-   else setNotice(await bridge.selectDaemon(kind==='daemon'));
-  }catch(e){if(live.current){
+   else {setNotice(await bridge.selectDaemon(kind==='daemon'));if(kind==='daemon'||kind==='shizuku')diagnosticEvent('PrivilegeProvider','provider',kind==='daemon'?'domain':'shizuku');}
+  }catch(e){if(activation&&!activationReported)diagnosticEvent('PrivilegeProvider','activation','failure');if(live.current){
    const message=errorText(e).replace(/^MONITOR:\s*/, '');
    if(kind==='disableDeveloper'||kind==='disableWireless'||kind==='disableBoth'){
     shutdownEpoch.current++;setShutdownSnapshot(null);
@@ -198,15 +201,16 @@ export function PrivilegeProviderPage(){
   if(commandState?.phase==='active'&&active&&selected){
    if(!manualSuccessSeen.current){
     manualSuccessSeen.current=true;
+    if(manualAttempt.current){manualAttempt.current=false;diagnosticEvent('PrivilegeProvider','activation','success');}
     setManualOpen(false);setManualError('');setNotice('Domain active.');q.invalidateProviderStatus();void q.refreshProviderStatus();
    }
-  }else manualSuccessSeen.current=false;
+  }else {manualSuccessSeen.current=false;if(manualAttempt.current&&['failed','expired'].includes(commandState?.phase??'')){manualAttempt.current=false;diagnosticEvent('PrivilegeProvider','activation','failure');}}
  },[commandState?.phase,active,selected]);
  async function copyActivationCommand(){
   if(manualBusy||manualActivating)return;
   setManualBusy(true);setManualError('');
   try{
-   await bridge.prepareCommandActivation(manualMode);
+   await bridge.prepareCommandActivation(manualMode);manualAttempt.current=true;
    if(live.current)ToastAndroid.show('Activation command copied.',ToastAndroid.SHORT);
    try{const next=JSON.parse(await bridge.daemonStatus()) as Status;if(live.current)setState(next);}catch{}
   }catch(e){if(live.current)setManualError(errorText(e));}
@@ -217,7 +221,7 @@ export function PrivilegeProviderPage(){
   if(manualBusy)return;
   setManualBusy(true);
   try{
-   if(!manualActivating)await bridge.cancelCommandActivation();
+   if(!manualActivating)await bridge.cancelCommandActivation();manualAttempt.current=false;
    setManualOpen(false);setManualError('');
   }catch(e){setManualError(errorText(e));}
   finally{setManualBusy(false);}

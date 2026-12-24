@@ -57,6 +57,7 @@ async function share(req:Request,revoke:boolean){
   if(status==="capacity")return error("Cloud report storage is full",507);
   if(status==="conflict")return error("Share credentials do not match",409);
   if(status!=="created"&&status!=="existing")throw new Error("Unexpected share status");
+  if(status==="created")await rpc("qtools_record_share_activity",{p_event:"created"}).catch(()=>{});
   return json({id:body.id});
 }
 async function report(req:Request,id:string){
@@ -65,6 +66,7 @@ async function report(req:Request,id:string){
   const rows=await db("/qtools_shared_reports?select=pdf_base64&id=eq."+id+"&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
   const bytes=pdfBytes(rows?.[0]?.pdf_base64);
   if(!bytes)return error("Report not found or expired",404);
+  await rpc("qtools_record_share_activity",{p_event:"viewed"}).catch(()=>{});
   return new Response(bytes,{headers:{...baseHeaders,"Content-Type":"application/pdf","Content-Disposition":"inline; filename=\"QTools-session.pdf\"","Content-Security-Policy":"sandbox; default-src 'none'"}});
 }
 async function download(req:Request,id:string){

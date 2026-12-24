@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,Pressable,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -69,13 +70,14 @@ export function AppCompilerPage(){
   const token=generation.current;task.current=true;setWorking('apply');setNotice('');setError('');
   try{
    const result=JSON.parse(await native.start(pkg,chosen,true)) as {state:string;detail?:string;after?:Inspection};
+   diagnosticEvent('AppCompiler','operation',result.state==='cancelled'?'cancelled':['performed','skipped','reset'].includes(result.state)?'success':result.state==='failed'?'failure':'unverified');
    if(visible()&&token===generation.current){
     const text:Record<string,string>={performed:'Compilation completed.',skipped:'Already optimized.',reset:'Compilation reset.',cancelled:'Compilation cancelled.',failed:'Compilation failed.',unknown:'Outcome unverified. Recover before retrying.'};
     if(result.after?.statuses)setInspection({...result.after,pkg});
     if(['performed','skipped','reset','cancelled'].includes(result.state))setNotice(text[result.state]!);
     else setError(result.detail||text[result.state]||'Outcome unavailable.');
    }
-  }catch(e){if(visible()&&token===generation.current)setError(errorText(e));}
+  }catch(e){diagnosticEvent('AppCompiler','operation','failure');if(visible()&&token===generation.current)setError(errorText(e));}
   finally{task.current=false;setWorking(null);void refresh();if(visible()&&token===generation.current&&target.current===pkg&&ready.current)void inspect(pkg,false);}
  }
  async function recover(){

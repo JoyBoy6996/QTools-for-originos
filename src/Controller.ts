@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{createContext,useContext,useEffect,useRef,useState,useMemo,useCallback} from 'react';
 import {AppState,PermissionsAndroid,Platform,NativeModules} from 'react-native';
 import {appendLive,LivePoint,percent} from './UIModel';
@@ -387,6 +388,7 @@ function useController() {
       const next = JSON.parse(raw) as Snapshot;
       receive(next);
       monitoringRequested.current = active(next.state);
+      diagnosticEvent('FPS','operation',start&&!active(next.state)?'unverified':'success');
       if (start) {
         await refreshOverlay();
       }
@@ -396,6 +398,7 @@ function useController() {
         ? 'System-wide FPS monitor started. Tap the overlay to record.'
         : 'Monitoring stopped.');
     } catch (error) {
+      diagnosticEvent('FPS','operation','failure');
       const message = error instanceof Error ? error.message : String(error);
       setOutput(message);setActionError(message);
       if (enableOverlay) { setOverlayError(message); await refreshOverlay(); }

@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useEffect,useState,useRef,useCallback} from 'react';
 import {AppState,NativeModules,View,Pressable,FlatList,ScrollView,BackHandler,PermissionsAndroid,Platform,StyleSheet} from 'react-native';
 import {useIsFocused,useNavigation} from '@react-navigation/native';
@@ -110,8 +111,9 @@ export function BatteryMonitorPage(){
       if(permission!==PermissionsAndroid.RESULTS.GRANTED){setError('Allow QTools notifications in Android settings to start monitoring.');return;}
     }
     const result=JSON.parse(await native.configure(JSON.stringify({mode:next?'continuous':'off'}))) as BatterySnapshot;
+    diagnosticEvent('BatteryMonitor','operation','success');
     setSnapshot(result);
-  }catch(_){setError('Could not change monitoring. Reopen the app and try again.');}
+  }catch(_){diagnosticEvent('BatteryMonitor','operation','failure');setError('Could not change monitoring. Reopen the app and try again.');}
   finally{changing.current=false;setBusy(false);setRevision(v=>v+1);}
  }
  function openHistory(value:boolean){setCharging(value);setSelected(null);setHistory(null);setError('');setPage('history');}

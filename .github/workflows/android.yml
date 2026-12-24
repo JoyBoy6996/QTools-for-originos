@@ -40,6 +40,7 @@ jobs:
           node tests/navigation-structure.test.mjs
           node --experimental-strip-types tests/cloud-update-model.test.mjs
           node --experimental-strip-types tests/cloud-edge.test.mjs
+          node --experimental-strip-types tests/diagnostics-edge.test.mjs
           if git grep -il 'HatchZip' -- native src scripts; then echo 'Legacy archive engine remains'; exit 1; fi
           node tests/frame-engine-structure.test.mjs
           node tests/app-compiler-structure.test.mjs

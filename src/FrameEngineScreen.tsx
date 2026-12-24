@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,Pressable,View,ToastAndroid} from 'react-native';
 import {Text,TextInput} from './Fonts';
@@ -64,9 +65,10 @@ function useFrame(inventory=false){
   try{
    const raw=action.op==='enabled'&&action.value===false?await native.stop():await native.edit(JSON.stringify(action));
    const next=JSON.parse(raw) as Snapshot;
+   diagnosticEvent('FrameEngine','operation',next.pending?'unverified':'success');
    if(active.current&&g===generation.current){setSnap(next);return true;}
    return false;
-  }catch(e){if(active.current&&g===generation.current)setError(errorText(e));return false;}
+  }catch(e){diagnosticEvent('FrameEngine','operation','failure');if(active.current&&g===generation.current)setError(errorText(e));return false;}
   finally{working.current=false;if(active.current){setBusy(false);void refresh();}}
  };
  return {snap,apps,busy,error,refresh,edit,label:(pkg:string)=>apps.find(a=>a.packageName===pkg)?.label??pkg};

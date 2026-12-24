@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,NativeModules,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -43,8 +44,10 @@ export function SystemTweaksPage(){
   const provider=providerRef.current;
   try{
    const next=JSON.parse(await action()) as TweaksState;
+   if(!isRead)diagnosticEvent('SystemTweaks','operation',next.daemon===(provider==='daemon')?'success':'unverified');
    if(live.current&&providerRef.current===provider&&next.daemon===(provider==='daemon')){applyState(next);setNotice(message);}
   }catch(e){
+   if(!isRead)diagnosticEvent('SystemTweaks','operation','failure');
    if(live.current&&providerRef.current===provider){
     const detail=errorText(e);
     setState(null);setTechnical(detail);

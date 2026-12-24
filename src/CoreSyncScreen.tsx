@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Animated,AppState,NativeModules,PanResponder,View,useWindowDimensions} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -90,11 +91,12 @@ export function CoreSyncPage(){
   try{
    const raw=action==='start'?await native.start(snapshot.profile,snapshot.minutes):action==='stop'?await native.stop(snapshot.state?.sessionId):action==='test'?await native.checkCompatibility(snapshot.profile):await native.status(snapshot.profile);
    const next=decodeCore(raw);
+   if(action!=='status')diagnosticEvent('CoreSync','operation',action==='start'?(next.state==='active'?'success':'unverified'):action==='stop'?(next.state==='idle'?'success':'unverified'):next.supported?'success':'unverified');
    if(live.current&&current.current.selected===snapshot.selected&&next.provider===(snapshot.selected==='daemon'?'Domain':'Shizuku')){
     anchor.current={ms:next.remainingMs??0,at:performance.now()};setRemaining(anchor.current.ms);
     setState(next);lastRead.current=performance.now();
    }
-  }catch(e){if(live.current&&current.current.selected===snapshot.selected){setState(null);setError(errorText(e));lastRead.current=performance.now();}}
+  }catch(e){if(action!=='status')diagnosticEvent('CoreSync','operation','failure');if(live.current&&current.current.selected===snapshot.selected){setState(null);setError(errorText(e));lastRead.current=performance.now();}}
   finally{working.current=false;if(live.current)setBusy(false);}
  },[]);
  const read=useCallback(()=>void execute('status'),[execute]);

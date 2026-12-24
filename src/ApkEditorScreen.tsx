@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Image,NativeModules,View} from 'react-native';
 import {TextInput} from './Fonts';
@@ -38,7 +39,7 @@ export function ApkEditorPage(){
   if(running.current||!mounted.current||!focused.current)return;
   const epoch=focusEpoch.current;running.current=true;setBusy(true);setError('');setNotice('');
   try{const result=await work();if(mounted.current&&focused.current&&focusEpoch.current===epoch)apply(result);}
-  catch(e){if(mounted.current&&focused.current&&focusEpoch.current===epoch)setError(errorText(e));}
+  catch(e){diagnosticEvent('ApkEditor','operation','failure');if(mounted.current&&focused.current&&focusEpoch.current===epoch)setError(errorText(e));}
   finally{running.current=false;if(mounted.current){setBusy(false);setStage('');}}
  },[]);
  const reload=useCallback(()=>void execute(()=>native.projects(),raw=>setProjects(JSON.parse(raw) as Project[])),[execute]);

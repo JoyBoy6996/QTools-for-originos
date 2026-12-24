@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,NativeModules,Pressable,View,useWindowDimensions} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -36,7 +37,7 @@ export function GameModePage(){
   const startedProvider=providerRef.current;
   try{const result=JSON.parse(await native.inspect(pkg)) as Status;
    if(live.current&&target.current===pkg&&providerRef.current===startedProvider){setState(result);if(loadDraft){setMode(result.current??'standard');setFps(typeof result.actualFps==='number'&&caps.includes(result.actualFps)?result.actualFps:0);setScale(typeof result.actualScale==='number'&&scales.includes(result.actualScale)?result.actualScale:100);}}
-  }catch(e){if(live.current&&target.current===pkg&&providerRef.current===startedProvider){setState(null);setError(errorText(e));}}
+  }catch(e){diagnosticEvent('GameMode','operation','failure');if(live.current&&target.current===pkg&&providerRef.current===startedProvider){setState(null);setError(errorText(e));}}
   finally{working.current=false;setBusy(false);}
  },[]);
  useFocusEffect(useCallback(()=>{
@@ -57,6 +58,7 @@ export function GameModePage(){
   const startedProvider=providerRef.current;
   try{
    const next=JSON.parse(await(reset?native.reset(pkg):native.apply(pkg,mode,fps,scale))) as Status;
+   diagnosticEvent('GameMode','operation',next.verified&&!next.pending?'success':'unverified');
    if(live.current&&target.current===pkg&&providerRef.current===startedProvider){
     setState(next);if(reset&&next.verified){setMode('standard');setFps(0);setScale(100);}
     if(!next.verified||next.pending)setError('Command outcome is not verified. Refresh configuration before retrying.');

@@ -1,3 +1,4 @@
+import {diagnosticEvent} from './DiagnosticsClient';
 import React,{useState,useRef,useCallback} from 'react';
 import {AppState,NativeModules} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -22,13 +23,14 @@ export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'Netw
   locked.current=true;setBusy(true);setError('');setNotice('');
   try{
    const result=JSON.parse(await (target==='recover'?native.recover(true):native.launch(target,true))) as Result;
+   diagnosticEvent('NetworkLock','operation',result.cleanup==='FAILED'||result.recovery||result.error?'failure':target==='recover'?'success':'unverified');
    if(result.cleanup==='FAILED'||result.recovery)setError('Assistant restoration requires attention. Restore before opening another screen.');
    else if(result.cleanup==='CHANGED_EXTERNALLY'){setNotice('Assistant changed externally. Your newer setting was preserved.');if(result.error)setError('Launch failed: '+result.error);}
    else if(target==='recover')setNotice('Original assistant restored.');
    else if(result.error)setError('Launch failed: '+result.error);
    else if(result.requested)setNotice('Check that the network screen opened.');
    if(result.error&&result.cleanup==='FAILED')setError('Launch error: '+result.error+' · Assistant recovery required.');
-  }catch(e){setError(errorText(e));}
+  }catch(e){diagnosticEvent('NetworkLock','operation','failure');setError(errorText(e));}
   finally{locked.current=false;setBusy(false);void refresh();}
  }
  const working=busy||!!status?.busy;
