@@ -11,7 +11,9 @@ assert.ok(exporter.includes('SessionVisualReport.write(context,item,format,file,
 assert.ok(renderer.includes('c.scale(scale,scale)')&&renderer.includes('pngDimensions(layout.width,layout.height(),available)')&&renderer.includes('layout.draw(page.canvas,scale,group)'));
 assert.ok(renderer.includes('add(heading());add(summary());add(metrics())')&&renderer.includes('circles.size==3')&&renderer.includes('pageGroups(layout.blocks.map'));
 assert.ok(!renderer.includes('1920')&&!renderer.includes('16:9'));
-console.log('PASS: shared session presentation, identical chart preferences and portrait PNG/PDF rendering');
+assert.ok(ui.includes('<ReportIcon name="share" label="Share session link" disabled={busy} onPress={()=>actions.current.confirmShare()}/><ReportIcon name="compare"'));
+assert.ok(ui.includes("{text:'Share link',onPress:()=>void shareLink()}")&&ui.includes('await cloud.shareSession(item.id,layout)'));
+console.log('PASS: shared session presentation, identical chart preferences, explicit share before compare and portrait PNG/PDF rendering');
 
 // Peaks must start at the true baseline in UI and both native export paths:
 assert.ok(charts.includes("base.toFixed(2)+' V'+y(point.max,s.unit)"));

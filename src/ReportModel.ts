@@ -100,7 +100,7 @@ function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
 export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
  const keys:Partial<Record<ReportKind,string[]>>={gpu:['gpuFrequency','gpuUsage','gpuMaxFrequency'],temperature:['cpuTemperature'],gpuTemperature:['gpuTemperature'],batteryTemperature:['batteryC'],power:['batteryPowerW','batteryPercent'],electrical:['batteryMa','batteryVoltage'],thermal:['thermalStatus','thermalHeadroom'],memory:['ramUsed','ramAvailable','swapUsed','memoryFrequency'],network:['rxKBps','txKBps'],storage:['diskReadMiBs','diskWriteMiBs'],display:['dashboardDisplayHz']};
  if(kind==='fps'||kind==='interval')return [fpsSeries(s,kind==='interval')];
- if(kind==='overview')return [fpsSeries(s),...coreSeries(s,'Usage',true),...['gpuUsage','batteryC'].map((k,i)=>metric(s,k,i+1)).filter(nonNull)];
+ if(kind==='overview')return [fpsSeries(s),...['cpuUsage','gpuUsage','batteryC'].map((k,i)=>metric(s,k,i+1)).filter(nonNull)];
  if(kind==='cpuUsage')return coreSeries(s,'Usage',true);
  if(kind==='cpuFrequency')return coreSeries(s,'MHz',true);
  if(kind==='coreUsage')return coreSeries(s,'Usage',false);
