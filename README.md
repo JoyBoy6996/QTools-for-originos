@@ -72,18 +72,11 @@ Whether you want to understand frame pacing during a game, investigate battery d
 | **Network Lock** | Access supported Vivo/iQOO network RAT and band-lock screens. |
 | **Access Domain** | Set up and manage rootless privileged access through Wireless ADB, Shizuku or a generated activation command. |
 
-The app also includes the Ultra Monster Mode Easter egg, customizable quick access, themes and fonts, and a community link to [QSpoof](https://t.me/iqoo_neo10_channel/700).
+Customize quick access, themes and fonts, and explore [QSpoof](https://t.me/iqoo_neo10_channel/700) through its community link.
 
 ## Download
 
-Get QTools from its official GitHub repository:
-
-**[View official releases and APK downloads →](https://github.com/JoyBoy6996/QTools-for-originos/releases)**
-
-> [!NOTE]
-> The first stable release is in preparation. Until an official stable release is published, [successful GitHub Actions builds](https://github.com/JoyBoy6996/QTools-for-originos/actions) are development test artifacts, not production releases.
-
-Always use the official APK, verify its published SHA-256 checksum and signing certificate when available, and avoid modified builds from unofficial mirrors.
+**[QTools — GitHub Releases →](https://github.com/JoyBoy6996/QTools-for-originos/releases)**
 
 ### Compatibility
 
@@ -138,8 +131,6 @@ QTools is designed to keep performance measurements and session history on your 
 
 Optional diagnostics do not include your shell commands, package names, session contents, serial number, stack traces or exception messages. Revoking a report link cannot recall copies other people already downloaded.
 
-For backend configuration, limits and the full data model, see the [cloud integration documentation](docs/supabase-cloud.md).
-
 ## Important limitations
 
 - **FPS:** measured presentation activity is not necessarily identical to a game's internal FPS counter. Floating windows and OEM behavior can affect detection.
@@ -175,14 +166,6 @@ bash scripts/bootstrap.sh
 
 Use the [Android build workflow](.github/workflows/android.yml) for the reference CI build and regression suite. Review the maintainer-owned signing and security gates before distributing a production APK. Do not commit signing credentials or backend secrets.
 
-| Documentation | Description |
-| :--- | :--- |
-| [Release checklist](docs/release-v1.0.0.md) | Production signing, security and release gates. |
-| [Wireless ADB & Domain](docs/wireless-adb-domain.md) | Activation, transport and recovery details. |
-| [Persistent Engine](docs/qpe-final-report.md) | Native lifecycle and physical-device acceptance tests. |
-| [CoreSync validation](docs/coresync-validation.md) | Compatibility and performance request recovery. |
-| [Cloud integration](docs/supabase-cloud.md) | Sharing, updates, download counters and optional diagnostics. |
-| [Additional technical documentation](docs/) | Feature implementation and validation notes. |
 
 ## Credits
 
@@ -194,7 +177,7 @@ Thank you to everyone who tests builds, reports firmware-specific issues and hel
 
 ### Third-party notices
 
-QTools incorporates third-party components and references with their own applicable license terms. See the [license notices](assets/licenses/), [Universal Android Debloater license](assets/uad/LICENSE) and [UAD notice](assets/uad/NOTICE.txt). Network Lock references GPL-3.0 upstream behavior; distribution obligations and dependency/font permissions must be reviewed before a production release. The repository does not currently declare a project-wide license.
+QTools incorporates third-party components and references with their own applicable license terms. The native file manager includes components adapted from [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next/tree/acf26ca97515449a6d831fd1ae352090fa12d4a7) (Apache 2.0). See the [license notices](assets/licenses/), [Universal Android Debloater license](assets/uad/LICENSE) and [UAD notice](assets/uad/NOTICE.txt). Network Lock references GPL-3.0 upstream behavior; distribution obligations and dependency/font permissions must be reviewed before a production release. The repository does not currently declare a project-wide license.
 
 ---
 

@@ -1,3 +1,0 @@
-# Personal font pack
-
-Upload the original **Fonts.zip** to the repository root on feature/qtools-persistent-engine. The build verifies the nine compatible original text fonts by SHA-256 and size and packages them without in-app import. Soda and Wingdings are excluded from extraction and the catalog; the original ZIP can be used unchanged. System Default is always available. Without the archive, only the existing two OFL faces are bundled. Existing imported fonts and preferences remain compatible, and an obsolete selection falls back to System Default. Original Libre Caslon Text and Splash replace upstream builds only when the verified archive is present. PDF embedding checks are retained. Keep the personal pack private and respect its licenses.
