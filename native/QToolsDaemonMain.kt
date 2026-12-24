@@ -61,7 +61,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val tweaksLane=PerformanceSingleFlight()
     private val coreSync=CoreSyncRuntime(owner,"Domain")
     private val shellLane=PerformanceSingleFlight()
-    private val shellEngine=ShellEngine(leased=true)
+    private val shellEngine=ShellEngine()
     private val ramReadBusy=java.util.concurrent.atomic.AtomicBoolean(false)
     private var compiler:AppCompilerEngine?=null
     private fun compiler()=compiler?:AppCompilerEngine().also{compiler=it}
@@ -235,7 +235,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                     validate()
                     check(android.os.Process.myUid()==2000){"Owner shell required"}
                     when(op){
-                        "shell.identity"->{require(args.length()==0);JSONObject().put("uid",2000).put("provider","daemon").toString()}
+                        "shell.identity"->{require(args.length()==0);JSONObject().put("uid",2000).put("provider","daemon").put("recoverable",true).put("jobId",shellEngine.currentId()?:JSONObject.NULL).toString()}
                         "shell.start"->{
                             require(args.length()==2)
                             DumpRunner(1500,4096).use{r->check(r.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}
@@ -244,6 +244,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         }
                         "shell.read"->{require(args.length()==2);shellEngine.read(args.getString("id"),args.getLong("after"))}
                         "shell.cancel"->{require(args.length()==1);shellEngine.cancel(args.getString("id"));"Cancelled"}
+                        "shell.ack"->{require(args.length()==2);shellEngine.acknowledge(args.getString("id"),args.getLong("cursor"));"Acknowledged"}
                         else->error("Unsupported shell operation")
                     }
                 }

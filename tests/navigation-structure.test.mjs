@@ -90,8 +90,8 @@ assert.ok(shellService.includes('proc.waitFor(30,TimeUnit.SECONDS)'));
 assert.ok(shellService.includes('drain(j,"stdout"')&&shellService.includes('drain(j,"stderr"'));
 assert.ok(shellScreen.includes('const fixedFont=14'));
 assert.ok(!shellScreen.includes('Shell preferences')&&!shellScreen.includes('setFontSize'));
-assert.ok(toolModule.includes('packages=ToolsAccess')&&toolModule.includes('shell=ToolsAccess'));
-assert.ok(toolModule.includes('releaseShellInternal()'));
+assert.ok(toolModule.includes('packages=ToolsAccess')&&toolModule.includes('domainShell("shell.start"'));
+assert.ok(!toolModule.includes('releaseShellInternal()')&&toolModule.includes('domainShell("shell.ack"'));
 assert.ok(read('native/QToolsPackage.kt').includes('QToolsUtilities(context)'));
 assert.ok(read('scripts/bootstrap.sh').includes('assets/uad/'));
 assert.ok(read('src/UIModel.ts').includes("'-'")&&read('native/VisualReport.kt').includes('"-"'));
@@ -234,7 +234,7 @@ assert.ok(providerUI.includes('Recover Domain?')&&providerUI.includes('bridge.fo
 console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
 
 assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
-assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes("connectedProvider==='daemon'&&selected==='daemon'")&&shellScreen.includes('Access provider disconnected'));
+assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes("connectedProvider==='daemon'&&selected==='daemon'")&&shellScreen.includes('!q.providerStatus.connected||!q.providerStatus.authorized))detach()'));
 assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('title="Band Lock"')&&networkScreen.includes("onPress={()=>open('rat')}")&&networkScreen.includes("onPress={()=>open('band')}")&&networkScreen.includes("native.launch(target,true)"));
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));

@@ -36,36 +36,36 @@ function HardwareBar({amount,color}:{amount:number|null;color:string}){
 }
 function HardwareTile({label,value,unit,subtitle,amount,color,details,onPress}:{label:string;value:string;unit?:string;subtitle:string;amount:number|null;color?:string;details:React.ReactNode;onPress:()=>void}){
  const {p,tap}=useUI();
- return <Pressable accessibilityRole="button" onPress={()=>{tap();onPress();}} style={({pressed})=>({flex:1,minWidth:0,gap:10,paddingHorizontal:4,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:p.line,opacity:pressed ? .72 : 1})}>
+ return <Pressable accessibilityRole="button" onPress={()=>{tap();onPress();}} style={({pressed})=>({flex:1,minWidth:0,gap:10,paddingHorizontal:4,paddingVertical:12,opacity:pressed ? .72 : 1})}>
   <Copy muted style={{fontSize:12,fontWeight:'600',letterSpacing:1}}>{label}</Copy>
   <View style={{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:5}}>
-   <Copy style={{fontSize:value==='Sampling…'?16:32,fontWeight:'600',fontVariant:['tabular-nums'],flexShrink:1}}>{value}</Copy>
-   {unit&&value!=='—'?<Copy muted style={{fontSize:13}}>{unit}</Copy>:null}
+   <Copy style={{fontSize:32,fontWeight:'600',fontVariant:['tabular-nums'],flexShrink:1}}>{value}</Copy>
+   {unit&&value!=='-'?<Copy muted style={{fontSize:13}}>{unit}</Copy>:null}
   </View>
   <Copy muted style={{fontSize:12}}>{subtitle}</Copy>
   <HardwareBar amount={amount} color={color??p.accent}/>
   <View style={{flex:1,justifyContent:'flex-end'}}>{details}</View>
  </Pressable>;
 }
-const hardwareValue=(v:number|null,digits:number)=>v==null?'—':numberText(v,digits);
-const hardwareCapacity=(v:number|null)=>v==null?'—':hardwareValue(v,1)+' GiB';
+const hardwareValue=(v:number|null,digits:number)=>v==null?'-':numberText(v,digits);
+const hardwareCapacity=(v:number|null)=>v==null?'-':hardwareValue(v,1)+' GiB';
 function HardwareDetail({label,value}:{label:string;value:string}){
  return <View style={{flex:1,minWidth:0,gap:2}}><Copy style={{fontSize:15,fontWeight:'600',fontVariant:['tabular-nums']}}>{value}</Copy><Copy muted style={{fontSize:12}}>{label}</Copy></View>;
 }
-function LiveHardware({device,cpuLoading,nav}:{device:Record<string,unknown>|null;cpuLoading:boolean;nav:Nav}){
+function LiveHardware({device,nav}:{device:Record<string,unknown>|null;nav:Nav}){
  const {p}=useUI(),{width,fontScale}=useWindowDimensions(),h=homeHardware(device);
  const direction=homeHardwareColumns(width,fontScale)===2?'row':'column';
  const tempColor=homeTemperatureColor(h.temperature,p.light,p.ink,p.muted);
  return <>
   <View style={{flexDirection:direction,gap:16,alignItems:'stretch'}}>
-   <HardwareTile label="PROCESSOR" value={h.cpu==null?(cpuLoading?'Sampling…':'—'):hardwareValue(h.cpu,0)+'%'} subtitle="Total utilisation" amount={h.cpu} onPress={()=>nav.navigate('Hardware',{group:'processor'})}
-    details={<HardwareDetail label="Peak clock" value={h.clockGHz==null?'—':hardwareValue(h.clockGHz,2)+' GHz'}/>}/>
+   <HardwareTile label="PROCESSOR" value={h.cpu==null?'-':hardwareValue(h.cpu,0)+'%'} subtitle="Total utilisation" amount={h.cpu} onPress={()=>nav.navigate('Hardware',{group:'processor'})}
+    details={<HardwareDetail label="Peak clock" value={h.clockGHz==null?'-':hardwareValue(h.clockGHz,2)+' GHz'}/>}/>
    <HardwareTile label="MEMORY" value={hardwareValue(h.memory.used,1)} unit="GiB" subtitle="Used memory" amount={h.memory.percent} onPress={()=>nav.navigate('Hardware',{group:'memory'})}
     details={<View style={{flexDirection:'row',gap:8,alignItems:'flex-start'}}><HardwareDetail label="Total" value={hardwareCapacity(h.memory.total)}/><HardwareDetail label="Available" value={hardwareCapacity(h.memory.available)}/></View>}/>
   </View>
   <View style={{flexDirection:direction,gap:16,alignItems:'stretch'}}>
-   <HardwareTile label="BATTERY" value={h.battery==null?'—':hardwareValue(h.battery,0)+'%'} subtitle="Charge level" amount={h.battery} color={p.good} onPress={()=>nav.navigate('Hardware',{group:'battery'})}
-    details={<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:6}}><HardwareDetail label="Cycles" value={hardwareValue(h.cycles,0)}/><View style={{marginLeft:'auto',alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:2}}><Glyph name="thermal" size={12} color={tempColor}/><Copy style={{fontSize:13,fontWeight:'500',color:tempColor,fontVariant:['tabular-nums']}}>{h.temperature==null?'—':hardwareValue(h.temperature,1)+'°C'}</Copy></View></View>}/>
+   <HardwareTile label="BATTERY" value={h.battery==null?'-':hardwareValue(h.battery,0)+'%'} subtitle="Charge level" amount={h.battery} color={p.good} onPress={()=>nav.navigate('Hardware',{group:'battery'})}
+    details={<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:6}}><HardwareDetail label="Cycles" value={hardwareValue(h.cycles,0)}/><View style={{marginLeft:'auto',alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:2}}><Glyph name="thermal" size={12} color={tempColor}/><Copy style={{fontSize:13,fontWeight:'500',color:tempColor,fontVariant:['tabular-nums']}}>{h.temperature==null?'-':hardwareValue(h.temperature,1)+'°C'}</Copy></View></View>}/>
    <HardwareTile label="STORAGE" value={hardwareValue(h.storage.used,1)} unit="GiB" subtitle={h.storage.total==null?'Used storage':'of '+hardwareCapacity(h.storage.total)+' used'} amount={h.storage.percent} onPress={()=>nav.navigate('Hardware',{group:'storage'})}
     details={<HardwareDetail label="Available" value={hardwareCapacity(h.storage.available)}/>}/>
   </View>
@@ -98,14 +98,14 @@ function useHomePrivilege(){
  return {ready,status};
 }
 function Home({nav,openFps}:{nav:Nav;openFps:()=>void}){
- const {device,deviceError,refreshDevice,deviceRefreshing,cpuLoading}=useQ(),{p}=useUI();
+ const {device,deviceError,refreshDevice,deviceRefreshing}=useQ(),{p}=useUI();
  const privilege=useHomePrivilege();
  const friendly=device?.device?.toLowerCase()==='vivo i2405'?'iQOO Neo 10':device?.device??'Your device';
  return <PageScroll docked refreshControl={<RefreshControl refreshing={deviceRefreshing} onRefresh={()=>void refreshDevice(true)} tintColor={p.accent} colors={[p.accent]} progressBackgroundColor={p.surface}/>}><View style={{gap:4,paddingBottom:8}}><Copy muted style={{fontSize:13}}>Device overview</Copy><Copy style={{fontSize:28,lineHeight:36,fontWeight:'600'}}>{friendly}</Copy>
  <Copy muted>{device?.soc??'Hardware information'} · {device?.os??'Android'}</Copy>
 </View>
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
- <Section>Live hardware</Section><LiveHardware device={device} cpuLoading={cpuLoading} nav={nav}/>
+ <Section>Live hardware</Section><LiveHardware device={device} nav={nav}/>
  <QuickAccess nav={nav} openFps={openFps}/>
  <Section>Connectivity</Section><Surface><Row title="Access Domain" icon="phosphor:shield-check" accessibilityLabel={'Access Domain, '+privilege.status} tail={<View accessible={false} style={{width:8,height:8,borderRadius:4,backgroundColor:privilege.ready?accentColor('Mint',p.light):privilege.status==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350')}}/>} onPress={()=>nav.navigate('PrivilegeProvider')}/></Surface>
  <ErrorText text={deviceError}/>{deviceError?<Action title="Retry device readings" onPress={()=>void refreshDevice()}/>:null}

@@ -7,7 +7,7 @@ import {visiblePolling} from './VisiblePolling';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ModalFrame} from './Design';
 import {tools,ensureFolder,errorText,useToolVisible,ToolInput,Chip} from './ToolCommon';
-import {ShellPrefs,Favorite,ShellResult,ConsoleBuffer,ConsoleLine,emptyConsole,appendConsole,library,potentiallyMutating,rememberCommand,shellPrefs,shellStatus,moveShellHistory,insertShellClipboard,searchConsole} from './ToolsModel';
+import {ShellPrefs,Favorite,ShellResult,ConsoleBuffer,ConsoleLine,emptyConsole,appendConsole,library,rememberCommand,shellPrefs,shellStatus,moveShellHistory,insertShellClipboard,searchConsole} from './ToolsModel';
 import {useQ} from './Controller';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
@@ -35,63 +35,95 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const append=useCallback((items:{kind:ConsoleLine['kind'];text:string}[])=>setBuffer(old=>appendConsole(old,items)),[]);
  const notify=useCallback((text:string)=>{setMessage(text);if(messageTimer.current)clearTimeout(messageTimer.current);messageTimer.current=setTimeout(()=>setMessage(''),4500);},[]);
  const savePrefs=useCallback((patch:Partial<ShellPrefs>)=>{const next=shellPrefs({...prefsRef.current,...patch});prefsRef.current=next;setPrefs(next);void tools.saveToolPrefs(JSON.stringify({shell:next})).catch((e:unknown)=>setError(errorText(e)));},[]);
- const connect=useCallback(async()=>{if(connectLock.current||!focused.current||AppState.currentState!=='active'||locked.current||selectedRef.current!=='daemon')return;connectLock.current=true;const g=generation.current;const provider=selectedRef.current;try{const info=JSON.parse(await tools.shellIdentity());if(focused.current&&g===generation.current&&provider===selectedRef.current){if(info.uid!==2000||info.provider!==provider)throw Error("Access provider changed");setUid(info.uid);setConnectedProvider(info.provider);setError('');}}catch(e){if(focused.current&&g===generation.current){setUid(undefined);setConnectedProvider(undefined);setError(errorText(e));}}finally{connectLock.current=false;}},[]);
- const release=useCallback((reason:string)=>{generation.current++;if(timer.current)clearTimeout(timer.current);timer.current=null;if(locked.current)append([{kind:'status',text:'\n['+reason+'; command cancellation requested.]\n'}]);active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');setUid(undefined);setConnectedProvider(undefined);tools.releaseShell();},[append]);
- useFocusEffect(useCallback(()=>{
-  focused.current=true;generation.current++;
-  void tools.loadToolPrefs().then((raw:string)=>{if(focused.current){const v=shellPrefs(JSON.parse(raw).shell);prefsRef.current=v;setPrefs(v);setLoaded(true);}}).catch((e:unknown)=>{if(focused.current){setError(errorText(e));setLoaded(true);}});
-  void q.refreshProviderStatus();void connect();
-  const sub=AppState.addEventListener('change',state=>{if(state!=='active')release('App backgrounded');else if(focused.current)void connect();});
-  return()=>{focused.current=false;sub.remove();release('Console closed');};
- },[connect,release,q.refreshProviderStatus]));
- useEffect(()=>{
-  if(!focused.current)return;
-  if(connectedProvider&&connectedProvider!==selected){release('Access provider changed');return;}
-  if(selected==='daemon'&&q.providerStatus&&q.providerStatus.provider===selected&&q.providerStatus.connected&&q.providerStatus.authorized){if(uid!==2000)void connect();}
-  else if(uid===2000&&q.providerStatus&&q.providerStatus.provider===selected&&(!q.providerStatus.connected||!q.providerStatus.authorized))release('Access provider disconnected');
- },[selected,q.providerStatus?.provider,q.providerStatus?.connected,q.providerStatus?.authorized,uid,connectedProvider,connect,release]);
- useFocusEffect(useCallback(()=>{
-  if(selected!=='daemon'||uid===2000&&connectedProvider===selected)return;
-  const loop=visiblePolling(async()=>{await q.refreshProviderStatus();await connect();},3000,AppState.currentState==='active');
-  const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));
-  return()=>{loop.dispose();sub.remove();};
- },[uid,connectedProvider,selected,connect,q.refreshProviderStatus]));
+ // Detaching only pauses UI polling. Domain retains the command and bounded output.
+ const completed=useRef<{id:string;cursor:number}|null>(null);
+ const detach=useCallback(()=>{
+  generation.current++;if(timer.current)clearTimeout(timer.current);timer.current=null;
+  locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');
+  setUid(undefined);setConnectedProvider(undefined);
+ },[]);
  useEffect(()=>()=>{if(messageTimer.current)clearTimeout(messageTimer.current);},[]);
  const processResult=useCallback((result:ShellResult,g:number)=>{
-  if(!focused.current||generation.current!==g)return false;
+  if(!focused.current||AppState.currentState!=='active'||generation.current!==g)return false;
   const items:{kind:ConsoleLine['kind'];text:string}[]=[];
   if(result.truncated)items.push({kind:'status',text:'\n[Earlier native output truncated.]\n'});
   for(const c of result.chunks)items.push({kind:c.stream,text:c.text});
   if(result.state!=='running'&&!result.more){
    diagnosticEvent('Shell','operation',result.state==='cancelled'?'cancelled':result.exit===0?'success':typeof result.exit==='number'?'failure':'unverified');
    items.push({kind:'status',text:'\n'+shellStatus(result)+'\n'});
-   append(items);active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');return false;
+   append(items);completed.current={id:result.id,cursor:result.cursor};active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');
+   void tools.ackShell(result.id,result.cursor).catch(()=>{});return false;
   }
   append(items);active.current={id:result.id,cursor:result.cursor};if(!stopRef.current)setStatus(shellStatus(result));return true;
  },[append]);
  const poll=useCallback(function read(g:number){
-  if(!focused.current||g!==generation.current||!active.current)return;
+  if(!focused.current||AppState.currentState!=='active'||g!==generation.current||!active.current)return;
   const current=active.current;
   void tools.readShell(current.id,current.cursor).then((raw:string)=>{
-   if(processResult(JSON.parse(raw),g))timer.current=setTimeout(()=>read(g),350);
-  }).catch((e:unknown)=>{if(g===generation.current){diagnosticEvent('Shell','operation','failure');append([{kind:'status',text:'\n[Connection lost: '+errorText(e)+']\n'}]);active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');setUid(undefined);setConnectedProvider(undefined);tools.releaseShell();}});
- },[append,processResult]);
+   const result=JSON.parse(raw) as ShellResult;
+   if(result.id!==current.id)throw Error('Unexpected shell command');
+   if(processResult(result,g))timer.current=setTimeout(()=>read(g),350);
+  }).catch((e:unknown)=>{if(g===generation.current){append([{kind:'status',text:'\n[Connection lost; reconnecting: '+errorText(e)+']\n'}]);detach();}});
+ },[append,processResult,detach]);
+ const connect=useCallback(async()=>{
+  if(connectLock.current||!focused.current||AppState.currentState!=='active'||locked.current||selectedRef.current!=='daemon')return;
+  connectLock.current=true;const g=generation.current;
+  try{
+   const info=JSON.parse(await tools.shellIdentity());
+   if(!focused.current||AppState.currentState!=='active'||g!==generation.current||selectedRef.current!=='daemon')return;
+   if(info.uid!==2000||info.provider!=='daemon')throw Error('Access provider changed');
+   if(info.recoverable!==true)throw Error('Update or restart Access Domain to use background shell');
+   if(typeof info.jobId==='string'){
+    if(completed.current?.id===info.jobId){
+     await tools.ackShell(completed.current.id,completed.current.cursor);
+     if(!focused.current||g!==generation.current||AppState.currentState!=='active')return;
+    }else{
+     if(active.current?.id!==info.jobId){
+      append([{kind:'status',text:'\n[Recovered Domain command]\n'}]);active.current={id:info.jobId,cursor:0};
+     }
+     locked.current=true;setBusy(true);setStatus('Reconnecting…');poll(g);
+    }
+   }else if(active.current){
+    append([{kind:'status',text:'\n[Previous Domain command is no longer available.]\n'}]);active.current=null;
+   }
+   setUid(info.uid);setConnectedProvider(info.provider);setError('');
+  }catch(e){if(focused.current&&g===generation.current){setUid(undefined);setConnectedProvider(undefined);setError(errorText(e));}}
+  finally{connectLock.current=false;}
+ },[append,poll]);
+ useFocusEffect(useCallback(()=>{
+  focused.current=true;generation.current++;
+  void tools.loadToolPrefs().then((raw:string)=>{if(focused.current){const v=shellPrefs(JSON.parse(raw).shell);prefsRef.current=v;setPrefs(v);setLoaded(true);}}).catch((e:unknown)=>{if(focused.current){setError(errorText(e));setLoaded(true);}});
+  void q.refreshProviderStatus();void connect();
+  const sub=AppState.addEventListener('change',state=>{if(state!=='active')detach();else if(focused.current)void connect();});
+  return()=>{focused.current=false;sub.remove();detach();};
+ },[connect,detach,q.refreshProviderStatus]));
+ useEffect(()=>{
+  if(!focused.current)return;
+  if(connectedProvider&&connectedProvider!==selected){detach();return;}
+  if(selected==='daemon'&&q.providerStatus&&q.providerStatus.provider===selected&&q.providerStatus.connected&&q.providerStatus.authorized){if(uid!==2000)void connect();}
+  else if(uid===2000&&q.providerStatus&&q.providerStatus.provider===selected&&(!q.providerStatus.connected||!q.providerStatus.authorized))detach();
+ },[selected,q.providerStatus?.provider,q.providerStatus?.connected,q.providerStatus?.authorized,uid,connectedProvider,connect,detach]);
+ useFocusEffect(useCallback(()=>{
+  if(selected!=='daemon'||uid===2000&&connectedProvider===selected)return;
+  const loop=visiblePolling(async()=>{await q.refreshProviderStatus();await connect();},3000,AppState.currentState==='active');
+  const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));
+  return()=>{loop.dispose();sub.remove();};
+ },[uid,connectedProvider,selected,connect,q.refreshProviderStatus]));
  const run=useCallback(async(cmd:string)=>{
   if(locked.current||!focused.current||!cmd.trim()||uid!==2000||connectedProvider!=='daemon'||connectedProvider!==selectedRef.current||AppState.currentState!=='active')return;locked.current=true;setBusy(true);setStatus('Starting…');setError('');setCommand('');commandRef.current='';selectionRef.current={start:0,end:0};draftRef.current='';setHistoryIndex(-1);setStopping(false);stopRef.current=false;
   nearEnd.current=true;const g=generation.current;
   append([{kind:'command',text:'\n$ '+cmd+'\n'}]);
+  savePrefs({history:rememberCommand(prefsRef.current.history,cmd)});
   try{
    const result=JSON.parse(await tools.startShell(cmd,connectedProvider)) as ShellResult;
    if(g!==generation.current)return;
-   savePrefs({history:rememberCommand(prefsRef.current.history,cmd)});
    if(processResult(result,g))poll(g);
-  }catch(e){diagnosticEvent('Shell','operation','failure');if(g===generation.current){append([{kind:'status',text:'\n[Failed to start: '+errorText(e)+']\n'}]);locked.current=false;active.current=null;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');setUid(undefined);setConnectedProvider(undefined);if(!commandRef.current){commandRef.current=cmd;selectionRef.current={start:cmd.length,end:cmd.length};draftRef.current=cmd;setCommand(cmd);}}}
- },[append,poll,processResult,savePrefs,uid,connectedProvider]);
+  }catch(e){if(g===generation.current){append([{kind:'status',text:'\n[Start not confirmed; reconnecting: '+errorText(e)+']\n'}]);detach();}}
+ },[append,poll,processResult,savePrefs,uid,connectedProvider,detach]);
  function submit(){
   const cmd=command.trim();if(!cmd||busy||!loaded||!isReady)return;if(cmd.length>16384){setError('Command is too long');return;}
   const execute=()=>void run(cmd);
-  const warn=()=>{if(potentiallyMutating(cmd))showDialog('Review shell command','This command may modify the device or delete data. App Manager protections do not apply to manually entered shell commands.\n\n'+cmd,[{text:'Cancel',style:'cancel'},{text:'Run command',style:'destructive',onPress:execute}]);else execute();};
-  if(!prefsRef.current.acknowledged)showDialog('Android shell access','Commands execute through Domain with shell permissions on this device. They may change settings, stop apps, or delete accessible data. Commands are saved in local history; do not enter secrets. Each command runs independently, with a fixed 30-second timeout. Cancellation cannot undo changes or guarantee stopping every descendant process.',[{text:'Cancel',style:'cancel'},{text:'I understand',onPress:()=>{savePrefs({acknowledged:true});warn();}}]);else warn();
+  if(!prefsRef.current.acknowledged)showDialog('Android shell access','Commands execute through Domain with shell permissions on this device. They may change settings, stop apps, or delete accessible data. Commands are saved in local history; do not enter secrets. Commands continue through Domain when this app is closed, up to a fixed 30-second timeout. Cancellation cannot undo changes or guarantee stopping every descendant process.',[{text:'Cancel',style:'cancel'},{text:'I understand',onPress:()=>{savePrefs({acknowledged:true});execute();}}]);else execute();
  }
  function stop(){const id=active.current?.id;if(!id||stopRef.current)return;stopRef.current=true;setStopping(true);setStatus('Cancellation requested…');void tools.cancelShell(id).catch((e:unknown)=>{if(active.current?.id===id){stopRef.current=false;setStopping(false);setError(errorText(e));}});}
  function replaceCommand(value:string){commandRef.current=value;selectionRef.current={start:value.length,end:value.length};setCommand(value);}
@@ -116,7 +148,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const transcript=()=> (buffer.truncated?'[Earlier console output truncated]\n':'')+buffer.lines.map(l=>l.text).join('');
  const copy=()=>void tools.copyText(transcript()).then(()=>notify('Console copied')).catch((e:unknown)=>setError(errorText(e)));
  const exportLog=()=>void (async()=>{try{if(await ensureFolder())notify('Saved · '+await tools.exportToolText('Shell Logs',transcript()));}catch(e){setError(errorText(e));}})();
- const clear=()=>showDialog('Clear terminal?','Command history and saved commands remain unchanged.',[{text:'Cancel',style:'cancel'},{text:'Clear',style:'destructive',onPress:()=>{setBuffer(emptyConsole);nearEnd.current=true;}}]);
+ const clear=()=>{setBuffer(emptyConsole);nearEnd.current=true;};
  const statusText=isReady?'Domain active':selected==='daemon'&&!q.providerStatus?'Checking Domain…':'Domain inactive';
  const commandDisabled=!loaded||!isReady||!command.trim();
  const headerIcon=(icon:string,label:string,onPress:()=>void,disabled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={{width:44,height:44,alignItems:'center',justifyContent:'center',opacity:disabled ? .4 : 1}}><Glyph name={icon} color={p.ink} size={22}/></Pressable>;

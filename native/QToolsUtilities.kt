@@ -20,7 +20,6 @@ import android.os.Process
 import android.provider.Settings
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.bridge.BaseActivityEventListener
-import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -39,7 +38,6 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     private val shellWorker=Executors.newSingleThreadExecutor()
     private val storageWorker=Executors.newSingleThreadExecutor()
     private val packages=ToolsAccess(context,PackageService::class.java,"package_tools"){IPackageService.Stub.asInterface(it)}
-    private val shell=ToolsAccess(context,ShellService::class.java,"shell_tools"){IShellService.Stub.asInterface(it)}
     private val user=Process.myUid()/100000
     private val pm=context.packageManager
     private val prefs=context.getSharedPreferences("qtools_tools",android.content.Context.MODE_PRIVATE)
@@ -49,9 +47,6 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     @Volatile private var closed=false
     private var installRequest:Promise?=null
     private val installCode=0x5151
-    private var shellId:String?=null
-    private var shellDomain:Boolean?=null
-    private val shellGeneration=java.util.concurrent.atomic.AtomicLong()
     private val activityEvents=object:BaseActivityEventListener(){
         override fun onActivityResult(activity:Activity,requestCode:Int,resultCode:Int,data:Intent?){
             if(requestCode!=installCode)return
@@ -78,12 +73,7 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
             }else if(!enabled&&watching){try{context.unregisterReceiver(changes)}catch(_:Exception){};watching=false}
         }
     }
-    private val lifecycle=object:LifecycleEventListener{
-        override fun onHostResume(){}
-        override fun onHostPause(){releaseShellInternal()}
-        override fun onHostDestroy(){releaseShellInternal()}
-    }
-    override fun initialize(){super.initialize();context.addActivityEventListener(activityEvents);context.addLifecycleEventListener(lifecycle)}
+    override fun initialize(){super.initialize();context.addActivityEventListener(activityEvents)}
     private fun submit(worker:java.util.concurrent.ExecutorService,p:Promise,work:()->Any?){
         if(closed){p.reject("CLOSED","QTools closed");return}
         try{worker.execute{try{p.resolve(work())}catch(e:Exception){p.reject("TOOLS",e.message?:e.javaClass.simpleName,e)}}}
@@ -258,81 +248,49 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     }
     private fun shellForeground(){check(context.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open ADB Shell in the foreground"}}
     private fun domainShell(op:String,args:JSONObject=JSONObject())=DaemonClient(context).call(op,args,timeoutOverrideMs=3500L)
-    private fun clearShell(){shellId=null;shellDomain=null;shell.disconnect()}
-    private fun cancelOwnedShell(){
-        val id=shellId;val domain=shellDomain
-        try{if(id!=null&&domain!=null){
-            if(domain)domainShell("shell.cancel",JSONObject().put("id",id))else shell.get().cancel(id)
-        }}finally{clearShell()}
-    }
-    private fun resultShell(result:JSONObject,domain:Boolean):String{
-        check(result.getString("id")==shellId){"Unexpected shell command"}
-        if(result.optString("state")!="running"&&!result.optBoolean("more"))clearShell()
-        else if(!domain)shell.idleAfter(40000)
-        return result.toString()
+    private fun requireDomainShell(){
+        shellForeground()
+        check(DaemonProvider.selected(context)){"Select Access Domain"}
     }
     @ReactMethod fun shellIdentity(p:Promise)=submit(shellWorker,p){
-        shellForeground()
-        val daemon=DaemonProvider.selected(context)
-        if(daemon)domainShell("shell.identity")
-        else try{JSONObject(shell.get().identity()).put("provider","shizuku").toString()}finally{shell.idleAfter()}
+        requireDomainShell()
+        domainShell("shell.identity")
     }
-    @ReactMethod fun startShell(command:String,provider:String,p:Promise){
-        val generation=shellGeneration.get()
-        submit(shellWorker,p){
-            shellForeground();check(generation==shellGeneration.get()){"Console closed"}
-            check(shellId==null){"A command is already running"}
-            var held=false
-            try{
-                DaemonProvider.beginGame();held=true
-                val domain=DaemonProvider.selected(context)
-                check(provider==(if(domain)"daemon" else "shizuku")){"Access provider changed"}
-                shellForeground();check(generation==shellGeneration.get()){"Console closed"}
-                shellDomain=domain
-                val result=if(domain){
-                    // Record the ID before sending; a lost reply is never replayed.
-                    val id=java.util.UUID.randomUUID().toString();shellId=id
-                    JSONObject(domainShell("shell.start",JSONObject().put("id",id).put("command",command)))
-                }else{
-                    val service=shell.get()
-                    shellForeground();check(generation==shellGeneration.get()){"Console closed"}
-                    JSONObject(service.start(command)).also{shellId=it.getString("id")}
-                }
-                if(generation!=shellGeneration.get()){cancelOwnedShell();error("Console closed; cancellation requested")}
-                resultShell(result,domain)
-            }catch(e:Exception){runCatching{cancelOwnedShell()};throw e}
-            finally{if(held)DaemonProvider.endGame()}
-        }
+    @ReactMethod fun startShell(command:String,provider:String,p:Promise)=submit(shellWorker,p){
+        requireDomainShell()
+        check(provider=="daemon"){"Access provider changed"}
+        var held=false
+        try{
+            DaemonProvider.beginGame();held=true
+            requireDomainShell()
+            // No retry: a lost start response is recovered via shell.identity.
+            val id=java.util.UUID.randomUUID().toString()
+            domainShell("shell.start",JSONObject().put("id",id).put("command",command))
+        }finally{if(held)DaemonProvider.endGame()}
     }
     @ReactMethod fun readShell(id:String,after:Double,p:Promise)=submit(shellWorker,p){
+        requireDomainShell()
         require(after.isFinite()&&after>=0&&after==after.toLong().toDouble())
-        check(shellId==id){"Command expired"}
-        val domain=checkNotNull(shellDomain)
-        try{
-            shellForeground()
-            check(DaemonProvider.selected(context)==domain){"Access provider changed"}
-            val result=if(domain)JSONObject(domainShell("shell.read",JSONObject().put("id",id).put("after",after.toLong())))
-                else JSONObject(shell.get().read(id,after.toLong()))
-            resultShell(result,domain)
-        }catch(e:Exception){runCatching{cancelOwnedShell()};throw e}
+        domainShell("shell.read",JSONObject().put("id",id).put("after",after.toLong()))
     }
     @ReactMethod fun cancelShell(id:String,p:Promise)=submit(shellWorker,p){
-        check(shellId==id){"Command expired"}
-        if(shellDomain==true)domainShell("shell.cancel",JSONObject().put("id",id))else{shell.get().cancel(id);shell.idleAfter(40000)}
+        requireDomainShell()
+        domainShell("shell.cancel",JSONObject().put("id",id))
         true
     }
-    private fun releaseShellInternal(){
-        shellGeneration.incrementAndGet()
-        try{shellWorker.execute{runCatching{cancelOwnedShell()}}}catch(_:Exception){}
+    @ReactMethod fun ackShell(id:String,cursor:Double,p:Promise)=submit(shellWorker,p){
+        requireDomainShell()
+        require(cursor.isFinite()&&cursor>=0&&cursor==cursor.toLong().toDouble())
+        domainShell("shell.ack",JSONObject().put("id",id).put("cursor",cursor.toLong()))
+        true
     }
-    @ReactMethod fun releaseShell(){releaseShellInternal()}
     @ReactMethod fun loadToolPrefs(p:Promise)=submit(storageWorker,p){prefs.getString("ui","{}")?:"{}"}
     @ReactMethod fun saveToolPrefs(raw:String,p:Promise)=submit(storageWorker,p){
         require(raw.length<=1_000_000){"Tool history too large"};val patch=JSONObject(raw);val data=JSONObject(prefs.getString("ui","{}")?:"{}");for(key in listOf("manager","shell"))if(patch.has(key))data.put(key,patch.getJSONObject(key));check(data.toString().length<=1_000_000);check(prefs.edit().putString("ui",data.toString()).commit());true
     }
     override fun invalidate(){
-        closed=true;context.removeActivityEventListener(activityEvents);context.removeLifecycleEventListener(lifecycle)
+        closed=true;context.removeActivityEventListener(activityEvents)
         watchPackages(false);main.post{installRequest?.reject("CLOSED","QTools closed");installRequest=null}
-        releaseShellInternal();packages.close();shell.close();packageWorker.shutdownNow();shellWorker.shutdown();storageWorker.shutdownNow();super.invalidate()
+        packages.close();packageWorker.shutdownNow();shellWorker.shutdown();storageWorker.shutdownNow();super.invalidate()
     }
 }
