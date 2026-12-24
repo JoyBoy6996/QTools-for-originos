@@ -1,64 +1,214 @@
-<p align="center"><img src="assets/qtools_icon.webp" alt="QTools logo" width="144"></p>
+<p align="center">
+  <img src="assets/qtools_icon.webp" alt="QTools" width="120">
+</p>
 
-# QTools for OriginOS
+<h1 align="center">QTools for OriginOS</h1>
 
-Advanced rootless toolkit for OriginOS. Developed by **JoyBoy**, with contributions from **Mahesh & Aditya**.
+<p align="center">
+  <strong>Monitor. Optimize. Take control.</strong><br>
+  A native-powered, rootless Android toolkit for vivo and iQOO devices.
+</p>
 
-**v1.1.0-alpha.7 · development prerelease** · Android ARM64 · Package `com.qtools.originos`
+<p align="center">
+  <a href="https://github.com/JoyBoy6996/QTools-for-originos/releases"><strong>Download</strong></a> ·
+  <a href="https://t.me/iqoo_neo10">Support Group</a> ·
+  <a href="https://t.me/iqoo_neo10_channel/1235">Donate</a> ·
+  <a href="https://github.com/JoyBoy6996/QTools-for-originos/issues">Report a Bug</a>
+</p>
 
-The stable release is not published yet. The production-signing gate, dependency review, license review and final device checks must be completed first.
+<p align="center">
+  <img alt="Platform: Android ARM64" src="https://img.shields.io/badge/Platform-Android%20ARM64-3DDC84">
+  <img alt="Root required: No" src="https://img.shields.io/badge/Root%20required-No-4DA3FF">
+  <img alt="Designed for OriginOS" src="https://img.shields.io/badge/Designed%20for-OriginOS-222222">
+</p>
+
+---
+
+## Overview
+
+QTools brings performance monitoring, gaming utilities, hardware diagnostics and advanced Android management into one consistent experience. Built for the OriginOS community, it pairs a customizable interface with a native Access Domain to run supported privileged operations without root.
+
+Whether you want to understand frame pacing during a game, investigate battery drain, manage installed applications or fine-tune supported display and performance settings, QTools gives you the tools to do it from one place.
+
+- **Rootless by design** — works with authorized Android shell access; no bootloader unlock required.
+- **Real measurements** — live hardware readings, presentation FPS, frame pacing and recorded session telemetry.
+- **Native monitoring** — background engine processes separate monitoring from the main interface where supported.
+- **Local-first reports** — record, compare and export sessions without automatically uploading them.
+- **Designed for OriginOS** — OEM-specific tools validate available device and firmware capabilities.
 
 ## Features
 
-| Feature | Description |
-| --- | --- |
-| Home | Live CPU, memory, storage and battery readings, with detailed hardware views |
-| FPS Monitor | System-wide presentation FPS, draggable numeric overlay, timed recording and local session reports |
-| Games | Manage the detected and manually included game library |
-| App Manager | Package details, storage, UAD data, guarded app management and APK backup/install |
-| ADB Shell | User-operated Access Domain shell with bounded output, background execution, history and TXT export |
-| Network Lock | Open supported Vivo/iQOO RAT and Band Lock screens |
-| Force Refresh Rate | Direct Vivo RMS controls, with supported display modes and opt-in reboot restoration |
-| Game Mode Editor (BETA) | Per-game modes, FPS caps and rendering resolution overrides, subject to firmware support |
-| Hidden Ultra Monster Mode (EXCLUSIVE) | A harmless joke; no system performance changes |
-| About | App logo, version, credits and community links |
+### Monitoring & diagnostics
 
-## Installation
+| Feature | What it does |
+| :--- | :--- |
+| **Device & Hardware Overview** | Live CPU utilization and frequency, RAM, storage, battery and detailed hardware information. |
+| **FPS Monitor** | Observe system-wide presentation FPS with a movable, customizable overlay and supported hardware readings. |
+| **Performance Recording** | Record timed sessions, inspect FPS and frame pacing, temperatures, power and hardware telemetry; compare saved sessions. |
+| **Session Reports** | Export reports locally as PDF, PNG, CSV or JSON, or create a shareable PDF link on demand. |
+| **Battery Monitor** | Live battery and thermal readings, charging/discharging information, usage history and session tracking. |
+| **RAM Monitor** | Memory and process diagnostics, app CPU information where available, and eligible cached-process cleanup through Quick Boost. |
 
-After the stable release is published, use the APK from [GitHub Releases](https://github.com/JoyBoy6996/QTools-for-originos/releases). Verify its SHA-256 checksum and signing certificate before installing. Test APKs are available from successful [Actions runs](https://github.com/JoyBoy6996/QTools-for-originos/actions), but are not production releases.
+### Gaming & performance
 
-1. Use an ARM64 Android device running supported OriginOS firmware.
-2. Install and start Shizuku through wireless debugging, then grant QTools access when requested. Some utilities require shell UID 2000. Other forks and rooted Shizuku have not been fully validated.
-3. Grant display-over-other-apps access for FPS monitoring. Notifications and Usage Access are optional where applicable.
-4. Open the FPS tab, start monitoring, then tap the floating FPS overlay to select a recording duration or stop an active recording. Dragging the widget moves it without starting a recording.
-5. Stop monitoring when finished and review the saved session.
+| Tool | What it does |
+| :--- | :--- |
+| **CoreSync** | Time-limited CPU and memory performance requests through compatible vendor interfaces, with selectable profiles and stop controls. |
+| **Game Library** | View recognized games and manually include apps for game-related utilities. |
+| **Game Mode Editor** | Configure supported per-game performance interventions, FPS caps and rendering options. |
+| **Frame Interpolation & Super Resolution** | Experimental vendor-backed graphics enhancements for compatible apps and firmware. |
+| **Force Refresh Rate** | Request supported refresh rates through Vivo RMS, with reset controls and optional reboot restoration. |
+| **System Tweaks** | Supported performance, touch-response, display, animation and system settings. |
 
-If a previous test APK has a different signing certificate, export important reports and reset active refresh-rate votes / resolve network recovery before uninstalling. Android will not install an update signed with a different certificate over the existing app.
+### Advanced utilities
 
-## Limitations and safety
+| Tool | What it does |
+| :--- | :--- |
+| **App Manager** | Inspect applications, storage and package details; manage supported packages with safeguards and backup options. |
+| **App Compiler** | Run supported Android ART compilation modes for selected apps. |
+| **ADB Shell** | Run commands through the authenticated Access Domain, with streamed output, command history, TXT export and background execution. |
+| **File Manager** | Browse supported storage locations, manage files and archives, and perform authorized file operations. |
+| **APK Editor** | Inspect and edit supported APK resources and metadata, handle split APK sets, rebuild and sign output. |
+| **Network Lock** | Access supported Vivo/iQOO network RAT and band-lock screens. |
+| **Access Domain** | Set up and manage rootless privileged access through Wireless ADB, Shizuku or a generated activation command. |
 
-- FPS measures observed presentation intervals, not guaranteed game-engine FPS. Supported floating-window task evidence keeps the visible fullscreen primary application selected; unrecognized OEM task formats retain legacy focus behavior. Unsupported readings are marked unavailable (√−1).
-- Network rates and recording traffic totals are device-wide. Real-time per-app network counters are not verified and are marked unavailable. See [multi-window tracking validation](docs/v1-multi-window-tracking.md).
-- Game Mode cannot unlock FPS beyond the game itself; supported interventions vary by Android and firmware. Reset may clear overrides created outside QTools.
-- Network Lock opens the OEM interface; changing bands or RAT can affect calls, messages and emergency connectivity. Use the native UI to restore settings.
-- Force Refresh Rate is limited to supported Vivo RMS interfaces. Reset QTools' votes before uninstalling. Higher rates can increase battery consumption.
-- App Manager and ADB Shell can change system state; review commands and keep backups. Shizuku privileges do not imply root.
-- Reports are local unless explicitly shared. No claim of compatibility with all devices or all Shizuku forks.
-- Stable signing does not establish independent security certification.
+The app also includes the Ultra Monster Mode Easter egg, customizable quick access, themes and fonts, and a community link to [QSpoof](https://t.me/iqoo_neo10_channel/700).
 
-## Community
+## Download
 
-- [Support group](https://t.me/iqoo_neo10)
-- [Donate to support us](https://t.me/iqoo_neo10_channel/1235)
+Get QTools from its official GitHub repository:
 
-Built with passion for the OriginOS community.
+**[View official releases and APK downloads →](https://github.com/JoyBoy6996/QTools-for-originos/releases)**
 
-## Development and notices
+> [!NOTE]
+> The first stable release is in preparation. Until an official stable release is published, [successful GitHub Actions builds](https://github.com/JoyBoy6996/QTools-for-originos/actions) are development test artifacts, not production releases.
 
-Build with `bash scripts/bootstrap.sh` and the Android workflow. The generated app is tested with TypeScript and Kotlin JVM checks. See [release preparation](docs/release-v1.0.0.md), [persistent engine validation](docs/qpe-final-report.md), and [cloud integration](docs/supabase-cloud.md) for release gates, device testing and backend setup. Earlier development notes remain available in Git history.
+Always use the official APK, verify its published SHA-256 checksum and signing certificate when available, and avoid modified builds from unofficial mirrors.
 
-Third-party notices: [UAD license](assets/uad/LICENSE), [UAD notice](assets/uad/NOTICE.txt), [Force Refresh Rate MIT notice](assets/licenses/forcehz-MIT.txt). The independent Network Lock integration references GPL-3.0 upstream behavior; verify the exact implementation and distribution obligations before publishing. No project-wide license is asserted here.
+### Compatibility
 
-## Experimental native daemon
+- Android devices with a **64-bit ARM (arm64-v8a)** architecture.
+- Designed and tested primarily for compatible vivo/iQOO devices running OriginOS.
+- Wireless ADB activation requires Android 11 or newer and the owner device profile.
+- Shizuku in ADB shell mode is an optional activation path for supported tools.
+- Hardware readings and vendor controls vary by model, chipset, firmware and permissions. Unsupported functions may be unavailable.
 
-See [native daemon integration and device tests](docs/native-daemon.md). The native daemon work is being integrated into main for continued prerelease testing. The earlier v1.0.0 beta remains in Git history. The optional provider supports FPS, hardware, Game Mode, App Manager and Network Lock through explicit one-tap activation using an authorized Shizuku shell bridge. ADB Shell uses the authenticated Access Domain; legacy capture can retain Shizuku.
+## Getting started
+
+1. Download and install the official QTools APK.
+2. Open the app and complete the introductory prompts. Optional diagnostic sharing is your choice.
+3. Open **Access Domain** from Home.
+4. Choose a supported activation method:
+   - **Wireless ADB:** follow the in-app steps to enable Developer options and Wireless debugging, then pair your device.
+   - **Shizuku:** start Shizuku using ADB, grant permission and activate the Domain.
+   - **Activate using command:** copy the command generated inside QTools into an authorized computer ADB or Android shell.
+5. Confirm that the Domain is active. Grant additional permissions only for the tools you use.
+
+You can view hardware information without enabling every permission. For the FPS overlay, grant display-over-other-apps access when requested. Background services may also need notifications and appropriate battery settings.
+
+Access can survive closing the main app under supported conditions, but Android may terminate processes. After rebooting, or if the Domain is no longer active, reactivate it as needed.
+
+### Record your first gaming session
+
+1. Open the **FPS** tab and start monitoring.
+2. Use the floating overlay to choose a recording duration.
+3. Launch your game and play normally.
+4. Stop the recording and open the saved session.
+5. Review the charts, compare with another session, or export the report.
+
+To share a report online, explicitly choose **Share** on a completed session and confirm the upload.
+
+## Updates
+
+Check for new releases from the update row in **Settings**, directly below **About QTools**. QTools checks GitHub Releases and provides the official download link when an eligible newer version is available. Updates are not installed silently.
+
+When updating, use an APK signed with the same signing certificate. If you need to switch from a development-signed build to a differently signed release, first export important reports and resolve active system settings or recovery states before uninstalling.
+
+## Privacy & data
+
+QTools is designed to keep performance measurements and session history on your device by default.
+
+| Data or activity | Behavior |
+| :--- | :--- |
+| **Local recordings and exports** | Saving, viewing and exporting sessions locally does not upload the report. |
+| **Session link sharing** | Uploads a visual PDF snapshot to the cloud only after you explicitly choose and confirm Share. Links are unlisted and expire after 30 days; you can revoke them before expiry. Anyone with the link can read the report. |
+| **Optional diagnostics** | Off by default. Consent enables anonymous aggregate usage and operation-outcome counts, coarse app/device compatibility fields and coarse error categories. Change your preference in Settings → Privacy. |
+| **Downloads and updates** | Official tracked download links count link requests; GitHub provides its official download counters. |
+| **Active-user tracking** | No active-user heartbeat or unique installation identifiers. |
+
+Optional diagnostics do not include your shell commands, package names, session contents, serial number, stack traces or exception messages. Revoking a report link cannot recall copies other people already downloaded.
+
+For backend configuration, limits and the full data model, see the [cloud integration documentation](docs/supabase-cloud.md).
+
+## Important limitations
+
+- **FPS:** measured presentation activity is not necessarily identical to a game's internal FPS counter. Floating windows and OEM behavior can affect detection.
+- **Performance controls:** CoreSync, frame interpolation, refresh rate and Game Mode settings depend on verified firmware support. Higher settings can increase heat and battery drain; they do not guarantee an FPS improvement.
+- **System operations:** shell commands, package changes, APK editing and network settings can affect device behavior. Review changes, keep backups and restore temporary controls before removing QTools.
+- **Network Lock:** changing RAT or bands can affect cellular calls and connectivity. Use the native interface to restore the previous settings.
+- **Background execution:** Android force-stop, system process termination and battery restrictions cannot be bypassed. Continuous recording is not guaranteed after an engine process is killed.
+
+## Bug reports & feedback
+
+Found a bug or a device-specific issue? Join the [Telegram support group](https://t.me/iqoo_neo10) or open a [GitHub issue](https://github.com/JoyBoy6996/QTools-for-originos/issues/new).
+
+Please include:
+
+- Device name and OriginOS/Android version
+- QTools version and affected tool
+- Steps to reproduce
+- A screenshot or screen recording, if possible
+
+Remove private information, pairing codes and sensitive command output before sharing. Feature requests and compatibility feedback are welcome.
+
+## Development
+
+QTools uses React Native and TypeScript for the interface, Kotlin for native Android modules and services, and Supabase Edge Functions for optional cloud functionality.
+
+The source repository generates the Android project using the bootstrap script:
+
+```bash
+git clone https://github.com/JoyBoy6996/QTools-for-originos.git
+cd QTools-for-originos
+bash scripts/bootstrap.sh
+```
+
+Use the [Android build workflow](.github/workflows/android.yml) for the reference CI build and regression suite. Review the maintainer-owned signing and security gates before distributing a production APK. Do not commit signing credentials or backend secrets.
+
+| Documentation | Description |
+| :--- | :--- |
+| [Release checklist](docs/release-v1.0.0.md) | Production signing, security and release gates. |
+| [Wireless ADB & Domain](docs/wireless-adb-domain.md) | Activation, transport and recovery details. |
+| [Persistent Engine](docs/qpe-final-report.md) | Native lifecycle and physical-device acceptance tests. |
+| [CoreSync validation](docs/coresync-validation.md) | Compatibility and performance request recovery. |
+| [Cloud integration](docs/supabase-cloud.md) | Sharing, updates, download counters and optional diagnostics. |
+| [Additional technical documentation](docs/) | Feature implementation and validation notes. |
+
+## Credits
+
+**Developer:** [JoyBoy](https://github.com/JoyBoy6996)
+
+**Contributors:** Mahesh · Aditya · `##UNKNOWN` · Atom · Soum
+
+Thank you to everyone who tests builds, reports firmware-specific issues and helps improve QTools.
+
+### Third-party notices
+
+QTools incorporates third-party components and references with their own applicable license terms. See the [license notices](assets/licenses/), [Universal Android Debloater license](assets/uad/LICENSE) and [UAD notice](assets/uad/NOTICE.txt). Network Lock references GPL-3.0 upstream behavior; distribution obligations and dependency/font permissions must be reviewed before a production release. The repository does not currently declare a project-wide license.
+
+---
+
+<h2 align="center">Support QTools</h2>
+
+<p align="center">
+  If QTools makes your OriginOS experience better, consider supporting its development.<br>
+  A star, a useful bug report or a donation helps the project grow.
+</p>
+
+<p align="center">
+  <a href="https://github.com/JoyBoy6996/QTools-for-originos"><strong>Star on GitHub</strong></a> ·
+  <a href="https://t.me/iqoo_neo10"><strong>Join Telegram</strong></a> ·
+  <a href="https://t.me/iqoo_neo10_channel/1235"><strong>Donate</strong></a>
+</p>
+
+<p align="center"><em>Built with passion for the OriginOS community.</em></p>
