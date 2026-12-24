@@ -23,3 +23,23 @@ assert.ok(native.includes('getBoolean("consent",false)')&&native.includes('if(!v
 assert.ok(native.includes('LifecycleState.RESUMED')&&!native.includes('getStackTrace')&&!native.includes('ANDROID_ID')&&!native.includes('UUID'));
 assert.ok(!client.includes('setInterval')&&!client.includes('setTimeout')&&consent.includes("text:'Enable'"));
 console.log('PASS: strict anonymous schema, body bounds, rate limiting, opt-in, opt-out, no identifiers or background timers');
+
+const welcome=read('src/WelcomePopup.tsx');
+assert.ok(native.includes('prefs.contains("consent")')&&native.includes('p.resolve(if(!prefs.contains("consent"))"undecided"')&&native.includes('putBoolean("consent",value)'));
+assert.ok(welcome.includes("if(decision==='undecided')")&&welcome.includes("phaseRef.current='consent';setPhase('consent')"));
+assert.ok(welcome.includes("await setDiagnosticsEnabled(value);if(live.current)finish()")&&welcome.includes("onPress={()=>void decide(true)}")&&welcome.includes("onPress={()=>void decide(false)}"));
+assert.ok(welcome.includes('title="Continue without sharing"')&&welcome.includes('maxWidth:340')&&welcome.includes('padding:20')&&welcome.includes('maxHeight:\'100%\'')&&welcome.includes('<ScrollView key={phase}'));
+assert.ok(welcome.includes("if(phaseRef.current==='consent')void decide(false)")&&client.includes('DeviceEventEmitter.emit(diagnosticConsentEvent,saved)')&&consent.includes('DeviceEventEmitter.addListener(diagnosticConsentEvent'));
+console.log('PASS: compact sequential welcome/consent, remembered explicit decisions, safe back action, settings sync');
+
+// Execute the real client bridge against an in-memory local preference.
+let savedDecision,emitted=[];
+const fakeNative={consentDecision:async()=>savedDecision===undefined?'undecided':savedDecision?'allowed':'declined',setEnabled:async v=>{savedDecision=v;return v;},enabled:async()=>savedDecision===true};
+const clientCode=stripTypeScriptTypes(client).replace(/import\s*\{[^}]+\}\s*from\s*['"]react-native['"];?/,'').replace(/\bexport\s+/g,'');
+const bridge=new Function('AppState','DeviceEventEmitter','NativeModules',clientCode+'\nreturn {diagnosticsDecision,diagnosticsEnabled,setDiagnosticsEnabled};')({currentState:'active'},{emit:(...args)=>emitted.push(args)},{QToolsDiagnostics:fakeNative});
+assert.equal(await bridge.diagnosticsDecision(),'undecided');assert.equal(await bridge.diagnosticsEnabled(),false);
+assert.equal(await bridge.setDiagnosticsEnabled(false),false);assert.equal(await bridge.diagnosticsDecision(),'declined');
+assert.equal(await bridge.setDiagnosticsEnabled(true),true);assert.equal(await bridge.diagnosticsDecision(),'allowed');
+assert.deepEqual(emitted.map(v=>v[1]),[false,true]);
+fakeNative.consentDecision=async()=>{throw Error('unavailable');};assert.equal(await bridge.diagnosticsDecision(),null);
+console.log('PASS: real client decision bridge distinguishes undecided/declined/allowed and fails closed');

@@ -46,6 +46,12 @@ class DiagnosticsModule(private val react:ReactApplicationContext):ReactContextB
         super.invalidate()
     }
     @ReactMethod fun enabled(p:Promise){p.resolve(prefs.getBoolean("consent",false))}
+    // Absence is different from an explicit decline. This preference survives upgrades.
+    @ReactMethod fun consentDecision(p:Promise){
+        synchronized(lock){
+            p.resolve(if(!prefs.contains("consent"))"undecided" else if(prefs.getBoolean("consent",false))"allowed" else "declined")
+        }
+    }
     @ReactMethod fun setEnabled(value:Boolean,p:Promise){
         synchronized(lock){
             val edit=prefs.edit().putBoolean("consent",value)

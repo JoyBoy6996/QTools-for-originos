@@ -1,4 +1,4 @@
-import {AppState,NativeModules} from 'react-native';
+import {AppState,DeviceEventEmitter,NativeModules} from 'react-native';
 const native=NativeModules.QToolsDiagnostics;
 export type DiagnosticTool='FPS'|'Hardware'|'CoreSync'|'SystemTweaks'|'AppManager'|'AppCompiler'|'Shell'|'NetworkLock'|'RefreshRate'|'GameMode'|'FrameEngine'|'MonsterMode'|'RamMonitor'|'BatteryMonitor'|'ApkEditor'|'FileManager'|'PrivilegeProvider';
 const tools=new Set<string>(['FPS','Hardware','CoreSync','SystemTweaks','AppManager','AppCompiler','Shell','NetworkLock','RefreshRate','GameMode','FrameEngine','MonsterMode','RamMonitor','BatteryMonitor','ApkEditor','FileManager','PrivilegeProvider']);
@@ -16,4 +16,7 @@ export function diagnosticEvent(tool:DiagnosticTool,event:'operation'|'activatio
 }
 export function flushDiagnostics(force=false){try{if(AppState.currentState==='active')native?.flush(force);}catch{}}
 export async function diagnosticsEnabled():Promise<boolean>{try{return await native?.enabled()===true;}catch{return false;}}
-export async function setDiagnosticsEnabled(value:boolean):Promise<boolean>{if(!native)throw Error('Diagnostics unavailable');return await native.setEnabled(value)===true;}
+export type DiagnosticDecision='undecided'|'allowed'|'declined';
+export const diagnosticConsentEvent='qtools.diagnosticsConsentChanged';
+export async function diagnosticsDecision():Promise<DiagnosticDecision|null>{try{const value=await native?.consentDecision();return value==='undecided'||value==='allowed'||value==='declined'?value:null;}catch{return null;}}
+export async function setDiagnosticsEnabled(value:boolean):Promise<boolean>{if(!native)throw Error('Diagnostics unavailable');const saved=await native.setEnabled(value);if(saved!==value)throw Error('Unable to save diagnostic preference');DeviceEventEmitter.emit(diagnosticConsentEvent,saved);return saved;}
