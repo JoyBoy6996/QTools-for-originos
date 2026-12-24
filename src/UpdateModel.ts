@@ -1,5 +1,6 @@
 export const releaseRepo='JoyBoy6996/QTools-for-originos';
-export const releasePage='https://github.com/'+releaseRepo+'/releases';
+export const repositoryPage='https://github.com/'+releaseRepo;
+export const releasePage=repositoryPage+'/releases';
 export const releaseApi='https://api.github.com/repos/'+releaseRepo+'/releases?per_page=30';
 export const cloudBase='https://ktsynolgzdkysyrkrmwk.supabase.co/functions/v1/qtools-cloud';
 export const cacheTtlMs=86400000;

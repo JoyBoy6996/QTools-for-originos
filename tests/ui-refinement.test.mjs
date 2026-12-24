@@ -92,6 +92,8 @@ const about=screens.slice(screens.indexOf('export function AboutPage'),screens.i
 assert.ok(about.includes("['Mahesh','Aditya','##UNKNOWN','Atom','Soum']")&&!about.includes('Mahesh & Aditya'));
 assert.ok(about.includes('<Section>Contributors</Section>')&&about.includes("textAlign:'left'")&&about.includes('name="user"'));
 for(const item of ['JoyBoy','Developer','Version {version}','communityLinks.support','communityLinks.donate'])assert.ok(about.includes(item));
+assert.equal((about.match(/title="Source code"/g)??[]).length,1);
+assert.ok(about.includes('subtitle="Star us on GitHub to support QTools"')&&about.includes('onPress={()=>open(repositoryPage)}')&&!about.includes('title="Star the repository"'));
 console.log('PASS: adaptive equal-width animated selection dock, measured custom fonts and five independent contributor rows');
 
 // Opaque navigation rather than translucent panels, and dedicated tool glyphs.
@@ -102,6 +104,8 @@ for(const [name,icon] of [['Force Refresh Rate','hz'],['App Compiler','layers'],
 }
 assert.ok(screens.includes("RefreshRate:{label:'Refresh Rate',icon:'hz'}")&&screens.includes("FrameEngine:{label:'Frame Interpolation & Super Resolution',icon:'phosphor:chart-line-up'}"));
 for(const group of ['processor','memory','battery','storage'])assert.ok(screens.includes("nav.navigate('Hardware',{group:'"+group+"'})"));
+const tile=screens.slice(screens.indexOf('function HardwareTile('),screens.indexOf('const hardwareValue'));
+assert.ok(tile.includes('borderRadius:16,backgroundColor:p.surface')&&tile.includes('minHeight:172')&&tile.includes('paddingHorizontal:12,paddingVertical:12')&&!tile.includes('borderBottom'));
 const hardware=screens.slice(screens.indexOf('function LiveHardware('),screens.indexOf('const shortcutInfo'));
 assert.ok(hardware.includes('color={p.good}')&&hardware.includes('size={12} color={tempColor}')&&hardware.includes("marginLeft:'auto'")&&hardware.includes("alignSelf:'flex-end'"));
 assert.ok(hardware.includes('homeHardware(device)')&&hardware.includes('homeHardwareColumns(width,fontScale)')&&!hardware.includes('setInterval'));

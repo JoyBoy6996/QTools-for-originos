@@ -22,6 +22,7 @@ import {OverlayColorPicker} from './OverlayColorPicker';
 import {overlayPresets,overlayColorHex,customOverlayHex} from './OverlayColorModel';
 import {SessionList,PageScroll} from './HistoryScreen';
 import {UpdateRow} from './UpdateRow';
+import {repositoryPage} from './UpdateModel';
 import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from './ToolsLayout';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
@@ -36,7 +37,7 @@ function HardwareBar({amount,color}:{amount:number|null;color:string}){
 }
 function HardwareTile({label,value,unit,subtitle,amount,color,details,onPress}:{label:string;value:string;unit?:string;subtitle:string;amount:number|null;color?:string;details:React.ReactNode;onPress:()=>void}){
  const {p,tap}=useUI();
- return <Pressable accessibilityRole="button" onPress={()=>{tap();onPress();}} style={({pressed})=>({flex:1,minWidth:0,gap:10,paddingHorizontal:4,paddingVertical:12,opacity:pressed ? .72 : 1})}>
+ return <Pressable accessibilityRole="button" onPress={()=>{tap();onPress();}} style={({pressed})=>({flex:1,minWidth:0,minHeight:172,gap:10,paddingHorizontal:12,paddingVertical:12,borderRadius:16,backgroundColor:p.surface,opacity:pressed ? .72 : 1})}>
   <Copy muted style={{fontSize:12,fontWeight:'600',letterSpacing:1}}>{label}</Copy>
   <View style={{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:5}}>
    <Copy style={{fontSize:32,fontWeight:'600',fontVariant:['tabular-nums'],flexShrink:1}}>{value}</Copy>
@@ -326,6 +327,7 @@ export function AboutPage(){
    </View>
   </React.Fragment>)}
  </Surface>
+ <Section>GitHub</Section><Surface><Row title="Source code" subtitle="Star us on GitHub to support QTools" icon="code" onPress={()=>open(repositoryPage)}/></Surface>
  <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open(communityLinks.support)}/><Divider/><Row title="Support development" subtitle="Donate to support us" icon="heart" onPress={()=>open(communityLinks.donate)}/></Surface><ErrorText text={error}/>
  <Copy muted style={{textAlign:'center',fontSize:13,paddingVertical:12}}>Built with passion for the OriginOS community.</Copy>
  </PageScroll>;
