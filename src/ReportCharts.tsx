@@ -5,9 +5,9 @@ import {FontSvgText as SvgText} from './Fonts';
 import {Copy,Surface,useUI,Glyph} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
 import {chartTimeLabel,compactPlotHeight,plotMargins,timeTicks} from './ReportPresentation';
-import {Series,Window,domains,pointAt,normalizeWindow,zoomWindow,fmt,chartTicks,chartPosition,frameTimeLog,showCpuTickLabel,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
-type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
-export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
+import {Series,Window,domains,tooltipPointAt,pointPlotTime,normalizeWindow,zoomWindow,fmt,chartTicks,chartPosition,frameTimeLog,showCpuTickLabel,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
+type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;title?:string;onFull?:()=>void;spikes?:boolean;peakLine?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
+export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,title,onFull,spikes=false,peakLine=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
  const {p,tap,quality,saveQuality}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[localHidden,setLocalHidden]=useState<string[]>(()=>defaultHidden(series,exclusiveOverlay)),[plotHeight,setPlotHeight]=useState(0);
  const hidden=useMemo(()=>preferenceKey?rememberedHidden(series,quality.hiddenSeries[preferenceKey],defaultHidden(series,exclusiveOverlay),exclusiveOverlay):localHidden,[series,quality.hiddenSeries,preferenceKey,exclusiveOverlay,localHidden]);
  const touch=useRef<{x:number;y:number;localX:number;moved:boolean}|null>(null);
@@ -46,6 +46,9 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  const showAll=()=>{tap();if(!preferenceKey){setLocalHidden([]);return;}
   saveQuality(current=>({hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(current.hiddenSeries[preferenceKey],series.map(s=>s.id),[])}}));};
  const selected=cursor!==null&&cursor>=window.start&&cursor<=window.end;
+ const readings=useMemo(()=>new Map(active.map(s=>[s.id,cursor===null?undefined:tooltipPointAt(s,cursor)])),[active,cursor]);
+ const hasNearby=active.some(s=>readings.get(s.id)?.nearest);
+ const sampleLabel=(v:number)=>indices?String(Math.round(v)):(v/1000).toFixed(2)+'s';
  // Plot actual measurements; missing buckets are not zero.
  return <Surface style={{padding:tall?6:16,gap:tall?3:8,...(tall?{flex:1}: {})}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
@@ -72,21 +75,20 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
        let d='',extrema='',fill='';
        const dots:{x:number;y:number}[]=[];
        for(const run of runs)for(const [i,point] of run.entries()){
-         const mid=Math.max(window.start,Math.min(window.end,((point.sampleStart??point.start)+(point.sampleEnd??point.end))/2)),xx=x(mid),yy=y(point.avg,s.unit);
+         const mid=Math.max(window.start,Math.min(window.end,pointPlotTime(point))),xx=x(mid),yy=y(peakLine?point.max:point.avg,s.unit);
          const linked=i>0;
          if(spikes){const l=x(Math.max(window.start,point.start)),r=x(Math.min(window.end,point.end)),base=y(0,s.unit);fill+=' M'+l+' '+base+' V'+yy+' H'+r+' V'+base+' Z';// Anchor the peak stem at zero: sub-pixel average bars must never leave floating peaks.
            extrema+=' M'+xx.toFixed(2)+' '+base.toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);}
          else {d+=(linked?' L':' M')+xx.toFixed(2)+' '+yy.toFixed(2);
-           if((showRange||(exclusiveOverlay&&s.unit!=='FPS'))&&point.max>point.min)extrema+=' M'+xx.toFixed(2)+' '+y(point.min,s.unit).toFixed(2)+' V'+y(point.max,s.unit).toFixed(2);
            if(!linked)dots.push({x:xx,y:yy});}
        }
-       const value=cursor==null?undefined:pointAt(s,cursor);
+       const value=readings.get(s.id);
        return <React.Fragment key={s.id}>
         {fill?<Path d={fill} fill={s.color}/>:null}
-        {extrema?<Path d={extrema} stroke={s.color} strokeWidth={spikes?1.5:.7} fill="none"/>:null}
+        {extrema?<Path d={extrema} stroke={s.color} strokeWidth={1.5} fill="none"/>:null}
         {d?<Path d={d} stroke={s.color} strokeWidth={1.4} fill="none" strokeLinejoin="round" strokeDasharray={s.dash?'6 4':undefined}/>:null}
         {dots.map((v,i)=><Circle key={i} cx={v.x} cy={v.y} r={1.4} fill={s.color}/>)}
-        {selected&&value&&cursor!==null?<Circle cx={x(cursor)} cy={y(spikes?value.max:value.avg,s.unit)} r={3} fill={s.color}/>:null}
+        {selected&&value?<Circle cx={x(value.sampleAt)} cy={y(spikes||peakLine?value.point.max:value.point.avg,s.unit)} r={3} fill={s.color}/>:null}
        </React.Fragment>;
      })}{selected&&cursor!==null?<Line x1={x(cursor)} x2={x(cursor)} y1={top} y2={height-bottom} stroke={p.ink} strokeDasharray="4 3"/>:null}</G>
     </Svg></View>:null}
@@ -96,7 +98,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:tall?28:44,paddingHorizontal:4,opacity:v?1:.5}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:12,color}}>{s.label}</Copy></Pressable>;
   })}</View>
   {footer&&!tall?<Copy muted style={{fontSize:12,textAlign:'center'}}>{footer}</Copy>:null}
-  {selected&&cursor!==null?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}</Copy>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {fmt(v?(spikes?v.max:v.avg):null)} {s.unit}{!v?' (missing)':''}</Copy>;})}</View>:null}
+  {selected&&cursor!==null?<View style={{gap:4}}><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}</Copy>{active.map(s=>{const v=readings.get(s.id);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes||peakLine?v.point.max:v.point.avg)+' '+s.unit:'- (missing)'}{v?.nearest?' · '+sampleLabel(v.sampleAt):''}</Copy>;})}</View>{hasNearby?<Copy muted style={{fontSize:11}}>Nearest recorded samples · times shown</Copy>:null}</View>:null}
   {tall?<Pressable accessibilityRole="button" onPress={()=>{setWindow({start:0,end:total});setCursor(null);}}><Copy muted style={{fontSize:12}}>Reset zoom</Copy></Pressable>:null}
   {units.length>2?<Copy muted style={{fontSize:12}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
 

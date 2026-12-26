@@ -87,3 +87,6 @@ assert.ok(timeTicks(0,1200000,600).length>timeTicks(0,1200000,200).length);
 assert.ok(layout.charts.find(c=>c.title==='Power (W)').legend.some(l=>l.label==='Battery draw'&&l.color===accentColor('Ice',false)));
 assert.ok(layout.charts.find(c=>c.title==='Power (W)').legend.some(l=>l.label==='Charge level'&&l.color===accentColor('Mint',false)));
 console.log('PASS: responsive time-label spacing and shared power colours');
+
+assert.ok(layout.charts.every(c=>c.rendered.every(s=>s.range===false)));
+assert.ok(layout.charts[1].spikes);

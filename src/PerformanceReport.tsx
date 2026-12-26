@@ -23,7 +23,7 @@ const ChartBlock=React.memo(function ChartBlock({item,kind,cursor,setCursor,wind
  const {actual,series,title,footer,peakRecorded}=useMemo(()=>sessionChart(item,kind,compact),[item,kind,compact]);
  const recent=kind==='recent',recentTotal=Math.max(1,item.frameTimes?.length??0);
  const [rw,setRW]=useState<Window>({start:0,end:recentTotal}),[rc,setRC]=useState<number|null>(null);
- return <ReportChart title={title} series={series} total={recent?recentTotal:elapsed(item)} cursor={recent?rc:cursor} setCursor={recent?setRC:setCursor} window={recent?rw:window} setWindow={recent?setRW:setWindow} indices={recent} onDrag={onDrag} showRange={kind!=='fps'&&kind!=='overview'&&kind!=='recent'} spikes={kind==='interval'} bucketPeak={Boolean(peakRecorded)} exclusiveOverlay={kind==='overview'} footer={footer} onFull={()=>onFull(actual,recent?rc:cursor,recent?rw:window)} preferenceKey={actual}/>;
+ return <ReportChart title={title} series={series} total={recent?recentTotal:elapsed(item)} cursor={recent?rc:cursor} setCursor={recent?setRC:setCursor} window={recent?rw:window} setWindow={recent?setRW:setWindow} indices={recent} onDrag={onDrag} spikes={kind==='interval'} bucketPeak={Boolean(peakRecorded)} exclusiveOverlay={kind==='overview'} footer={footer} onFull={()=>onFull(actual,recent?rc:cursor,recent?rw:window)} preferenceKey={actual}/>;
 });
 type MainProps={item:ReportSession;labels:Record<string,string>;onFull:(k:ReportKind,cursor?:number|null,window?:Window)=>void;onMore:()=>void;onCompare:()=>void;onDelete:()=>void;setHeader:(actions:()=>React.ReactNode)=>void};
 export function PerformanceReport({item,labels,onFull,onMore,onCompare,onDelete,setHeader}:MainProps){
@@ -165,7 +165,7 @@ export function CompareReport({a,b,onDrag,labels,onChoose}:{a:ReportSession;b:Re
  const av=[a.average,a.frameStatistics?.low5,a.telemetry?.averageDischargeW,efficiency(a),a.telemetry?.series?.batteryC?.max,a.telemetry?.energyWh];
  const bv=[b.average,b.frameStatistics?.low5,b.telemetry?.averageDischargeW,efficiency(b),b.telemetry?.series?.batteryC?.max,b.telemetry?.energyWh];
  return <><View style={{flexDirection:'row',gap:8}}>{[a,b].map((s,i)=><Surface key={s.id} style={{flex:1,padding:12}}><Copy muted style={{fontSize:12}}>Session {i?'B':'A'}</Copy><Copy style={{fontWeight:'600'}}>{sessionLabel(s,labels)}</Copy>{s.customName?<Copy muted style={{fontSize:12}}>{labels[s.packageName]??s.packageName}</Copy>:null}<Copy muted style={{fontSize:12}}>{duration(s.recordingElapsedMs??s.observedMs)}</Copy><Copy style={{fontSize:26,fontWeight:'600',color:i?colorB:colorA}}>{fmt(s.average)}</Copy><Copy muted style={{fontSize:12}}>Average FPS</Copy></Surface>)}</View>
- <ReportChart key={kind} preferenceKey={'compare:'+kind} title={chartTitles[kind]+' comparison'} series={series} total={total} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={onDrag}/>
+ <ReportChart key={kind} preferenceKey={'compare:'+kind} title={kind==='interval'?'Peak frame interval comparison':chartTitles[kind]+' comparison'} peakLine={kind==='interval'} series={series} total={total} cursor={cursor} setCursor={setCursor} window={window} setWindow={setWindow} onDrag={onDrag}/>
  <Action title="Select comparison graph" onPress={()=>showDialog('Comparison metric','',[
  {text:'FPS',icon:'FPS',onPress:()=>setKind('fps')},
  {text:'Power / battery',icon:'battery',onPress:()=>setKind('power')},

@@ -276,7 +276,6 @@ internal object SessionVisualReport {
                                 rule(c,xx,base,xx,py(point.getDouble(3)),co,1.5f)
                             }else{
                                 if(j==0){path.moveTo(xx,yy);paint.color=co;paint.style=Paint.Style.FILL;c.drawCircle(xx,yy,1.4f,paint)}else path.lineTo(xx,yy)
-                                if(s.getBoolean("range"))rule(c,xx,py(point.getDouble(2)),xx,py(point.getDouble(3)),co,.7f)
                             }
                         }
                         if(!spikes){paint.color=co;paint.style=Paint.Style.STROKE;paint.strokeWidth=1.4f;paint.strokeJoin=Paint.Join.ROUND;c.drawPath(path,paint);paint.style=Paint.Style.FILL}

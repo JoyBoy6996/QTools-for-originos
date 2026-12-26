@@ -22,3 +22,8 @@ const legacyRenderer=read('native/VisualReport.kt');
 assert.ok(legacyRenderer.includes('line(xx,py(0.0,s.unit),xx,py(p.max,s.unit)'));
 assert.ok(legacyRenderer.includes('"0,1" to 0xff82b6f2.toInt()')&&legacyRenderer.includes('"7" to 0xffe56680.toInt()'));
 console.log('PASS: baseline-anchored peaks and legacy export palette');
+
+assert.ok(!charts.includes('point.max>point.min')&&!renderer.includes('getBoolean("range")')&&!legacyRenderer.includes('if(p.max>p.min)line'));
+assert.ok(charts.includes('tooltipPointAt(s,cursor)')&&charts.includes('x(value.sampleAt)')&&charts.includes('readings.get(s.id)'));
+
+assert.ok(ui.includes("peakLine={kind==='interval'}")&&charts.includes('peakLine?point.max:point.avg'));

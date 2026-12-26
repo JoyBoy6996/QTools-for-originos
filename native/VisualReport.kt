@@ -269,7 +269,6 @@ internal object VisualReport {
                         val old=prev
                         val linked=old!=null&&when{s.unit=="FPS"->(old.segment==null&&p.segment==null)||old.segment==p.segment;old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*2.5;else->p.start<=old.end+1}
                         if(linked&&old!=null)line(px((old.firstAt?:old.start)+((old.lastAt?:old.end)-(old.firstAt?:old.start))/2),py(old.avg,s.unit),xx,py(p.avg,s.unit),s.color,1.2f)else dot(xx,py(p.avg,s.unit),s.color)
-                        if(p.max>p.min)line(xx,py(p.min,s.unit),xx,py(p.max,s.unit),s.color,.6f)
                     }
                     prev=p
                 }

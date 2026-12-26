@@ -6,7 +6,7 @@ export type FpsDetailRow=[number,number,number,number,number,number,number,numbe
 export type SampleStatistics={count:number;minimum?:number|null;maximum?:number|null;jitter?:number|null};
 export type ReportSession={id:string;packageName:string;startedAt:number;updatedAt:number;historyStatus:string;stopReason?:string;captureDiagnostics?:Record<string,number>;average?:number|null;minimum?:number|null;maximum?:number|null;low?:number|null;frames?:number;observedMs?:number;recordingElapsedMs?:number;bucketMs?:number;detailVersion?:number;detailThrough?:number;detailStoredThrough?:number;detailLimitMs?:number;fpsDetail?:FpsDetailRow[];sampleStatistics?:SampleStatistics;points?:{ms:number;fps:number;count?:number;observedMs?:number;peakMs?:number;minMs?:number;startMs?:number;endMs?:number}[];frameTimes?:number[];minimumKind?:string;frameStatistics?:FrameStatistics;telemetry?:Telemetry;appStats?:{packageName:string;frames:number;observedMs:number;average:number}[];apps?:string[];note?:string;customName?:string};
 export type Point={start:number;end:number;avg:number;min:number;max:number;count:number;sampleStart?:number;sampleEnd?:number;segment?:number;coverageMs?:number;observedMs?:number;sourcePackage?:string};
-export type Series={id:string;label:string;unit:string;points:Point[];color:string;min?:number;max?:number;avg?:number;coveredMs?:number;sources?:string[];expectedMs?:number;dash?:boolean;cpuAxisMax?:number};
+export type Series={id:string;label:string;unit:string;points:Point[];color:string;min?:number;max?:number;avg?:number;coveredMs?:number;sources?:string[];expectedMs?:number;durationMs?:number;dash?:boolean;cpuAxisMax?:number};
 export type Window={start:number;end:number};
 export const colors=['#2196F3','#F59E0B','#A855F7','#22C55E','#06B6D4','#EF4444','#2563EB','#EAB308','#737373','#D946EF'];
 export const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
@@ -23,7 +23,7 @@ function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:s
  const end=elapsed(s);
  const points=t.points.filter(p=>Array.isArray(p)&&(p.length===5||p.length===7)&&p.every(finite)&&p[0]>=0&&p[0]*w<=end&&p[4]>0&&p[2]<=p[1]&&p[1]<=p[3]).map(p=>({start:p[0]*w,end:Math.min(end,(p[0]+1)*w),avg:p[1]*factor,min:p[2]*factor,max:p[3]*factor,count:p[4],sampleStart:p[5],sampleEnd:p[6]})).sort((a,b)=>a.start-b.start);
  if(!points.length)return null;
- return {id:key,label,unit,color,points,avg:t.avg*factor,min:t.min*factor,max:t.max*factor,coveredMs:t.coveredMs,sources:t.sources,expectedMs:(key==='diskReadMiBs'||key==='diskWriteMiBs')&&t.expectedMs===1000?5000:t.expectedMs};
+ return {id:key,label,unit,color,points,avg:t.avg*factor,min:t.min*factor,max:t.max*factor,coveredMs:t.coveredMs,sources:t.sources,durationMs:end,expectedMs:(key==='diskReadMiBs'||key==='diskWriteMiBs')&&t.expectedMs===1000?5000:t.expectedMs};
 }
 function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,key==='batteryPowerW'?accentColor('Ice',false):key==='batteryPercent'?accentColor('Mint',false):colors[i%colors.length]);}
 export function hasDetailedFps(s:ReportSession):boolean{
@@ -47,7 +47,7 @@ export function fpsSeries(s:ReportSession,interval=false):Series{
  }).filter(p=>p.start>=0&&p.end>p.start);
  points.sort((a,b)=>a.start-b.start);
  const minimum=points.length?Math.min(...points.map(p=>p.min)):undefined,maximum=points.length?Math.max(...points.map(p=>p.max)):undefined;
- return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:minimum,max:maximum,coveredMs:s.observedMs};
+ return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:minimum,max:maximum,coveredMs:s.observedMs,durationMs:end};
 }
 const nonNull=<T>(x:T|null):x is T=>x!==null;
 /** Stable policy colors shared by grouped and individual CPU charts.
@@ -96,7 +96,7 @@ function coreSeries(s:ReportSession,suffix:string,cluster:boolean):Series[]{
   for(const series of list)for(const p of series.points){const b=bins.get(p.start)??[];b.push(p);bins.set(p.start,b);}
   const points=[...bins.entries()].sort((a,b)=>a[0]-b[0]).map(([start,b])=>({start,end:Math.max(...b.map(p=>p.end)),avg:b.reduce((sum,p)=>sum+p.avg,0)/b.length,min:Math.min(...b.map(p=>p.min)),max:Math.max(...b.map(p=>p.max)),count:b.reduce((sum,p)=>sum+p.count,0),sampleStart:Math.min(...b.map(p=>p.sampleStart??p.start)),sampleEnd:Math.max(...b.map(p=>p.sampleEnd??p.end))}));
   const label=Object.entries(s.telemetry?.clusters??{}).filter(([id,policy])=>/^\d+$/.test(id)&&policy===key).map(([id])=>Number(id)).sort((a,b)=>a-b).join(',');
-  return {id:key+suffix,label:'CPU '+label,unit,color:policyColors.get(key)??list[0].color,points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs,cpuAxisMax:list[0]?.cpuAxisMax};
+  return {id:key+suffix,label:'CPU '+label,unit,color:policyColors.get(key)??list[0].color,points,min:Math.min(...points.map(p=>p.min)),max:Math.max(...points.map(p=>p.max)),avg:points.reduce((sum,p)=>sum+p.avg,0)/points.length,expectedMs:list[0]?.expectedMs,durationMs:list[0]?.durationMs,cpuAxisMax:list[0]?.cpuAxisMax};
  });
 }
 export function graphSeries(s:ReportSession,kind:ReportKind):Series[]{
@@ -116,21 +116,38 @@ export function pointAt(series:Series,at:number):Point|undefined{
  while(lo<=hi){const mid=(lo+hi)>>>1,p=series.points[mid];if(at<p.start)hi=mid-1;else if(at>=p.end&&!(at===p.end&&mid===series.points.length-1))lo=mid+1;else return p.segment!==undefined&&(at<(p.sampleStart??p.start)||at>(p.sampleEnd??p.end))?undefined:p;}
  return undefined;
 }
-/** Tooltip-only fallback: nearest actual hardware sample, never synthesized FPS. */
-export function tooltipPointAt(series:Series,at:number):{point:Point;nearest:boolean;sampleAt?:number}|undefined{
+/** The plotted position of a recorded sample or aggregate bucket. */
+export function pointPlotTime(p:Point):number{
+ return ((p.sampleStart??p.start)+(p.sampleEnd??p.end))/2;
+}
+/** Cursor lookup only; never inserts values into recorded series or changes strict analysis. */
+export function tooltipPointAt(series:Series,at:number):{point:Point;nearest:boolean;sampleAt:number}|undefined{
+ if(!finite(at)||at<0||(finite(series.durationMs)&&at>series.durationMs))return undefined;
  const exact=pointAt(series,at);
- if(exact)return {point:exact,nearest:false};
- if(series.unit==='FPS'||!finite(series.expectedMs)||series.expectedMs<=0)return undefined;
+ if(exact)return {point:exact,nearest:false,sampleAt:pointPlotTime(exact)};
  const pts=series.points;
  let lo=0,hi=pts.length;
  while(lo<hi){const mid=(lo+hi)>>>1;if(pts[mid].start<=at)lo=mid+1;else hi=mid;}
- let best:{point:Point;nearest:boolean;sampleAt:number}|undefined;
- for(const p of [pts[lo-1],pts[lo]]){
-  if(!p||p.segment!==undefined||!finite(p.sampleStart)||!finite(p.sampleEnd))continue;
-  if(p.sampleStart>p.sampleEnd)continue;
-  const sampleAt=Math.abs(at-p.sampleStart)<=Math.abs(at-p.sampleEnd)?p.sampleStart:p.sampleEnd;
-  if(Math.abs(sampleAt-at)>series.expectedMs*.85)continue;
-  if(!best||Math.abs(sampleAt-at)<Math.abs(best.sampleAt-at))best={point:p,nearest:true,sampleAt};
+ const before=pts[lo-1],after=pts[lo];
+ // Frame windows are measurements over time, not a periodic hardware reading.
+ // Only snap inside a partially covered valid window; never bridge an invalid/missing window.
+ if(series.unit==='FPS'||series.unit==='ms'){
+  if(!before||before.segment===undefined||at<before.start||at>=before.end||!finite(before.sampleStart)||!finite(before.sampleEnd))return undefined;
+  const distance=Math.min(Math.abs(at-before.sampleStart),Math.abs(at-before.sampleEnd));
+  if(distance>(before.end-before.start)*.2)return undefined;
+  return {point:before,nearest:true,sampleAt:pointPlotTime(before)};
+ }
+ if(!finite(series.expectedMs)||series.expectedMs<=0)return undefined;
+ const cadence=series.expectedMs;
+ // Normal jitter/late samples share the same continuity policy as the graph.
+ // A genuine long outage is not filled; only a close recorded neighbor may be selected.
+ const tolerance=before&&after&&connected(before,after,cadence)?cadence*1.25:cadence*.85;
+ let best:{point:Point;nearest:boolean;sampleAt:number}|undefined,bestDistance=Infinity;
+ for(const p of [before,after]){
+  if(!p||p.segment!==undefined||!finite(p.sampleStart)||!finite(p.sampleEnd)||p.sampleStart>p.sampleEnd)continue;
+  const distance=Math.min(Math.abs(at-p.sampleStart),Math.abs(at-p.sampleEnd));
+  if(distance>tolerance||distance>=bestDistance)continue;
+  best={point:p,nearest:true,sampleAt:pointPlotTime(p)};bestDistance=distance;
  }
  return best;
 }

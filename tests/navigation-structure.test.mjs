@@ -277,7 +277,7 @@ assert.ok(ramLoading.includes('summaryGeneration=useRef(0)')&&ramLoading.include
 assert.ok(!ramLoading.includes('q.providerStatus')&&!ramLoading.includes('q.refreshProviderStatus')&&gameModeUI.includes('provider?.provider??q.connection?.provider'));
 assert.ok(ramLoading.includes('Checking provider…')&&ramLoading.includes('updateReady(true)')&&ramLoading.includes('async function reserve')&&ramLoading.includes("while(task.current==='read'")&&!ramLoading.includes("setWorking('read')"));
 assert.ok(read('src/ToolCommon.tsx').includes('uid!==2000&&!checking'));
-assert.ok(read('src/ReportCharts.tsx').includes('pointAt(s,cursor)')&&!read('src/ReportCharts.tsx').includes('Missing samples appear as zero'));
+assert.ok(read('src/ReportCharts.tsx').includes('tooltipPointAt(s,cursor)')&&!read('src/ReportCharts.tsx').includes('Missing samples appear as zero'));
 assert.ok(read('native/VisualReport.kt').includes('old.segment==p.segment'));
 
 

@@ -86,3 +86,21 @@ assert.equal(connected(gapPoint(19363),gapPoint(21111),1000),true);
 assert.equal(connected(gapPoint(0),gapPoint(5001),2000),false);
 assert.equal(connected(gapPoint(0,0),gapPoint(500,1),2000),false);
 assert.equal(renderRuns({...temperature,points:[gapPoint(513),gapPoint(4088)],expectedMs:2000},{start:0,end:5000},100).length,1);
+
+// A displayed cursor value must come from an actual recorded point for every metric.
+for(const unit of ['%','MHz','W','°C','GB','MB/s','mA','V','Hz','level','ratio']){
+ const samples={...temperature,unit,expectedMs:1000,durationMs:4000,points:[gapPoint(1000),gapPoint(3200)]};
+ const v=tooltipPointAt(samples,2100);
+ assert.ok(v?.nearest);assert.ok(samples.points.includes(v.point));assert.equal(v.sampleAt,1000);
+ assert.equal(tooltipPointAt(samples,4001),undefined);
+ const disconnected={...samples,points:[gapPoint(1000),gapPoint(4500)],durationMs:6000};
+ assert.equal(tooltipPointAt(disconnected,2700),undefined);
+}
+// A frame cursor may use a nearby recorded part of its own valid bucket, not another segment.
+const partialFrame={...fps,points:[{...fps.points[0],start:0,end:1000,sampleStart:100,sampleEnd:1000}]};
+assert.equal(tooltipPointAt(partialFrame,50)?.point,partialFrame.points[0]);
+assert.equal(tooltipPointAt(partialFrame,1001),undefined);
+assert.equal(tooltipPointAt(fpsSeries(fine,true),625),undefined);
+assert.equal(tooltipPointAt(fpsSeries(fine),625),undefined);
+assert.equal(tooltipPointAt({...temperature,points:[{...temperature.points[0],sampleStart:100,sampleEnd:400}]},250).sampleAt,250);
+console.log('PASS: shared cursor for recorded metric families, bounded gaps, real frame windows and sample timestamps');
