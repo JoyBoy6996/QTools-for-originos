@@ -132,7 +132,7 @@ internal object HudPolicy {
         fun field(group:String,key:String):Double? {
             val g=raw[group]?:return null
             val osInterval=key=="cpuUsage"&&g.optJSONObject("sources")?.optString(key)?.contains("dumpsys cpuinfo")==true
-            val freshness=if(osInterval)7000L else if(group=="processor")4000L else 7000L
+            val freshness=when{osInterval->7000L;group=="processor"->4000L;group=="memory"||group=="network"->PerformanceCadence.FAST_GROUP_FRESHNESS_MS;else->7000L}
             val at=g.optJSONObject("fieldSampledAt")?.optLong(key,-1)?:-1
             return g.optJSONObject("values")?.optDouble(key,Double.NaN)?.takeIf{it.isFinite()&&at>=0&&now-at in 0L..freshness}
         }
@@ -171,7 +171,7 @@ internal object HudPolicy {
             "batteryVoltage"->num("battery",unit="V",digits=2)
             "thermalStatus"->field("battery",id)?.toInt()?.let{listOf("None","Light","Moderate","Severe","Critical","Emergency","Shutdown").getOrNull(it)}?:"—"
             "rxKBps","txKBps"->f(field("network",id)?.div(1000),"MB/s",2)
-            "connection"->raw["network"]?.takeIf{now-it.optLong("sampledAt",-1) in 0L..7000L}?.optJSONObject("values")?.optString(id)?.takeUnless{it=="null"||it.isBlank()}?:"—"
+            "connection"->raw["network"]?.takeIf{val at=it.optLong("sampledAt",-1);at>=0&&now-at in 0L..PerformanceCadence.FAST_GROUP_FRESHNESS_MS}?.optJSONObject("values")?.optString(id)?.takeUnless{it=="null"||it.isBlank()}?:"—"
             else->if(sensorPattern.matches(id))f(sensorTemperature(id,raw,now),"°C",1) else "—"
         }
     }

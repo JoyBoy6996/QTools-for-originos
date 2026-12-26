@@ -21,10 +21,36 @@ internal object OverlayRuntime {
         if(reading?.token!=token)return
         val groups=HudPolicy.requiredGroups(metrics)
         val next=groups.takeIf{it.isNotEmpty()}?.let{HardwareDemand(token,it)}
-        if(hardwareDemand!=next){hardwareDemand=next;hardwareValues=null}
+        if(hardwareDemand!=next){
+            hardwareDemand=next
+            hardwareValues=retainHardware(next,hardwareValues)
+        }
     }
     @Synchronized fun publishHardware(demand: HardwareDemand, values: HardwareValues) {
-        if (hardwareDemand == demand && reading?.token == demand.token) hardwareValues = values
+        if(hardwareDemand==demand&&reading?.token==demand.token&&values.token==demand.token)
+            hardwareValues=mergeHardware(demand,hardwareValues,values)
+    }
+
+    // Hardware is device-wide, but never crosses a monitor token or a disabled group.
+    // Preserve original timestamps; HudPolicy checks each field's age when drawing.
+    internal fun retainHardware(demand:HardwareDemand?,previous:HardwareValues?):HardwareValues? {
+        if(demand==null||previous==null||previous.token!=demand.token)return null
+        return HardwareValues(previous.token,previous.groups.filterKeys{it in demand.groups})
+    }
+
+    internal fun mergeHardware(demand:HardwareDemand,previous:HardwareValues?,incoming:HardwareValues):HardwareValues? {
+        val retained=retainHardware(demand,previous)
+        if(incoming.token!=demand.token)return retained
+        val groups=retained?.groups.orEmpty().toMutableMap()
+        for((group,value) in incoming.groups){
+            if(group !in demand.groups)continue
+            val old=groups[group]
+            // A partial or late batch cannot erase newer device readings; a new explicit
+            // unavailable value still replaces the old group and is shown as unavailable.
+            val at=value.optLong("sampledAt",-1)
+            if(at>=0&&(old==null||at>=old.optLong("sampledAt",-1)))groups[group]=value
+        }
+        return HardwareValues(demand.token,groups.toMap())
     }
 
     private var sequence = 0L

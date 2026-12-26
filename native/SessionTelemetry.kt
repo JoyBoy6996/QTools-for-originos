@@ -28,7 +28,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     private val lastQueued=mutableMapOf<String,Long>()
     // First known failure is retained only if it falls inside the confirmed session.
     private val missing=linkedMapOf<String,Pair<Long,String>>()
-    private val missingKeys=setOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","memoryFrequency","ramType","storageTotal","storageModel","storageTechnology","diskReadMiBs","diskWriteMiBs","batteryMa","batteryPowerW","batteryC","batteryFullMah","batteryDesignMah","batteryHealthPercent","batteryCycles","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps")
+    private val missingKeys=setOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","zramMemory","memoryFrequency","ramType","storageTotal","storageModel","storageTechnology","diskReadMiBs","diskWriteMiBs","batteryMa","batteryPowerW","batteryC","batteryFullMah","batteryDesignMah","batteryHealthPercent","batteryCycles","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps")
     private data class ElectricalSample(val at:Long,val value:Double,val source:String)
     private var previousPower:ElectricalSample?=null
     private var previousCurrent:ElectricalSample?=null
@@ -55,7 +55,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
         metadata=JSONObject(meta.toString());events=JSONArray();lastApp="";rxTotal=0.0;txTotal=0.0;rxPairs=0;txPairs=0
     }
     @Synchronized fun updateMetadata(recordId:String,meta:JSONObject){if(id==recordId&&active)for(k in meta.keys())metadata.put(k,meta.get(k))}
-    private fun period(key:String):Long=if(recordingCadence)PerformanceCadence.period(key) else when { key=="thermalHeadroom"->10000L; key.endsWith("Temperature")||key=="batteryC"||key=="thermalStatus"->2000L;key.endsWith("Usage")||key.startsWith("battery")->1000L;key in setOf("ramUsed","ramAvailable","swapUsed","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")->2000L;else->500L }
+    private fun period(key:String):Long=if(recordingCadence)PerformanceCadence.period(key) else when { key=="thermalHeadroom"->10000L; key.endsWith("Temperature")||key=="batteryC"||key=="thermalStatus"->2000L;key.endsWith("Usage")||key.startsWith("battery")->1000L;key in setOf("ramUsed","ramAvailable","swapUsed","zramMemory","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")->2000L;else->500L }
     @Synchronized fun noteBatch(recordId:String,durationMs:Long){
         if(id!=recordId||!active||durationMs<0)return
         batchCount++;batchTotalMs+=durationMs;batchMaxMs=maxOf(batchMaxMs,durationMs)
@@ -87,7 +87,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
                 provenance[key]=source.take(100);lastQueued[key]=sampled
             }
         }
-        for(key in listOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","batteryPercent","batteryC","batteryMa","batteryVoltage","batteryPowerW","batteryDrainRatePctH","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")){
+        for(key in listOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","batteryPercent","batteryC","batteryMa","batteryVoltage","batteryPowerW","batteryDrainRatePctH","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes","zramMemory")){
             add(key,values.optDouble(key,Double.NaN).takeIf { it.isFinite() },sources.optString(key,"Unknown"))
         }
         val cores=values.optJSONArray("cores")

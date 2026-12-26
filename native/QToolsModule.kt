@@ -459,13 +459,19 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 if(!recording&&due.isNotEmpty()){
                     due.forEach{overlayAttempts[it]=now}
                     // Public-only groups need no privileged shell transaction.
-                    for(group in due.filter{it in setOf("battery","network","display")}){
-                        val values=metrics.snapshot(false,false,group=="network",group)
+                    for(group in due.filter{it in setOf("battery","network","display")})try{
+                        // Use the same counter baseline and cache for overlay, recording and network details.
+                        // The dashboard's separate DeviceMetrics instance cannot disrupt this interval.
+                        if(group=="network"){
+                            overlayCache[group]=hardware.snapshot(group,recording=true)
+                            continue
+                        }
+                        val values=metrics.snapshot(false,false,false,group)
                         val at=SystemClock.elapsedRealtime()
                         val times=JSONObject()
                         PerformanceSampleTimes.fillMissing(times,values,at)
                         overlayCache[group]=JSONObject().put("values",values).put("sampledAt",at).put("fieldSampledAt",times)
-                    }
+                    }catch(_:Exception){/* Keep the timestamped cache; a single group failure cannot block others. */}
                     val shell=due.filter{it=="processor"||it=="memory"}.filter{group->
                         val cached=if(group=="processor")processorSample else null
                         if(cached!=null&&now-cached.optLong("sampledAt",-10000L) in 0L until 1000L&&

@@ -259,9 +259,10 @@ class FpsOverlayService : Service() {
         }
         val live = mode == OverlayPolicy.DisplayMode.LIVE
         val secondaryLive = secondaryMode == OverlayPolicy.DisplayMode.LIVE
-        val wanted = (if (live && !choosing) config.metrics else emptyList()) +
-            (if (secondaryLive) config.secondary.metrics else emptyList())
-        OverlayRuntime.demand(token, wanted.toSet())
+        // Device-wide metrics do not depend on a rendered frame or foreground package.
+        // WAITING still denotes an active, visible HUD; HIDDEN stops all HUD-only demand.
+        val wanted = OverlayPolicy.hardwareMetrics(mode,config.metrics,secondaryMode,config.secondary.metrics)
+        OverlayRuntime.demand(token, wanted)
         val hardware = OverlayRuntime.hardwareValues?.takeIf { it.token == token }?.groups ?: emptyMap()
         if (!show) { cancelMenu(); removeWidget() }
         if (secondaryMode == OverlayPolicy.DisplayMode.HIDDEN) removeSecondary()
@@ -550,7 +551,8 @@ class FpsOverlayService : Service() {
             val available=bounds().width()/windowContext.resources.displayMetrics.density/requestedScale-padding
             rows=HudPolicy.rows(style.metrics,style.layout,secondary,available,::slot)
             val now=SystemClock.elapsedRealtime()
-            val raw=if(sample!=0L)hardware else emptyMap()
+            // FPS JSON is deliberately empty during transitions; device-wide fields retain their own timestamps.
+            val raw=hardware
             values=rows.flatten().associateWith{if(secondary)HudPolicy.value(it,j,raw,now,true) else HudPolicy.mainValue(it,j,raw,now)}
             labelWidth=chars(rows.flatten().maxOfOrNull{label(it).length}?:0)
             valueWidth=chars(rows.flatten().maxOfOrNull{HudPolicy.cells(it,secondary)}?:0)

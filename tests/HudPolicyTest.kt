@@ -59,6 +59,44 @@ class HudPolicyTest {
         assertEquals(listOf(listOf("fps"),listOf("cpuUsage","gpuUsage"),listOf(HudPolicy.BATTERY_GROUP)),
             HudPolicy.rows(selected,"stacked",false,450f-padding,slot))
     }
+    @Test fun hardwareRemainsFreshDuringFpsWarmupAndExpiresIndependently() {
+        fun group(at:Long,vararg fields:Pair<String,Number>)=JSONObject()
+            .put("sampledAt",at).put("values",JSONObject(fields.toMap()))
+            .put("fieldSampledAt",JSONObject(fields.associate{it.first to at}))
+        val hardware=mapOf(
+            "processor" to group(1000L,"cpuUsage" to 48,"cpuTemperature" to 62,"gpuUsage" to 76,"gpuTemperature" to 64),
+            "memory" to group(1000L,"ramUsed" to 4,"ramTotal" to 8,"swapUsed" to 1,"zramMemory" to 0.5,"memoryFrequency" to 2133),
+            "battery" to group(1000L,"batteryC" to 38),
+            "network" to group(1000L,"rxKBps" to 1000,"txKBps" to 0))
+        val waiting=JSONObject()
+        for(id in listOf("fps","average","low","low5","frameTime"))assertEquals("—",HudPolicy.value(id,waiting,hardware,2000L))
+        assertEquals("48% 62°C",HudPolicy.mainValue("cpuUsage",waiting,hardware,2000L))
+        assertEquals("76% 64°C",HudPolicy.mainValue("gpuUsage",waiting,hardware,2000L))
+        assertEquals("50%",HudPolicy.value("ramPercent",waiting,hardware,2000L))
+        assertEquals("0.5GB",HudPolicy.value("zramMemory",waiting,hardware,2000L))
+        assertEquals("2133MHz",HudPolicy.value("memoryFrequency",waiting,hardware,6000L))
+        assertEquals("1.00MB/s",HudPolicy.value("rxKBps",waiting,hardware,6000L))
+        assertEquals("0.00MB/s",HudPolicy.value("txKBps",waiting,hardware,6000L))
+        for(id in listOf("ramPercent","swapUsed","zramMemory","memoryFrequency","rxKBps","txKBps"))
+            assertEquals("—",HudPolicy.value(id,waiting,hardware,6001L))
+        assertEquals("38°C",HudPolicy.mainValue("batteryC",waiting,hardware,2000L))
+        assertEquals("120",HudPolicy.mainValue("fps",JSONObject().put("fps",120),hardware,2000L))
+    }
+    @Test fun hardwareCacheRetainsOnlyRequestedGroupsAndNeverCrossesMonitorTokens(){
+        fun sample(at:Long)=JSONObject().put("sampledAt",at)
+        val old=OverlayRuntime.HardwareValues(1L,mapOf("processor" to sample(3000L),"memory" to sample(2000L)))
+        val demand=OverlayRuntime.HardwareDemand(1L,setOf("processor","network"))
+        assertEquals(setOf("processor"),OverlayRuntime.retainHardware(demand,old)!!.groups.keys)
+        assertNull(OverlayRuntime.retainHardware(null,old))
+        assertNull(OverlayRuntime.retainHardware(OverlayRuntime.HardwareDemand(2L,demand.groups),old))
+        val partial=OverlayRuntime.HardwareValues(1L,mapOf("network" to sample(4000L),"processor" to sample(1000L),"memory" to sample(4000L)))
+        val merged=OverlayRuntime.mergeHardware(demand,old,partial)!!
+        assertEquals(setOf("processor","network"),merged.groups.keys)
+        assertEquals(3000L,merged.groups.getValue("processor").getLong("sampledAt"))
+        assertEquals(4000L,merged.groups.getValue("network").getLong("sampledAt"))
+        assertEquals(merged,OverlayRuntime.mergeHardware(demand,merged,OverlayRuntime.HardwareValues(1L,emptyMap())))
+        assertEquals(merged,OverlayRuntime.mergeHardware(demand,merged,OverlayRuntime.HardwareValues(2L,mapOf("processor" to sample(5000L)))))
+    }
     @Test fun geometryDependsOnSelectionNotValueAndMissingRemainsMissing() {
         val selected=listOf("fps","average","cpuUsage","gpuUsage","ramPercent","fpsGraph")
         assertEquals(listOf(selected.take(2),selected.subList(2,4),listOf("ramPercent")),HudPolicy.rows(selected,"stacked"))

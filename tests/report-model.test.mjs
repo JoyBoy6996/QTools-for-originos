@@ -93,3 +93,24 @@ assert.equal(Math.max(...reduced.map(p=>p.max)),457.3);
 assert.ok(reduced.some(p=>p.avg===8.3));
 assert.equal(longInterval.points.length,3340);
 console.log('PASS: stable CPU cluster colors, verified prime fallback, missing tracks and dense frame-time extrema');
+
+// New 2s tracks and old 5s recordings use their own stored cadence; frame data is untouched.
+const {tooltipPointAt}=await import('../src/ReportModel.ts');
+const sampleTrack=(value,ms)=>track([[0,value,value,value,1,100,100],[ms/500,value+1,value+1,value+1,1,ms+100,ms+100]],{expectedMs:ms});
+const oldMemory={...item,telemetry:{...item.telemetry,series:{...item.telemetry.series,ramUsed:sampleTrack(4,5000),rxKBps:sampleTrack(100,5000),memoryFrequency:sampleTrack(2100,5000)}}};
+const newMemory={...item,telemetry:{...item.telemetry,series:{...item.telemetry.series,ramUsed:sampleTrack(4,2000),rxKBps:sampleTrack(100,2000),memoryFrequency:sampleTrack(2100,2000),zramMemory:sampleTrack(.5,2000)}}};
+for(const [session,cadence] of [[oldMemory,5000],[newMemory,2000]]){
+ for(const kind of ['memory','network'])for(const series of graphSeries(session,kind)){
+  assert.equal(series.expectedMs,cadence);
+  const cursor=tooltipPointAt(series,100+cadence/2);assert.ok(cursor&&series.points.includes(cursor.point));
+  assert.equal(renderRuns(series,{start:0,end:10000},100).length,1);
+  assert.equal(tooltipPointAt(series,10001),undefined);
+ }
+ assert.deepEqual(fpsSeries(session),fpsSeries(item));
+ assert.deepEqual(fpsSeries(session,true),fpsSeries(item,true));
+}
+assert.equal(graphSeries(oldMemory,'memory').some(s=>s.id==='zramMemory'),false);
+const zram=graphSeries(newMemory,'memory').find(s=>s.id==='zramMemory');
+assert.equal(zram.unit,'GB');assert.equal(zram.points[0].avg,.5*1.073741824);
+assert.deepEqual(compactSeries(oldMemory,'memory').map(s=>s.color),compactSeries(newMemory,'memory').filter(s=>s.id!=='zramMemory').map(s=>s.color));
+console.log('PASS: old/new memory and network cadence, ZRAM units, real cursor readings and unchanged FPS graphs');

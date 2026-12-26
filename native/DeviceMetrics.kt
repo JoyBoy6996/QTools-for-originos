@@ -47,7 +47,7 @@ internal class DeviceMetrics(private val context: Context) {
         return (100.0 * (1.0 - (idle-old.second).toDouble()/(total-old.first))).coerceIn(0.0,100.0)
     }
 
-    fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false, includeNetwork: Boolean = true,group:String?=null): JSONObject {
+    fun snapshot(includeProcessor: Boolean = true, includeHeadroom: Boolean = false, includeNetwork: Boolean = true,group:String?=null,networkMaxGapMs:Long=Long.MAX_VALUE): JSONObject {
         val j = JSONObject()
         fun put(key: String, value: Any?) { j.put(key,value ?: JSONObject.NULL) }
         require(group==null||group in setOf("processor","memory","storage","battery","display","network"))
@@ -115,11 +115,10 @@ internal class DeviceMetrics(private val context: Context) {
         val rx = TrafficStats.getTotalRxBytes(); val tx = TrafficStats.getTotalTxBytes(); val now = SystemClock.elapsedRealtime()
         put("rxBytes",rx.takeIf { it>=0 });put("txBytes",tx.takeIf { it>=0 })
         val old = lastNetwork
-        lastNetwork = if(rx>=0 && tx>=0) Triple(rx,tx,now) else null
-        if(old!=null && now>old.third && rx>=old.first && tx>=old.second) {
-            put("rxKBps",(rx-old.first).toDouble()/(now-old.third))
-            put("txKBps",(tx-old.second).toDouble()/(now-old.third))
-        } else { put("rxKBps",null); put("txKBps",null) }
+        val current=Triple(rx,tx,now)
+        lastNetwork = if(rx>=0 && tx>=0) current else null
+        val rates=NetworkRatePolicy.rates(old,current,networkMaxGapMs)
+        put("rxKBps",rates?.first);put("txKBps",rates?.second)
         }
         }
         return j

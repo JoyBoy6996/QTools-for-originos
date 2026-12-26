@@ -403,7 +403,7 @@ assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quic
 const pillPolicy=read('native/OverlayPolicy.kt');
 assert.ok(pillPolicy.indexOf('group("CPU",usage,cpuTemp)')<pillPolicy.indexOf('group("GPU",gpuUsage')&&pillPolicy.indexOf('group("GPU",gpuUsage')<pillPolicy.indexOf('group("Battery",battery,power)'));
 assert.ok(pillPolicy.includes('gpuUsage?.takeUnless{it=="—"}')&&read('native/HudPolicy.kt').includes('"gpuUsage","gpuFrequency"')&&read('native/HudPolicy.kt').includes('"batteryPowerW"'));
-assert.ok(overlayView.includes('OverlayRuntime.demand(token, wanted.toSet())')&&overlayView.includes('OverlayRuntime.demand(token,emptySet())'));
+assert.ok(overlayView.includes('OverlayRuntime.demand(token, wanted)')&&overlayView.includes('OverlayRuntime.demand(token,emptySet())'));
 assert.ok(module.includes('overlayHardwareQueued.compareAndSet(false,true)')&&module.includes('if(telemetry.currentId()!=null)recordingHardwareCache else overlayCache'));
 assert.ok(screens.includes('Metrics ·')&&screens.includes('Show metric labels')&&controller.includes('gpuUsage:true, gpuTemperature:true, batteryPower:true'));
 assert.ok(overlayView.includes('OverlayPolicy.durationOption(x / scale, y / scale)')&&overlayView.includes('sendRecording(listOf(5,10,15,20)[option])'));
@@ -587,3 +587,19 @@ for(let i=0;i<2;i++){
 assert.ok(overlayView.includes('mainFontWidths.getOrPut(id to labels)')&&overlayView.includes('measure.measureText(HudPolicy.mainWidthSample(id))'));
 assert.ok(!overlayView.includes('measure.measureText(values'));
 console.log('PASS: compact HUD geometry parity, fixed font bounds, stable slots and narrow-screen wrapping');
+
+// Device-wide hardware demand survives FPS warm-up; actual FPS content still obeys the original live gate.
+const cadence=read('native/PerformanceCadence.kt'),runtime=read('native/OverlayRuntime.kt');
+assert.ok(cadence.includes('const val MEMORY_MS=2000L')&&cadence.includes('const val NETWORK_MS=2000L')&&cadence.includes('"storage" to 5000L'));
+assert.ok(cadence.includes('const val CHECKPOINT_MS=1000L')&&cadence.includes('const val OVERLAY_MS=1000L'));
+assert.ok(overlayView.includes('OverlayPolicy.hardwareMetrics(mode,config.metrics,secondaryMode,config.secondary.metrics)'));
+assert.ok(overlayView.includes('view.update(if (live) json else JSONObject()')&&overlayView.includes('view.update(if (secondaryLive) json else JSONObject()'));
+assert.ok(overlayView.includes('val raw=hardware')&&!overlayView.includes('if(sample!=0L)hardware'));
+assert.ok(pillPolicy.includes('if(main!=DisplayMode.HIDDEN)mainMetrics')&&pillPolicy.includes('if(secondary!=DisplayMode.HIDDEN)secondaryMetrics'));
+assert.ok(runtime.includes('hardwareValues=retainHardware(next,hardwareValues)')&&runtime.includes('values.token==demand.token'));
+assert.ok(runtime.includes('at>=old.optLong("sampledAt",-1)'));
+assert.ok(module.includes('overlayCache[group]=hardware.snapshot(group,recording=true)')&&module.includes('hardware.recordingSnapshots(groups,reportSampling=true)'));
+assert.ok(read('native/DeviceMetrics.kt').includes('NetworkRatePolicy.rates(old,current,networkMaxGapMs)'));
+assert.ok(hudPolicy.includes('group=="memory"||group=="network"->PerformanceCadence.FAST_GROUP_FRESHNESS_MS'));
+assert.ok(read('native/ReportExport.kt').includes('"swapUsed","zramMemory"->1.073741824')&&read('native/VisualReport.kt').includes('Triple("zramMemory","ZRAM memory","GiB")'));
+console.log('PASS: 2s memory/network cadence, shared counter baseline, retained hardware demand, original FPS gating and ZRAM exports');

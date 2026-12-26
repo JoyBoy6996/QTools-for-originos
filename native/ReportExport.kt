@@ -50,7 +50,7 @@ internal object ReportExport {
                         val series=telemetry.optJSONObject("series")?:JSONObject()
                         for(k in series.keys()){
                             val track=series.getJSONObject(k);val samples=track.getJSONArray("points")
-                            val (factor,unit)=when(k){"ramUsed","ramAvailable","swapUsed"->1.073741824 to "GB";"diskReadMiBs","diskWriteMiBs"->1.048576 to "MB/s";"rxKBps","txKBps"->0.001 to "MB/s";else->1.0 to ""}
+                            val (factor,unit)=when(k){"ramUsed","ramAvailable","swapUsed","zramMemory"->1.073741824 to "GB";"diskReadMiBs","diskWriteMiBs"->1.048576 to "MB/s";"rxKBps","txKBps"->0.001 to "MB/s";else->1.0 to ""}
                             fun scaled(name:String):Double?=track.optDouble(name,Double.NaN).takeIf{it.isFinite()}?.times(factor)
                             row("hardware_summary",k,null,null,scaled("avg"),scaled("min"),scaled("max"),track.opt("count"),track.opt("sources"))
                             if(unit.isNotEmpty())row("hardware_unit",k,null,null,null,null,null,null,unit)

@@ -87,6 +87,11 @@ internal object OverlayPolicy {
             DisplayMode.LIVE else DisplayMode.WAITING
     }
 
+    // Device-wide HUD demand follows overlay visibility, not FPS validity.
+    fun hardwareMetrics(main:DisplayMode,mainMetrics:List<String>,secondary:DisplayMode,secondaryMetrics:List<String>):Set<String> =
+        ((if(main!=DisplayMode.HIDDEN)mainMetrics else emptyList())+
+            (if(secondary!=DisplayMode.HIDDEN)secondaryMetrics else emptyList())).toSet()
+
     fun visible(enabled: Boolean, permitted: Boolean, screenOn: Boolean, state: String,
                 target: String?, foreground: String?, ageMs: Long): Boolean =
         enabled && permitted && screenOn && state in setOf("monitoring", "idle", "warming") &&

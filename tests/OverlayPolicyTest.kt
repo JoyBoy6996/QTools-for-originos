@@ -4,6 +4,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OverlayPolicyTest {
+    @Test fun hardwareDemandSurvivesOnlyVisibleOverlayStates() {
+        val main=listOf("fps","cpuUsage","ramPercent")
+        val secondary=listOf("gpuTemperature","ramPercent","rxKBps")
+        val live=OverlayPolicy.DisplayMode.LIVE
+        val waiting=OverlayPolicy.DisplayMode.WAITING
+        val hidden=OverlayPolicy.DisplayMode.HIDDEN
+        val both=(main+secondary).toSet()
+        assertEquals(both,OverlayPolicy.hardwareMetrics(live,main,live,secondary))
+        assertEquals(both,OverlayPolicy.hardwareMetrics(waiting,main,waiting,secondary))
+        assertEquals(both,OverlayPolicy.hardwareMetrics(waiting,main,live,secondary))
+        assertEquals(main.toSet(),OverlayPolicy.hardwareMetrics(waiting,main,hidden,secondary))
+        assertEquals(secondary.toSet(),OverlayPolicy.hardwareMetrics(hidden,main,waiting,secondary))
+        assertTrue(OverlayPolicy.hardwareMetrics(hidden,main,hidden,secondary).isEmpty())
+        for(state in listOf("searching","warming","paused","waiting_game","unavailable")){
+            val mode=OverlayPolicy.displayMode(true,true,true,state,"game","new.app",0L)
+            assertEquals(waiting,mode)
+            assertEquals(main.toSet(),OverlayPolicy.hardwareMetrics(mode,main,hidden,secondary))
+        }
+        for(state in listOf("stopped","error","disconnected")){
+            val mode=OverlayPolicy.displayMode(true,true,true,state,"game","game",0L)
+            assertEquals(hidden,mode)
+            assertTrue(OverlayPolicy.hardwareMetrics(mode,main,hidden,secondary).isEmpty())
+        }
+        for((allowed,screen) in listOf(false to true,true to false)){
+            val mode=OverlayPolicy.displayMode(true,allowed,screen,"monitoring","game","game",0L)
+            assertEquals(hidden,mode)
+            assertTrue(OverlayPolicy.hardwareMetrics(mode,main,hidden,secondary).isEmpty())
+        }
+    }
     @Test fun customOverlayColorRoundTripsWithoutChangingOpacity() {
         val custom = OverlaySettings.parse("""{"color":"#01a9fe","opacity":0}""")
         assertEquals("#01A9FE", custom.color)
