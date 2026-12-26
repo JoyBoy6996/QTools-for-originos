@@ -161,7 +161,11 @@ for(const path of ['src/AppManager.tsx','src/RamMonitorScreen.tsx','src/Performa
 assert.equal((history.match(/showsVerticalScrollIndicator=\{!docked\}/g)||[]).length,2);
 assert.equal((screens.match(/<PageScroll docked/g)||[]).length,2);
 assert.ok(screens.includes('<SessionList header={header} enabled={enabled} onOpen={openSession} docked/>'));
-assert.ok(rootHeader.includes("accessibilityLabel={'Access '+providerLabel.toLowerCase()}")&&!rootHeader.includes("t==='Home'?<View"));
+assert.ok(rootHeader.includes("accessibilityLabel={'Access '+providerLabel.toLowerCase()}"));
+assert.ok(rootHeader.includes("t==='Home'&&{backgroundColor:p.surface,marginHorizontal:20")&&rootHeader.includes("borderRadius:16,paddingHorizontal:12,paddingTop:10,paddingBottom:10,flexWrap:'wrap'"));
+assert.ok(rootHeader.includes("t==='Home'?<View")&&rootHeader.includes("require('./assets/qtools_icon.webp')")&&rootHeader.includes('width:44,height:44,borderRadius:10')&&rootHeader.includes('>QTools</Copy>'));
+assert.ok(rootHeader.includes("{t==='FPS'?'FPS Monitor':t}")&&rootHeader.includes("t==='Home'&&{marginLeft:'auto'}"));
+assert.equal((rootHeader.match(/accessibilityLabel=\{'Access '\+providerLabel\.toLowerCase\(\)\}/g)||[]).length,1);
 assert.ok(rootHeader.includes("fontWeight:'600',flexShrink:1,minWidth:0")&&rootHeader.includes("flexShrink:0,flexDirection:'row'")&&rootHeader.includes('color:providerColor'));
 assert.equal((rootHeader.match(/useHomePrivilege\(\)/g)||[]).length,1);
 assert.equal((rootHeader.match(/refreshProviderStatus\(\)/g)||[]).length,1);
@@ -170,7 +174,12 @@ console.log('PASS: touch-transparent theme header fade, docked scroll indicator 
 
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
 assert.ok(screens.includes("['Mahesh','Aditya','##UNKNOWN','Atom','Soum']"),'All five distinct contributors and requested name order must be preserved');
-assert.ok(read('src/UIModel.ts').includes('https://t.me/iqoo_neo10_channel/1235')&&screens.includes('open(communityLinks.donate)')&&screens.includes("require('./assets/qtools_icon.webp')"));
+const communityModel=read('src/UIModel.ts'),communityReadme=read('README.md'),communityWelcome=read('src/WelcomePopup.tsx');
+assert.ok(communityModel.includes("support:'https://t.me/+nTutbLVD6fo3NTZl'")&&communityModel.includes("donate:'https://t.me/+kvlRCoPVxHVlOTA1'"));
+for(const name of ['support','donate'])assert.ok(screens.includes('open(communityLinks.'+name+')')&&communityWelcome.includes('open(communityLinks.'+name+')'));
+assert.equal(communityReadme.split('https://t.me/+nTutbLVD6fo3NTZl').length-1,3);
+assert.equal(communityReadme.split('https://t.me/+kvlRCoPVxHVlOTA1').length-1,2);
+assert.ok(communityReadme.includes('https://t.me/iqoo_neo10_channel/700')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
 console.log('PASS: About tab, tool tags, prank cleanup, dashboard CPU cache and Game Mode help/readback wiring');

@@ -5,7 +5,7 @@ export type Accent=typeof accents[number];
 export const accentLabel=(accent:Accent)=>accent==='Ice'?'Sky Blue':accent;
 // Shared with the main-tab scroll inset so the first row starts below the fade.
 export const ROOT_HEADER_FADE_HEIGHT=24;
-export const communityLinks={support:'https://t.me/iqoo_neo10',donate:'https://t.me/iqoo_neo10_channel/1235'} as const;
+export const communityLinks={support:'https://t.me/+nTutbLVD6fo3NTZl',donate:'https://t.me/+kvlRCoPVxHVlOTA1'} as const;
 export const shortcutIds=['Games','BatteryMonitor','RamMonitor','Shell','MonsterMode','NetworkLock','FileManager','AppManager','RefreshRate','GameMode','FrameEngine','ApkEditor','FPS','SystemTweaks','RamBoost'] as const;
 export type ShortcutId=typeof shortcutIds[number];
 export const defaultShortcuts:ShortcutId[]=['Games','BatteryMonitor','RamMonitor','Shell'];

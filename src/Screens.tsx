@@ -433,9 +433,12 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
  <TabSwipeGuardContext.Provider value={pager.block}>
  <View onLayout={pager.onLayout} style={{flex:1,overflow:'hidden'}} {...pager.panHandlers}>{pager.mounted.map(t=><Animated.View key={t} pointerEvents={tab===t&&pager.interactive?'auto':'none'} style={[StyleSheet.absoluteFillObject,{backgroundColor:p.bg,opacity:pager.visible.includes(t)?1:0,zIndex:pager.visible.includes(t)?1:0,transform:[{translateX:pager.transforms[tabs.indexOf(t)]}]}]} accessibilityElementsHidden={tab!==t||!pager.interactive} importantForAccessibility={tab===t&&pager.interactive?'auto':'no-hide-descendants'}>
-  <View style={{backgroundColor:p.bg,paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
-   <Copy style={{fontSize:26,lineHeight:34,fontWeight:'600',flexShrink:1,minWidth:0}}>{t==='Home'?'QTools':t==='FPS'?'FPS Monitor':t}</Copy>
-   <View accessible accessibilityLabel={'Access '+providerLabel.toLowerCase()} style={{flexShrink:0,flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:8,paddingVertical:6}}>
+  <View style={[{backgroundColor:p.bg,paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},t==='Home'&&{backgroundColor:p.surface,marginHorizontal:20,marginTop:10,marginBottom:8,borderRadius:16,paddingHorizontal:12,paddingTop:10,paddingBottom:10,flexWrap:'wrap'}]}>
+   {t==='Home'?<View style={{flexDirection:'row',alignItems:'center',gap:10,flexShrink:1,minWidth:0}}>
+    <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:44,height:44,borderRadius:10,flexShrink:0}}/>
+    <Copy style={{fontSize:26,lineHeight:34,fontWeight:'600',flexShrink:1,minWidth:0}}>QTools</Copy>
+   </View>:<Copy style={{fontSize:26,lineHeight:34,fontWeight:'600',flexShrink:1,minWidth:0}}>{t==='FPS'?'FPS Monitor':t}</Copy>}
+   <View accessible accessibilityLabel={'Access '+providerLabel.toLowerCase()} style={[{flexShrink:0,flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:8,paddingVertical:6},t==='Home'&&{marginLeft:'auto'}]}>
     <View accessible={false} style={{width:7,height:7,borderRadius:4,backgroundColor:providerColor}}/>
     <Copy style={{fontSize:12,fontWeight:'600',color:providerColor}}>{providerLabel}</Copy>
    </View>
