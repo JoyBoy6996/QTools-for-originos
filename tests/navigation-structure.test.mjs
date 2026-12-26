@@ -101,7 +101,7 @@ const overlayView=read('native/FpsOverlayService.kt'),overlaySettings=read('nati
 assert.ok(!overlayView.includes('ACTION_LOCK')&&!overlayView.includes('FLAG_NOT_TOUCHABLE'));
 assert.ok(!screens.includes('accessibilityLabel="Touch-through"'));
 assert.ok(overlaySettings.includes('false,\n                false, false,'));
-assert.ok(overlayView.includes('HudPolicy.rows(style.metrics,style.layout)')&&overlayView.includes('OverlayPolicy.backgroundColor(style.opacity, recording&&!menu)')&&!overlayView.includes('recTime'));
+assert.ok(overlayView.includes('HudPolicy.rows(style.metrics,style.layout,secondary,available,::slot)')&&overlayView.includes('OverlayPolicy.backgroundColor(style.opacity, recording&&!menu)')&&!overlayView.includes('recTime'));
 assert.ok(packageService.includes('queryStatsForPackage')&&toolModule.includes('ACTION_USAGE_ACCESS_SETTINGS'));
 assert.ok(manager.includes('storageBreakdown(a.storage)')&&manager.includes('Allow Usage Access'));
 console.log('PASS: simplified interactive overlay and storage fallback wiring (static checks)');
@@ -386,10 +386,10 @@ assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quic
 // Optional overlay metrics are appended in a fixed order; polling is gated by visible demand.
 const pillPolicy=read('native/OverlayPolicy.kt');
 assert.ok(pillPolicy.indexOf('group("CPU",usage,cpuTemp)')<pillPolicy.indexOf('group("GPU",gpuUsage')&&pillPolicy.indexOf('group("GPU",gpuUsage')<pillPolicy.indexOf('group("Battery",battery,power)'));
-assert.ok(pillPolicy.includes('gpuUsage?.takeUnless{it=="—"}')&&read('native/HudPolicy.kt').includes('"gpuUsage","gpuFrequency","gpuTemperature"')&&read('native/HudPolicy.kt').includes('"batteryPowerW"'));
+assert.ok(pillPolicy.includes('gpuUsage?.takeUnless{it=="—"}')&&read('native/HudPolicy.kt').includes('"gpuUsage","gpuFrequency"')&&read('native/HudPolicy.kt').includes('"batteryPowerW"'));
 assert.ok(overlayView.includes('OverlayRuntime.demand(token, wanted.toSet())')&&overlayView.includes('OverlayRuntime.demand(token,emptySet())'));
 assert.ok(module.includes('overlayHardwareQueued.compareAndSet(false,true)')&&module.includes('if(telemetry.currentId()!=null)recordingHardwareCache else overlayCache'));
-assert.ok(screens.includes('<Section>Metrics</Section>')&&screens.includes('Show metric labels')&&controller.includes('gpuUsage:true, gpuTemperature:true, batteryPower:true'));
+assert.ok(screens.includes('Metrics ·')&&screens.includes('Show metric labels')&&controller.includes('gpuUsage:true, gpuTemperature:true, batteryPower:true'));
 assert.ok(overlayView.includes('OverlayPolicy.durationOption(x / scale, y / scale)')&&overlayView.includes('sendRecording(listOf(5,10,15,20)[option])'));
 console.log('PASS: optional fixed-order overlay metrics, shared sampling and compact duration selector');
 
@@ -438,9 +438,9 @@ assert.ok(port.includes('targets.toSet()!=selectedPaths().toSet()')&&port.includ
 
 
 // The expanded and FPS-only overlays share pill geometry and metric text sizing.
-assert.ok(overlayView.includes('val radius=if(menu||style.layout=="stacked")8f')&&overlayView.includes('HudPolicy.rows(style.metrics,style.layout)')&&overlayView.includes('HudPolicy.cells(id)')&&overlayView.includes('if (!dragging && (appliedSize != config.size'));
+assert.ok(overlayView.includes('val radius=if(secondary)6f')&&overlayView.includes('HudPolicy.rows(style.metrics,style.layout,secondary,available,::slot)')&&overlayView.includes('HudPolicy.cells(id,secondary)')&&overlayView.includes('if (!dragging && (mainBounds!=bounds() || appliedSize != config.size'));
 assert.ok(pillPolicy.includes('const val METRIC_TEXT_SIZE = 14f')&&pillPolicy.includes('const val PILL_HEIGHT = 32f')&&pillPolicy.includes('const val SEPARATOR = " · "'));
-assert.ok(screens.includes('preview.layout')&&screens.includes('maxChars')&&screens.includes('Secondary overlay')&&screens.includes('Accent color'));
+assert.ok(screens.includes('preview.layout')&&screens.includes('baseWidth')&&screens.includes('Secondary overlay')&&screens.includes('Accent color'));
 assert.ok(screens.includes("modeColor=accentColor(mode==='eco'?'Mint':mode==='balanced'?'Ice':'Rose',p.light)")&&screens.includes("backgroundColor:active?modeColor:'transparent'"));
 
 // Quick Boost retains the provider gate and is never executed directly by a tile.
@@ -535,3 +535,11 @@ for(const path of ['src/FloatingNav.tsx','src/SegmentedPill.tsx','src/WelcomePop
 assert.ok(!read('native/FilesScreen.kt').includes('BorderStroke')&&!read('native/SessionVisualReport.kt').includes('box(canvas,x,y,w,h,line,r,true)'));
 assert.ok(screens.includes('borderColor:checked?p.accent:p.muted')&&read('src/FrameEngineScreen.tsx').includes('borderColor:p.line,borderRadius:10,paddingHorizontal:12'));
 console.log('PASS: borderless cards, nav, sheets, native file surfaces and export; input and checkbox boundaries preserved');
+
+// Dual HUD positioning and selection constraints are enforced below the UI.
+const hudPolicy=read('native/HudPolicy.kt');
+assert.ok(hudPolicy.includes('const val SECONDARY_LIMIT=10')&&hudPolicy.includes('take(SECONDARY_LIMIT)'));
+assert.ok(hudPolicy.includes('fun mainMetrics')&&hudPolicy.includes('fun mainValue'));
+assert.ok(overlayView.includes('FpsView(true)')&&overlayView.includes('getInsets(WindowInsets.Type.systemBars())')&&overlayView.includes('p.setFitInsetsTypes(0)'));
+assert.ok(overlayView.includes('secondaryBounds!=bounds()')&&screens.includes('style.metrics.length>=10'));
+assert.ok(screens.includes('sensorOptions')&&screens.includes('secondary?labelWidth+4+valueWidth'));

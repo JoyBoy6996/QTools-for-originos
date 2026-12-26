@@ -468,7 +468,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
                     }
                     val shell=due.filter{it=="processor"||it=="memory"}.filter{group->
                         val cached=if(group=="processor")processorSample else null
-                        if(cached!=null&&now-cached.optLong("sampledAt",-10000L) in 0L until 1000L){overlayCache[group]=cached;false}else true
+                        if(cached!=null&&now-cached.optLong("sampledAt",-10000L) in 0L until 1000L&&
+                            listOf("cpuUsage","gpuUsage").all{k->now-(cached.optJSONObject("fieldSampledAt")?.optLong(k,-10000L)?:-10000L) in 0L..4000L}){overlayCache[group]=cached;false}else true
                     }
                     if(shell.isNotEmpty()&&telemetry.currentId()==null){
                         hardware.recordingSnapshots(shell).forEachIndexed{i,raw->if(raw!=null){overlayCache[shell[i]]=raw;if(shell[i]=="processor")processorSample=raw}}

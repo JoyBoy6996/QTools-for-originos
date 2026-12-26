@@ -65,6 +65,8 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
     private fun merge(target:JSONObject,from:JSONObject) {
         val values=target.getJSONObject("values"); val sources=target.getJSONObject("sources");val statuses=target.getJSONObject("status")
         val v=from.getJSONObject("values");val s=from.getJSONObject("sources");val status=from.getJSONObject("status")
+        val before=PerformanceSampleTimes.presentKeys(values)
+        val times=target.optJSONObject("fieldSampledAt")?:JSONObject().also{target.put("fieldSampledAt",it)}
         for(key in v.keys()) {
             if(key=="cores"||key=="thermalSensors")continue
             if(values.isNull(key)&&!v.isNull(key)){
@@ -103,10 +105,11 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
             val combined=linkedMapOf<String,JSONObject>()
             for(arr in listOfNotNull(values.optJSONArray("thermalSensors"),thermal))for(i in 0 until arr.length()){
                 val item=arr.getJSONObject(i);val key=item.optString("kind")+":"+item.optString("name")
-                if(!combined.containsKey(key))combined[key]=item
+                if(!combined.containsKey(key)||item.optLong("sampledAt",-1)>combined.getValue(key).optLong("sampledAt",-1))combined[key]=item
             }
             values.put("thermalSensors",JSONArray(combined.values.toList()))
         }
+        PerformanceSampleTimes.mergeNew(times,before,values,from,from.optLong("sampledAt",SystemClock.elapsedRealtime()))
     }
     private var batchRetryAt=0L
     private var batchProvider:Boolean?=null

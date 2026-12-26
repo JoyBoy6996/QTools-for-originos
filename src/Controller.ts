@@ -39,7 +39,7 @@ export type OverlayConfig = HudStyle & { secondary:HudStyle;
   gpuUsage: boolean; gpuTemperature: boolean; batteryPower: boolean;
 };
 const defaultOverlay: OverlayConfig = {enabled:false, locked:false, detailed:false,
-  graph:false, size:33, opacity:75, color:'theme', permitted:false, metrics:['fps','cpuUsage','cpuTemperature','gpuUsage','gpuTemperature','batteryC','batteryPowerW'], layout:'pill', secondary:{enabled:false,metrics:['ramUsed','gpuUsage','batteryC','batteryPowerW'],layout:'stacked',size:33,opacity:0,color:'white',showMetricLabels:true},
+  graph:false, size:33, opacity:75, color:'theme', permitted:false, metrics:['fps','average','low','cpuUsage','gpuUsage','ramPercent','batteryC','batteryPowerW'], layout:'stacked', secondary:{enabled:false,metrics:['batteryC','cpuTemperature','gpuTemperature','ddrTemperature','cameraTemperature'],layout:'stacked',size:33,opacity:55,color:'white',showMetricLabels:true},
   batteryTemperature:true, cpuUsage:true, cpuTemperature:true, showMetricLabels:true, gpuUsage:true, gpuTemperature:true, batteryPower:true};
 export type Launchable = {packageName: string; label: string; game: boolean};
 export type Snapshot = {

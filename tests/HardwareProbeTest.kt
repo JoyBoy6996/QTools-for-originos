@@ -50,6 +50,20 @@ class HardwareProbeTest {
         assertFalse(cores.getJSONObject(3).getBoolean("online"))
         assertTrue(cores.getJSONObject(3).isNull("mhz"))
     }
+    @Test fun delayedCpuSampleAndExplicitGpuDevfreqPercentage() {
+        var now=1000L
+        val f=Fake()
+        f.data["/proc/stat"]="cpu 10 0 10 80 0 0 0 0"
+        f.dirs["/sys/class/devfreq"]=listOf("gpu")
+        f.data["/sys/class/devfreq/gpu/gpu_busy_percentage"]="42 %"
+        val probe=HardwareProbe({now},"Fixture",f)
+        assertTrue(probe.collect("processor").getJSONObject("values").isNull("cpuUsage"))
+        now+=6000
+        f.data["/proc/stat"]="cpu 30 0 10 160 0 0 0 0"
+        val result=probe.collect("processor")
+        assertEquals(20.0,result.getJSONObject("values").getDouble("cpuUsage"),0.001)
+        assertEquals(42.0,result.getJSONObject("values").getDouble("gpuUsage"),0.001)
+    }
     @Test fun deniedReadingAndCapacityPair() {
         val f=Fake()
         val base="/sys/class/power_supply/battery"

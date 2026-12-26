@@ -48,6 +48,8 @@ class FpsOverlayService : Service() {
     private var secondaryView: FpsView? = null
     private var secondaryParams: WindowManager.LayoutParams? = null
     private var secondaryDragging = false
+    private var mainBounds:Rect?=null
+    private var secondaryBounds:Rect?=null
     private var appliedHeight = -1f
     private var token = 0L
     private var stopping = false
@@ -270,9 +272,9 @@ class FpsOverlayService : Service() {
                 val view = widget ?: return
                 val p = params ?: return
                 view.update(if (live) json else JSONObject(), config.mainStyle(), recordingActive, choosing, hardware, overlayAccent())
-                if (!dragging && (appliedSize != config.size || appliedMenu != choosing ||
+                if (!dragging && (mainBounds!=bounds() || appliedSize != config.size || appliedMenu != choosing ||
                     (!choosing && (appliedWidth != view.pillWidth || appliedHeight != view.hudHeight)))) {
-                    sizeAndFlags(p); restorePosition(p); wm.updateViewLayout(view, p)
+                    sizeAndFlags(p); restorePosition(p); wm.updateViewLayout(view, p); mainBounds=bounds()
                 }
             }
             if (secondaryMode != OverlayPolicy.DisplayMode.HIDDEN) {
@@ -285,7 +287,7 @@ class FpsOverlayService : Service() {
                 if (!secondaryDragging) {
                     val oldW=p.width; val oldH=p.height
                     fitWindow(p,view.pillWidth,view.hudHeight,0.75f+0.75f*style.size/100f)
-                    if(oldW!=p.width||oldH!=p.height){ restorePosition(p,"secondary");wm.updateViewLayout(view,p) }
+                    if(oldW!=p.width||oldH!=p.height||secondaryBounds!=bounds()){ restorePosition(p,"secondary");wm.updateViewLayout(view,p);secondaryBounds=bounds() }
                 }
             }
         } catch (error: Exception) {
@@ -300,10 +302,11 @@ class FpsOverlayService : Service() {
     private fun bounds(): Rect {
         if (Build.VERSION.SDK_INT >= 30) {
             val metrics = wm.currentWindowMetrics
-            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            return Rect(metrics.bounds.left + insets.left, metrics.bounds.top + insets.top,
-                metrics.bounds.right - insets.right, metrics.bounds.bottom - insets.bottom)
+            val currentInsets=widget?.rootWindowInsets?:secondaryView?.rootWindowInsets?:metrics.windowInsets
+            val insets = currentInsets.getInsets(WindowInsets.Type.systemBars())
+            val cutout = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
+            return Rect(metrics.bounds.left + max(insets.left,cutout.left), metrics.bounds.top + max(insets.top,cutout.top),
+                metrics.bounds.right - max(insets.right,cutout.right), metrics.bounds.bottom - max(insets.bottom,cutout.bottom))
         }
         @Suppress("DEPRECATION")
         return Rect(0, 0, windowContext.resources.displayMetrics.widthPixels, windowContext.resources.displayMetrics.heightPixels)
@@ -369,6 +372,7 @@ class FpsOverlayService : Service() {
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        if(Build.VERSION.SDK_INT>=30)p.setFitInsetsTypes(0)
         p.alpha = 1f
     }
 
@@ -423,16 +427,16 @@ class FpsOverlayService : Service() {
     }
 
     private fun createSecondary(): FpsView {
-        val v=FpsView()
+        val v=FpsView(true)
         val p=WindowManager.LayoutParams(1,1,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
         p.gravity=Gravity.TOP or Gravity.LEFT; p.setTitle("QTools live metrics")
         fitWindow(p,OverlayPolicy.MIN_PILL_WIDTH,OverlayPolicy.PILL_HEIGHT,1f);restorePosition(p,"secondary")
-        var dx=0f;var dy=0f;var sx=0;var sy=0
+        var dx=0f;var dy=0f;var sx=0;var sy=0;var movedSecondary=false
         v.setOnTouchListener { _,event ->
             when(event.actionMasked){
-                MotionEvent.ACTION_DOWN->{secondaryDragging=true;dx=event.rawX;dy=event.rawY;sx=p.x;sy=p.y;true}
-                MotionEvent.ACTION_MOVE->{val area=bounds();p.x=(sx+(event.rawX-dx).toInt()).coerceIn(area.left,max(area.left,area.right-p.width));p.y=(sy+(event.rawY-dy).toInt()).coerceIn(area.top,max(area.top,area.bottom-p.height));try{wm.updateViewLayout(v,p)}catch(_:Exception){removeSecondary()};true}
-                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{secondaryDragging=false;savePosition(p,"secondary");true}
+                MotionEvent.ACTION_DOWN->{secondaryDragging=true;movedSecondary=false;dx=event.rawX;dy=event.rawY;sx=p.x;sy=p.y;true}
+                MotionEvent.ACTION_MOVE->{if(!secondaryDragging)return@setOnTouchListener false;if(!movedSecondary&&kotlin.math.hypot((event.rawX-dx).toDouble(),(event.rawY-dy).toDouble())<android.view.ViewConfiguration.get(v.context).scaledTouchSlop)return@setOnTouchListener true;movedSecondary=true;val area=bounds();p.x=(sx+(event.rawX-dx).toInt()).coerceIn(area.left,max(area.left,area.right-p.width));p.y=(sy+(event.rawY-dy).toInt()).coerceIn(area.top,max(area.top,area.bottom-p.height));try{wm.updateViewLayout(v,p)}catch(_:Exception){removeSecondary()};true}
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{secondaryDragging=false;if(movedSecondary)savePosition(p,"secondary");true}
                 else->true
             }
         }
@@ -440,7 +444,7 @@ class FpsOverlayService : Service() {
         return v
     }
     private fun removeSecondary(){
-        val v=secondaryView;secondaryView=null;secondaryParams=null;secondaryDragging=false
+        val v=secondaryView;secondaryView=null;secondaryParams=null;secondaryDragging=false;secondaryBounds=null
         if(v!=null)try{wm.removeViewImmediate(v)}catch(_:Exception){}
     }
 
@@ -454,7 +458,7 @@ class FpsOverlayService : Service() {
 
     private fun removeWidget() {
         val v = widget
-        widget = null; params = null; dragging = false
+        widget = null; params = null; dragging = false; mainBounds=null
         if (v != null) try { wm.removeViewImmediate(v) } catch (_: Exception) {}
     }
 
@@ -488,7 +492,7 @@ class FpsOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private inner class FpsView : View(windowContext) {
+    private inner class FpsView(private val secondary:Boolean=false) : View(windowContext) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var rows = emptyList<List<String>>()
         private var values = emptyMap<String,String>()
@@ -506,10 +510,11 @@ class FpsOverlayService : Service() {
         private val frameHistory=ArrayDeque<Double>()
         private var lastSample=0L
         private var lastTarget=""
-        private fun slot(id:String):Float {
-            paint.textSize=12f;paint.typeface=normalTypeface
-            return paint.measureText("0".repeat(HudPolicy.cells(id)+(if(style.showMetricLabels)(HudPolicy.labels[id]?.length?:0)+1 else 0)))+8f
-        }
+        private fun chars(n:Int):Float = n*7.2f
+        private fun label(id:String)=if(style.showMetricLabels||secondary)HudPolicy.label(id,secondary) else ""
+        private fun slot(id:String):Float=chars(HudPolicy.cells(id,secondary)+label(id).length)+ (if(label(id).isNotEmpty())3f else 0f)+4f
+        private var labelWidth=0f
+        private var valueWidth=0f
         fun update(j:JSONObject,settings:HudStyle,active:Boolean,choosingDuration:Boolean,hardware:Map<String,JSONObject>,accent:Int){
             val sample=j.optLong("sampledAtNs",0L)
             val target=j.optString("packageName")
@@ -522,10 +527,17 @@ class FpsOverlayService : Service() {
                 if(frames!=null&&frames.length()>0){frameHistory.clear(); for(i in maxOf(0,frames.length()-60) until frames.length())push(frameHistory,frames.optDouble(i,Double.NaN))}
             }
             style=settings;menu=choosingDuration;recording=active;fpsAccent=accent
-            rows=HudPolicy.rows(style.metrics,style.layout)
-            values=style.metrics.associateWith{HudPolicy.value(it,j,if(sample!=0L)hardware else emptyMap(),SystemClock.elapsedRealtime())}
-            pillWidth=max(OverlayPolicy.MIN_PILL_WIDTH,max(if(style.metrics.any{it in HudPolicy.graphs})120f else 0f, (rows.maxOfOrNull{row->row.fold(0f){n,id->n+slot(id)}}?:0f)+16f))
-            hudHeight=max(32f,rows.size*20f+12f+style.metrics.count{it in HudPolicy.graphs}*34f)
+            val requestedScale=.75f+.75f*style.size/100f
+            val available=bounds().width()/windowContext.resources.displayMetrics.density/requestedScale-12f
+            rows=HudPolicy.rows(style.metrics,style.layout,secondary,available,::slot)
+            val now=SystemClock.elapsedRealtime()
+            val raw=if(sample!=0L)hardware else emptyMap()
+            values=style.metrics.associateWith{if(secondary)HudPolicy.value(it,j,raw,now,true) else HudPolicy.mainValue(it,j,raw,now)}
+            labelWidth=chars(rows.flatten().maxOfOrNull{label(it).length}?:0)
+            valueWidth=chars(rows.flatten().maxOfOrNull{HudPolicy.cells(it,secondary)}?:0)
+            val content=if(secondary)labelWidth+4f+valueWidth else (rows.maxOfOrNull{row->row.sumOf{slot(it).toDouble()}.toFloat()}?:0f)
+            pillWidth=max(if(style.metrics.any{it in HudPolicy.graphs})100f else 0f,content+12f).coerceAtLeast(36f)
+            hudHeight=max(24f,rows.size*15f+10f+style.metrics.count{it in HudPolicy.graphs}*32f)
             invalidate()
         }
 
@@ -538,7 +550,7 @@ class FpsOverlayService : Service() {
             canvas.save()
             canvas.scale(scale, scale)
             paint.color = OverlayPolicy.backgroundColor(style.opacity, recording&&!menu); paint.style = Paint.Style.FILL
-            val radius=if(menu||style.layout=="stacked")8f else min(16f,baseH/2f)
+            val radius=if(secondary)6f else if(menu||style.layout=="stacked"||rows.size>1)8f else min(16f,baseH/2f)
             canvas.drawRoundRect(0f, 0f, baseW, baseH, radius, radius, paint)
             val accent = fpsAccent
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
@@ -560,29 +572,32 @@ class FpsOverlayService : Service() {
                 return
             }
             paint.textAlign=Paint.Align.LEFT
-            var y=18f
+            var y=16f
             for(row in rows){
-                var x=8f
+                var x=6f
                 for(id in row){
-                    val label=if(style.showMetricLabels)(HudPolicy.labels[id]?:"")+" " else ""
-                    text(label,x,y,12f,0xffcccccc.toInt())
-                    text((values[id]?:"—").take(HudPolicy.cells(id)),x+paint.measureText(label),y,12f,accent,true)
+                    val label=label(id)
+                    text(label,x,y,12f,if(secondary)accent else 0xffcccccc.toInt())
+                    val value=(values[id]?:"—")
+                    val valueX=if(secondary)x+labelWidth+4f else x+chars(label.length)+(if(label.isNotEmpty())3f else 0f)
+                    // Bound unusual vendor strings without allowing the window to grow or clip its neighbors.
+                    text(value.take(HudPolicy.cells(id,secondary)),valueX,y,12f,accent,true)
                     x+=slot(id)
                 }
-                y+=20f
+                y+=15f
             }
             for(id in style.metrics.filter{it in HudPolicy.graphs}){
                 val samples=if(id=="fpsGraph")fpsHistory.toList() else frameHistory.toList()
-                text(if(id=="fpsGraph")"FPS" else "ms",8f,y,9f,accent)
+                text(if(id=="fpsGraph")"FPS" else "ms",6f,y,9f,accent)
                 val top=y+3f;val gh=19f
                 val ceiling=max(if(id=="fpsGraph")144.0 else 33.3,samples.maxOrNull()?:0.0)
                 paint.color=accent;paint.strokeWidth=1.3f
                 for(i in 1 until samples.size){
-                    fun xx(k:Int)=8f+(baseW-16f)*k/59f
+                    fun xx(k:Int)=6f+(baseW-12f)*k/59f
                     fun yy(k:Int)=top+gh-(samples[k]/ceiling).coerceIn(0.0,1.0).toFloat()*gh
                     canvas.drawLine(xx(i-1),yy(i-1),xx(i),yy(i),paint)
                 }
-                y+=34f
+                y+=32f
             }
             canvas.restore()
         }

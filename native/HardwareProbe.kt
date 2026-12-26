@@ -110,8 +110,8 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
         val countersPath="/proc/stat"
         if(lastCpuAt<0 || now-lastCpuAt>=900) {
             val counters=HardwareMath.cpuCounters(read(countersPath))
-            cpuUsage=if(lastCpuAt>=0&&now-lastCpuAt<=5000) counters.mapValues { (id,v)->HardwareMath.usage(lastCpu[id],v) } else emptyMap()
-            lastCpu=counters;lastCpuAt=now
+            cpuUsage=if(lastCpuAt>=0&&now-lastCpuAt<=15000) counters.mapValues { (id,v)->HardwareMath.usage(lastCpu[id],v) } else emptyMap()
+            if(counters.containsKey("cpu")){lastCpu=counters;lastCpuAt=now}else{lastCpu=emptyMap();lastCpuAt=-1L}
         }
         r.put("cpuUsage",cpuUsage["cpu"],listOf(countersPath),waiting=lastCpu.containsKey("cpu")&&cpuUsage["cpu"]==null,label="$source · /proc/stat")
         if(cpuUsage["cpu"]!=null)r.times.put("cpuUsage",lastCpuAt)
@@ -156,8 +156,11 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
         r.put("gpuMinFrequency",minPaths.firstNotNullOfOrNull { HardwareMath.frequency(stable(it),1e6) },minPaths)
         if(!skipGpuUsage) {
             val pct="$kgsl/gpu_busy_percentage"; val busy="$kgsl/gpubusy"
-            val util=HardwareMath.percent(read(pct))?.let { pct to it } ?: HardwareMath.busy(read(busy))?.let { busy to it }
-            r.put("gpuUsage",util?.second,listOf(pct,busy),label=util?.first?.let { "$source · "+it.substringAfterLast('/') })
+            val percentPaths=(listOf(pct,"$kgsl/devfreq/gpu_busy_percentage")+devfreq.map{"$it/gpu_busy_percentage"}).distinct()
+            val busyPaths=(listOf(busy)+devfreq.map{"$it/gpubusy"}).distinct()
+            val util=percentPaths.firstNotNullOfOrNull{path->HardwareMath.percent(read(path))?.let{path to it}}
+                ?:busyPaths.firstNotNullOfOrNull{path->HardwareMath.busy(read(path))?.let{path to it}}
+            r.put("gpuUsage",util?.second,percentPaths+busyPaths,label=util?.first?.let { "$source · "+it.substringAfterLast('/') })
         }
     }
     private fun thermals(r:Result,fallback:List<HardwareMath.Thermal>,group:String,fallbackAt:Long) {
@@ -176,7 +179,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
                     type.contains("battery",true)||type.equals("batt",true) -> "Battery"
                     else -> "Other"
                 }
-                a.put(JSONObject().put("name",type).put("kind",kind).put("c",c).put("source","$source · $name"))
+                a.put(JSONObject().put("name",type).put("kind",kind).put("c",c).put("sampledAt",now).put("source","$source · $name"))
             }
             lastThermal=Cached(now,a);a
         }

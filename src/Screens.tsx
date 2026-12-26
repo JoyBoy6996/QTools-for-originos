@@ -7,7 +7,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Path,Line,Circle,Defs,LinearGradient,Stop,Rect} from 'react-native-svg';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ThemedSwitch,ScreenContext} from './Design';
-import {TextInput,useAppFont} from './Fonts';
+import {Text as NativeText,TextInput,useAppFont} from './Fonts';
 import {useQ,type HudStyle} from './Controller';
 import {duration,numberText,homeHardware,gibToGb,hardwareWarning,homeTemperatureColor,homeHardwareColumns,LivePoint,modes,accents,accentLabel,accentColor,palette,communityLinks,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import type {Routes} from './Routes';
@@ -233,48 +233,75 @@ export function OverlayPage(){
 }
 const hudGroups: Record<string, [string,string,string][]> = {
  Performance:[['fps','FPS','120'],['average','Average FPS','118'],['low','1% low','96'],['low5','5% low','110'],['frameTime','Frame time','8.3ms'],['fpsGraph','FPS graph',''],['frameGraph','Frame time graph',''],['refresh','Refresh rate','120Hz']],
- CPU:[['cpuUsage','CPU usage','48%'],['cpuTemperature','CPU temperature','62°C'],['cpuFrequency','CPU frequency','2200MHz'],['little','Little cluster','1400MHz'],['middle','Middle cluster','1800MHz'],['big','Big cluster','2200MHz'],['prime','Prime cluster','3200MHz'],['coreUsage','Per-core usage','40/50/60/70/34/27/40/58']],
- GPU:[['gpuUsage','GPU usage','76%'],['gpuFrequency','GPU frequency','800MHz'],['gpuTemperature','GPU temperature','64°C']],
+ CPU:[['cpuUsage','CPU usage','48%'],['cpuFrequency','CPU frequency','2200MHz'],['little','Little cluster','1400MHz'],['middle','Middle cluster','1800MHz'],['big','Big cluster','2200MHz'],['prime','Prime cluster','3200MHz'],['coreUsage','Per-core usage','40/50/60/70/34/27/40/58']],
+ GPU:[['gpuUsage','GPU usage','76%'],['gpuFrequency','GPU frequency','800MHz']],
  Memory:[['ramUsed','RAM used','4.2GB'],['ramAvailable','RAM available','3.8GB'],['ramPercent','RAM usage','52%'],['swapUsed','Swap','1.2GB'],['zramMemory','ZRAM','0.5GB'],['memoryFrequency','DDR frequency','2133MHz']],
- Battery:[['batteryPercent','Battery level','82%'],['batteryC','Battery temperature','38°C'],['batteryPowerW','Power draw','5.2W'],['batteryMa','Battery current','-1200mA'],['batteryVoltage','Battery voltage','4.1V'],['thermalStatus','Thermal status','Light']],
+ Temperatures:[['batteryC','Battery temperature','38.0°C'],['cpuTemperature','CPU temperature','62.0°C'],['gpuTemperature','GPU temperature','64.0°C'],['ddrTemperature','DDR temperature','46.1°C'],['cameraTemperature','Camera temperature','45.7°C']],
+ Battery:[['batteryPercent','Battery level','82%'],['batteryPowerW','Power draw','5.2W'],['batteryMa','Battery current','-1200mA'],['batteryVoltage','Battery voltage','4.1V'],['thermalStatus','Thermal status','Light']],
  Network:[['rxKBps','Download','0.4MB/s'],['txKBps','Upload','0.1MB/s'],['connection','Connection','Wi-Fi']]
 };
 const hudLabels:Record<string,string>={fps:'FPS',average:'AVG',low:'1%L',low5:'5%L',frameTime:'FT',refresh:'Hz',cpuUsage:'CPU',cpuTemperature:'CPU T',cpuFrequency:'CPU MHz',little:'LITTLE',middle:'MID',big:'BIG',prime:'PRIME',coreUsage:'CORES',gpuUsage:'GPU',gpuFrequency:'GPU MHz',gpuTemperature:'GPU T',ramUsed:'RAM',ramAvailable:'FREE',ramPercent:'RAM %',swapUsed:'SWAP',zramMemory:'ZRAM',memoryFrequency:'DDR',batteryPercent:'BAT',batteryC:'TEMP',batteryPowerW:'PWR',batteryMa:'mA',batteryVoltage:'V',thermalStatus:'THERM',rxKBps:'NET↓',txKBps:'NET↑',connection:'NET'};
-function hudCells(id:string){return ['fps','average','low','low5'].includes(id)?4:['cpuUsage','gpuUsage','ramPercent','batteryPercent'].includes(id)?5:['cpuTemperature','gpuTemperature','batteryC'].includes(id)?7:id==='coreUsage'?36:id==='connection'?16:['rxKBps','txKBps'].includes(id)?12:9;}
+const mainHudIds=['fps','average','low','cpuUsage','gpuUsage','ramPercent','batteryC','batteryPowerW','fpsGraph'];
+const mainHudOptions: [string,string,string][]=mainHudIds.map(id=>{
+ const item=Object.values(hudGroups).flat().find(m=>m[0]===id)!;
+ return id==='cpuUsage'?[id,'CPU + temperature',' 48%  62°C']:id==='gpuUsage'?[id,'GPU + temperature',' 76%  64°C']:id==='batteryC'?[id,'Temperature (battery)','38°C']:item;
+});
+function hudLabel(id:string,secondary:boolean){
+ if(!secondary)return id==='ramPercent'?'RAM':hudLabels[id]??id;
+ return ({cpuUsage:'CPU%',gpuUsage:'GPU%',cpuTemperature:'CPU',gpuTemperature:'GPU',batteryC:'BAT',ddrTemperature:'DDR',cameraTemperature:'CAM',batteryPercent:'BAT%',memoryFrequency:'DDR MHz'} as Record<string,string>)[id]??(id.startsWith('sensor:')?id.slice(7,25):hudLabels[id]??id);
+}
+function hudCells(id:string,secondary:boolean){return ['fps','average','low','low5'].includes(id)?3:['cpuUsage','gpuUsage'].includes(id)?(secondary?4:10):['ramPercent','batteryPercent'].includes(id)?4:['cpuTemperature','gpuTemperature','batteryC','ddrTemperature','cameraTemperature','batteryPowerW'].includes(id)||id.startsWith('sensor:')?7:id==='coreUsage'?31:id==='connection'?16:['rxKBps','txKBps'].includes(id)?12:9;}
 function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const q=useQ(),{p,prefs}=useUI(),o=q.overlay;
  const [secondary,setSecondary]=useState(false),[draft,setDraft]=useState<Partial<HudStyle>>({}),[pickerOpen,setPickerOpen]=useState(false),[recordingPreview,setRecordingPreview]=useState(false);
  const [previewWidth,setPreviewWidth]=useState(0);
+ const [expanded,setExpanded]=useState<string>('Temperatures');
+ const [sensors,setSensors]=useState<string[]>([]);
+ const [sensorLoading,setSensorLoading]=useState(false);
+ useEffect(()=>{if(!secondary||expanded!=='Temperatures')return;let active=true;setSensorLoading(true);void bridge.hardwareDetails('processor').then((raw:string)=>{if(!active)return;const sample=JSON.parse(raw);const names=(sample.values?.thermalSensors??[]).map((v:{name?:string})=>v.name).filter((v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,80}$/.test(v));setSensors([...new Set<string>(names)]);}).catch(()=>{}).finally(()=>{if(active)setSensorLoading(false);});return()=>{active=false;};},[secondary,expanded]);
+ const sensorOptions: [string,string,string][]=[...new Set([...sensors.map(n=>'sensor:'+n),...o.secondary.metrics.filter(id=>id.startsWith('sensor:'))])].map(id=>[id,id.slice(7),'—']);
+ const groups:Record<string,[string,string,string][]>=secondary?{...hudGroups,Temperatures:[...hudGroups.Temperatures,...sensorOptions]}:{'Essential metrics':mainHudOptions};
+
  const style=secondary?o.secondary:o;
  const preview={...style,...draft};
  const disabled=q.busy||q.overlayBusy;
  useEffect(()=>{void q.refreshOverlay();return()=>onDrag(false);},[]);
  async function commit(patch:Partial<HudStyle>){const ok=await q.changeOverlay(secondary?{secondary:{...style,...patch}}:patch);setDraft({});return ok;}
- const selected=preview.metrics.map(id=>Object.values(hudGroups).flat().find(m=>m[0]===id)).filter((v):v is [string,string,string]=>!!v);
+ const selected=(secondary?preview.metrics:mainHudIds.filter(id=>preview.metrics.includes(id))).map(id=>Object.values(groups).flat().find(m=>m[0]===id)).filter((v):v is [string,string,string]=>!!v);
  const metrics=selected.filter(m=>!m[0].endsWith('Graph'));
- const rows=preview.layout==='stacked'?Array.from({length:Math.ceil(metrics.length/4)},(_,i)=>metrics.slice(i*4,i*4+4)):[metrics];
+ const labels=preview.showMetricLabels||secondary;
+ const label=(id:string)=>labels?hudLabel(id,secondary):'';
+ const slot=(id:string)=>7.2*(hudCells(id,secondary)+label(id).length)+(label(id)?3:0)+4;
+ const requestedScale=.75+.75*preview.size/100;
+ const maxWidth=previewWidth?previewWidth/requestedScale-12:999;
+ const initialRows=secondary?metrics.map(m=>[m]):preview.layout==='stacked'?[['fps','average','low'],['cpuUsage','gpuUsage'],['ramPercent','batteryC','batteryPowerW']].map(ids=>metrics.filter(m=>ids.includes(m[0]))):[metrics];
+ const rows=initialRows.flatMap(row=>{const parts:typeof metrics[]=[];let part:typeof metrics=[],width=0;for(const m of row){if(part.length&&width+slot(m[0])>maxWidth){parts.push(part);part=[];width=0;}part.push(m);width+=slot(m[0]);}if(part.length)parts.push(part);return parts;});
  const color=preview.color==='theme'?accentColor(prefs.accent,false):overlayColorHex(preview.color);
- const slot=(id:string)=>7.2*(hudCells(id)+(preview.showMetricLabels?(hudLabels[id]?.length??0)+1:0))+8;
- const maxChars=Math.max(56,...rows.map(r=>r.reduce((n,m)=>n+slot(m[0]),16)));
- const scale=Math.min(.75+.75*preview.size/100,previewWidth?previewWidth/maxChars:1);
+ const labelWidth=Math.max(0,...metrics.map(m=>label(m[0]).length))*7.2;
+ const valueWidth=Math.max(0,...metrics.map(m=>hudCells(m[0],secondary)))*7.2;
+ const contentWidth=secondary?labelWidth+4+valueWidth:Math.max(0,...rows.map(r=>r.reduce((n,m)=>n+slot(m[0]),0)));
+ const baseWidth=Math.max(36,contentWidth+12,selected.some(m=>m[0].endsWith('Graph'))?100:0);
+ const scale=Math.min(requestedScale,previewWidth?previewWidth/baseWidth:requestedScale);
  const tab=(value:boolean,label:string)=><Pressable disabled={disabled} accessibilityRole="tab" accessibilityState={{selected:secondary===value}} onPress={()=>{setSecondary(value);setDraft({});setPickerOpen(false);onDrag(false);}} style={{flex:1,padding:12,borderRadius:12,backgroundColor:secondary===value?p.accent:p.raised,alignItems:'center'}}><Copy style={{color:secondary===value?p.onAccent:p.ink,fontWeight:'600'}}>{label}</Copy></Pressable>;
  return <>
  <View style={{flexDirection:'row',gap:8}}>{tab(false,'FPS overlay')}{tab(true,'Secondary overlay')}</View>
  <Surface><Row title={secondary?'Live metrics overlay':'FPS overlay'} subtitle={secondary?'Live only · independent position':'Tap to record or stop · drag to move'} tail={<ThemedSwitch accessibilityLabel="Show overlay" disabled={disabled} value={style.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Monitoring must be active. Both overlays can run together.</Copy></Surface>
  <Surface style={{paddingVertical:20,backgroundColor:p.raised}}><Copy muted>Live preview · example values</Copy>
  <View style={{width:'100%',minHeight:100,alignItems:'center',justifyContent:'center'}} onLayout={e=>setPreviewWidth(e.nativeEvent.layout.width)}>
- <View style={{backgroundColor:!secondary&&recordingPreview?'rgba(164,40,53,0.85)':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:preview.layout==='pill'?16:8,padding:8*scale,gap:4*scale}}>
- {rows.map((row,i)=><View key={i} style={{flexDirection:'row',justifyContent:'flex-start'}}>{row.map(m=><View key={m[0]} style={{width:slot(m[0])*scale,flexDirection:'row',alignItems:'center'}}>{preview.showMetricLabels?<Copy style={{fontFamily:'monospace',fontSize:12*scale,color:'#ccc'}}>{hudLabels[m[0]]+' '}</Copy>:null}<Copy style={{fontFamily:'monospace',fontSize:12*scale,color,fontWeight:'700',fontVariant:['tabular-nums']}}>{m[2]}</Copy></View>)}</View>)}
- {selected.filter(m=>m[0].endsWith('Graph')).map(m=><View key={m[0]}><Copy style={{fontSize:10,color}}>{m[1]}</Copy><View style={{height:20,flexDirection:'row',alignItems:'flex-end',gap:2}}>{[15,16,14,16,12,16,15,14,16,15,16,13,16,15].map((h,i)=><View key={i} style={{flex:1,height:h,backgroundColor:color,opacity:.8}}/>)}</View></View>)}
+ <View style={{width:baseWidth*scale,backgroundColor:!secondary&&recordingPreview?'rgba(164,40,53,0.85)':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:(secondary?6:preview.layout==='pill'&&rows.length===1?16:8)*scale,paddingHorizontal:6*scale,paddingVertical:5*scale}}>
+ {rows.map((row,i)=><View key={i} style={{flexDirection:'row',height:15*scale}}>{row.map(m=><View key={m[0]} style={{width:(secondary?labelWidth+4+valueWidth:slot(m[0]))*scale,flexDirection:'row',alignItems:'center'}}>{labels?<NativeText numberOfLines={1} allowFontScaling={false} style={{width:(secondary?labelWidth+4:label(m[0]).length*7.2+3)*scale,fontFamily:'monospace',fontSize:12*scale,color:secondary?color:'#ccc',includeFontPadding:false}}>{label(m[0])}</NativeText>:null}<NativeText numberOfLines={1} allowFontScaling={false} style={{fontFamily:'monospace',fontSize:12*scale,color,fontWeight:'700',includeFontPadding:false}}>{m[2]}</NativeText></View>)}</View>)}
+ {selected.filter(m=>m[0].endsWith('Graph')).map(m=><View key={m[0]} style={{height:32*scale}}><NativeText style={{fontSize:9*scale,color}}>{m[0]==='fpsGraph'?'FPS':'ms'}</NativeText><Svg width="100%" height={19*scale} viewBox="0 0 100 20" preserveAspectRatio="none"><Path d="M0 10 L8 8 L16 9 L24 6 L32 12 L40 7 L48 9 L56 10 L64 6 L72 9 L80 7 L88 12 L100 8" fill="none" stroke={color} strokeWidth={1.3}/></Svg></View>)}
  {!selected.length?<Copy muted>Select metrics</Copy>:null}</View></View>
  {!secondary?<Row title="Recording preview" tail={<ThemedSwitch accessibilityLabel="Recording preview" value={recordingPreview} onValueChange={setRecordingPreview}/>}/>:null}</Surface>
- <Section>Metrics</Section>{Object.entries(hudGroups).map(([name,items])=><Surface key={name}><Copy style={{fontWeight:'600'}}>{name}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(([id,label])=>{const active=style.metrics.includes(id);return <Pressable key={id} disabled={disabled||(active&&style.metrics.length===1)} accessibilityRole="checkbox" accessibilityState={{checked:active}} onPress={()=>void commit({metrics:active?style.metrics.filter(m=>m!==id):[...style.metrics,id]})} style={{padding:10,borderRadius:10,borderWidth:1,borderColor:active?p.accent:p.line,backgroundColor:p.bg}}><Copy style={{fontSize:12,color:active?p.accent:p.muted}}>{active?'✓ ':''}{label}</Copy></Pressable>;})}</View></Surface>)}
+ <Section>{secondary?`Metrics · ${style.metrics.length}/10 selected`:'Metrics'}</Section>
+ {secondary?<Copy muted style={{fontSize:12}}>Choose up to 10 metrics. Tap a selected metric to remove it.</Copy>:null}
+ {Object.entries(groups).map(([name,items])=><Surface key={name}>{secondary?<Row title={name} subtitle={`${items.filter(m=>style.metrics.includes(m[0])).length} selected`} onPress={()=>setExpanded(v=>v===name?'':name)} tail={<Glyph name="chevron-down"/>}/>:null}{!secondary||expanded===name?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(([id,label])=>{const active=style.metrics.includes(id),blocked=disabled||(active&&style.metrics.length===1)||(!active&&secondary&&style.metrics.length>=10);return <Pressable key={id} disabled={blocked} accessibilityRole="checkbox" accessibilityState={{checked:active,disabled:blocked}} onPress={()=>void commit({metrics:active?style.metrics.filter(m=>m!==id):[...style.metrics,id]})} style={{padding:10,borderRadius:10,borderWidth:1,borderColor:active?p.accent:p.line,backgroundColor:p.bg,opacity:blocked&&!active?.45:1}}><Copy style={{fontSize:12,color:active?p.accent:p.muted}}>{active?'✓ ':''}{label}</Copy></Pressable>;})}{secondary&&name==='Temperatures'&&sensorLoading?<Copy muted>Checking available sensors…</Copy>:null}</View>:null}</Surface>)}
  <Copy muted style={{fontSize:12}}>Unavailable or stale readings show —. Battery power is positive while discharging.</Copy>
  <Section>Appearance</Section>
- <Surface><Row title="Layout" tail={<View style={{flexDirection:'row',gap:8}}>{(['pill','stacked'] as const).map(layout=><Pressable key={layout} disabled={disabled} onPress={()=>void commit({layout})} style={{padding:8,borderRadius:8,backgroundColor:style.layout===layout?p.accent:p.raised}}><Copy style={{color:style.layout===layout?p.onAccent:p.ink}}>{layout==='pill'?'Pill':'Stacked'}</Copy></Pressable>)}</View>}/><Divider/>
+ <Surface>{!secondary?<><Row title="Layout" tail={<View style={{flexDirection:'row',gap:8}}>{(['pill','stacked'] as const).map(layout=><Pressable key={layout} disabled={disabled} onPress={()=>void commit({layout})} style={{padding:8,borderRadius:8,backgroundColor:style.layout===layout?p.accent:p.raised}}><Copy style={{color:style.layout===layout?p.onAccent:p.ink}}>{layout==='pill'?'Pill':'Stacked'}</Copy></Pressable>)}</View>}/><Divider/></>:null}
  <RangeSlider label="Overlay size" value={style.size} disabled={disabled} onDrag={onDrag} onPreview={size=>setDraft({size})} onCommit={async size=>{await commit({size});}}/><Divider/>
  <RangeSlider label="Background opacity" value={style.opacity} disabled={disabled} onDrag={onDrag} onPreview={opacity=>setDraft({opacity})} onCommit={async opacity=>{await commit({opacity});}}/>
- <Row title="Show metric labels" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={style.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/></Surface>
+ {!secondary?<Row title="Show metric labels" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={style.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/>:null}</Surface>
  <Surface><Copy>Accent color</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{['theme',...Object.keys(overlayPresets)].map(c=><Pressable key={c} disabled={disabled} accessibilityLabel={c} onPress={()=>void commit({color:c})} style={{width:38,height:38,borderRadius:19,borderColor:style.color===c?p.accent:p.line,borderWidth:style.color===c?3:1,backgroundColor:c==='theme'?accentColor(prefs.accent,false):overlayColorHex(c)}}/>)}</View>
  <Row title="Custom colour" subtitle={customOverlayHex(style.color)??undefined} disabled={disabled} onPress={()=>setPickerOpen(v=>!v)} tail={<Glyph name="palette" color={p.accent}/>}/>
  {pickerOpen?<OverlayColorPicker color={color} disabled={disabled} onDrag={onDrag} onCancel={()=>{onDrag(false);setPickerOpen(false);}} onApply={async hex=>{const ok=await commit({color:hex});if(ok){onDrag(false);setPickerOpen(false);}return ok;}}/>:null}</Surface>
