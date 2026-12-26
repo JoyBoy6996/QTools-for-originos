@@ -4,6 +4,7 @@ package com.qtools.originos
 internal object PerformanceCadence {
     const val OVERLAY_MS=1000L
     const val CHECKPOINT_MS=1000L
+    const val LAYER_REFRESH_NS=8_000_000_000L
     const val FOREGROUND_MS=750L
     const val FOREGROUND_DUMP_MS=1500L
     const val FOREGROUND_FALLBACK_BUDGET_MS=300L

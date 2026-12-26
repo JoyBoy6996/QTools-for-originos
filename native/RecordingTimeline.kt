@@ -31,10 +31,15 @@ internal class RecordingTimeline(private val widthMs:Long=1000L,private val reta
         fun add(from:Long,to:Long,seg:Long) {
             val d=to-from
             count++;ns+=d;min=minOf(min,d);max=maxOf(max,d)
+            cover(from,to,seg)
+        }
+        // Coverage is intersection with the bucket, independent of where the frame ends.
+        fun cover(from:Long,to:Long,seg:Long){
             val start=index*widthNs;val end=start+widthNs
             val a=maxOf(from,start);val b=minOf(to,end)
+            if(b<=a)return
             first=minOf(first,a);last=maxOf(last,b)
-            covered+=(b-a).coerceAtLeast(0)
+            covered=(covered+b-a).coerceAtMost(widthNs)
             if(seg!=segment)mixed=true
         }
         fun valid()=!mixed&&covered>=widthNs*4/5
@@ -62,6 +67,9 @@ internal class RecordingTimeline(private val widthMs:Long=1000L,private val reta
         if(previousEnd!=null&&(previousEnd!=from||previousPkg!=pkg))discontinuity()
         previousEnd=to;previousPkg=pkg
         if(current==null||current.index!=index){
+            // A crossing interval contributes coverage to the preceding populated window,
+            // but its frame count and full interval duration belong only to its end window.
+            current?.cover(from,to,segment)
             seal()
             through=maxOf(through,minOf(index,limit.toLong()).toInt())
             open=Bin(index,segment,pkg,widthNs)

@@ -6,6 +6,25 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class RecordingEngineTest {
+    @Test fun diagnosticsAreSessionScopedAndFreezeAtStop(){
+        var now=1_000_000_000L
+        val r=RecordingEngine({now},{0L})
+        r.noteRead(99.0,true,100.0)
+        r.start("game.example",0)
+        r.noteRead(12.0,true,10.0)
+        r.noteRead(8.0,false,0.0)
+        r.noteOverlapLoss(2)
+        now+=20_000_000
+        val finished=r.stop()!!
+        assertEquals("manual_stop",finished.stopReason)
+        assertEquals(2L,finished.captureDiagnostics.reads)
+        assertEquals(1L,finished.captureDiagnostics.failedReads)
+        assertEquals(1L,finished.captureDiagnostics.slowReads)
+        assertEquals(2L,finished.captureDiagnostics.overlapLosses)
+        r.noteRead(50.0,true,10.0)
+        assertEquals(finished,r.snapshot())
+        assertEquals(0L,r.start("game.example",0).captureDiagnostics.reads)
+    }
     @Test fun noRecordingUntilRequestedAndAcrossAppsWithoutReplay() {
         var now = 1_000_000_000L
         val recorder = RecordingEngine({now},{12345L})
@@ -61,6 +80,7 @@ class RecordingEngineTest {
         assertFalse(finished.active)
         assertEquals(300_000L,finished.elapsedMs)
         assertEquals("completed",finished.status)
+        assertEquals("timer_expired",finished.stopReason)
         assertEquals(1L,finished.frames)
         assertEquals(finished,recorder.stop("interrupted"))
     }

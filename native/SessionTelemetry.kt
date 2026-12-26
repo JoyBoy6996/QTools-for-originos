@@ -26,7 +26,17 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     private var failures=0L
     private var dropped=0L
     private val lastQueued=mutableMapOf<String,Long>()
-    private var previousPower:Pair<Long,Double>?=null
+    private data class ElectricalSample(val at:Long,val value:Double,val source:String)
+    private var previousPower:ElectricalSample?=null
+    private var previousCurrent:ElectricalSample?=null
+    private var consumedMah=0.0
+    private var chargedMah=0.0
+    private var currentCoverageMs=0L
+    private var powerTransitionMs=0L
+    private var electricalDischargeMs=0L
+    private var batchCount=0L
+    private var batchTotalMs=0L
+    private var batchMaxMs=0L
     private val hourlyDrain=HourlyDrain()
     private var metadata=JSONObject()
     private var events=JSONArray()
@@ -38,16 +48,20 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     @Synchronized fun begin(recordId:String,startMs:Long,meta:JSONObject){
         if(id==recordId)return
         id=recordId;start=startMs;watermark=0;active=true;width=500
-        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();energy=0.0;chargingEnergy=0.0;dischargeTime=0;powerTime=0;failures=0;dropped=0;previousPower=null;hourlyDrain.reset()
+        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();energy=0.0;chargingEnergy=0.0;dischargeTime=0;powerTime=0;failures=0;dropped=0;previousPower=null;previousCurrent=null;consumedMah=0.0;chargedMah=0.0;currentCoverageMs=0L;powerTransitionMs=0L;electricalDischargeMs=0L;batchCount=0L;batchTotalMs=0L;batchMaxMs=0L;hourlyDrain.reset()
         metadata=JSONObject(meta.toString());events=JSONArray();lastApp="";rxTotal=0.0;txTotal=0.0;rxPairs=0;txPairs=0
     }
     @Synchronized fun updateMetadata(recordId:String,meta:JSONObject){if(id==recordId&&active)for(k in meta.keys())metadata.put(k,meta.get(k))}
     private fun period(key:String):Long=if(recordingCadence)PerformanceCadence.period(key) else when { key=="thermalHeadroom"->10000L; key.endsWith("Temperature")||key=="batteryC"||key=="thermalStatus"->2000L;key.endsWith("Usage")||key.startsWith("battery")->1000L;key in setOf("ramUsed","ramAvailable","swapUsed","dashboardDisplayHz","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")->2000L;else->500L }
+    @Synchronized fun noteBatch(recordId:String,durationMs:Long){
+        if(id!=recordId||!active||durationMs<0)return
+        batchCount++;batchTotalMs+=durationMs;batchMaxMs=maxOf(batchMaxMs,durationMs)
+    }
     @Synchronized fun fail(recordId:String){if(id==recordId&&active)failures++}
     @Synchronized fun sample(recordId:String,at:Long,raw:JSONObject){
         if(!active||recordId!=id||at<start)return
         val values=raw.optJSONObject("values")?:return
-        for(k in listOf("ramTotal","storageTotal","batteryCycles","batteryFullMah","batteryDesignMah","batteryHealthPercent","ramType","storageTechnology","storageModel"))if(!metadata.has(k)&&!values.isNull(k))metadata.put(k,values.get(k))
+        for(k in listOf("ramTotal","storageTotal","ramInstalledGB","storageInstalledGB","batteryCycles","batteryFullMah","batteryDesignMah","batteryHealthPercent","ramType","storageTechnology","storageModel"))if(!metadata.has(k)&&!values.isNull(k))metadata.put(k,values.get(k))
         val sources=raw.optJSONObject("sources")?:JSONObject()
         val times=raw.optJSONObject("fieldSampledAt")
         val buckets=TreeMap<Long,MutableMap<String,Double>>()
@@ -56,6 +70,8 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
             val period=period(key)
             val sampled=times?.optLong(key,at)?:at
             if(sampled<start||sampled>at)return
+            // CPU readings retain their acquisition timestamp; reject old cached counters.
+            if((key=="cpuUsage"||key.matches(Regex("core\\d+(Usage|MHz|Limit)")))&&at-sampled>7000L)return
             if(value!=null&&value.isFinite()&&kotlin.math.abs(value)<=9e15&&sampled-(lastQueued[key]?:Long.MIN_VALUE/2)>=period*0.85){
                 buckets.getOrPut(sampled){linkedMapOf()}[key]=value
                 provenance[key]=source.take(100);lastQueued[key]=sampled
@@ -93,11 +109,9 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
         if(id!=recordId||!active)return
         watermark=maxOf(watermark,elapsed.coerceAtLeast(0))
         coarsen(watermark)
-        val it=pending.iterator()
-        while(it.hasNext()){
-            val s=it.next()
-            if(s.at<=watermark){accept(s);it.remove()}
-        }
+        val confirmed=pending.filter{it.at<=watermark}.sortedBy{it.at}
+        pending.removeAll{it.at<=watermark}
+        confirmed.forEach(::accept)
         if(terminal){dropped+=pending.size;pending.clear();active=false}
     }
     private fun coarsen(at:Long){
@@ -133,15 +147,29 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
             if(t.first==null)t.first=value
             t.last=value;t.lastAt=s.at
             s.sources[key]?.let { if(t.sources.size<8)t.sources.add(it) }
-            if(key=="batteryPowerW"){
-                val old=previousPower
-                if(old!=null&&s.at-old.first in 1..(if(recordingCadence)PerformanceCadence.POWER_MAX_GAP_MS else 2500L)){
-                    val delta=s.at-old.first
-                    powerTime+=delta
-                    if(old.second<0&&value<0){energy+=-(old.second+value)/2*delta/3600000;dischargeTime+=delta}
-                    else if(old.second>0&&value>0)chargingEnergy+=(old.second+value)/2*delta/3600000
+            if(key=="batteryPowerW"||key=="batteryMa"){
+                val sample=ElectricalSample(s.at,value,s.sources[key]?:"Unknown")
+                val old=if(key=="batteryPowerW")previousPower else previousCurrent
+                val maxGap=if(recordingCadence)PerformanceCadence.POWER_MAX_GAP_MS else 2500L
+                if(old!=null&&sample.source==old.source&&sample.at-old.at in 1..maxGap){
+                    val delta=sample.at-old.at
+                    val discharge=old.value<=0&&value<=0
+                    val charge=old.value>=0&&value>=0
+                    // Do not infer a zero-crossing time between sparse samples.
+                    if(discharge||charge){
+                        val area=(old.value+value)/2*delta/3600000
+                        if(key=="batteryPowerW"){
+                            powerTime+=delta
+                            if(discharge&&area<0){energy-=area;dischargeTime+=delta}
+                            else if(charge&&area>0)chargingEnergy+=area
+                        }else{
+                            currentCoverageMs+=delta
+                            if(discharge&&area<0){consumedMah-=area;electricalDischargeMs+=delta}
+                            else if(charge&&area>0)chargedMah+=area
+                        }
+                    }else if(key=="batteryPowerW")powerTransitionMs+=delta
                 }
-                previousPower=s.at to value
+                if(key=="batteryPowerW")previousPower=sample else previousCurrent=sample
             }
         }
         if(tracks.values.sumOf { it.bins.size }>18000)coarsen(width*capacity)
@@ -150,7 +178,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     @Synchronized fun releaseSaved(recordId:String){
         if(id!=recordId||active)return
         tracks.clear();pending.clear();clusters.clear();lastQueued.clear()
-        metadata=JSONObject();events=JSONArray();previousPower=null;hourlyDrain.reset();id=""
+        metadata=JSONObject();events=JSONArray();previousPower=null;previousCurrent=null;hourlyDrain.reset();id=""
     }
     @Synchronized fun snapshot(recordId:String):JSONObject?{
         if(id!=recordId)return null
@@ -169,8 +197,12 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
             .put("receivedBytes",if(rxPairs>0)rxTotal else JSONObject.NULL).put("sentBytes",if(txPairs>0)txTotal else JSONObject.NULL)
             .put("networkScope","device").put("appNetworkStatus","unavailable").put("appEventScope","trackedTarget")
             .put("energyWh",if(dischargeTime>0)energy else JSONObject.NULL).put("chargingWh",if(powerTime>0)chargingEnergy else JSONObject.NULL)
-            .put("dischargeMs",dischargeTime).put("powerCoverageMs",powerTime)
+            .put("dischargeMs",dischargeTime).put("powerCoverageMs",powerTime).put("powerTransitionMs",powerTransitionMs)
+            .put("consumedMah",if(currentCoverageMs>0)consumedMah else JSONObject.NULL).put("chargedMah",if(currentCoverageMs>0)chargedMah else JSONObject.NULL)
+            .put("currentCoverageMs",currentCoverageMs).put("currentDischargeMs",electricalDischargeMs).put("currentCapacityConvention","reported_current")
+            .put("samplingDiagnostics",JSONObject().put("batchCount",batchCount).put("meanBatchMs",if(batchCount>0)batchTotalMs.toDouble()/batchCount else 0.0).put("maxBatchMs",batchMaxMs))
             .put("averageDischargeW",if(dischargeTime>0)energy*3600000/dischargeTime else JSONObject.NULL)
             .put("hourlyDrainPct",hourlyDrain.estimate(watermark)?:JSONObject.NULL).put("hourlyDrainCoverageMs",hourlyDrain.coveredMs)
+            .put("hourlyDrainMethod",if(hourlyDrain.coveredMs>0)"verified_same_supply" else "unavailable")
     }
 }

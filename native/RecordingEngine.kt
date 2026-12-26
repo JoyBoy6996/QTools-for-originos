@@ -10,7 +10,11 @@ internal data class RecordingSnapshot(val id: String, val pkg: String, val apps:
     val active: Boolean, val status: String, val frames: Long, val observedMs: Double,
     val average: Double?, val minimum: Double?, val maximum: Double?, val low: Double?,
     val points: List<RecordingPoint>, val frameTimes: List<Double>, val bucketMs: Long, val startElapsedMs: Long, val statistics: FrameStatistics, val appStats: List<AppFrameSummary>,
-    val detailThrough:Int, val sampled:RecordingTimeline.Stats,val detailVersion:Int=1)
+    val detailThrough:Int, val sampled:RecordingTimeline.Stats,val detailVersion:Int=1,
+    val stopReason:String?=null,val captureDiagnostics:RecordingCaptureDiagnostics=RecordingCaptureDiagnostics())
+
+internal data class RecordingCaptureDiagnostics(val reads:Long=0,val failedReads:Long=0,val totalReadMs:Double=0.0,
+    val maxReadMs:Double=0.0,val slowReads:Long=0,val overlapLosses:Long=0,val discontinuities:Long=0)
 
 /** Independent user-initiated recorder. Uses the existing sampler's accepted intervals only. */
 internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
@@ -59,6 +63,8 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
     @Volatile var active = false
         private set
     private var status = "completed"
+    private var stopReason:String?=null
+    private var capture=RecordingCaptureDiagnostics()
     private var last = 0L
     private var frames = 0L
     private var total = 0.0
@@ -80,13 +86,13 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         start = clock(); startTimer = timerClock(); elapsedOffset = 0L; startWall = wall(); end = startTimer; minutes = duration
         last = start; frames = 0; total = 0.0; minimum = null; maximum = null
         recent.clear(); bins.clear(); distribution.clear(); cachedStatsAt=-1L;cachedStats=null;timeline.clear();if(fineDetail)summaryTimeline.clear(); appTotals.clear(); foregroundTotals.clear(); foregroundPkg=null; foregroundAt=startTimer; widthNs = 1_000_000_000L
-        status = "recording"; active = true
+        status = "recording"; stopReason=null;capture=RecordingCaptureDiagnostics();active = true
         return snapshot()!!
     }
 
     private fun deadline(): Long = if (minutes == 0) Long.MAX_VALUE else startTimer + minutes * 60_000_000_000L
     private fun expire(now: Long) {
-        if (active && now >= deadline()) { end = deadline(); active = false; status = "completed"; timeline.finish((end-startTimer)/1_000_000);if(fineDetail)summaryTimeline.finish((end-startTimer)/1_000_000) }
+        if (active && now >= deadline()) { end = deadline(); active = false; status = "completed";stopReason="timer_expired"; timeline.finish((end-startTimer)/1_000_000);if(fineDetail)summaryTimeline.finish((end-startTimer)/1_000_000) }
     }
 
     @Synchronized fun accept(packageName: String, from: Long, to: Long) {
@@ -140,15 +146,22 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
         }
     }
 
-    @Synchronized fun stop(reason: String = "completed"): RecordingSnapshot? {
+    @Synchronized fun stop(reason: String = "completed",cause:String=if(reason=="completed")"manual_stop" else "interrupted"): RecordingSnapshot? {
         expire(timerClock())
         if (active) {
-            end = minOf(timerClock(), deadline()); active = false; status = reason; timeline.finish((end-startTimer)/1_000_000);if(fineDetail)summaryTimeline.finish((end-startTimer)/1_000_000)
+            end = minOf(timerClock(), deadline()); active = false; status = reason;stopReason=cause; timeline.finish((end-startTimer)/1_000_000);if(fineDetail)summaryTimeline.finish((end-startTimer)/1_000_000)
         }
         return snapshot()
     }
 
-    @Synchronized fun breakTimeline() { if(active){timeline.discontinuity();if(fineDetail)summaryTimeline.discontinuity()} }
+    @Synchronized fun noteRead(costMs:Double,success:Boolean,bufferSpanMs:Double){
+        if(!active)return
+        capture=capture.copy(reads=capture.reads+1,failedReads=capture.failedReads+if(success)0 else 1,
+            totalReadMs=capture.totalReadMs+costMs,maxReadMs=maxOf(capture.maxReadMs,costMs),
+            slowReads=capture.slowReads+if(bufferSpanMs>0&&costMs>=bufferSpanMs)1 else 0)
+    }
+    @Synchronized fun noteOverlapLoss(count:Int){if(active&&count>0)capture=capture.copy(overlapLosses=capture.overlapLosses+count)}
+    @Synchronized fun breakTimeline() { if(active){capture=capture.copy(discontinuities=capture.discontinuities+1);timeline.discontinuity();if(fineDetail)summaryTimeline.discontinuity()} }
     @Synchronized fun detail(recordId:String,from:Int,until:Int):List<RecordingTimeline.Point> {
         check(id.isNotEmpty()&&id==recordId){"Recording changed"}
         return timeline.page(from,until)
@@ -174,6 +187,6 @@ internal class RecordingEngine(private val clock: () -> Long = System::nanoTime,
             if (frames > 0) frames * 1e9 / total else null, minimum, maximum, stats.low1,
             bins.map { (key,value) -> RecordingPoint(minOf(elapsed.toDouble(), (key + .5) * widthNs / 1e6),
                 value.frames * 1e9 / value.ns, value.frames, value.ns / 1e6,value.peak/1e6,value.min/1e6,key*widthNs/1_000_000,minOf(elapsed,(key+1)*widthNs/1_000_000)) },
-            graph, widthNs / 1_000_000,startTimer/1_000_000,stats,appTotals.map { (name,v)->AppFrameSummary(name,v.frames,v.ns/1e6,v.frames*1e9/v.ns) },timeline.through(),summaryTimeline.stats(),if(fineDetail)2 else 1)
+            graph, widthNs / 1_000_000,startTimer/1_000_000,stats,appTotals.map { (name,v)->AppFrameSummary(name,v.frames,v.ns/1e6,v.frames*1e9/v.ns) },timeline.through(),summaryTimeline.stats(),if(fineDetail)2 else 1,stopReason,capture)
     }
 }

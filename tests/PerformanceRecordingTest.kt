@@ -99,6 +99,22 @@ class PerformanceRecordingTest {
         t.begin("b",2000,JSONObject())
         assertNotNull(t.snapshot("b"))
     }
+    @Test fun chargeIntegrationAndMetadataUseReportedCurrent(){
+        val t=SessionTelemetry()
+        t.begin("charge",1000,JSONObject())
+        for(i in 0..3){
+            val at=1000L+i*1000
+            t.sample("charge",at,raw("batteryMa" to -900.0,"batteryPowerW" to -4.0,"ramInstalledGB" to 8.0,"storageInstalledGB" to 256.0))
+        }
+        t.noteBatch("charge",25);t.noteBatch("charge",75)
+        t.advance("charge",3000,true)
+        val saved=t.snapshot("charge")!!
+        assertEquals(0.75,saved.getDouble("consumedMah"),1e-9)
+        assertEquals(3000L,saved.getLong("currentCoverageMs"))
+        assertEquals(8.0,saved.getJSONObject("metadata").getDouble("ramInstalledGB"),0.001)
+        assertEquals(50.0,saved.getJSONObject("samplingDiagnostics").getDouble("meanBatchMs"),0.001)
+        assertTrue(saved.isNull("hourlyDrainPct"))
+    }
     @Test fun gapsAndSignChangesAreNotIntegrated(){
         val t=SessionTelemetry()
         t.begin("a",1000,JSONObject())

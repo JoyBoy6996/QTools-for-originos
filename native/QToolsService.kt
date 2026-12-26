@@ -13,6 +13,22 @@ class QToolsService : IQToolsService.Stub() {
     private fun transportStats()=JSONObject().put("binderSurfaceReads",surfaceBinder.successes.get())
         .put("binderForegroundReads",activityBinder.successes.get()).put("binderFailures",surfaceBinder.failures.get()+activityBinder.failures.get())
         .put("cliReads",cliReads.get())
+    private data class TransportBaseline(val id:String,val surface:Long,val foreground:Long,val failures:Long,val cli:Long,val cpuMs:Long)
+    private val transportLock=Any()
+    private var recordingBaseline:TransportBaseline?=null
+    private var finalTransport:Pair<String,JSONObject>?=null
+    private fun transportBaseline(id:String)=TransportBaseline(id,surfaceBinder.successes.get(),activityBinder.successes.get(),
+        surfaceBinder.failures.get()+activityBinder.failures.get(),cliReads.get(),android.os.Process.getElapsedCpuTime())
+    private fun recordingTransport(s:RecordingSnapshot):JSONObject=synchronized(transportLock){
+        finalTransport?.takeIf{it.first==s.id}?.let{return@synchronized it.second}
+        val base=recordingBaseline?.takeIf{it.id==s.id}?:return@synchronized JSONObject().put("scope","unavailable")
+        val now=transportBaseline(s.id)
+        val out=JSONObject().put("scope","recording").put("binderSurfaceReads",(now.surface-base.surface).coerceAtLeast(0))
+            .put("binderForegroundReads",(now.foreground-base.foreground).coerceAtLeast(0)).put("binderFailures",(now.failures-base.failures).coerceAtLeast(0))
+            .put("cliReads",(now.cli-base.cli).coerceAtLeast(0)).put("providerProcessCpuMs",(now.cpuMs-base.cpuMs).coerceAtLeast(0))
+        if(!s.active)finalTransport=s.id to out
+        out
+    }
     @Volatile private var cpuStartMs = 0L
     @Volatile private var cpuEndMs: Long? = null
     private val monitor = LiveMonitor(::findLayers, ::presentationTimes, windowProbe = ::foregroundObservation, foregroundIntervalMs = PerformanceCadence.FOREGROUND_MS, recordingClock = android.os.SystemClock::elapsedRealtimeNanos)
@@ -52,7 +68,12 @@ class QToolsService : IQToolsService.Stub() {
         return if (PerformanceDumpPolicy.foreground(raw)) ForegroundParser.observation(raw) else ForegroundObservation(null)
     }
 
-    override fun recordingStart(minutes: Int): String = monitor.recordingStart(minutes).asJson().toString()
+    override fun recordingStart(minutes: Int): String = synchronized(transportLock){
+        val baseline=transportBaseline("")
+        val started=monitor.recordingStart(minutes)
+        recordingBaseline=baseline.copy(id=started.id);finalTransport=null
+        started.asJson().toString()
+    }
     override fun recordingStop(): String = monitor.recordingStop()?.asJson()?.toString() ?: "null"
     override fun recordingDetail(id:String,from:Int,until:Int):String {
         val points=monitor.recordingDetail(id,from,until)
@@ -176,7 +197,12 @@ class QToolsService : IQToolsService.Stub() {
         .put("minimum",minimum ?: JSONObject.NULL).put("maximum",maximum ?: JSONObject.NULL)
         .put("low",statistics.low1 ?: JSONObject.NULL).put("minimumKind","interval")
         .put("startElapsedMs",startElapsedMs)
-        .put("transportDiagnostics",transportStats())
+        .put("stopReason",stopReason?:JSONObject.NULL)
+        .put("transportDiagnostics",recordingTransport(this))
+        .put("captureDiagnostics",JSONObject().put("reads",captureDiagnostics.reads).put("failedReads",captureDiagnostics.failedReads)
+            .put("meanReadMs",if(captureDiagnostics.reads>0)captureDiagnostics.totalReadMs/captureDiagnostics.reads else 0.0)
+            .put("maxReadMs",captureDiagnostics.maxReadMs).put("slowReads",captureDiagnostics.slowReads)
+            .put("overlapLosses",captureDiagnostics.overlapLosses).put("discontinuities",captureDiagnostics.discontinuities))
         .put("detailVersion",detailVersion).put("detailThrough",detailThrough).put("detailLimitMs",7_200_000L)
         .put("sampleStatistics",JSONObject().put("count",sampled.count).put("minimum",sampled.min?:JSONObject.NULL)
             .put("maximum",sampled.max?:JSONObject.NULL).put("jitter",sampled.jitter?:JSONObject.NULL))

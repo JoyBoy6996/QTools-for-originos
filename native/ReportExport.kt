@@ -26,10 +26,12 @@ internal object ReportExport {
                 "csv"->file.bufferedWriter().use { w->
                     fun row(vararg v:Any?){w.appendLine(v.joinToString(","){csv(it)})}
                     row("record_type","metric","start_ms","end_ms","average","minimum","maximum","count","value")
-                    for(key in listOf("id","packageName","startedAt","updatedAt","recordingElapsedMs","observedMs","historyStatus","customName","note","average","minimum","maximum","minimumKind","low","frames","detailVersion","detailThrough","detailStoredThrough","detailLimitMs"))row("summary",key,null,null,null,null,null,null,item.opt(key))
+                    for(key in listOf("id","packageName","startedAt","updatedAt","recordingElapsedMs","observedMs","historyStatus","stopReason","customName","note","average","minimum","maximum","minimumKind","low","frames","detailVersion","detailThrough","detailStoredThrough","detailLimitMs"))row("summary",key,null,null,null,null,null,null,item.opt(key))
                     val transport=item.optJSONObject("transportDiagnostics")
                     if(transport!=null)for(key in transport.keys())row("monitor_diagnostics",key,null,null,null,null,null,null,transport.opt(key))
                     if(item.has("previousHistoryWriteMs"))row("monitor_diagnostics","previousHistoryWriteMs",null,null,null,null,null,null,item.opt("previousHistoryWriteMs"))
+                    val capture=item.optJSONObject("captureDiagnostics")
+                    if(capture!=null)for(key in capture.keys())row("capture_diagnostics",key,null,null,null,null,null,null,capture.opt(key))
                     val stats=item.optJSONObject("frameStatistics")
                     if(stats!=null)for(k in stats.keys())row("frame_statistics",k,null,null,null,null,null,null,stats.opt(k))
                     val sampled=item.optJSONObject("sampleStatistics")
@@ -48,13 +50,17 @@ internal object ReportExport {
                         val series=telemetry.optJSONObject("series")?:JSONObject()
                         for(k in series.keys()){
                             val track=series.getJSONObject(k);val samples=track.getJSONArray("points")
-                            row("hardware_summary",k,null,null,track.opt("avg"),track.opt("min"),track.opt("max"),track.opt("count"),track.opt("sources"))
+                            val (factor,unit)=when(k){"ramUsed","ramAvailable","swapUsed"->1.073741824 to "GB";"diskReadMiBs","diskWriteMiBs"->1.048576 to "MB/s";"rxKBps","txKBps"->0.001 to "MB/s";else->1.0 to ""}
+                            fun scaled(name:String):Double?=track.optDouble(name,Double.NaN).takeIf{it.isFinite()}?.times(factor)
+                            row("hardware_summary",k,null,null,scaled("avg"),scaled("min"),scaled("max"),track.opt("count"),track.opt("sources"))
+                            if(unit.isNotEmpty())row("hardware_unit",k,null,null,null,null,null,null,unit)
                             for(i in 0 until samples.length()){
                                 val p=samples.getJSONArray(i);val at=p.getLong(0)*width
-                                row("hardware",k,at,minOf(elapsed,at+width),p.getDouble(1),p.getDouble(2),p.getDouble(3),p.getLong(4),null)
+                                row("hardware",k,at,minOf(elapsed,at+width),p.getDouble(1)*factor,p.getDouble(2)*factor,p.getDouble(3)*factor,p.getLong(4),null)
+                                if(p.length()>=7)row("hardware_sample_time",k,p.getLong(5),p.getLong(6),null,null,null,p.getLong(4),null)
                             }
                         }
-                        for(k in listOf("energyWh","averageDischargeW","dischargeMs","powerCoverageMs","receivedBytes","sentBytes","metadata","clusters","appEvents","failedReads","discardedSamples"))row("telemetry",k,null,null,null,null,null,null,telemetry.opt(k))
+                        for(k in listOf("energyWh","chargingWh","consumedMah","chargedMah","currentCoverageMs","currentDischargeMs","currentCapacityConvention","powerTransitionMs","hourlyDrainPct","hourlyDrainCoverageMs","hourlyDrainMethod","samplingDiagnostics","averageDischargeW","dischargeMs","powerCoverageMs","receivedBytes","sentBytes","metadata","clusters","appEvents","failedReads","discardedSamples"))row("telemetry",k,null,null,null,null,null,null,telemetry.opt(k))
                     }
                     row("metadata","appStats",null,null,null,null,null,null,item.opt("appStats"))
                 }

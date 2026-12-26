@@ -8,7 +8,7 @@ export type ReportTheme={light:boolean;bg:string;surface:string;raised:string;in
 export function sessionHeading(item:ReportSession,game:string,label:string,customName:string,summary=sessionSummary(item)){
  const meta=item.telemetry?.metadata,version=meta?.appVersion;
  return {title:label+(!customName&&version?' '+version:''),subtitle:customName?game+(version?' '+version:''):'',
-  details:[new Date(item.startedAt).toLocaleDateString(),new Date(item.startedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),duration(item.recordingElapsedMs??item.observedMs),meta?.device].filter(v=>v!=null&&v!=='').join(' · '),
+  details:[new Date(item.startedAt).toLocaleDateString(),new Date(item.startedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),duration(item.recordingElapsedMs??item.observedMs),meta?.device,finite(item.telemetry?.consumedMah)?fmt(item.telemetry?.consumedMah,2)+' mAh consumed':null].filter(v=>v!=null&&v!=='').join(' · '),
   status:[item.historyStatus==='interrupted'?'Interrupted':item.historyStatus==='recording'?'Recording':'Completed',meta?.soc,meta?.android?'Android '+meta.android:''].filter(Boolean).join(' · '),
   cap:summary.cap===null?'FPS cap unavailable':summary.cap+' FPS inferred cap'};
 }

@@ -489,6 +489,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun recordingMetadata(pkg: String): JSONObject {
         val out=JSONObject().put("packageName",pkg).put("appVersion",JSONObject.NULL).put("device",Build.MANUFACTURER+" "+Build.MODEL).put("android",Build.VERSION.RELEASE)
             .put("soc",if(Build.VERSION.SDK_INT>=31) Build.SOC_MODEL else Build.HARDWARE)
+        try{@Suppress("DEPRECATION") val info=context.packageManager.getPackageInfo(context.packageName,0);out.put("qtoolsVersion",info.versionName?:JSONObject.NULL)}catch(_:Exception){}
         try {
             @Suppress("DEPRECATION") val info=context.packageManager.getPackageInfo(pkg,0)
             out.put("appVersion",info.versionName?:JSONObject.NULL)
@@ -512,7 +513,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 if(groups.isEmpty())return@scheduleWithFixedDelay
                 for(group in groups)nextDue[group]=now+due.getValue(group)
                 try{
-                    val results=hardware.recordingSnapshots(groups)
+                    val batchStarted=SystemClock.elapsedRealtime()
+                    val results=try{hardware.recordingSnapshots(groups)}finally{telemetry.noteBatch(id,SystemClock.elapsedRealtime()-batchStarted)}
                     for((group,raw) in groups.zip(results)){
                         if(telemetry.currentId()!=id)break
                         if(raw==null){telemetry.fail(id);continue}
@@ -818,6 +820,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             val status = if (interrupted && record.optBoolean("active")) "interrupted" else record.optString("historyStatus", "completed")
             // Empty explicitly requested recordings remain visible, with unavailable FPS.
             val copy = JSONObject(record.toString()).put("active", !terminal).put("historyStatus", status)
+            if(interrupted&&record.optBoolean("active"))copy.put("stopReason","connection_interrupted")
             telemetry.snapshot(id)?.let { copy.put("telemetry",it) }
             val pages=mutableListOf<JSONObject>()
             if(copy.optInt("detailVersion") in 1..2){

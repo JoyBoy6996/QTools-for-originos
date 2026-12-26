@@ -3,6 +3,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecordingTimelineTest {
+    @Test fun crossingFrameCreditsPriorCoverageWithoutDuplicatingFrames(){
+        val t=RecordingTimeline(250)
+        t.add("game",0,175_000_000)
+        t.add("game",175_000_000,315_000_000)
+        t.add("game",315_000_000,500_000_000)
+        t.finish(500)
+        val rows=t.page(0,2)
+        assertEquals(3L,rows.sumOf{it.frames})
+        assertEquals(500.0,rows.sumOf{it.observedMs},0.001)
+        assertEquals(500.0,rows.sumOf{it.coverageMs},0.001)
+        assertTrue(rows.all{it.valid})
+        assertEquals(250.0,rows.first().lastMs,0.001)
+    }
     @Test fun fineDetailPreservesOneSecondStatistics(){
         var now=1_000_000_000L
         val fine=RecordingEngine({now},{0L},fineDetail=true)

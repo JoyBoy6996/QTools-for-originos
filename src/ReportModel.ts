@@ -1,10 +1,10 @@
 import {accentColor} from './UIModel';
 export type FrameStatistics={low5?:number|null;low1?:number|null;low01?:number|null;p50?:number|null;p95?:number|null;p99?:number|null;p999?:number|null;jitter?:number|null;over33?:number;over50?:number;over100?:number;ranges?:number[];rangeMs?:number[]};
 export type Track={points:([number,number,number,number,number]|[number,number,number,number,number,number,number])[];count:number;avg:number;min:number;max:number;first:number;last:number;coveredMs:number;expectedMs?:number;firstAt?:number;lastAt?:number;above90Ms?:number;sources?:string[]};
-export type Telemetry={version:number;bucketMs:number;series:Record<string,Track>;metadata?:Record<string,string|number|null>;clusters?:Record<string,string>;energyWh?:number|null;chargingWh?:number|null;dischargeMs?:number;powerCoverageMs?:number;averageDischargeW?:number|null;hourlyDrainPct?:number|null;hourlyDrainCoverageMs?:number;receivedBytes?:number|null;sentBytes?:number|null;networkScope?:'device';appNetworkStatus?:'unavailable';appEventScope?:'trackedTarget';failedReads?:number;discardedSamples?:number;appEvents?:{ms:number;packageName:string}[]};
+export type Telemetry={version:number;bucketMs:number;series:Record<string,Track>;metadata?:Record<string,string|number|null>;clusters?:Record<string,string>;energyWh?:number|null;chargingWh?:number|null;consumedMah?:number|null;chargedMah?:number|null;currentCoverageMs?:number;currentDischargeMs?:number;powerTransitionMs?:number;hourlyDrainMethod?:string;currentCapacityConvention?:string;samplingDiagnostics?:Record<string,number>;dischargeMs?:number;powerCoverageMs?:number;averageDischargeW?:number|null;hourlyDrainPct?:number|null;hourlyDrainCoverageMs?:number;receivedBytes?:number|null;sentBytes?:number|null;networkScope?:'device';appNetworkStatus?:'unavailable';appEventScope?:'trackedTarget';failedReads?:number;discardedSamples?:number;appEvents?:{ms:number;packageName:string}[]};
 export type FpsDetailRow=[number,number,number,number,number,number,number,number,number,boolean,(string|null)?];
 export type SampleStatistics={count:number;minimum?:number|null;maximum?:number|null;jitter?:number|null};
-export type ReportSession={id:string;packageName:string;startedAt:number;updatedAt:number;historyStatus:string;average?:number|null;minimum?:number|null;maximum?:number|null;low?:number|null;frames?:number;observedMs?:number;recordingElapsedMs?:number;bucketMs?:number;detailVersion?:number;detailThrough?:number;detailStoredThrough?:number;detailLimitMs?:number;fpsDetail?:FpsDetailRow[];sampleStatistics?:SampleStatistics;points?:{ms:number;fps:number;count?:number;observedMs?:number;peakMs?:number;minMs?:number;startMs?:number;endMs?:number}[];frameTimes?:number[];minimumKind?:string;frameStatistics?:FrameStatistics;telemetry?:Telemetry;appStats?:{packageName:string;frames:number;observedMs:number;average:number}[];apps?:string[];note?:string;customName?:string};
+export type ReportSession={id:string;packageName:string;startedAt:number;updatedAt:number;historyStatus:string;stopReason?:string;captureDiagnostics?:Record<string,number>;average?:number|null;minimum?:number|null;maximum?:number|null;low?:number|null;frames?:number;observedMs?:number;recordingElapsedMs?:number;bucketMs?:number;detailVersion?:number;detailThrough?:number;detailStoredThrough?:number;detailLimitMs?:number;fpsDetail?:FpsDetailRow[];sampleStatistics?:SampleStatistics;points?:{ms:number;fps:number;count?:number;observedMs?:number;peakMs?:number;minMs?:number;startMs?:number;endMs?:number}[];frameTimes?:number[];minimumKind?:string;frameStatistics?:FrameStatistics;telemetry?:Telemetry;appStats?:{packageName:string;frames:number;observedMs:number;average:number}[];apps?:string[];note?:string;customName?:string};
 export type Point={start:number;end:number;avg:number;min:number;max:number;count:number;sampleStart?:number;sampleEnd?:number;segment?:number;coverageMs?:number;observedMs?:number;sourcePackage?:string};
 export type Series={id:string;label:string;unit:string;points:Point[];color:string;min?:number;max?:number;avg?:number;coveredMs?:number;sources?:string[];expectedMs?:number;dash?:boolean;cpuAxisMax?:number};
 export type Window={start:number;end:number};
@@ -46,8 +46,8 @@ export function fpsSeries(s:ReportSession,interval=false):Series{
   return {start,end:Math.min(end,finite(p.endMs)?p.endMs:start+w),avg:v,min:interval&&finite(p.minMs)&&p.minMs>0?p.minMs:v,max:interval&&finite(p.peakMs)&&p.peakMs>0?p.peakMs:v,count:p.count??1,observedMs:p.observedMs};
  }).filter(p=>p.start>=0&&p.end>p.start);
  points.sort((a,b)=>a.start-b.start);
- const minimum=s.sampleStatistics?.minimum,maximum=s.sampleStatistics?.maximum;
- return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:interval?undefined:finite(minimum)?minimum:finite(s.minimum)?s.minimum:undefined,max:interval?undefined:finite(maximum)?maximum:finite(s.maximum)?s.maximum:undefined,coveredMs:s.observedMs};
+ const minimum=points.length?Math.min(...points.map(p=>p.min)):undefined,maximum=points.length?Math.max(...points.map(p=>p.max)):undefined;
+ return {id:interval?'interval':'fps',label:interval?'Presentation interval':'FPS',unit:interval?'ms':'FPS',color:colors[0],points,avg:interval&&finite(s.average)&&s.average>0?1000/s.average:finite(s.average)?s.average:undefined,min:minimum,max:maximum,coveredMs:s.observedMs};
 }
 const nonNull=<T>(x:T|null):x is T=>x!==null;
 /** Stable policy colors shared by grouped and individual CPU charts.
@@ -149,7 +149,7 @@ export function connected(a:Point,b:Point,expectedMs?:number):boolean{
  return b.start<=a.end+1;
 }
 /** Separate true continuity runs before selecting chronological extrema per screen column.
- * FPS intentionally links valid samples even across missing windows; other series
+ * FPS links missing windows within the same rendering segment; other series
  * retain continuity runs. Preserve first/last and chronological extrema. */
 export function displayPoints(series:Series,window:Window):Point[]{
  // Missing buckets are not measurements. Preserve real zero values and timestamps.
@@ -163,7 +163,7 @@ export function renderRuns(series:Series,window:Window,pixels:number,fillMissing
  const runs:Point[][]=[];let run:Point[]=[];let previous:Point|undefined;
  for(const p of displayPoints(series,window)){
   if(p.end<=window.start||p.start>=window.end)continue;
-  if(previous&&series.unit!=='FPS'&&!connected(previous,p,series.expectedMs)){if(run.length)runs.push(run);run=[];}
+  if(previous&&(series.unit==='FPS'?(previous.segment!==undefined||p.segment!==undefined)&&previous.segment!==p.segment:!connected(previous,p,series.expectedMs))){if(run.length)runs.push(run);run=[];}
   run.push(p);previous=p;
  }
  if(run.length)runs.push(run);

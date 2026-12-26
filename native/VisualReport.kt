@@ -266,7 +266,7 @@ internal object VisualReport {
                     if(c.spikes){rect(px(p.start),py(p.avg,s.unit),maxOf(.5f,px(p.end)-px(p.start)),maxOf(0f,py(0.0,s.unit)-py(p.avg,s.unit)),s.color);line(xx,py(0.0,s.unit),xx,py(p.max,s.unit),s.color,1.3f)}
                     else{
                         val old=prev
-                        val linked=old!=null&&when{s.unit=="FPS"->true;old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*1.7;else->p.start<=old.end+1}
+                        val linked=old!=null&&when{s.unit=="FPS"->(old.segment==null&&p.segment==null)||old.segment==p.segment;old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*1.7;else->p.start<=old.end+1}
                         if(linked&&old!=null)line(px((old.firstAt?:old.start)+((old.lastAt?:old.end)-(old.firstAt?:old.start))/2),py(old.avg,s.unit),xx,py(p.avg,s.unit),s.color,1.2f)else dot(xx,py(p.avg,s.unit),s.color)
                         if(p.max>p.min)line(xx,py(p.min,s.unit),xx,py(p.max,s.unit),s.color,.6f)
                     }
@@ -379,8 +379,8 @@ internal object VisualReport {
             if(extra.isNotEmpty())out.add(Block(26f){s,y->s.text("Additional recorded metrics",22f,y+17,14f,MINT,true)})
             for(c in extra){val h=200f+maxOf(0,ceil(c.series.size/4.0).toInt()-2)*13f;out.add(Block(h+8){s,y->s.chart(c,y,data.end,h)})}
             val stat=data.stats
-            val fields2=listOf((if(stat==null)"Recent 1% low"else "1% low FPS") to value(item,"low"),"0.1% low FPS" to value(stat,"low01"),"P50 ms" to value(stat,"p50"),"P95 ms" to value(stat,"p95"),"P99 ms" to value(stat,"p99"),"P99.9 ms" to value(stat,"p999"),"Discharged Wh" to value(data.telemetry,"energyWh"),"Charging Wh" to value(data.telemetry,"chargingWh"))
-            out.add(Block(106f){s,y->s.rect(16f,y,568f,102f,CARD,9f);s.text("Advanced statistics",29f,y+18,12f,MINT,true);fields2.forEachIndexed{i,(k,v)->val x=29f+i%4*140;s.text(k,x,y+38+i/4*33,9f,MUTED);s.text(fmt(v,2),x,y+53+i/4*33,13f,INK,true)}})
+            val fields2=listOf((if(stat==null)"Recent 1% low"else "1% low FPS") to value(item,"low"),"0.1% low FPS" to value(stat,"low01"),"P50 ms" to value(stat,"p50"),"P95 ms" to value(stat,"p95"),"P99 ms" to value(stat,"p99"),"P99.9 ms" to value(stat,"p999"),"Discharged Wh" to value(data.telemetry,"energyWh"),"Charging Wh" to value(data.telemetry,"chargingWh"),"Consumed mAh" to value(data.telemetry,"consumedMah"),"Current coverage ms" to value(data.telemetry,"currentCoverageMs"))
+            out.add(Block(139f){s,y->s.rect(16f,y,568f,135f,CARD,9f);s.text("Advanced statistics",29f,y+18,12f,MINT,true);fields2.forEachIndexed{i,(k,v)->val x=29f+i%4*140;s.text(k,x,y+38+i/4*33,9f,MUTED);s.text(fmt(v,2),x,y+53+i/4*33,13f,INK,true)}})
         }
         val info=listOf("FPS and hardware are recorded samples, not guaranteed full device coverage.","Frame-time spikes are bucket peaks. Power draw is positive during discharge, negative during charge.","Jitter is coefficient of variation; 1s FPS uses ≥80% coverage. Slow-tail FPS is a histogram estimate.","A dash indicates unavailable readings. Hardware activity and power are device-wide.")
         out.add(Block(67f){s,y->s.line(20f,y,580f,y,GRID,.7f);info.forEachIndexed{i,v->s.label(v,22f,y+13+i*12,556f,8.5f,MUTED)};s.text("QTools · Gaming Performance Analysis",22f,y+63,9f,MINT,true)})

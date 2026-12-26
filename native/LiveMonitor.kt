@@ -101,7 +101,7 @@ internal class LiveMonitor(
         var gameSwitches = 0
         var layer: String? = null
         var lastRenderingLayer: String? = null
-        var ticks = 0
+        var lastLayerRefresh=0L
         var stale = 0
         var failures = 0
         var latest = 0L
@@ -117,7 +117,10 @@ internal class LiveMonitor(
         var recoveryReads = 0
         fun read(name: String): List<Long> {
             val start = System.nanoTime()
-            val values = readFrames(name)
+            val values = try{readFrames(name)}catch(e:Exception){
+                if(token==generation)recorder.noteRead((System.nanoTime()-start)/1e6,false,0.0)
+                throw e
+            }
             val cost = (System.nanoTime() - start) / 1_000_000.0
             readCount++
             totalReadMs += cost
@@ -128,6 +131,7 @@ internal class LiveMonitor(
                 bufferSpanMs = span
                 if (cost >= span) slowReads++
             }
+            if(token==generation)recorder.noteRead(cost,true,span)
             return values
         }
         snapshot = MonitorSnapshot(if (automatic) "waiting_game" else "searching", packageName, automatic = automatic)
@@ -148,6 +152,7 @@ internal class LiveMonitor(
         }
         fun publishCurrent(state: String, error: String? = null) {
             val overlapLost=tracker.overlapLosses>overlapBefore
+            if(token==generation&&overlapLost)recorder.noteOverlapLoss(tracker.overlapLosses-overlapBefore)
             recoveryReads=if(state=="monitoring"||state=="warming"||state=="unavailable")SamplingPolicy.recoveryRemaining(recoveryReads,overlapLost)else 0
             nextDelay = if (adaptive) SamplingPolicy.delayMs(state, bufferSpanMs,
                 (System.nanoTime() - tickStart) / 1_000_000, recoveryReads>0) else intervalMs
@@ -206,13 +211,13 @@ internal class LiveMonitor(
                         slowReads = 0L
                         overlapBefore = 0
                         recoveryReads = 0
-                        ticks = 0
+                        lastLayerRefresh=0L
                     }
                 }
                 val pkg = selectedPackage ?: return@Runnable
-                ticks++
                 var prefetched: List<Long>? = null
-                if (layer == null || stale >= 4 || ticks % 20 == 0) {
+                if (layer == null || stale >= 4 || tickStart-lastLayerRefresh>=PerformanceCadence.LAYER_REFRESH_NS) {
+                    lastLayerRefresh=tickStart
                     val candidates = findLayers(pkg)
                     if (layer == null || layer !in candidates) {
                         val replacement = candidates.firstOrNull { candidate ->
@@ -331,7 +336,7 @@ internal class LiveMonitor(
 
     private fun stopWithState(state: String): MonitorSnapshot {
         val elapsed = if (task != null) (System.nanoTime() - startedNs) / 1_000_000 else snapshot.elapsedMs
-        recorder.stop(if (state == "stopped") "completed" else "interrupted")
+        recorder.stop(if (state == "stopped") "completed" else "interrupted",if(state=="stopped")"monitor_stopped" else "monitor_error")
         generation++
         foregroundTask?.cancel(true)
         foregroundTask = null
