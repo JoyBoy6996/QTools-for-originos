@@ -214,6 +214,22 @@ assert.ok(module.includes('service.launch(key)')&&module.includes('DaemonProvide
 assert.ok(!module.includes('fun showDaemonKey')&&!providerUI.includes('showDaemonKey')&&!providerUI.includes('Clipboard'));
 assert.ok(providerUI.includes('bridge.startDaemon()')&&providerUI.includes('Grant Shizuku permission'));
 console.log('PASS: one-tap activation, fixed launcher, native credential pipe and themed controls');
+// Access Domain subpages share the header and hardware back handler; no extra in-card Back.
+assert.ok(!providerUI.includes('<Action title="Back"'));
+assert.ok(providerUI.includes("headerLeft:subpage==='dashboard'?undefined:")&&providerUI.includes('onPress={backToParent}'));
+assert.ok(providerUI.includes("BackHandler.addEventListener('hardwareBackPress',()=>{backToParent();return true;})"));
+assert.ok(providerUI.includes("subpage==='details'?'troubleshoot':subpage==='shizuku'?shizukuParent:'dashboard'"));
+assert.ok(providerUI.includes("setShizukuParent('dashboard');setSubpage('shizuku')")&&providerUI.includes("setShizukuParent('provider');setSubpage('shizuku')"));
+for(const [title,icon] of [['Check connection','refresh'],['Recover Domain','wrench'],['Reset Domain','reset'],['Connection details','info']]){
+ assert.ok(providerUI.includes('title="'+title+'" icon="'+icon+'" iconColor={p.accent}'),title);
+}
+for(const row of providerUI.matchAll(/<Row [^\n]*? icon="[^"]+"/g)){
+ assert.ok(providerUI.slice(row.index+row[0].length).startsWith(' iconColor={p.accent}'),row[0]);
+}
+assert.ok(read('src/Design.tsx').includes("reset:'")&&read('src/Design.tsx').includes("wrench:'"));
+assert.ok(providerUI.includes('onPress={reset}')&&providerUI.includes('recovery();'));
+console.log('PASS: accent icons, independent recovery/reset glyphs, one back control and correct subpage parents');
+
 
 assert.ok(daemonMain.includes('if(stopAfterReply)closeListener()')&&daemonMain.includes('Daemon busy; request was not executed'));
 assert.ok(daemonWire.includes('AES/GCM/NoPadding')&&daemonWire.includes('server-proof')&&daemonWire.includes('VERSION=2'));

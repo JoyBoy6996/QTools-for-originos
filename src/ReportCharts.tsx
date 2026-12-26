@@ -47,8 +47,6 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
   saveQuality(current=>({hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(current.hiddenSeries[preferenceKey],series.map(s=>s.id),[])}}));};
  const selected=cursor!==null&&cursor>=window.start&&cursor<=window.end;
  const readings=useMemo(()=>new Map(active.map(s=>[s.id,cursor===null?undefined:tooltipPointAt(s,cursor)])),[active,cursor]);
- const hasNearby=active.some(s=>readings.get(s.id)?.nearest);
- const sampleLabel=(v:number)=>indices?String(Math.round(v)):(v/1000).toFixed(2)+'s';
  // Plot actual measurements; missing buckets are not zero.
  return <Surface style={{padding:tall?6:16,gap:tall?3:8,...(tall?{flex:1}: {})}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
@@ -98,7 +96,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:tall?28:44,paddingHorizontal:4,opacity:v?1:.5}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:12,color}}>{s.label}</Copy></Pressable>;
   })}</View>
   {footer&&!tall?<Copy muted style={{fontSize:12,textAlign:'center'}}>{footer}</Copy>:null}
-  {selected&&cursor!==null?<View style={{gap:4}}><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}</Copy>{active.map(s=>{const v=readings.get(s.id);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes||peakLine?v.point.max:v.point.avg)+' '+s.unit:'- (missing)'}{v?.nearest?' · '+sampleLabel(v.sampleAt):''}</Copy>;})}</View>{hasNearby?<Copy muted style={{fontSize:11}}>Nearest recorded samples · times shown</Copy>:null}</View>:null}
+  {selected&&cursor!==null?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}</Copy>{active.map(s=>{const v=readings.get(s.id);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {v?fmt(spikes||peakLine?v.point.max:v.point.avg)+' '+s.unit:'- (missing)'}</Copy>;})}</View>:null}
   {tall?<Pressable accessibilityRole="button" onPress={()=>{setWindow({start:0,end:total});setCursor(null);}}><Copy muted style={{fontSize:12}}>Reset zoom</Copy></Pressable>:null}
   {units.length>2?<Copy muted style={{fontSize:12}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
 

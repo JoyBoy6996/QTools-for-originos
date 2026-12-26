@@ -25,5 +25,6 @@ console.log('PASS: baseline-anchored peaks and legacy export palette');
 
 assert.ok(!charts.includes('point.max>point.min')&&!renderer.includes('getBoolean("range")')&&!legacyRenderer.includes('if(p.max>p.min)line'));
 assert.ok(charts.includes('tooltipPointAt(s,cursor)')&&charts.includes('x(value.sampleAt)')&&charts.includes('readings.get(s.id)'));
+assert.ok(!charts.includes('Nearest recorded samples')&&!charts.includes('sampleLabel(')&&charts.includes('tickLabel(cursor)')&&charts.includes("'- (missing)'"));
 
 assert.ok(ui.includes("peakLine={kind==='interval'}")&&charts.includes('peakLine?point.max:point.avg'));
