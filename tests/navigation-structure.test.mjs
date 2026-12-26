@@ -543,3 +543,10 @@ assert.ok(hudPolicy.includes('fun mainMetrics')&&hudPolicy.includes('fun mainVal
 assert.ok(overlayView.includes('FpsView(true)')&&overlayView.includes('getInsets(WindowInsets.Type.systemBars())')&&overlayView.includes('p.setFitInsetsTypes(0)'));
 assert.ok(overlayView.includes('secondaryBounds!=bounds()')&&screens.includes('style.metrics.length>=10'));
 assert.ok(screens.includes('sensorOptions')&&screens.includes('secondary?labelWidth+4+valueWidth'));
+
+// Main HUD: the two battery toggles form one display group; secondary is unchanged.
+assert.ok(hudPolicy.includes('const val BATTERY_GROUP="batteryGroup"')&&hudPolicy.includes('fun mainDisplayIds'));
+assert.ok(overlayView.includes('Typeface.create("sans-serif",Typeface.NORMAL)')&&overlayView.includes('HudPolicy.mainSlot(id,style.showMetricLabels)'));
+assert.ok(overlayView.includes('text("·",x+slot(id)-HudPolicy.MAIN_SEPARATOR/2f')&&overlayView.includes('canvas.clipRect(x,0f,x+slot(id)-HudPolicy.MAIN_SEPARATOR,baseH)'));
+assert.ok(screens.includes("MAIN_BATTERY_GROUP='batteryGroup'")&&screens.includes('mainHudSlot(id,labels)')&&screens.includes("fontFamily:'sans-serif',fontSize:13*scale"));
+assert.ok(screens.includes("m[0]==='fps'&&labels?' FPS':''")&&screens.includes("const combineBattery=!secondary"));

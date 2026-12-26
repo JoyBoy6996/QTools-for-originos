@@ -53,10 +53,47 @@ internal object HudPolicy {
         "coreUsage"->31;"connection"->16;"rxKBps","txKBps"->12;"batteryPowerW"->7
         else->if(sensorPattern.matches(id))7 else 9
     }
+    // Display-only group: the two battery toggles remain independently selectable.
+    const val BATTERY_GROUP="batteryGroup"
+    const val MAIN_TEXT_SIZE=13f
+    const val MAIN_ROW_HEIGHT=20f
+    const val MAIN_PADDING_X=10f
+    const val MAIN_PADDING_Y=5f
+    const val MAIN_SEPARATOR=10f
+    fun mainDisplayIds(metrics:List<String>):List<String> =
+        if("batteryC" in metrics&&"batteryPowerW" in metrics)
+            metrics.map{if(it=="batteryC")BATTERY_GROUP else it}.filterNot{it=="batteryPowerW"}
+        else metrics
+    fun mainLabel(id:String):String=when(id){
+        "fps"->"FPS";"ramPercent"->"RAM";"batteryC",BATTERY_GROUP->"Battery"
+        else->labels[id]?:id
+    }
+    // Fixed slots use the widest expected reading at 13sp, not the live value.
+    // Keep in sync with the preview model in Screens.tsx.
+    fun mainSlot(id:String,showLabels:Boolean):Float {
+        val value=when(id){
+            "fps","average","low"->32f
+            "cpuUsage","gpuUsage"->72f
+            "ramPercent"->34f
+            "batteryC"->38f
+            "batteryPowerW"->50f
+            BATTERY_GROUP->90f
+            else->0f
+        }
+        val label=if(!showLabels)0f else when(id){
+            "fps"->29f;"average"->29f;"low"->29f
+            "cpuUsage","gpuUsage","ramPercent"->31f
+            "batteryC",BATTERY_GROUP->45f
+            "batteryPowerW"->31f
+            else->0f
+        }
+        return value+label+MAIN_SEPARATOR
+    }
     fun rows(metrics:List<String>,layout:String,secondary:Boolean=false,maxWidth:Float=Float.MAX_VALUE,slot:(String)->Float={0f}):List<List<String>> {
-        val selected=metrics.filterNot{it in graphs}
-        if(secondary)return selected.map{listOf(it)}
-        val ordered=if(layout=="stacked") listOf(listOf("fps","average","low"),listOf("cpuUsage","gpuUsage"),listOf("ramPercent","batteryC","batteryPowerW")).map{r->r.filter{it in selected}} else listOf(selected)
+        val raw=metrics.filterNot{it in graphs}
+        if(secondary)return raw.map{listOf(it)}
+        val selected=mainDisplayIds(raw)
+        val ordered=if(layout=="stacked") listOf(listOf("fps","average","low"),listOf("cpuUsage","gpuUsage"),listOf("ramPercent","batteryC","batteryPowerW",BATTERY_GROUP)).map{r->r.filter{it in selected}} else listOf(selected)
         return ordered.flatMap{row->
             val result=mutableListOf<List<String>>();var current=mutableListOf<String>();var width=0f
             for(id in row){val next=slot(id);if(current.isNotEmpty()&&width+next>maxWidth){result.add(current);current=mutableListOf();width=0f};current.add(id);width+=next}
@@ -64,10 +101,16 @@ internal object HudPolicy {
         }
     }
     fun mainValue(id:String,live:JSONObject,raw:Map<String,JSONObject>,now:Long):String {
-        if(id!="cpuUsage"&&id!="gpuUsage")return value(id,live,raw,now)
-        val usage=value(id,live,raw,now)
-        val temp=value(if(id=="cpuUsage")"cpuTemperature" else "gpuTemperature",live,raw,now)
-        return usage.padStart(4)+" "+temp.padStart(5)
+        fun read(metric:String)=value(metric,live,raw,now)
+        fun batteryTemp():String=read("batteryC").removeSuffix("°C").toDoubleOrNull()
+            ?.takeIf{it.isFinite()&&it in -40.0..180.0}?.let{String.format(Locale.US,"%.0f°C",it)}?:"—"
+        return when(id){
+            "fps","average","low"->OverlayPolicy.fpsText(read(id))
+            "cpuUsage","gpuUsage"->read(id)+" "+read(if(id=="cpuUsage")"cpuTemperature" else "gpuTemperature")
+            "batteryC"->batteryTemp()
+            BATTERY_GROUP->batteryTemp()+" "+read("batteryPowerW")
+            else->read(id)
+        }
     }
     private fun freshCore(raw:Map<String,JSONObject>,core:JSONObject,suffix:String,now:Long):Boolean {
         val at=raw["processor"]?.optJSONObject("fieldSampledAt")?.optLong("core"+core.optInt("id")+suffix,-1L)?:-1L

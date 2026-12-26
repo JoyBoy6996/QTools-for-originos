@@ -26,6 +26,21 @@ class HudPolicyTest {
         assertEquals("45.7°C",HudPolicy.value("sensor:camera0",JSONObject(),raw,1200,true))
         assertEquals("—",HudPolicy.value("ddrTemperature",JSONObject(),raw,6000,true))
     }
+    @Test fun primaryPillGroupsBatteryAndRetainsSelection() {
+        val selected=listOf("fps","cpuUsage","gpuUsage","batteryC","batteryPowerW")
+        assertEquals(listOf(listOf("fps","cpuUsage","gpuUsage",HudPolicy.BATTERY_GROUP)),HudPolicy.rows(selected,"pill"))
+        assertEquals(selected.map{listOf(it)},HudPolicy.rows(selected,"stacked",true))
+        assertEquals(listOf("batteryC"),HudPolicy.mainDisplayIds(listOf("batteryC")))
+        assertEquals(listOf("batteryPowerW"),HudPolicy.mainDisplayIds(listOf("batteryPowerW")))
+        val battery=JSONObject().put("values",JSONObject().put("batteryC",38.3).put("batteryPowerW",-5.2))
+            .put("fieldSampledAt",JSONObject().put("batteryC",1000L).put("batteryPowerW",1000L))
+        assertEquals("38°C 5.2W",HudPolicy.mainValue(HudPolicy.BATTERY_GROUP,JSONObject(),mapOf("battery" to battery),1100L))
+        assertEquals("— —",HudPolicy.mainValue(HudPolicy.BATTERY_GROUP,JSONObject(),mapOf("battery" to battery),9000L))
+        assertEquals(113f,HudPolicy.mainSlot("cpuUsage",true),0.01f)
+        assertEquals(82f,HudPolicy.mainSlot("cpuUsage",false),0.01f)
+        assertEquals("pill",OverlaySettings.parse("{}").layout)
+        assertEquals("stacked",OverlaySettings.parse("""{"layout":"stacked"}""").layout)
+    }
     @Test fun geometryDependsOnSelectionNotValueAndMissingRemainsMissing() {
         val selected=listOf("fps","average","cpuUsage","gpuUsage","ramPercent","fpsGraph")
         assertEquals(listOf(selected.take(2),selected.subList(2,4),listOf("ramPercent")),HudPolicy.rows(selected,"stacked"))
@@ -37,7 +52,7 @@ class HudPolicyTest {
         assertEquals("15.0ms",HudPolicy.value("frameTime",live,emptyMap(),0))
         assertEquals("—",HudPolicy.value("gpuUsage",live,emptyMap(),0))
         val processor=JSONObject().put("values",JSONObject().put("cpuUsage",0)).put("fieldSampledAt",JSONObject().put("cpuUsage",1000L))
-        assertEquals("  0%     —",HudPolicy.mainValue("cpuUsage",live,mapOf("processor" to processor),1100L))
+        assertEquals("0% —",HudPolicy.mainValue("cpuUsage",live,mapOf("processor" to processor),1100L))
         assertEquals("0%",HudPolicy.value("cpuUsage",live,mapOf("processor" to processor),1100L))
         assertEquals("—",HudPolicy.value("cpuUsage",live,mapOf("processor" to processor),6000L))
         // Live-only values are independent of recording state.

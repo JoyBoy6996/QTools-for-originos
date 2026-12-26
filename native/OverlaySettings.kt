@@ -9,7 +9,7 @@ internal data class OverlaySettings(val enabled: Boolean = false, val locked: Bo
     val batteryTemperature: Boolean = true, val cpuUsage: Boolean = true,
     val cpuTemperature: Boolean = true, val showMetricLabels: Boolean = true,
     val gpuUsage: Boolean = true, val gpuTemperature: Boolean = true, val batteryPower: Boolean = true,
-    val metrics: List<String> = HudPolicy.mainDefault, val layout: String = "stacked", val secondary: HudStyle = HudStyle()) {
+    val metrics: List<String> = HudPolicy.mainDefault, val layout: String = "pill", val secondary: HudStyle = HudStyle()) {
     fun mainStyle()=HudStyle(enabled,metrics,layout,size,opacity,color,showMetricLabels)
     val textColor: Int = OverlayPolicy.colorArgb(color)
     val addOnCount: Int = listOf(batteryTemperature, cpuUsage, cpuTemperature, gpuUsage, gpuTemperature, batteryPower).count { it }
@@ -33,7 +33,7 @@ internal data class OverlaySettings(val enabled: Boolean = false, val locked: Bo
                 j.optBoolean("cpuTemperature", true), j.optBoolean("showMetricLabels", true),
                 j.optBoolean("gpuUsage", expanded), j.optBoolean("gpuTemperature", expanded), j.optBoolean("batteryPower", expanded),
                 HudPolicy.mainMetrics(j.optJSONArray("metrics"),if(!j.has("batteryTemperature")&&!j.has("cpuUsage")&&!j.has("metrics"))HudPolicy.mainDefault else listOf("fps")+listOf("cpuUsage" to j.optBoolean("cpuUsage",true),"cpuTemperature" to j.optBoolean("cpuTemperature",true),"gpuUsage" to j.optBoolean("gpuUsage",expanded),"gpuTemperature" to j.optBoolean("gpuTemperature",expanded),"batteryC" to j.optBoolean("batteryTemperature",true),"batteryPowerW" to j.optBoolean("batteryPower",expanded)).filter{it.second}.map{it.first}),
-                if(j.optString("layout","stacked")=="stacked")"stacked" else "pill",HudStyle.parse(j.optJSONObject("secondary")))
+                if(j.optString("layout","pill")=="stacked")"stacked" else "pill",HudStyle.parse(j.optJSONObject("secondary")))
         }
         fun load(context: Context): OverlaySettings = try {
             parse(context.getSharedPreferences("qtools_overlay", Context.MODE_PRIVATE).getString("settings", "{}") ?: "{}")

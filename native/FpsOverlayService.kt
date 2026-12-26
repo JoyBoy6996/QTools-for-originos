@@ -506,13 +506,15 @@ class FpsOverlayService : Service() {
         private var recording=false
         private val normalTypeface=Typeface.create("monospace",Typeface.NORMAL)
         private val boldTypeface=Typeface.create("monospace",Typeface.BOLD)
+        private val mainTypeface=Typeface.create("sans-serif",Typeface.NORMAL)
+        private val mainBoldTypeface=Typeface.create("sans-serif",Typeface.BOLD)
         private val fpsHistory=ArrayDeque<Double>()
         private val frameHistory=ArrayDeque<Double>()
         private var lastSample=0L
         private var lastTarget=""
         private fun chars(n:Int):Float = n*7.2f
         private fun label(id:String)=if(style.showMetricLabels||secondary)HudPolicy.label(id,secondary) else ""
-        private fun slot(id:String):Float=chars(HudPolicy.cells(id,secondary)+label(id).length)+ (if(label(id).isNotEmpty())3f else 0f)+4f
+        private fun slot(id:String):Float=if(!secondary)HudPolicy.mainSlot(id,style.showMetricLabels) else chars(HudPolicy.cells(id,secondary)+label(id).length)+ (if(label(id).isNotEmpty())3f else 0f)+4f
         private var labelWidth=0f
         private var valueWidth=0f
         fun update(j:JSONObject,settings:HudStyle,active:Boolean,choosingDuration:Boolean,hardware:Map<String,JSONObject>,accent:Int){
@@ -528,16 +530,17 @@ class FpsOverlayService : Service() {
             }
             style=settings;menu=choosingDuration;recording=active;fpsAccent=accent
             val requestedScale=.75f+.75f*style.size/100f
-            val available=bounds().width()/windowContext.resources.displayMetrics.density/requestedScale-12f
+            val padding=if(secondary)12f else HudPolicy.MAIN_PADDING_X*2-HudPolicy.MAIN_SEPARATOR
+            val available=bounds().width()/windowContext.resources.displayMetrics.density/requestedScale-padding
             rows=HudPolicy.rows(style.metrics,style.layout,secondary,available,::slot)
             val now=SystemClock.elapsedRealtime()
             val raw=if(sample!=0L)hardware else emptyMap()
-            values=style.metrics.associateWith{if(secondary)HudPolicy.value(it,j,raw,now,true) else HudPolicy.mainValue(it,j,raw,now)}
+            values=rows.flatten().associateWith{if(secondary)HudPolicy.value(it,j,raw,now,true) else HudPolicy.mainValue(it,j,raw,now)}
             labelWidth=chars(rows.flatten().maxOfOrNull{label(it).length}?:0)
             valueWidth=chars(rows.flatten().maxOfOrNull{HudPolicy.cells(it,secondary)}?:0)
             val content=if(secondary)labelWidth+4f+valueWidth else (rows.maxOfOrNull{row->row.sumOf{slot(it).toDouble()}.toFloat()}?:0f)
-            pillWidth=max(if(style.metrics.any{it in HudPolicy.graphs})100f else 0f,content+12f).coerceAtLeast(36f)
-            hudHeight=max(24f,rows.size*15f+10f+style.metrics.count{it in HudPolicy.graphs}*32f)
+            pillWidth=max(if(style.metrics.any{it in HudPolicy.graphs})100f else 0f,content+padding).coerceAtLeast(36f)
+            hudHeight=max(if(secondary)24f else 30f,rows.size*(if(secondary)15f else HudPolicy.MAIN_ROW_HEIGHT)+10f+style.metrics.count{it in HudPolicy.graphs}*32f)
             invalidate()
         }
 
@@ -550,12 +553,19 @@ class FpsOverlayService : Service() {
             canvas.save()
             canvas.scale(scale, scale)
             paint.color = OverlayPolicy.backgroundColor(style.opacity, recording&&!menu); paint.style = Paint.Style.FILL
-            val radius=if(secondary)6f else if(menu||style.layout=="stacked"||rows.size>1)8f else min(16f,baseH/2f)
+            val radius=if(secondary)6f else if(menu)8f else 10f
             canvas.drawRoundRect(0f, 0f, baseW, baseH, radius, radius, paint)
+            if(!secondary&&!menu&&style.opacity>0){
+                paint.color=Color.argb((style.opacity*0.65f).toInt(),255,255,255)
+                paint.style=Paint.Style.STROKE;paint.strokeWidth=0.8f
+                canvas.drawRoundRect(0.5f,0.5f,baseW-0.5f,baseH-0.5f,radius,radius,paint)
+                paint.style=Paint.Style.FILL
+            }
             val accent = fpsAccent
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
                 paint.color = color; paint.alpha = 255; paint.textSize = size
-                paint.typeface = if(bold)boldTypeface else normalTypeface
+                paint.typeface = if(secondary||menu){if(bold)boldTypeface else normalTypeface}else{if(bold)mainBoldTypeface else mainTypeface}
+                paint.fontFeatureSettings=if(secondary||menu)null else "'tnum'"
                 canvas.drawText(s, x, y, paint)
             }
             if (menu) {
@@ -572,23 +582,43 @@ class FpsOverlayService : Service() {
                 return
             }
             paint.textAlign=Paint.Align.LEFT
-            var y=16f
+            var y=if(secondary)16f else 19f
             for(row in rows){
-                var x=6f
-                for(id in row){
-                    val label=label(id)
-                    text(label,x,y,12f,if(secondary)accent else 0xffcccccc.toInt())
-                    val value=(values[id]?:"—")
-                    val valueX=if(secondary)x+labelWidth+4f else x+chars(label.length)+(if(label.isNotEmpty())3f else 0f)
-                    // Bound unusual vendor strings without allowing the window to grow or clip its neighbors.
-                    text(value.take(HudPolicy.cells(id,secondary)),valueX,y,12f,accent,true)
+                var x=if(secondary)6f else HudPolicy.MAIN_PADDING_X
+                for((index,id) in row.withIndex()){
+                    val value=values[id]?:"—"
+                    if(secondary){
+                        val label=label(id)
+                        text(label,x,y,12f,accent)
+                        text(value.take(HudPolicy.cells(id,secondary)),x+labelWidth+4f,y,12f,accent,true)
+                    }else{
+                        val label=if(style.showMetricLabels)HudPolicy.mainLabel(id) else ""
+                        val size=HudPolicy.MAIN_TEXT_SIZE
+                        // Clip only exceptionally out-of-range vendor strings, never neighboring metrics.
+                        canvas.save()
+                        canvas.clipRect(x,0f,x+slot(id)-HudPolicy.MAIN_SEPARATOR,baseH)
+                        if(id=="fps"){
+                            text(value,x,y,size,accent,true)
+                            if(label.isNotEmpty())text(label,x+paint.measureText(value)+3f,y,size,accent,true)
+                        }else{
+                            if(label.isNotEmpty())text(label,x,y,size,0xffcccccc.toInt())
+                            val valueX=x+if(label.isNotEmpty())paint.measureText(label)+3f else 0f
+                            text(value,valueX,y,size,accent)
+                        }
+                        canvas.restore()
+                        if(index<row.lastIndex){
+                            paint.textAlign=Paint.Align.CENTER
+                            text("·",x+slot(id)-HudPolicy.MAIN_SEPARATOR/2f,y,size,0xff999999.toInt())
+                            paint.textAlign=Paint.Align.LEFT
+                        }
+                    }
                     x+=slot(id)
                 }
-                y+=15f
+                y+=if(secondary)15f else HudPolicy.MAIN_ROW_HEIGHT
             }
             for(id in style.metrics.filter{it in HudPolicy.graphs}){
                 val samples=if(id=="fpsGraph")fpsHistory.toList() else frameHistory.toList()
-                text(if(id=="fpsGraph")"FPS" else "ms",6f,y,9f,accent)
+                text(if(id=="fpsGraph")"FPS" else "ms",if(secondary)6f else HudPolicy.MAIN_PADDING_X,y,9f,accent)
                 val top=y+3f;val gh=19f
                 val ceiling=max(if(id=="fpsGraph")144.0 else 33.3,samples.maxOrNull()?:0.0)
                 paint.color=accent;paint.strokeWidth=1.3f
