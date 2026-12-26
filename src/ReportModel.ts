@@ -18,10 +18,12 @@ const specs:Record<string,[string,string]>={gpuUsage:['GPU utilization','%'],gpu
 function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:string):Series|null{
  const t=s.telemetry?.series?.[key],w=s.telemetry?.bucketMs;
  if(!t||!finite(w)||w<=0||!Array.isArray(t.points))return null;
+ const factor=unit==="GiB"?1.073741824:unit==="MiB/s"?1.048576:unit==="kB/s"?0.001:1;
+ unit=unit==="GiB"?"GB":unit==="MiB/s"||unit==="kB/s"?"MB/s":unit;
  const end=elapsed(s);
- const points=t.points.filter(p=>Array.isArray(p)&&(p.length===5||p.length===7)&&p.every(finite)&&p[0]>=0&&p[0]*w<=end&&p[4]>0&&p[2]<=p[1]&&p[1]<=p[3]).map(p=>({start:p[0]*w,end:Math.min(end,(p[0]+1)*w),avg:p[1],min:p[2],max:p[3],count:p[4],sampleStart:p[5],sampleEnd:p[6]})).sort((a,b)=>a.start-b.start);
+ const points=t.points.filter(p=>Array.isArray(p)&&(p.length===5||p.length===7)&&p.every(finite)&&p[0]>=0&&p[0]*w<=end&&p[4]>0&&p[2]<=p[1]&&p[1]<=p[3]).map(p=>({start:p[0]*w,end:Math.min(end,(p[0]+1)*w),avg:p[1]*factor,min:p[2]*factor,max:p[3]*factor,count:p[4],sampleStart:p[5],sampleEnd:p[6]})).sort((a,b)=>a.start-b.start);
  if(!points.length)return null;
- return {id:key,label,unit,color,points,avg:t.avg,min:t.min,max:t.max,coveredMs:t.coveredMs,sources:t.sources,expectedMs:t.expectedMs};
+ return {id:key,label,unit,color,points,avg:t.avg*factor,min:t.min*factor,max:t.max*factor,coveredMs:t.coveredMs,sources:t.sources,expectedMs:t.expectedMs};
 }
 function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,key==='batteryPowerW'?accentColor('Ice',false):key==='batteryPercent'?accentColor('Mint',false):colors[i%colors.length]);}
 export function hasDetailedFps(s:ReportSession):boolean{
@@ -150,21 +152,8 @@ export function connected(a:Point,b:Point,expectedMs?:number):boolean{
  * FPS intentionally links valid samples even across missing windows; other series
  * retain continuity runs. Preserve first/last and chronological extrema. */
 export function displayPoints(series:Series,window:Window):Point[]{
- const result:Point[]=[];let end=window.start;
- const zero=(start:number,stop:number)=>{
-  if(stop<=start)return;
-  const middle=(start+stop)/2;
-  result.push({start,end:middle,avg:0,min:0,max:0,count:0,sampleStart:start,sampleEnd:start});
-  result.push({start:middle,end:stop,avg:0,min:0,max:0,count:0,sampleStart:stop,sampleEnd:stop});
- };
- for(const p of series.points){
-  if(p.end<=window.start||p.start>=window.end)continue;
-  const start=Math.max(window.start,p.start);
-  if(start>end)zero(end,start);
-  result.push(p);end=Math.max(end,p.end);
- }
- zero(end,window.end);
- return result;
+ // Missing buckets are not measurements. Preserve real zero values and timestamps.
+ return series.points.filter(p=>p.count>0&&p.end>window.start&&p.start<window.end);
 }
 export function fpsAxisCeiling(peak:number):number{
  const levels=[30,60,90,120,144,165,185];
@@ -172,9 +161,9 @@ export function fpsAxisCeiling(peak:number):number{
 }
 export function renderRuns(series:Series,window:Window,pixels:number,fillMissing=false):Point[][]{
  const runs:Point[][]=[];let run:Point[]=[];let previous:Point|undefined;
- for(const p of fillMissing?displayPoints(series,window):series.points){
+ for(const p of displayPoints(series,window)){
   if(p.end<=window.start||p.start>=window.end)continue;
-  if(!fillMissing&&previous&&series.unit!=='FPS'&&!connected(previous,p,series.expectedMs)){if(run.length)runs.push(run);run=[];}
+  if(previous&&series.unit!=='FPS'&&!connected(previous,p,series.expectedMs)){if(run.length)runs.push(run);run=[];}
   run.push(p);previous=p;
  }
  if(run.length)runs.push(run);
@@ -203,12 +192,19 @@ export function domains(series:Series[],window?:Window,fillMissing=false):Record
  for(const [unit,[lo,hi]] of Object.entries(raw)){
   if(unit==='FPS')map[unit]=[0,hi];
   else if(unit==='MHz'&&series.some(s=>s.cpuAxisMax!==undefined))map[unit]=[0,series.reduce((max,s)=>Math.max(max,s.cpuAxisMax??0),hi)];
-  else if(unit==='°C'||unit==='MHz'){const pad=Math.max(unit==='°C'?2:1,(hi-lo)*.12,Math.abs(hi)*.025);map[unit]=[fillMissing?Math.min(0,lo-pad):unit==='MHz'?Math.max(0,lo-pad):lo-pad,hi+pad];}
+  else if(unit==='°C'||unit==='MHz'){const pad=Math.max(unit==='°C'?2:1,(hi-lo)*.12,Math.abs(hi)*.025);map[unit]=[unit==='MHz'?Math.max(0,lo-pad):lo-pad,hi+pad];}
   else map[unit]=[Math.min(0,lo),Math.max(unit==='%'?100:unit==='FPS'?60:1,hi)];
  }
  return map;
 }
+export function frameTimeLog(unit:string,hi:number){return unit==='ms'&&hi>200;}
+export function chartPosition(value:number,unit:string,ticks:number[]):number{
+ const lo=ticks[0],hi=ticks[ticks.length-1];
+ const f=(n:number)=>frameTimeLog(unit,hi)?Math.log1p(Math.max(0,n)/10):n;
+ return (f(value)-f(lo))/Math.max(1e-9,f(hi)-f(lo));
+}
 export function chartTicks(unit:string,lo:number,hi:number,cpuFrequency=false):number[]{
+ if(frameTimeLog(unit,hi)){const ticks=[0,10,30,100];for(let v=300;v<hi;v*=3.333333333)ticks.push(Math.round(v));if(hi/ticks[ticks.length-1]<1.35&&ticks.length>4)ticks.pop();ticks.push(Math.max(Math.ceil(hi),ticks[ticks.length-1]+1));return ticks;}
  if(unit==='FPS'&&lo===0&&hi<=600){const cap=fpsAxisCeiling(hi),ticks=[0,30,60,90,120,144,165,185].filter(v=>v<=cap);for(let v=210;v<=cap;v+=30)ticks.push(v);if(ticks[ticks.length-1]<cap)ticks.push(cap);return ticks;}
  if(unit==='MHz'&&cpuFrequency&&finite(hi)&&hi>0&&hi<=15000){const ticks=[0];for(let v=300;v<hi;v+=300)ticks.push(v);ticks.push(hi);return ticks;}
  return axisTicks(lo,hi);
@@ -251,7 +247,7 @@ export function efficiency(s:ReportSession):number|null{
 }
 
 export function transferMiB(bytes:unknown):string{
- return finite(bytes)&&bytes>=0?fmt(bytes/1048576,2)+' MiB':'-';
+ return finite(bytes)&&bytes>=0?fmt(bytes/1e6,2)+' MB':'-';
 }
 export function energyDelta(a:unknown,b:unknown):string{
  return finite(a)&&finite(b)&&a>=0&&b>=0?fmt(b-a,3)+' Wh':'-';

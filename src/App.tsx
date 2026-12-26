@@ -103,7 +103,7 @@ function Navigator(){
  <Stack.Screen name="Appearance" component={AppearancePage} options={{title:'Appearance'}}/>
  <Stack.Screen name="Fonts" component={FontPickerPage} options={{title:'Fonts'}}/>
  <Stack.Screen name="Permissions" component={PermissionsPage}/>
- <Stack.Screen name="PrivilegeProvider" component={PrivilegeProviderPage} options={{title:'Access'}}/>
+ <Stack.Screen name="PrivilegeProvider" component={PrivilegeProviderPage} options={{title:'Access Domain'}}/>
  <Stack.Screen name="Diagnostics" component={DiagnosticsPage} options={{title:'Advanced diagnostics'}}/>
  <Stack.Screen name="About" component={AboutPage} options={{title:'About QTools'}}/>
  </Stack.Navigator>

@@ -8,13 +8,13 @@ import Svg,{Path,Line,Circle,Defs,LinearGradient,Stop,Rect} from 'react-native-s
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useUI,Copy,Surface,Section,Row,Action,Divider,Loading,ErrorText,Glyph,ThemedSwitch,ScreenContext} from './Design';
 import {TextInput,useAppFont} from './Fonts';
-import {useQ,OverlayConfig} from './Controller';
-import {duration,numberText,homeHardware,homeTemperatureColor,homeHardwareColumns,LivePoint,modes,accents,accentLabel,accentColor,palette,communityLinks,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
+import {useQ,type HudStyle} from './Controller';
+import {duration,numberText,homeHardware,gibToGb,hardwareWarning,homeTemperatureColor,homeHardwareColumns,LivePoint,modes,accents,accentLabel,accentColor,palette,communityLinks,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import type {Routes} from './Routes';
 export {HardwareDetails as HardwarePage} from './HardwareDetails';
 import {GameIcon} from './GameIcon';
 import {efficiencyModes} from './QualityModel';
-import {FloatingNav,tabs} from './FloatingNav';
+import {FloatingNav,tabs,DOCK_CONTENT_PADDING} from './FloatingNav';
 import {TabSwipeGuard,TabSwipeGuardContext,useRootTabPager} from './TabPager';
 import {quickShortcuts,defaultShortcuts,type ShortcutId} from './UIModel';
 import {RangeSlider} from './RangeSlider';
@@ -49,7 +49,7 @@ function HardwareTile({label,value,unit,subtitle,amount,color,details,onPress}:{
  </Pressable>;
 }
 const hardwareValue=(v:number|null,digits:number)=>v==null?'-':numberText(v,digits);
-const hardwareCapacity=(v:number|null)=>v==null?'-':hardwareValue(v,1)+' GiB';
+const hardwareCapacity=(v:number|null)=>v==null?'-':hardwareValue(gibToGb(v),1)+' GB';
 function HardwareDetail({label,value}:{label:string;value:string}){
  return <View style={{flex:1,minWidth:0,gap:2}}><Copy style={{fontSize:15,fontWeight:'600',fontVariant:['tabular-nums']}}>{value}</Copy><Copy muted style={{fontSize:12}}>{label}</Copy></View>;
 }
@@ -59,15 +59,15 @@ function LiveHardware({device,nav}:{device:Record<string,unknown>|null;nav:Nav})
  const tempColor=homeTemperatureColor(h.temperature,p.light,p.ink,p.muted);
  return <>
   <View style={{flexDirection:direction,gap:16,alignItems:'stretch'}}>
-   <HardwareTile label="PROCESSOR" value={h.cpu==null?'-':hardwareValue(h.cpu,0)+'%'} subtitle="Total utilisation" amount={h.cpu} onPress={()=>nav.navigate('Hardware',{group:'processor'})}
+   <HardwareTile label="PROCESSOR" value={h.cpu==null?'-':hardwareValue(h.cpu,0)+'%'} subtitle="Total utilisation" amount={h.cpu} color={hardwareWarning(h.cpu)?(p.light?"#B91C1C":"#EF5350"):p.accent} onPress={()=>nav.navigate('Hardware',{group:'processor'})}
     details={<HardwareDetail label="Peak clock" value={h.clockGHz==null?'-':hardwareValue(h.clockGHz,2)+' GHz'}/>}/>
-   <HardwareTile label="MEMORY" value={hardwareValue(h.memory.used,1)} unit="GiB" subtitle="Used memory" amount={h.memory.percent} onPress={()=>nav.navigate('Hardware',{group:'memory'})}
-    details={<View style={{flexDirection:'row',gap:8,alignItems:'flex-start'}}><HardwareDetail label="Total" value={hardwareCapacity(h.memory.total)}/><HardwareDetail label="Available" value={hardwareCapacity(h.memory.available)}/></View>}/>
+   <HardwareTile label="MEMORY" value={hardwareValue(h.memory.used==null?null:gibToGb(h.memory.used),1)} unit="GB" subtitle="Used memory" amount={h.memory.percent} color={hardwareWarning(h.memory.percent)?(p.light?"#B91C1C":"#EF5350"):p.accent} onPress={()=>nav.navigate('Hardware',{group:'memory'})}
+    details={<View style={{flexDirection:'row',gap:8,alignItems:'flex-start'}}><HardwareDetail label={h.memory.installed==null?"Usable":"Installed"} value={h.memory.installed==null?hardwareCapacity(h.memory.total):numberText(h.memory.installed,0)+" GB"}/><HardwareDetail label="Available" value={hardwareCapacity(h.memory.available)}/></View>}/>
   </View>
   <View style={{flexDirection:direction,gap:16,alignItems:'stretch'}}>
    <HardwareTile label="BATTERY" value={h.battery==null?'-':hardwareValue(h.battery,0)+'%'} subtitle="Charge level" amount={h.battery} color={p.good} onPress={()=>nav.navigate('Hardware',{group:'battery'})}
     details={<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:6}}><HardwareDetail label="Cycles" value={hardwareValue(h.cycles,0)}/><View style={{marginLeft:'auto',alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:2}}><Glyph name="thermal" size={12} color={tempColor}/><Copy style={{fontSize:13,fontWeight:'500',color:tempColor,fontVariant:['tabular-nums']}}>{h.temperature==null?'-':hardwareValue(h.temperature,1)+'°C'}</Copy></View></View>}/>
-   <HardwareTile label="STORAGE" value={hardwareValue(h.storage.used,1)} unit="GiB" subtitle={h.storage.total==null?'Used storage':'of '+hardwareCapacity(h.storage.total)+' used'} amount={h.storage.percent} onPress={()=>nav.navigate('Hardware',{group:'storage'})}
+   <HardwareTile label="STORAGE" value={hardwareValue(h.storage.installed!=null&&h.storage.available!=null?h.storage.installed-gibToGb(h.storage.available):h.storage.used==null?null:gibToGb(h.storage.used),1)} unit="GB" subtitle={h.storage.installed!=null?'of '+numberText(h.storage.installed,0)+' GB used / reserved':h.storage.total==null?'Used storage':'of '+hardwareCapacity(h.storage.total)+' usable'} amount={h.storage.installed!=null&&h.storage.available!=null?100*(1-gibToGb(h.storage.available)/h.storage.installed):h.storage.percent} color={hardwareWarning(h.storage.installed!=null&&h.storage.available!=null?100*(1-gibToGb(h.storage.available)/h.storage.installed):h.storage.percent,h.storage.available==null?null:gibToGb(h.storage.available))?(p.light?"#B91C1C":"#EF5350"):p.accent} onPress={()=>nav.navigate('Hardware',{group:'storage'})}
     details={<HardwareDetail label="Available" value={hardwareCapacity(h.storage.available)}/>}/>
   </View>
  </>;
@@ -92,10 +92,10 @@ function QuickAccess({nav,openFps}:{nav:Nav;openFps:()=>void}){
  </View></View></Modal></>;
 }
 function useHomePrivilege(){
- const {connection,providerStatus}=useQ();
+ const {connection,providerStatus,providerStatusError}=useQ();
  const selectedProvider=providerStatus?.provider??connection?.provider;
  const ready=providerStatus?.provider===selectedProvider&&providerStatus?.connected===true&&providerStatus?.authorized===true;
- const status=ready?'Connected':providerStatus&&providerStatus.provider===selectedProvider?'Disconnected':'Checking';
+ const status=ready?'Connected':providerStatusError?'Unverified':providerStatus&&providerStatus.provider===selectedProvider?'Disconnected':'Checking';
  return {ready,status};
 }
 function Home({nav,openFps}:{nav:Nav;openFps:()=>void}){
@@ -108,7 +108,7 @@ function Home({nav,openFps}:{nav:Nav;openFps:()=>void}){
  {!device&&!deviceError?<Loading text="Reading device metrics…"/>:null}
  <Section>Live hardware</Section><LiveHardware device={device} nav={nav}/>
  <QuickAccess nav={nav} openFps={openFps}/>
- <Section>Connectivity</Section><Surface><Row title="Access Domain" icon="phosphor:shield-check" accessibilityLabel={'Access Domain, '+privilege.status} tail={<View accessible={false} style={{width:8,height:8,borderRadius:4,backgroundColor:privilege.ready?accentColor('Mint',p.light):privilege.status==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350')}}/>} onPress={()=>nav.navigate('PrivilegeProvider')}/></Surface>
+ <Section>Connectivity</Section><Surface><Row title="Access Domain" icon="phosphor:shield-check" iconColor={p.accent} accessibilityLabel={'Access Domain, '+privilege.status} tail={<Copy style={{color:privilege.ready?accentColor('Mint',p.light):privilege.status==='Checking'?p.muted:p.danger}}>{privilege.ready?'Active':privilege.status==='Disconnected'?'Inactive':privilege.status}</Copy>}/><Action primary={!privilege.ready} title={privilege.ready?'Manage access':'Activate access'} onPress={()=>nav.navigate('PrivilegeProvider')}/></Surface>
  <ErrorText text={deviceError}/>{deviceError?<Action title="Retry device readings" onPress={()=>void refreshDevice()}/>:null}
  </PageScroll>;
 }
@@ -150,9 +150,9 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
      {running&&live.every(x=>x.fps==null)?<Copy muted style={{fontSize:12}}>Waiting for measured samples.</Copy>:null}
      {rec?<Copy style={{color:p.danger,fontWeight:'600'}}>● Recording · {duration(s.recording?.recordingElapsedMs)}{s.recording?.durationMinutes?' / '+s.recording.durationMinutes+'m':''}</Copy>:null}
      <Action primary title={busy||preflight?'Working…':running?'Stop monitoring':'Start FPS monitor'} disabled={busy||preflight||q.overlayBusy||q.gamesBusy} icon={running?'stop':'play'} onPress={()=>running?stop():void start()}/>
-     {running?<Copy muted style={{fontSize:12}}>Tap the FPS overlay to record or stop recording.</Copy>:null}
+     {running?<Copy muted style={{fontSize:12}}>Tap the FPS overlay to record or stop recording. The secondary overlay is live only.</Copy>:null}
    </Surface>
-   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Size, background opacity and colour" onPress={()=>nav.navigate('Overlay')}/></Surface>
+   <Surface><Row title="Overlay customization" icon="sliders" subtitle="Two overlays · metrics and appearance" onPress={()=>nav.navigate('Overlay')}/></Surface>
    <ErrorText text={notice||s.error||s.overlayError||s.historyError||q.actionError||q.overlayError}/>
    <Section>Sessions</Section><Copy muted style={{fontSize:13}}>Recordings are saved locally on this device</Copy>
  </View>;
@@ -175,8 +175,8 @@ function Tools({nav}:{nav:Nav}){
  const icon=(card:ToolCard)=><View style={{width:44,height:44,borderRadius:14,backgroundColor:p.raised,alignItems:'center',justifyContent:'center',flexShrink:0}}><Glyph name={card.icon} color={p.accent} size={24}/></View>;
  const description=(card:ToolCard,grid=false)=><View style={{gap:4,minWidth:0}}><Copy style={{fontWeight:'600',fontSize:16,...(grid?{lineHeight:20,includeFontPadding:false,minHeight:20*fontScale*gridTitleLines}:{})}}>{card.name}</Copy><Copy muted style={{fontSize:13,...(grid?{lineHeight:18,includeFontPadding:false,minHeight:18*fontScale*(columns===2?2:1)}:{})}}>{card.subtitle}</Copy></View>;
  const listBody=(card:ToolCard)=><><View style={{flexShrink:0}}>{icon(card)}</View><View style={{flex:1,minWidth:0}}>{description(card)}</View></>;
- return <PageScroll docked padding={16}>
-  <TabSwipeGuard><View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:14,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingHorizontal:12}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,minWidth:0,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View></TabSwipeGuard>
+ return <View style={{flex:1}}><PageScroll padding={16} docked={false}>
+
   <Copy muted style={{fontSize:12}}>{query.trim()?matches.length+' matching tools':cards.length+' utilities · Rootless'} · {connection?.provider==='daemon'?'Domain selected':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy>
   <View onLayout={e=>setContentWidth(e.nativeEvent.layout.width)} style={{gap:24}}>
    {groups.map(group=>{
@@ -210,7 +210,7 @@ function Tools({nav}:{nav:Nav}){
    })}
    {!matches.length?<Surface><Copy>No matching tools</Copy><Action title="Clear search" onPress={()=>setQuery('')}/></Surface>:null}
   </View>
- </PageScroll>;
+ </PageScroll><View style={{paddingHorizontal:16,paddingTop:8,paddingBottom:DOCK_CONTENT_PADDING-22,backgroundColor:p.bg}}>  <TabSwipeGuard><View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:14,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingHorizontal:12}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,minWidth:0,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View></TabSwipeGuard></View></View>;
 }
 export function GamesPage(){
  useVisible('Games');const inset=useSafeAreaInsets();const q=useQ(),{p}=useUI(),[adding,setAdding]=useState(false),[error,setError]=useState('');
@@ -231,40 +231,56 @@ export function GamesPage(){
 export function OverlayPage(){
  useVisible('Overlay');const [dragging,setDragging]=useState(false);return <PageScroll scrollEnabled={!dragging}><OverlayControls onDrag={setDragging}/></PageScroll>;
 }
+const hudGroups: Record<string, [string,string,string][]> = {
+ Performance:[['fps','FPS','120'],['average','Average FPS','118'],['low','1% low','96'],['low5','5% low','110'],['frameTime','Frame time','8.3ms'],['fpsGraph','FPS graph',''],['frameGraph','Frame time graph',''],['refresh','Refresh rate','120Hz']],
+ CPU:[['cpuUsage','CPU usage','48%'],['cpuTemperature','CPU temperature','62°C'],['cpuFrequency','CPU frequency','2200MHz'],['little','Little cluster','1400MHz'],['middle','Middle cluster','1800MHz'],['big','Big cluster','2200MHz'],['prime','Prime cluster','3200MHz'],['coreUsage','Per-core usage','40/50/60/70/34/27/40/58']],
+ GPU:[['gpuUsage','GPU usage','76%'],['gpuFrequency','GPU frequency','800MHz'],['gpuTemperature','GPU temperature','64°C']],
+ Memory:[['ramUsed','RAM used','4.2GB'],['ramAvailable','RAM available','3.8GB'],['ramPercent','RAM usage','52%'],['swapUsed','Swap','1.2GB'],['zramMemory','ZRAM','0.5GB'],['memoryFrequency','DDR frequency','2133MHz']],
+ Battery:[['batteryPercent','Battery level','82%'],['batteryC','Battery temperature','38°C'],['batteryPowerW','Power draw','5.2W'],['batteryMa','Battery current','-1200mA'],['batteryVoltage','Battery voltage','4.1V'],['thermalStatus','Thermal status','Light']],
+ Network:[['rxKBps','Download','0.4MB/s'],['txKBps','Upload','0.1MB/s'],['connection','Connection','Wi-Fi']]
+};
+const hudLabels:Record<string,string>={fps:'FPS',average:'AVG',low:'1%L',low5:'5%L',frameTime:'FT',refresh:'Hz',cpuUsage:'CPU',cpuTemperature:'CPU T',cpuFrequency:'CPU MHz',little:'LITTLE',middle:'MID',big:'BIG',prime:'PRIME',coreUsage:'CORES',gpuUsage:'GPU',gpuFrequency:'GPU MHz',gpuTemperature:'GPU T',ramUsed:'RAM',ramAvailable:'FREE',ramPercent:'RAM %',swapUsed:'SWAP',zramMemory:'ZRAM',memoryFrequency:'DDR',batteryPercent:'BAT',batteryC:'TEMP',batteryPowerW:'PWR',batteryMa:'mA',batteryVoltage:'V',thermalStatus:'THERM',rxKBps:'NET↓',txKBps:'NET↑',connection:'NET'};
+function hudCells(id:string){return ['fps','average','low','low5'].includes(id)?4:['cpuUsage','gpuUsage','ramPercent','batteryPercent'].includes(id)?5:['cpuTemperature','gpuTemperature','batteryC'].includes(id)?7:id==='coreUsage'?36:id==='connection'?16:['rxKBps','txKBps'].includes(id)?12:9;}
 function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const q=useQ(),{p,prefs}=useUI(),o=q.overlay;
- const [draft,setDraft]=useState<Partial<OverlayConfig>>({});
- const [pickerOpen,setPickerOpen]=useState(false);
- useEffect(()=>{void q.refreshOverlay();return()=>onDrag(false);},[]);
- const preview={...o,...draft};
+ const [secondary,setSecondary]=useState(false),[draft,setDraft]=useState<Partial<HudStyle>>({}),[pickerOpen,setPickerOpen]=useState(false),[recordingPreview,setRecordingPreview]=useState(false);
  const [previewWidth,setPreviewWidth]=useState(0);
- const addons=[{key:'cpuUsage',title:'CPU usage'},{key:'cpuTemperature',title:'CPU temperature'},{key:'gpuUsage',title:'GPU usage'},{key:'gpuTemperature',title:'GPU temperature'},{key:'batteryTemperature',title:'Battery temperature'},{key:'batteryPower',title:'Battery power'}] as const;
- const group=(label:string,values:(string|false)[])=>{const active=values.filter(Boolean);return active.length?(preview.showMetricLabels?label+' ':'')+active.join(' '):null;};
- const segments=[preview.showMetricLabels?'120 FPS':'120',group('CPU',[preview.cpuUsage&&'48%',preview.cpuTemperature&&'62°C']),group('GPU',[preview.gpuUsage&&'76%',preview.gpuTemperature&&'64°C']),group('Battery',[preview.batteryTemperature&&'38°C',preview.batteryPower&&'5.2W'])].filter((v):v is string=>v!==null);
- const height=32;
- const estimatedWidth=20+segments.join(' · ').length*8;
- const [recordingPreview,setRecordingPreview]=useState(false);
- const scale=Math.min(.75+.75*preview.size/100,previewWidth>0?Math.max(1,previewWidth)/estimatedWidth:1);
- const color=preview.color==='theme'?accentColor(prefs.accent,false):overlayColorHex(preview.color);
+ const style=secondary?o.secondary:o;
+ const preview={...style,...draft};
  const disabled=q.busy||q.overlayBusy;
- async function commit(patch:Partial<OverlayConfig>){await q.changeOverlay(patch);setDraft({});}
+ useEffect(()=>{void q.refreshOverlay();return()=>onDrag(false);},[]);
+ async function commit(patch:Partial<HudStyle>){const ok=await q.changeOverlay(secondary?{secondary:{...style,...patch}}:patch);setDraft({});return ok;}
+ const selected=preview.metrics.map(id=>Object.values(hudGroups).flat().find(m=>m[0]===id)).filter((v):v is [string,string,string]=>!!v);
+ const metrics=selected.filter(m=>!m[0].endsWith('Graph'));
+ const rows=preview.layout==='stacked'?Array.from({length:Math.ceil(metrics.length/4)},(_,i)=>metrics.slice(i*4,i*4+4)):[metrics];
+ const color=preview.color==='theme'?accentColor(prefs.accent,false):overlayColorHex(preview.color);
+ const slot=(id:string)=>7.2*(hudCells(id)+(preview.showMetricLabels?(hudLabels[id]?.length??0)+1:0))+8;
+ const maxChars=Math.max(56,...rows.map(r=>r.reduce((n,m)=>n+slot(m[0]),16)));
+ const scale=Math.min(.75+.75*preview.size/100,previewWidth?previewWidth/maxChars:1);
+ const tab=(value:boolean,label:string)=><Pressable disabled={disabled} accessibilityRole="tab" accessibilityState={{selected:secondary===value}} onPress={()=>{setSecondary(value);setDraft({});setPickerOpen(false);onDrag(false);}} style={{flex:1,padding:12,borderRadius:12,backgroundColor:secondary===value?p.accent:p.raised,alignItems:'center'}}><Copy style={{color:secondary===value?p.onAccent:p.ink,fontWeight:'600'}}>{label}</Copy></Pressable>;
  return <>
- <ScreenContext icon="display">Customize the floating FPS widget, optional hardware metrics, size, background and colour.</ScreenContext>
- <Surface style={{alignItems:'center',paddingVertical:24,backgroundColor:p.raised}}><Copy muted>Appearance preview · example values</Copy>
- <View style={{width:'100%',alignItems:'center'}} onLayout={e=>setPreviewWidth(e.nativeEvent.layout.width)}>
- <View style={{backgroundColor:recordingPreview?'rgba(164,40,53,'+Math.max(.8,preview.opacity/100)+')':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:height*scale/2,minHeight:height*scale,paddingHorizontal:10*scale,alignItems:'center',justifyContent:'center',maxWidth:'100%'}}>
- <View style={{flexDirection:'row',alignItems:'center'}}>{segments.map((segment,i)=><React.Fragment key={i}>{i>0?<Copy style={{fontSize:14*scale,color:'#aaa',includeFontPadding:false}}> · </Copy>:null}<Copy style={{fontSize:14*scale,color:i===0?color:'#eee',fontWeight:i===0?'700':'400',includeFontPadding:false,fontVariant:['tabular-nums']}}>{segment}</Copy></React.Fragment>)}</View>
- </View></View><Row title="Recording preview" tail={<ThemedSwitch accessibilityLabel="Recording preview" value={recordingPreview} onValueChange={setRecordingPreview}/>}/></Surface>
- <Surface><Row title="Show widget" subtitle="Monitoring must be active" tail={<ThemedSwitch accessibilityLabel="Show widget" disabled={disabled} value={o.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Tap to record or stop · drag to move.</Copy></Surface>
- <Surface><RangeSlider label="Overlay size" value={o.size} disabled={disabled} onDrag={onDrag} onPreview={size=>setDraft({size})} onCommit={size=>commit({size})}/><Divider/>
- <RangeSlider label="Background opacity" value={o.opacity} disabled={disabled} onDrag={onDrag} onPreview={opacity=>setDraft({opacity})} onCommit={opacity=>commit({opacity})}/>
- <Copy muted style={{fontSize:12}}>0% makes the normal background transparent. Recording stays visibly red. Use Show widget to hide the overlay.</Copy></Surface>
- <Section>Overlay add-ons</Section><Surface>{addons.map((a,i)=><React.Fragment key={a.key}>{i>0?<Divider/>:null}<Row title={a.title} tail={<ThemedSwitch accessibilityLabel={a.title} disabled={disabled} value={o[a.key]} onValueChange={value=>void commit({[a.key]:value})}/>}/></React.Fragment>)}<Divider/><Row title="Show metric labels" subtitle="FPS, CPU, GPU and battery labels" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={o.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/><Copy muted style={{fontSize:12}}>Unavailable GPU readings are hidden; other missing values show —. Battery power is positive when discharging and negative when charging.</Copy></Surface>
- <Section>Overlay colour</Section><Surface><Row title="Theme accent" onPress={()=>void commit({color:'theme'})} disabled={disabled||pickerOpen} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,backgroundColor:accentColor(prefs.accent,false)}}/>{o.color==='theme'?<Glyph name="check" color={p.accent}/>:null}</View>}/><Divider/>{Object.keys(overlayPresets).map(c=><Row key={c} title={c[0].toUpperCase()+c.slice(1)} disabled={disabled||pickerOpen} onPress={()=>void commit({color:c})} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:24,height:24,borderRadius:12,borderWidth:1,borderColor:p.line,backgroundColor:overlayColorHex(c)}}/>{o.color===c?<Glyph name="check" color={p.accent}/>:null}</View>}/>)}
- <Divider/><Row title="Custom colour" subtitle={customOverlayHex(o.color)??undefined} disabled={disabled} onPress={()=>{setPickerOpen(v=>!v);onDrag(false);}} tail={<View style={{flexDirection:'row',alignItems:'center',gap:8}}><Glyph name="palette" color={customOverlayHex(o.color)?overlayColorHex(o.color):p.muted}/>{customOverlayHex(o.color)?<Glyph name="check" color={p.accent}/>:null}</View>}/>
- {pickerOpen?<OverlayColorPicker color={o.color==='theme'?accentColor(prefs.accent,false):o.color} disabled={disabled} onDrag={onDrag} onCancel={()=>{onDrag(false);setPickerOpen(false);}} onApply={async hex=>{const saved=await q.changeOverlay({color:hex});if(saved){onDrag(false);setPickerOpen(false);}return saved;}}/>:null}</Surface>
+ <View style={{flexDirection:'row',gap:8}}>{tab(false,'FPS overlay')}{tab(true,'Secondary overlay')}</View>
+ <Surface><Row title={secondary?'Live metrics overlay':'FPS overlay'} subtitle={secondary?'Live only · independent position':'Tap to record or stop · drag to move'} tail={<ThemedSwitch accessibilityLabel="Show overlay" disabled={disabled} value={style.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Monitoring must be active. Both overlays can run together.</Copy></Surface>
+ <Surface style={{paddingVertical:20,backgroundColor:p.raised}}><Copy muted>Live preview · example values</Copy>
+ <View style={{width:'100%',minHeight:100,alignItems:'center',justifyContent:'center'}} onLayout={e=>setPreviewWidth(e.nativeEvent.layout.width)}>
+ <View style={{backgroundColor:!secondary&&recordingPreview?'rgba(164,40,53,0.85)':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:preview.layout==='pill'?16:8,padding:8*scale,gap:4*scale}}>
+ {rows.map((row,i)=><View key={i} style={{flexDirection:'row',justifyContent:'flex-start'}}>{row.map(m=><View key={m[0]} style={{width:slot(m[0])*scale,flexDirection:'row',alignItems:'center'}}>{preview.showMetricLabels?<Copy style={{fontFamily:'monospace',fontSize:12*scale,color:'#ccc'}}>{hudLabels[m[0]]+' '}</Copy>:null}<Copy style={{fontFamily:'monospace',fontSize:12*scale,color,fontWeight:'700',fontVariant:['tabular-nums']}}>{m[2]}</Copy></View>)}</View>)}
+ {selected.filter(m=>m[0].endsWith('Graph')).map(m=><View key={m[0]}><Copy style={{fontSize:10,color}}>{m[1]}</Copy><View style={{height:20,flexDirection:'row',alignItems:'flex-end',gap:2}}>{[15,16,14,16,12,16,15,14,16,15,16,13,16,15].map((h,i)=><View key={i} style={{flex:1,height:h,backgroundColor:color,opacity:.8}}/>)}</View></View>)}
+ {!selected.length?<Copy muted>Select metrics</Copy>:null}</View></View>
+ {!secondary?<Row title="Recording preview" tail={<ThemedSwitch accessibilityLabel="Recording preview" value={recordingPreview} onValueChange={setRecordingPreview}/>}/>:null}</Surface>
+ <Section>Metrics</Section>{Object.entries(hudGroups).map(([name,items])=><Surface key={name}><Copy style={{fontWeight:'600'}}>{name}</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{items.map(([id,label])=>{const active=style.metrics.includes(id);return <Pressable key={id} disabled={disabled||(active&&style.metrics.length===1)} accessibilityRole="checkbox" accessibilityState={{checked:active}} onPress={()=>void commit({metrics:active?style.metrics.filter(m=>m!==id):[...style.metrics,id]})} style={{padding:10,borderRadius:10,borderWidth:1,borderColor:active?p.accent:p.line,backgroundColor:p.bg}}><Copy style={{fontSize:12,color:active?p.accent:p.muted}}>{active?'✓ ':''}{label}</Copy></Pressable>;})}</View></Surface>)}
+ <Copy muted style={{fontSize:12}}>Unavailable or stale readings show —. Battery power is positive while discharging.</Copy>
+ <Section>Appearance</Section>
+ <Surface><Row title="Layout" tail={<View style={{flexDirection:'row',gap:8}}>{(['pill','stacked'] as const).map(layout=><Pressable key={layout} disabled={disabled} onPress={()=>void commit({layout})} style={{padding:8,borderRadius:8,backgroundColor:style.layout===layout?p.accent:p.raised}}><Copy style={{color:style.layout===layout?p.onAccent:p.ink}}>{layout==='pill'?'Pill':'Stacked'}</Copy></Pressable>)}</View>}/><Divider/>
+ <RangeSlider label="Overlay size" value={style.size} disabled={disabled} onDrag={onDrag} onPreview={size=>setDraft({size})} onCommit={async size=>{await commit({size});}}/><Divider/>
+ <RangeSlider label="Background opacity" value={style.opacity} disabled={disabled} onDrag={onDrag} onPreview={opacity=>setDraft({opacity})} onCommit={async opacity=>{await commit({opacity});}}/>
+ <Row title="Show metric labels" tail={<ThemedSwitch accessibilityLabel="Show metric labels" disabled={disabled} value={style.showMetricLabels} onValueChange={showMetricLabels=>void commit({showMetricLabels})}/>}/></Surface>
+ <Surface><Copy>Accent color</Copy><View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{['theme',...Object.keys(overlayPresets)].map(c=><Pressable key={c} disabled={disabled} accessibilityLabel={c} onPress={()=>void commit({color:c})} style={{width:38,height:38,borderRadius:19,borderColor:style.color===c?p.accent:p.line,borderWidth:style.color===c?3:1,backgroundColor:c==='theme'?accentColor(prefs.accent,false):overlayColorHex(c)}}/>)}</View>
+ <Row title="Custom colour" subtitle={customOverlayHex(style.color)??undefined} disabled={disabled} onPress={()=>setPickerOpen(v=>!v)} tail={<Glyph name="palette" color={p.accent}/>}/>
+ {pickerOpen?<OverlayColorPicker color={color} disabled={disabled} onDrag={onDrag} onCancel={()=>{onDrag(false);setPickerOpen(false);}} onApply={async hex=>{const ok=await commit({color:hex});if(ok){onDrag(false);setPickerOpen(false);}return ok;}}/>:null}</Surface>
  <ErrorText text={q.overlayError}/></>;
 }
+
 function Settings({nav,enabled}:{nav:Nav;enabled:boolean}){
  const {p,prefs,save,quality,saveQuality,error}=useUI(),q=useQ(),{selected:font}=useAppFont();
  const [version,setVersion]=useState('');useEffect(()=>{let alive=true;void bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
@@ -293,19 +309,19 @@ export function PermissionsPage({navigation:nav}:NativeStackScreenProps<Routes,'
  const status=(title:string,allowed:boolean|null)=><Copy style={{fontSize:12,color:allowed===true?p.good:p.muted,textAlign:'right'}}>{title}</Copy>;
  return <PageScroll>
  <Section>Access</Section><Surface>
- <Row title={selected==='daemon'?'QTools Domain':selected==='shizuku'?'Shizuku':'Access method'} icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')} tail={status(q.providerStatusError?'Unverified':provider?(active?'Active':'Inactive'):'Checking…',active)}/>
- <Divider/><Row title="Floating overlay" icon="display" tail={q.overlay.permitted?status('Allowed',true):<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>}/>
- <Divider/><Row title="Notifications" icon="info" tail={q.notificationAllowed===false?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('notifications')}/>:status(q.notificationAllowed===true?'Allowed':'Checking…',q.notificationAllowed)}/>
- {selected!=='shizuku'?<><Divider/><Row title="Shizuku" subtitle="Optional · Legacy capture" icon="shield" onPress={q.connection?.connected&&!q.connection.authorized?undefined:()=>nav.navigate('PrivilegeProvider')} tail={q.connection?.connected&& !q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:status(q.connection==null?'Checking…':q.connection.connected&&q.connection.authorized?'Connected':'Not connected',q.connection?.authorized??null)}/></>:null}
+ <Row title={selected==='daemon'?'QTools Domain':selected==='shizuku'?'Shizuku':'Access method'} iconColor={p.accent} icon="shield" onPress={()=>nav.navigate('PrivilegeProvider')} tail={status(q.providerStatusError?'Unverified':provider?(active?'Active':'Inactive'):'Checking…',active)}/>
+ <Divider/><Row title="Floating overlay" iconColor={p.accent} icon="display" tail={q.overlay.permitted?status('Allowed',true):<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('overlay')}/>}/>
+ <Divider/><Row title="Notifications" iconColor={p.accent} icon="info" tail={q.notificationAllowed===false?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('notifications')}/>:status(q.notificationAllowed===true?'Allowed':'Checking…',q.notificationAllowed)}/>
+ {selected!=='shizuku'?<><Divider/><Row title="Shizuku" subtitle="Optional · Legacy capture" iconColor={p.accent} icon="shield" onPress={q.connection?.connected&&!q.connection.authorized?undefined:()=>nav.navigate('PrivilegeProvider')} tail={q.connection?.connected&& !q.connection.authorized?<Action title="Grant" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:status(q.connection==null?'Checking…':q.connection.connected&&q.connection.authorized?'Connected':'Not connected',q.connection?.authorized??null)}/></>:null}
  {selected==='shizuku'&&q.connection?.connected&&!q.connection.authorized?<Action title="Grant Shizuku access" disabled={q.connectionBusy} onPress={()=>void q.requestConnection('shizuku')}/>:null}
  </Surface>
  <Section>Background usage</Section><Surface>
- <Row title="Persistent FPS monitoring" icon="display" tail={status(background==null?'Checking…':background.active?'Running':'Not running',background?.active??null)}/>
- <Divider/><Row title="Battery optimization" icon="battery" tail={status(background==null?'Checking…':background.unrestricted?'Exempt':'Optimized',background?.unrestricted??null)}/>
+ <Row title="Persistent FPS monitoring" iconColor={p.accent} icon="display" tail={status(background==null?'Checking…':background.active?'Running':'Not running',background?.active??null)}/>
+ <Divider/><Row title="Battery optimization" iconColor={p.accent} icon="battery" tail={status(background==null?'Checking…':background.unrestricted?'Exempt':'Optimized',background?.unrestricted??null)}/>
  <Action title="Manage battery settings" onPress={()=>void bridge.openBatterySettings().catch((e:unknown)=>setError(String(e)))}/>
- <Row title="Background restrictions" icon="info" onPress={()=>showDialog('Background restrictions','On OriginOS, allow background activity in app battery settings. QTools cannot bypass force-stop, Android Task Manager stop, or system process termination. Recovery requires a matching live Domain session.')}/>
+ <Row title="Background restrictions" iconColor={p.accent} icon="info" onPress={()=>showDialog('Background restrictions','On OriginOS, allow background activity in app battery settings. QTools cannot bypass force-stop, Android Task Manager stop, or system process termination. Recovery requires a matching live Domain session.')}/>
  </Surface>
- <Surface><Row title="Android app settings" icon="Settings" onPress={()=>void Linking.openSettings().catch(e=>setError(String(e)))}/></Surface>
+ <Surface><Row title="Android app settings" iconColor={p.accent} icon="Settings" onPress={()=>void Linking.openSettings().catch(e=>setError(String(e)))}/></Surface>
  <ErrorText text={error||q.connectionError||q.providerStatusError}/></PageScroll>;
 }
 export function AboutPage(){
@@ -336,7 +352,7 @@ export function DiagnosticsPage(){
  useVisible('Diagnostics');const q=useQ(),{p}=useUI(),s=q.snapshot;
  const [resources,setResources]=useState<Record<string,unknown>|null>(null),[resourceBusy,setResourceBusy]=useState(false),[resourceError,setResourceError]=useState('');
  async function resourceRead(){if(resourceBusy)return;setResourceBusy(true);setResourceError('');try{setResources(JSON.parse(await bridge.resourceDiagnostics()));}catch(e){setResources(null);setResourceError(String(e));}finally{setResourceBusy(false);}}
- return <PageScroll><ScreenContext icon="cpu">Inspect sampler status and resource usage when troubleshooting.</ScreenContext><Surface><Section>QTools resource snapshot</Section><Action title={resourceBusy?'Measuring…':'Measure resource usage'} disabled={resourceBusy} onPress={()=>void resourceRead()}/>{resources?<>{[['UI PSS (MiB)',resources.appPssMiB],['UI CPU time (s)',resources.appCpuSeconds],['Engine PSS (MiB)',resources.enginePssMiB],['Engine CPU time (s)',resources.engineCpuSeconds],['Domain PSS (MiB)',resources.daemonPssMiB],['Domain CPU time (s)',resources.daemonCpuSeconds]].map(([label,value])=><Row key={String(label)} title={String(label)} tail={<Copy>{numberText(typeof value==='number'?value:null)}</Copy>}/>)}<Copy muted>CPU time is cumulative, not utilization. PSS excludes child processes. No battery estimate.</Copy></>:null}<ErrorText text={resourceError}/></Surface><Surface><Section>Sampler</Section>{[
+ return <PageScroll><ScreenContext icon="cpu">Inspect sampler status and resource usage when troubleshooting.</ScreenContext><Surface><Section>QTools resource snapshot</Section><Action title={resourceBusy?'Measuring…':'Measure resource usage'} disabled={resourceBusy} onPress={()=>void resourceRead()}/>{resources?<>{[['UI PSS (MB)',(typeof resources.appPssMiB==='number'?resources.appPssMiB*1.048576:null)],['UI CPU time (s)',resources.appCpuSeconds],['Engine PSS (MB)',(typeof resources.enginePssMiB==='number'?resources.enginePssMiB*1.048576:null)],['Engine CPU time (s)',resources.engineCpuSeconds],['Domain PSS (MB)',(typeof resources.daemonPssMiB==='number'?resources.daemonPssMiB*1.048576:null)],['Domain CPU time (s)',resources.daemonCpuSeconds]].map(([label,value])=><Row key={String(label)} title={String(label)} tail={<Copy>{numberText(typeof value==='number'?value:null)}</Copy>}/>)}<Copy muted>CPU time is cumulative, not utilization. PSS excludes child processes. No battery estimate.</Copy></>:null}<ErrorText text={resourceError}/></Surface><Surface><Section>Sampler</Section>{[
  ['State',s.state],['Target',s.packageName??'-'],['Primary window',s.foregroundPackage??'-'],['Focused window',s.focusedPackage??'-'],['App switches',s.gameSwitches??0],['Latency reads',s.readCount??0],['Mean read',numberText(s.meanReadMs)+' ms'],['Slowest read',numberText(s.maxReadMs)+' ms'],['Buffer span',numberText(s.bufferSpanMs)+' ms'],['Next delay',numberText(s.nextDelayMs)+' ms'],['Slow reads',s.slowReads??0],['Idle samples',s.idleSamples??0],['Frame intervals',s.frames??0],['Discontinuities',s.gaps??0],['Overlap losses',s.overlapLosses??0],['Layer/reset gaps',s.layerChanges??0],['Largest buffer',s.bufferFrames??0],['Elapsed monitor time',duration(s.elapsedMs)],['Observed current app',duration(s.observedMs)],['Engine CPU',numberText(s.appCpuMs==null?null:s.appCpuMs/1000)+' s'],['Service CPU',numberText(s.serviceCpuMs==null?null:s.serviceCpuMs/1000)+' s']
  ].map(([label,value],i)=><React.Fragment key={label}>{i>0?<Divider/>:null}<Row title={String(label)} tail={<Copy muted style={{maxWidth:'50%',textAlign:'right'}}>{value}</Copy>}/></React.Fragment>)}
  <Copy muted>CPU counters exclude dumpsys child processes. Missing frame intervals are excluded from statistics.</Copy>{s.layer||s.lastRenderingLayer?<Copy muted>{s.layer??s.lastRenderingLayer}</Copy>:null}</Surface>
@@ -365,7 +381,7 @@ export function RootHeaderFade({tab,color}:{tab:string;color:string}){
 export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  const {p,tap,reduce}=useUI(),{setTab,refreshProviderStatus}=useQ(),focused=useIsFocused();
  const {ready:providerReady,status:providerStatus}=useHomePrivilege();
- const providerLabel=providerReady?'Active':providerStatus==='Checking'?'Checking':'Inactive';
+ const providerLabel=providerReady?'Active':providerStatus==='Checking'?'Checking':providerStatus==='Unverified'?'Unverified':'Inactive';
  const providerColor=providerReady?(p.light?'#007A42':'#4ADE80'):providerStatus==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350');
  const pager=useRootTabPager(focused,reduce,tap),{tab,choose}=pager;
  useEffect(()=>{if(focused)diagnosticRoute(tab==='FPS'?'FPS':undefined);},[focused,tab]);

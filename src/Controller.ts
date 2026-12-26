@@ -31,14 +31,15 @@ export type Diagnostics = {
   stopMonitoring(): Promise<string>;
 };
 
-export type OverlayConfig = {
+export type HudStyle = { enabled:boolean; metrics:string[]; layout:"pill"|"stacked"; size:number; opacity:number; color:string; showMetricLabels:boolean };
+export type OverlayConfig = HudStyle & { secondary:HudStyle;
   enabled: boolean; locked: boolean; detailed: boolean; graph: boolean;
   size: number; opacity: number; color: string; permitted: boolean;
   batteryTemperature: boolean; cpuUsage: boolean; cpuTemperature: boolean; showMetricLabels: boolean;
   gpuUsage: boolean; gpuTemperature: boolean; batteryPower: boolean;
 };
 const defaultOverlay: OverlayConfig = {enabled:false, locked:false, detailed:false,
-  graph:false, size:33, opacity:75, color:'theme', permitted:false,
+  graph:false, size:33, opacity:75, color:'theme', permitted:false, metrics:['fps','cpuUsage','cpuTemperature','gpuUsage','gpuTemperature','batteryC','batteryPowerW'], layout:'pill', secondary:{enabled:false,metrics:['ramUsed','gpuUsage','batteryC','batteryPowerW'],layout:'stacked',size:33,opacity:0,color:'white',showMetricLabels:true},
   batteryTemperature:true, cpuUsage:true, cpuTemperature:true, showMetricLabels:true, gpuUsage:true, gpuTemperature:true, batteryPower:true};
 export type Launchable = {packageName: string; label: string; game: boolean};
 export type Snapshot = {

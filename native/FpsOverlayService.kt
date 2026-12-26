@@ -45,6 +45,10 @@ class FpsOverlayService : Service() {
     private lateinit var notifications: NotificationManager
     private var widget: FpsView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var secondaryView: FpsView? = null
+    private var secondaryParams: WindowManager.LayoutParams? = null
+    private var secondaryDragging = false
+    private var appliedHeight = -1f
     private var token = 0L
     private var stopping = false
     private var recovering = false
@@ -135,7 +139,7 @@ class FpsOverlayService : Service() {
             when (intent.action) {
                 ACTION_STOP -> { terminate(true); return START_NOT_STICKY }
                 ACTION_HIDE -> OverlaySettings.save(this, readConfig().let { it.copy(enabled = !it.enabled) })
-                ACTION_RECORD -> { cancelMenu(); sendRecording(if (isRecording()) -1 else 0); resizeWidget() }
+                ACTION_RECORD -> if (readConfig().enabled || isRecording()) { cancelMenu(); sendRecording(if (isRecording()) -1 else 0); resizeWidget() }
             }
             safeRender()
             return if(stopping)START_NOT_STICKY else START_STICKY
@@ -178,7 +182,7 @@ class FpsOverlayService : Service() {
         fun action(name: String, code: Int): PendingIntent = PendingIntent.getService(this, code,
             Intent(this, FpsOverlayService::class.java).setAction(name).putExtra("token", token),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL)
+        val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("QTools • FPS monitor")
             .setContentText(status)
@@ -186,9 +190,10 @@ class FpsOverlayService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .addAction(Notification.Action.Builder(null, if (isRecording()) "Stop recording" else "Record manually", action(ACTION_RECORD, 14)).build())
+
             .addAction(Notification.Action.Builder(null, "Stop monitor", action(ACTION_STOP, 13)).build())
-            .build()
+        if (readConfig().enabled || isRecording()) builder.addAction(Notification.Action.Builder(null, if (isRecording()) "Stop recording" else "Record manually", action(ACTION_RECORD, 14)).build())
+        return builder.build()
     }
 
     private fun recordError(stage: String, error: Exception) {
@@ -200,7 +205,7 @@ class FpsOverlayService : Service() {
         try { render() }
         catch (error: Exception) {
             recordError("Overlay update", error)
-            removeWidget()
+            removeWidget(); removeSecondary()
             retryWindowAt = SystemClock.elapsedRealtime() + 2_000
         }
     }
@@ -235,8 +240,9 @@ class FpsOverlayService : Service() {
         val age = max(SystemClock.elapsedRealtime() - reading.receivedMs, sampleAge)
         val mode = OverlayPolicy.displayMode(config.enabled, permission, screenOn, state, target, primary, age)
         val show = mode != OverlayPolicy.DisplayMode.HIDDEN
+        val secondaryMode = OverlayPolicy.displayMode(config.secondary.enabled, permission, screenOn, state, target, primary, age)
         val status = when {
-            !permission && config.enabled -> "Overlay permission required • monitoring continues"
+            !permission && (config.enabled || config.secondary.enabled) -> "Overlay permission required • monitoring continues"
             age > 2000 -> "Waiting for fresh monitoring data"
             mode == OverlayPolicy.DisplayMode.LIVE -> "Monitoring " + (target ?: "app")
             show -> "Overlay ready • waiting for app data"
@@ -244,35 +250,48 @@ class FpsOverlayService : Service() {
         }
         val recording = json.optJSONObject("recording")
         val recordingActive = recording?.optBoolean("active") == true
-        val key = status + config.enabled + recordingActive
+        val key = status + config.enabled + config.secondary.enabled + recordingActive
         if (notificationKey != key) {
             notifications.notify(ID, notification(if (recordingActive) "Recording • " + status else status))
             notificationKey = key
         }
-        if (!show) { cancelMenu(); removeWidget(); return }
-        if (widget == null && SystemClock.elapsedRealtime() < retryWindowAt) return
+        val live = mode == OverlayPolicy.DisplayMode.LIVE
+        val secondaryLive = secondaryMode == OverlayPolicy.DisplayMode.LIVE
+        val wanted = (if (live && !choosing) config.metrics else emptyList()) +
+            (if (secondaryLive) config.secondary.metrics else emptyList())
+        OverlayRuntime.demand(token, wanted.toSet())
+        val hardware = OverlayRuntime.hardwareValues?.takeIf { it.token == token }?.groups ?: emptyMap()
+        if (!show) { cancelMenu(); removeWidget() }
+        if (secondaryMode == OverlayPolicy.DisplayMode.HIDDEN) removeSecondary()
+        if (SystemClock.elapsedRealtime() < retryWindowAt) return
         try {
-            if (widget == null) createWidget()
-            val view = widget ?: return
-            val p = params ?: return
-            // Never carry previous game values or graph into the waiting overlay.
-            val live = mode == OverlayPolicy.DisplayMode.LIVE
-            OverlayRuntime.demand(token, if (live && !choosing) config else null)
-            val hardware = if (live && !choosing && config.addOnCount > 0) OverlayRuntime.hardwareValues?.takeIf { it.token == token } else null
-            view.update(if (live) json else JSONObject(), config, recording, choosing, hardware, overlayAccent())
-            // Readings can change the measured width, but never resize under a dragging finger.
-            if (!dragging && (appliedSize != config.size || appliedMenu != choosing ||
-                (!choosing && appliedWidth != view.pillWidth))) {
-                sizeAndFlags(p)
-                restorePosition(p)
-                wm.updateViewLayout(view, p)
+            if (show) {
+                if (widget == null) createWidget()
+                val view = widget ?: return
+                val p = params ?: return
+                view.update(if (live) json else JSONObject(), config.mainStyle(), recordingActive, choosing, hardware, overlayAccent())
+                if (!dragging && (appliedSize != config.size || appliedMenu != choosing ||
+                    (!choosing && (appliedWidth != view.pillWidth || appliedHeight != view.hudHeight)))) {
+                    sizeAndFlags(p); restorePosition(p); wm.updateViewLayout(view, p)
+                }
+            }
+            if (secondaryMode != OverlayPolicy.DisplayMode.HIDDEN) {
+                ensureWindowContext()
+                val style = config.secondary
+                val view = secondaryView ?: createSecondary()
+                val p = secondaryParams ?: return
+                view.update(if (secondaryLive) json else JSONObject(), style, false, false, hardware,
+                    if(style.color=="theme") OverlayPolicy.themeColor(try{JSONObject(appearancePrefs.getString("appearance","{}")?:"{}").optString("accent","Ice")}catch(_:Exception){"Ice"}) else OverlayPolicy.colorArgb(style.color))
+                if (!secondaryDragging) {
+                    val oldW=p.width; val oldH=p.height
+                    fitWindow(p,view.pillWidth,view.hudHeight,0.75f+0.75f*style.size/100f)
+                    if(oldW!=p.width||oldH!=p.height){ restorePosition(p,"secondary");wm.updateViewLayout(view,p) }
+                }
             }
         } catch (error: Exception) {
             recordError("Overlay window", error)
-            removeWidget()
+            removeWidget(); removeSecondary()
             retryWindowAt = SystemClock.elapsedRealtime() + 2_000
-            // Do not terminate measurement merely because OEM window policy rejects the overlay.
-            try { notifications.notify(ID, notification("Overlay unavailable • monitoring continues")) } catch (_: Exception) {}
         }
     }
 
@@ -335,12 +354,16 @@ class FpsOverlayService : Service() {
 
     private fun sizeAndFlags(p: WindowManager.LayoutParams) {
         val scale = 0.75f + 0.75f * config.size / 100f
-        val area = bounds()
         val baseWidth = if (choosing) OverlayPolicy.MENU_WIDTH else widget?.pillWidth ?: OverlayPolicy.MIN_PILL_WIDTH
-        val baseHeight = if (choosing) OverlayPolicy.MENU_HEIGHT else OverlayPolicy.PILL_HEIGHT
-        appliedWidth=baseWidth; appliedSize=config.size; appliedMenu=choosing
+        val baseHeight = if (choosing) OverlayPolicy.MENU_HEIGHT else widget?.hudHeight ?: OverlayPolicy.PILL_HEIGHT
+        appliedWidth=baseWidth; appliedHeight=baseHeight; appliedSize=config.size; appliedMenu=choosing
+        fitWindow(p,baseWidth,baseHeight,if(choosing)1f else scale)
+    }
+
+    private fun fitWindow(p:WindowManager.LayoutParams,baseWidth:Float,baseHeight:Float,scale:Float) {
+        val area=bounds()
         val density = windowContext.resources.displayMetrics.density
-        val fit = min(if (choosing) 1f else scale, min(max(1, area.width()) / (baseWidth * density), max(1, area.height()) / (baseHeight * density)))
+        val fit = min(scale, min(max(1, area.width()) / (baseWidth * density), max(1, area.height()) / (baseHeight * density)))
         p.width = max(1, min(dp(baseWidth * fit), max(1, area.width())))
         p.height = max(1, min(dp(baseHeight * fit), max(1, area.height())))
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -349,18 +372,18 @@ class FpsOverlayService : Service() {
         p.alpha = 1f
     }
 
-    private fun restorePosition(p: WindowManager.LayoutParams) {
+    private fun restorePosition(p: WindowManager.LayoutParams, prefix:String="") {
         val area = bounds()
         val orientation = if (windowContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"
-        p.x = area.left + OverlayPolicy.position(prefs.getFloat(orientation + "x", 0.04f), area.width() - p.width)
-        p.y = area.top + OverlayPolicy.position(prefs.getFloat(orientation + "y", 0.04f), area.height() - p.height)
+        p.x = area.left + OverlayPolicy.position(prefs.getFloat(prefix + orientation + "x", 0.04f), area.width() - p.width)
+        p.y = area.top + OverlayPolicy.position(prefs.getFloat(prefix + orientation + "y", if(prefix.isEmpty())0.04f else 0.85f), area.height() - p.height)
     }
 
-    private fun savePosition(p: WindowManager.LayoutParams) {
+    private fun savePosition(p: WindowManager.LayoutParams, prefix:String="") {
         val area = bounds()
-        val orientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"
-        prefs.edit().putFloat(orientation + "x", OverlayPolicy.fraction(p.x - area.left, area.width() - p.width))
-            .putFloat(orientation + "y", OverlayPolicy.fraction(p.y - area.top, area.height() - p.height)).apply()
+        val orientation = if (windowContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"
+        prefs.edit().putFloat(prefix + orientation + "x", OverlayPolicy.fraction(p.x - area.left, area.width() - p.width))
+            .putFloat(prefix + orientation + "y", OverlayPolicy.fraction(p.y - area.top, area.height() - p.height)).apply()
     }
 
     private fun createWidget() {
@@ -399,16 +422,37 @@ class FpsOverlayService : Service() {
         prefs.edit().remove("last_error").apply()
     }
 
+    private fun createSecondary(): FpsView {
+        val v=FpsView()
+        val p=WindowManager.LayoutParams(1,1,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
+        p.gravity=Gravity.TOP or Gravity.LEFT; p.setTitle("QTools live metrics")
+        fitWindow(p,OverlayPolicy.MIN_PILL_WIDTH,OverlayPolicy.PILL_HEIGHT,1f);restorePosition(p,"secondary")
+        var dx=0f;var dy=0f;var sx=0;var sy=0
+        v.setOnTouchListener { _,event ->
+            when(event.actionMasked){
+                MotionEvent.ACTION_DOWN->{secondaryDragging=true;dx=event.rawX;dy=event.rawY;sx=p.x;sy=p.y;true}
+                MotionEvent.ACTION_MOVE->{val area=bounds();p.x=(sx+(event.rawX-dx).toInt()).coerceIn(area.left,max(area.left,area.right-p.width));p.y=(sy+(event.rawY-dy).toInt()).coerceIn(area.top,max(area.top,area.bottom-p.height));try{wm.updateViewLayout(v,p)}catch(_:Exception){removeSecondary()};true}
+                MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{secondaryDragging=false;savePosition(p,"secondary");true}
+                else->true
+            }
+        }
+        wm.addView(v,p); secondaryView=v;secondaryParams=p
+        return v
+    }
+    private fun removeSecondary(){
+        val v=secondaryView;secondaryView=null;secondaryParams=null;secondaryDragging=false
+        if(v!=null)try{wm.removeViewImmediate(v)}catch(_:Exception){}
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // Recreate to use the new usable display bounds and saved orientation-specific position.
-        removeWidget()
+        removeWidget(); removeSecondary()
         retryWindowAt = 0L
         if (!stopping) safeRender()
     }
 
     private fun removeWidget() {
-        OverlayRuntime.demand(token, null)
         val v = widget
         widget = null; params = null; dragging = false
         if (v != null) try { wm.removeViewImmediate(v) } catch (_: Exception) {}
@@ -420,7 +464,7 @@ class FpsOverlayService : Service() {
         handler.removeCallbacks(checkpointRender)
         handler.removeCallbacks(tick)
         cancelMenu()
-        removeWidget()
+        removeWidget(); removeSecondary(); OverlayRuntime.demand(token,emptySet())
         if (stopMonitor) OverlayRuntime.requestStop(token)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelfResult(lastStartId)
@@ -436,7 +480,7 @@ class FpsOverlayService : Service() {
         handler.removeCallbacks(checkpointRender)
         handler.removeCallbacks(tick)
         cancelMenu()
-        removeWidget()
+        removeWidget(); removeSecondary(); OverlayRuntime.demand(token,emptySet())
         if (!stopping) OverlayRuntime.requestStop(token)
         stopping = true
         super.onDestroy()
@@ -446,37 +490,42 @@ class FpsOverlayService : Service() {
 
     private inner class FpsView : View(windowContext) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var segments = listOf("— FPS")
+        private var rows = emptyList<List<String>>()
+        private var values = emptyMap<String,String>()
         var pillWidth = OverlayPolicy.MIN_PILL_WIDTH
             private set
+        var hudHeight=OverlayPolicy.PILL_HEIGHT
+            private set
         private var fpsAccent = OverlayPolicy.themeColor("Ice")
-        private var style=OverlaySettings()
+        private var style=HudStyle()
         private var menu=false
         private var recording=false
-        private val normalTypeface=Typeface.create("sans-serif",Typeface.NORMAL)
-        private val boldTypeface=Typeface.create("sans-serif",Typeface.BOLD)
-        fun update(j:JSONObject,settings:OverlaySettings,record:JSONObject?,choosingDuration:Boolean,hardware:OverlayRuntime.HardwareValues?,accent:Int){
-            val number=j.optDouble("fps",Double.NaN)
-            val nextFps=if(number.isFinite())String.format(Locale.US,"%.0f",number)else "-"
-            val active=record?.optBoolean("active")==true
-            val now = SystemClock.elapsedRealtime()
-            val next = OverlayPolicy.segments(nextFps,settings.showMetricLabels,
-                if(settings.cpuUsage) OverlayPolicy.metricText(hardware?.usage,now,true) else null,
-                if(settings.cpuTemperature) OverlayPolicy.metricText(hardware?.temperature,now,false) else null,
-                if(settings.gpuUsage) OverlayPolicy.metricText(hardware?.gpuUsage,now,true) else null,
-                if(settings.gpuTemperature) OverlayPolicy.metricText(hardware?.gpuTemperature,now,false) else null,
-                if(settings.batteryTemperature) OverlayPolicy.metricText(hardware?.battery,now,false) else null,
-                if(settings.batteryPower) OverlayPolicy.powerText(hardware?.power,now) else null)
-            if(segments==next&&style==settings&&menu==choosingDuration&&recording==active&&fpsAccent==accent)return
-            segments=next;style=settings;menu=choosingDuration;recording=active;fpsAccent=accent
-            paint.textSize=OverlayPolicy.METRIC_TEXT_SIZE
-            var measured=2*OverlayPolicy.PILL_PADDING
-            for((i,segment) in segments.withIndex()){
-                paint.typeface=if(i==0)boldTypeface else normalTypeface
-                if(i>0)measured+=paint.measureText(OverlayPolicy.SEPARATOR)
-                measured+=paint.measureText(segment)
+        private val normalTypeface=Typeface.create("monospace",Typeface.NORMAL)
+        private val boldTypeface=Typeface.create("monospace",Typeface.BOLD)
+        private val fpsHistory=ArrayDeque<Double>()
+        private val frameHistory=ArrayDeque<Double>()
+        private var lastSample=0L
+        private var lastTarget=""
+        private fun slot(id:String):Float {
+            paint.textSize=12f;paint.typeface=normalTypeface
+            return paint.measureText("0".repeat(HudPolicy.cells(id)+(if(style.showMetricLabels)(HudPolicy.labels[id]?.length?:0)+1 else 0)))+8f
+        }
+        fun update(j:JSONObject,settings:HudStyle,active:Boolean,choosingDuration:Boolean,hardware:Map<String,JSONObject>,accent:Int){
+            val sample=j.optLong("sampledAtNs",0L)
+            val target=j.optString("packageName")
+            if(sample==0L||target!=lastTarget){fpsHistory.clear();frameHistory.clear();lastSample=0L;lastTarget=target}
+            if(sample>0L&&sample!=lastSample){
+                lastSample=sample
+                fun push(q:ArrayDeque<Double>,v:Double){if(v.isFinite()){q.addLast(v);while(q.size>60)q.removeFirst()}}
+                push(fpsHistory,j.optDouble("fps",Double.NaN))
+                val frames=j.optJSONArray("frameTimes")
+                if(frames!=null&&frames.length()>0){frameHistory.clear(); for(i in maxOf(0,frames.length()-60) until frames.length())push(frameHistory,frames.optDouble(i,Double.NaN))}
             }
-            pillWidth=max(OverlayPolicy.MIN_PILL_WIDTH,kotlin.math.ceil(measured))
+            style=settings;menu=choosingDuration;recording=active;fpsAccent=accent
+            rows=HudPolicy.rows(style.metrics,style.layout)
+            values=style.metrics.associateWith{HudPolicy.value(it,j,if(sample!=0L)hardware else emptyMap(),SystemClock.elapsedRealtime())}
+            pillWidth=max(OverlayPolicy.MIN_PILL_WIDTH,max(if(style.metrics.any{it in HudPolicy.graphs})120f else 0f, (rows.maxOfOrNull{row->row.fold(0f){n,id->n+slot(id)}}?:0f)+16f))
+            hudHeight=max(32f,rows.size*20f+12f+style.metrics.count{it in HudPolicy.graphs}*34f)
             invalidate()
         }
 
@@ -484,12 +533,12 @@ class FpsOverlayService : Service() {
             super.onDraw(canvas)
             val w = width.toFloat(); val h = height.toFloat()
             val baseW = if (menu) OverlayPolicy.MENU_WIDTH else pillWidth
-            val baseH = if (menu) OverlayPolicy.MENU_HEIGHT else OverlayPolicy.PILL_HEIGHT
+            val baseH = if (menu) OverlayPolicy.MENU_HEIGHT else hudHeight
             val scale = min(w / baseW, h / baseH)
             canvas.save()
             canvas.scale(scale, scale)
             paint.color = OverlayPolicy.backgroundColor(style.opacity, recording&&!menu); paint.style = Paint.Style.FILL
-            val radius=if(menu)8f else baseH/2f
+            val radius=if(menu||style.layout=="stacked")8f else min(16f,baseH/2f)
             canvas.drawRoundRect(0f, 0f, baseW, baseH, radius, radius, paint)
             val accent = fpsAccent
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
@@ -510,18 +559,30 @@ class FpsOverlayService : Service() {
                 canvas.restore()
                 return
             }
-            paint.textAlign = Paint.Align.LEFT
-            paint.textSize=OverlayPolicy.METRIC_TEXT_SIZE
-            paint.typeface=boldTypeface
-            val metricBaseline=baseH/2f-(paint.ascent()+paint.descent())/2f
-            var x=OverlayPolicy.PILL_PADDING
-            for((i,segment) in segments.withIndex()){
-                if(i>0){
-                    text(OverlayPolicy.SEPARATOR,x,metricBaseline,OverlayPolicy.METRIC_TEXT_SIZE,0xffaaaaaa.toInt())
-                    x+=paint.measureText(OverlayPolicy.SEPARATOR)
+            paint.textAlign=Paint.Align.LEFT
+            var y=18f
+            for(row in rows){
+                var x=8f
+                for(id in row){
+                    val label=if(style.showMetricLabels)(HudPolicy.labels[id]?:"")+" " else ""
+                    text(label,x,y,12f,0xffcccccc.toInt())
+                    text((values[id]?:"—").take(HudPolicy.cells(id)),x+paint.measureText(label),y,12f,accent,true)
+                    x+=slot(id)
                 }
-                text(segment,x,metricBaseline,OverlayPolicy.METRIC_TEXT_SIZE,if(i==0)accent else 0xffeeeeee.toInt(),i==0)
-                x+=paint.measureText(segment)
+                y+=20f
+            }
+            for(id in style.metrics.filter{it in HudPolicy.graphs}){
+                val samples=if(id=="fpsGraph")fpsHistory.toList() else frameHistory.toList()
+                text(if(id=="fpsGraph")"FPS" else "ms",8f,y,9f,accent)
+                val top=y+3f;val gh=19f
+                val ceiling=max(if(id=="fpsGraph")144.0 else 33.3,samples.maxOrNull()?:0.0)
+                paint.color=accent;paint.strokeWidth=1.3f
+                for(i in 1 until samples.size){
+                    fun xx(k:Int)=8f+(baseW-16f)*k/59f
+                    fun yy(k:Int)=top+gh-(samples[k]/ceiling).coerceIn(0.0,1.0).toFloat()*gh
+                    canvas.drawLine(xx(i-1),yy(i-1),xx(i),yy(i),paint)
+                }
+                y+=34f
             }
             canvas.restore()
         }

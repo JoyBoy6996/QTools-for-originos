@@ -11,21 +11,17 @@ internal object OverlayRuntime {
     }
     @Volatile var reading: Reading? = null
         private set
-    data class HardwareDemand(val token: Long, val battery: Boolean, val usage: Boolean, val temperature: Boolean, val gpuUsage: Boolean, val gpuTemperature: Boolean, val power: Boolean)
-    data class HardwareValues(val token: Long, val battery: OverlayPolicy.Metric?, val usage: OverlayPolicy.Metric?, val temperature: OverlayPolicy.Metric?, val gpuUsage: OverlayPolicy.Metric? = null, val gpuTemperature: OverlayPolicy.Metric? = null, val power: OverlayPolicy.Metric? = null)
-    @Volatile var hardwareDemand: HardwareDemand? = null
+    data class HardwareDemand(val token:Long,val groups:Set<String>)
+    data class HardwareValues(val token:Long,val groups:Map<String,JSONObject>)
+    @Volatile var hardwareDemand:HardwareDemand?=null
         private set
-    @Volatile var hardwareValues: HardwareValues? = null
+    @Volatile var hardwareValues:HardwareValues?=null
         private set
-    @Synchronized fun demand(token: Long, settings: OverlaySettings?) {
-        if (reading?.token != token) return
-        val next = settings?.takeIf { it.addOnCount > 0 }?.let {
-            HardwareDemand(token, it.batteryTemperature, it.cpuUsage, it.cpuTemperature, it.gpuUsage, it.gpuTemperature, it.batteryPower)
-        }
-        if (hardwareDemand != next) {
-            hardwareDemand = next
-            hardwareValues = null
-        }
+    @Synchronized fun demand(token:Long,metrics:Set<String>) {
+        if(reading?.token!=token)return
+        val groups=HudPolicy.requiredGroups(metrics)
+        val next=groups.takeIf{it.isNotEmpty()}?.let{HardwareDemand(token,it)}
+        if(hardwareDemand!=next){hardwareDemand=next;hardwareValues=null}
     }
     @Synchronized fun publishHardware(demand: HardwareDemand, values: HardwareValues) {
         if (hardwareDemand == demand && reading?.token == demand.token) hardwareValues = values

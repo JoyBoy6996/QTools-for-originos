@@ -54,7 +54,7 @@ internal object ToolInstaller{
             for((i,uri) in uris.withIndex()){
                 val file=File(dir,"part_"+i+".apk")
                 c.contentResolver.openInputStream(uri)?.use{src->file.outputStream().use{dest->
-                    val b=ByteArray(65536);while(true){val n=src.read(b);if(n<0)break;total+=n;require(total<=4L*1024*1024*1024){"Selected APKs exceed 4 GiB limit"};dest.write(b,0,n)}
+                    val b=ByteArray(65536);while(true){val n=src.read(b);if(n<0)break;total+=n;require(total<=4L*1024*1024*1024){"Selected APKs exceed 4.29 GB limit"};dest.write(b,0,n)}
                 }}?:error("Selected file unavailable")
                 require(file.length()>0){"Empty APK"};files.add(file)
             }

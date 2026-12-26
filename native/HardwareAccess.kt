@@ -173,8 +173,8 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         val publicAt=publicCache[group]?.first?:now
         val fields=when(group) {
             "processor" -> listOf("soc","device","os")
-            "memory" -> listOf("ramUsed","ramTotal","ramLow","ramThreshold")
-            "storage" -> listOf("storageTotal","storageUsed","storageAvailable")
+            "memory" -> listOf("ramUsed","ramTotal","ramAvailable","ramInstalledGB","ramLow","ramThreshold")
+            "storage" -> listOf("storageTotal","storageUsed","storageAvailable","storageInstalledGB")
             "battery" -> listOf("batteryC","batteryMa","batteryPercent","batteryVoltage","batteryHealth","charging","thermalStatus","batteryCycles","batteryChargeMah","batteryTechnology","batteryStatus","batteryPowerW","batteryCurrentAverageMa","thermalHeadroom")
             "display" -> listOf("dashboardDisplayHz","resolution","uptimeSeconds","device","soc","os")
             else -> listOf("connection","rxKBps","txKBps","rxBytes","txBytes")

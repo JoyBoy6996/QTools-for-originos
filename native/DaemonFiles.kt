@@ -382,7 +382,7 @@ internal class DaemonFiles(private val scope:FileManagerPolicy.Scope=FileManager
   require(!Files.exists(t,nofollow)){"Destination exists"};Files.move(p,t);return row(t).toString()
  }
  private fun text(a:JSONObject):String{
-  val p=existing(a.getString("path"));val mark=fingerprint(p);require(attrs(p).isRegularFile&&attrs(p).size()<=32768){"Text preview limit: 32 KiB"}
+  val p=existing(a.getString("path"));val mark=fingerprint(p);require(attrs(p).isRegularFile&&attrs(p).size()<=32768){"Text preview limit: 0.032768 MB"}
   val bytes=input(p).use{src->val out=ByteArrayOutputStream();val b=ByteArray(4096);while(true){val n=src.read(b);if(n<0)break;require(out.size()+n<=32768){"Text file grew beyond limit"};out.write(b,0,n)};out.toByteArray()};require(fingerprint(p)==mark)
   val value=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
   require(!value.contains('\u0000')){"Not a text file"}

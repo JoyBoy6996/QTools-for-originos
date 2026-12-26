@@ -5,7 +5,7 @@ import {FontSvgText as SvgText} from './Fonts';
 import {Copy,Surface,useUI,Glyph} from './Design';
 import {rememberedHidden,mergeVisibility,overlayChoice} from './QualityModel';
 import {chartTimeLabel,compactPlotHeight,plotMargins,timeTicks} from './ReportPresentation';
-import {Series,Window,domains,pointAt,normalizeWindow,zoomWindow,fmt,chartTicks,showCpuTickLabel,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
+import {Series,Window,domains,pointAt,normalizeWindow,zoomWindow,fmt,chartTicks,chartPosition,frameTimeLog,showCpuTickLabel,renderRuns,defaultHidden,toggleSeries,reportColor} from './ReportModel';
 type Props={series:Series[];total:number;cursor:number|null;setCursor:(at:number|null)=>void;window:Window;setWindow:(w:Window)=>void;onDrag?:(active:boolean)=>void;tall?:boolean;indices?:boolean;showRange?:boolean;title?:string;onFull?:()=>void;spikes?:boolean;footer?:string;exclusiveOverlay?:boolean;bucketPeak?:boolean;preferenceKey?:string};
 export const ReportChart=React.memo(function ReportChart({series,total,cursor,setCursor,window,setWindow,onDrag,tall=false,indices=false,showRange=true,title,onFull,spikes=false,footer,exclusiveOverlay=false,bucketPeak=true,preferenceKey}:Props){
  const {p,tap,quality,saveQuality}=useUI(),screen=useWindowDimensions(),[width,setWidth]=useState(0),[localHidden,setLocalHidden]=useState<string[]>(()=>defaultHidden(series,exclusiveOverlay)),[plotHeight,setPlotHeight]=useState(0);
@@ -18,13 +18,13 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
   const fixedUnits=new Set(active.filter(s=>s.unit==='FPS'||s.cpuAxisMax!==undefined).map(s=>s.unit));
   return {fixed:domains(active.filter(s=>fixedUnits.has(s.unit))),dynamic:active.filter(s=>!fixedUnits.has(s.unit))};
  },[active]);
- const scales=useMemo(()=>{const raw={...domains(axisGroups.dynamic,undefined,true),...axisGroups.fixed,...domains(axisGroups.dynamic,window,true)};return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi,cpuFrequency)]));},[axisGroups,window,cpuFrequency]);
+ const scales=useMemo(()=>{const raw={...domains(axisGroups.dynamic),...axisGroups.fixed,...domains(axisGroups.dynamic,window)};return Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi,cpuFrequency)]));},[axisGroups,window,cpuFrequency]);
  const minimumWindow=useMemo(()=>indices?1:series.some(s=>s.points.some(p=>p.end-p.start<=250&&p.coverageMs!==undefined))?250:1000,[indices,series]);
  const units=Object.keys(scales),first=units[0]??'',second=units[1],height=tall?Math.max(68,plotHeight):compactPlotHeight(cpuFrequency,scales.MHz?.length??0),{left,right,top,bottom}=plotMargins(cpuFrequency,!!second);
  const pw=Math.max(1,width-left-right),ph=height-top-bottom,span=Math.max(1,window.end-window.start);
- const rendered=useMemo(()=>active.map(s=>({s,runs:renderRuns(s,window,pw,true)})),[active,window,pw]);
+ const rendered=useMemo(()=>active.map(s=>({s,runs:renderRuns(s,window,pw)})),[active,window,pw]);
  const x=(t:number)=>left+(t-window.start)/span*pw;
- const y=(v:number,unit:string)=>{const ticks=scales[unit]??[0,1],lo=ticks[0],hi=ticks[ticks.length-1];return top+(1-(v-lo)/Math.max(1e-9,hi-lo))*ph;};
+ const y=(v:number,unit:string)=>{const ticks=scales[unit]??[0,1];return top+(1-chartPosition(v,unit,ticks))*ph;};
  const at=(px:number)=>Math.max(window.start,Math.min(window.end,window.start+(px-left)/pw*span));
  function distance(e:GestureResponderEvent){const a=e.nativeEvent.touches;return a.length<2?0:Math.hypot(a[0].pageX-a[1].pageX,a[0].pageY-a[1].pageY);}
  function grant(e:GestureResponderEvent){
@@ -44,7 +44,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  const toggle=(id:string)=>{if(!preferenceKey){setLocalHidden(old=>toggleSeries(series,old,id,exclusiveOverlay));return;}
    saveQuality(current=>{const stored=current.hiddenSeries[preferenceKey],old=rememberedHidden(series,stored,defaultHidden(series,exclusiveOverlay),exclusiveOverlay),next=toggleSeries(series,old,id,exclusiveOverlay);return {hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(stored,series.map(s=>s.id),next,exclusiveOverlay?overlayChoice(series,next,stored?.overlayUnit):undefined)}};});};
  const selected=cursor!==null&&cursor>=window.start&&cursor<=window.end;
- // Zero placeholders are drawing-only; recorded metrics remain unchanged.
+ // Plot actual measurements; missing buckets are not zero.
  return <Surface style={{padding:tall?6:16,gap:tall?3:8,...(tall?{flex:1}: {})}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
    <Copy style={{fontSize:14,fontWeight:'600',flex:1,paddingRight:tall?48:0}}>{title??'Timeline'}</Copy>
@@ -63,7 +63,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
      {(scales[first]??[]).map((v,i)=><React.Fragment key={'y'+i}><Line x1={left} x2={width-right} y1={y(v,first)} y2={y(v,first)} stroke={p.line} strokeDasharray="2 3"/>{!cpuFrequency||first!=='MHz'||showCpuTickLabel(scales[first],i,ph)?<SvgText x={left-4} y={y(v,first)+3} textAnchor="end" fill={p.muted} fontSize={10}>{cpuFrequency&&first==='MHz'?Number(v.toFixed(3)):Number(v.toPrecision(4))}</SvgText>:null}</React.Fragment>)}
      {second?(scales[second]??[]).map((v,i)=><SvgText key={'r'+i} x={width-right+4} y={y(v,second)+3} fill={p.muted} fontSize={10}>{Number(v.toPrecision(4))}</SvgText>):null}
      {timeTicks(window.start,window.end,pw,screen.fontScale,indices).map((tick,i,all)=>{const xx=x(tick.at);return <React.Fragment key={'x'+i}><Line x1={xx} x2={xx} y1={top} y2={height-bottom} stroke={p.line} opacity={.55}/><SvgText x={xx} y={height-10} fill={p.muted} fontSize={10} textAnchor={i===0?'start':i===all.length-1?'end':'middle'}>{tick.label}</SvgText></React.Fragment>;})}
-     <SvgText x={left} y={11} fill={p.muted} fontSize={10}>{first}</SvgText>
+     <SvgText x={left} y={11} fill={p.muted} fontSize={10}>{first+(frameTimeLog(first,scales[first]?.[scales[first].length-1]??0)?" · log scale":"")}</SvgText>
      {second?<SvgText x={width-right} y={11} textAnchor="end" fill={p.muted} fontSize={10}>{second}</SvgText>:null}
      <G clipPath="url(#plot)">{rendered.map(({s,runs})=>{
        let d='',extrema='',fill='';
@@ -93,7 +93,7 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
    return <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{checked:v}} onPress={()=>{tap();toggle(s.id);}} style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:tall?28:44,paddingHorizontal:4,opacity:v?1:.5}}><View style={{width:7,height:7,borderRadius:1,backgroundColor:color}}/><Copy style={{fontSize:12,color}}>{s.label}</Copy></Pressable>;
   })}</View>
   {footer&&!tall?<Copy muted style={{fontSize:12,textAlign:'center'}}>{footer}</Copy>:null}
-  {selected&&cursor!==null?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}</Copy>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {fmt(v?(spikes?v.max:v.avg):0)} {s.unit}{!v?' (missing)':''}</Copy>;})}</View>:null}
+  {selected&&cursor!==null?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Copy muted style={{fontSize:12}}>{tickLabel(cursor)}</Copy>{active.map(s=>{const v=pointAt(s,cursor);return <Copy key={s.id} style={{fontSize:12,color:s.color}}>{s.label}: {fmt(v?(spikes?v.max:v.avg):null)} {s.unit}{!v?' (missing)':''}</Copy>;})}</View>:null}
   {tall?<Pressable accessibilityRole="button" onPress={()=>{setWindow({start:0,end:total});setCursor(null);}}><Copy muted style={{fontSize:12}}>Reset zoom</Copy></Pressable>:null}
   {units.length>2?<Copy muted style={{fontSize:12}}>Other scales: {units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')}</Copy>:null}
 

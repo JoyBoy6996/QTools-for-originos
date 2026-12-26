@@ -45,13 +45,15 @@ function capacityReading(used:unknown,total:unknown){
   const u=t==null?null:finiteIn(used,0,t);
   return {total:t,used:u,available:t!=null&&u!=null?t-u:null,percent:t!=null&&u!=null?100*(u/t):null};
 }
+export const gibToGb=(v:number)=>v*1.073741824;
+export function hardwareWarning(usage:number|null,availableGb?:number|null){return (usage!=null&&usage>80)||(availableGb!=null&&availableGb<50);}
 export function homeHardware(raw:Record<string,unknown>|null|undefined){
   const v=raw??{};
   const clock=finiteIn(v.cpuFrequency,Number.MIN_VALUE,20000);
   const cycles=finiteIn(v.batteryCycles,0,Number.MAX_SAFE_INTEGER);
   return {
     cpu:finiteIn(v.cpuUsage,0,100),clockGHz:clock==null?null:clock/1000,
-    memory:capacityReading(v.ramUsed,v.ramTotal),storage:capacityReading(v.storageUsed,v.storageTotal),
+    memory:{...capacityReading(v.ramUsed,v.ramTotal),installed:finiteIn(v.ramInstalledGB,0.1,100000)},storage:{...capacityReading(v.storageUsed,v.storageTotal),installed:finiteIn(v.storageInstalledGB,0.1,100000)},
     battery:finiteIn(v.batteryPercent,0,100),cycles:cycles!=null&&Number.isInteger(cycles)?cycles:null,
     temperature:finiteIn(v.batteryC,-100,200)
   };

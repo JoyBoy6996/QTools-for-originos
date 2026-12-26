@@ -444,65 +444,41 @@ internal class QToolsRuntime private constructor(private val context: android.co
     // Overlay requests are coalesced onto the existing metrics worker; no extra timer or FPS IPC.
     private val overlayHardwareQueued = java.util.concurrent.atomic.AtomicBoolean(false)
     private var overlayHardwareToken = 0L
-    private var overlayProcessorAttempt = -1L
-    private var overlayBatteryAttempt = -1L
-    private var overlayBatteryValue: JSONObject? = null
-    private fun overlayField(raw: JSONObject?, key: String): OverlayPolicy.Metric? {
-        val value = raw?.optJSONObject("values")?.opt(key) as? Number ?: return null
-        val at = raw.optJSONObject("fieldSampledAt")?.optLong(key, -1L) ?: -1L
-        return OverlayPolicy.Metric(value.toDouble(), at)
-    }
+    private val overlayAttempts=mutableMapOf<String,Long>()
+    private val overlayCache=mutableMapOf<String,JSONObject>()
     private fun requestOverlayHardware() {
-        val demand = OverlayRuntime.hardwareDemand ?: return
-        if (!overlayHardwareQueued.compareAndSet(false, true)) return
-        try {
-            metricsWorker.execute {
-                try {
-                    if (OverlayRuntime.hardwareDemand != demand) return@execute
-                    if (overlayHardwareToken != demand.token) {
-                        overlayHardwareToken = demand.token
-                        overlayProcessorAttempt = -1L
-                        overlayBatteryAttempt = -1L
-                        overlayBatteryValue = null
+        val demand=OverlayRuntime.hardwareDemand?:return
+        if(!overlayHardwareQueued.compareAndSet(false,true))return
+        try{metricsWorker.execute {
+            try{
+                if(OverlayRuntime.hardwareDemand!=demand)return@execute
+                if(overlayHardwareToken!=demand.token){overlayHardwareToken=demand.token;overlayAttempts.clear();overlayCache.clear()}
+                val now=SystemClock.elapsedRealtime()
+                val recording=telemetry.currentId()!=null
+                val due=demand.groups.filter{g->now-(overlayAttempts[g]?:-10000L)>=(PerformanceCadence.groups[g]?:2000L)}
+                if(!recording&&due.isNotEmpty()){
+                    due.forEach{overlayAttempts[it]=now}
+                    // Public-only groups need no privileged shell transaction.
+                    for(group in due.filter{it in setOf("battery","network","display")}){
+                        val values=metrics.snapshot(false,false,group=="network",group)
+                        val at=SystemClock.elapsedRealtime()
+                        val times=JSONObject()
+                        PerformanceSampleTimes.fillMissing(times,values,at)
+                        overlayCache[group]=JSONObject().put("values",values).put("sampledAt",at).put("fieldSampledAt",times)
                     }
-                    val now = SystemClock.elapsedRealtime()
-                    val recording = telemetry.currentId() != null
-                    if (!recording && (demand.battery || demand.power) && (overlayBatteryAttempt < 0 || now - overlayBatteryAttempt >= 2000L)) {
-                        overlayBatteryAttempt = now
-                        overlayBatteryValue = try {
-                            BatteryReadings.read(context, 1000L)
-                        } catch (_: Exception) { null }
+                    val shell=due.filter{it=="processor"||it=="memory"}.filter{group->
+                        val cached=if(group=="processor")processorSample else null
+                        if(cached!=null&&now-cached.optLong("sampledAt",-10000L) in 0L until 1000L){overlayCache[group]=cached;false}else true
                     }
-                    if (!recording && (demand.usage || demand.temperature || demand.gpuUsage || demand.gpuTemperature) && OverlayRuntime.hardwareDemand == demand) {
-                        val period = if (demand.usage || demand.gpuUsage) 1000L else 2000L
-                        val cacheAt = processorSample?.optLong("sampledAt", -1L) ?: -1L
-                        if ((overlayProcessorAttempt < 0 || now - overlayProcessorAttempt >= period) &&
-                            (cacheAt < 0 || now - cacheAt !in 0L until period) && telemetry.currentId() == null) {
-                            overlayProcessorAttempt = now
-                            // Same bounded provider batch/field timestamps used by session telemetry.
-                            val raw = hardware.recordingSnapshots(listOf("processor")).firstOrNull()
-                            if (raw != null) processorSample = raw
-                        }
+                    if(shell.isNotEmpty()&&telemetry.currentId()==null){
+                        hardware.recordingSnapshots(shell).forEachIndexed{i,raw->if(raw!=null){overlayCache[shell[i]]=raw;if(shell[i]=="processor")processorSample=raw}}
                     }
-                    val recordingNow = telemetry.currentId() != null
-                    val processor = if (recordingNow) recordingHardwareCache["processor"] else processorSample
-                    fun batteryField(key: String): OverlayPolicy.Metric? {
-                        if (recordingNow) return overlayField(recordingHardwareCache["battery"], key)
-                        val raw=overlayBatteryValue ?: return null
-                        return (raw.opt(key) as? Number)?.let { OverlayPolicy.Metric(it.toDouble(), raw.optLong("sampledAt", -1L)) }
-                    }
-                    OverlayRuntime.publishHardware(demand, OverlayRuntime.HardwareValues(demand.token,
-                        if (demand.battery) batteryField("batteryC") else null,
-                        if (demand.usage) overlayField(processor, "cpuUsage") else null,
-                        if (demand.temperature) overlayField(processor, "cpuTemperature") else null,
-                        if (demand.gpuUsage) overlayField(processor, "gpuUsage") else null,
-                        if (demand.gpuTemperature) overlayField(processor, "gpuTemperature") else null,
-                        if (demand.power) batteryField("batteryPowerW") else null))
-                } catch (_: Exception) {
-                    OverlayRuntime.publishHardware(demand, OverlayRuntime.HardwareValues(demand.token, null, null, null))
-                } finally { overlayHardwareQueued.set(false) }
-            }
-        } catch (_: Exception) { overlayHardwareQueued.set(false) }
+                }
+                val source=if(telemetry.currentId()!=null)recordingHardwareCache else overlayCache
+                OverlayRuntime.publishHardware(demand,OverlayRuntime.HardwareValues(demand.token,source.filterKeys{it in demand.groups}.toMap()))
+            }catch(_:Exception){OverlayRuntime.publishHardware(demand,OverlayRuntime.HardwareValues(demand.token,emptyMap()))}
+            finally{overlayHardwareQueued.set(false)}
+        }}catch(_:Exception){overlayHardwareQueued.set(false)}
     }
 
     private val telemetry by lazy{SessionTelemetry(recordingCadence=true)}
@@ -526,6 +502,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             telemetryTask?.cancel(false)
             val due=PerformanceCadence.groups
             val armedAt=SystemClock.elapsedRealtime()
+            metricsWorker.execute{recordingHardwareCache.clear()}
             val nextDue=due.keys.associateWith{armedAt+PerformanceCadence.initialOffset(it)}.toMutableMap()
             telemetryTask=metricsWorker.scheduleWithFixedDelay({
                 if(telemetry.currentId()!=id)return@scheduleWithFixedDelay
@@ -889,7 +866,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun overlaySnapshot():String{
         val full=checkpoint.readOnlyJson()
         val result=JSONObject()
-        for(key in listOf("state","packageName","foregroundPackage","sampledAtNs","fps"))result.put(key,full.opt(key)?:JSONObject.NULL)
+        for(key in listOf("state","packageName","foregroundPackage","sampledAtNs","fps","average","low","low5","frameTimes"))result.put(key,full.opt(key)?:JSONObject.NULL)
         full.optJSONObject("recording")?.let{r->result.put("recording",JSONObject().put("active",r.optBoolean("active")).put("recordingElapsedMs",r.optLong("recordingElapsedMs")))}
         return result.toString()
     }
@@ -938,7 +915,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         val previous = OverlaySettings.load(context)
         val response = remote.startSystemMonitoring()
         try {
-            OverlaySettings.save(context, previous.copy(enabled = true))
+            OverlaySettings.save(context, previous.copy(enabled = previous.enabled || !previous.secondary.enabled))
             beginCheckpoint(remote, response)
         } catch (error: Exception) {
             OverlaySettings.save(context, previous)

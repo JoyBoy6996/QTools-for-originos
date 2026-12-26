@@ -209,7 +209,7 @@ internal class BatteryStore(context:Context):SQLiteOpenHelper(context,"battery_h
             }
             w.write("]}")
         }
-        check(file.length()<=20*1024*1024){"Backup exceeds 20 MiB; export individual sessions"}
+        check(file.length()<=20*1024*1024){"Backup exceeds 20.97 MB; export individual sessions"}
     }
     /** Import user-selected backups transactionally. Never replace an existing ID or trust imported capacity estimates. */
     fun restore(root:JSONObject):Int{

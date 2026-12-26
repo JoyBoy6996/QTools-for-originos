@@ -64,16 +64,18 @@ internal object VisualReport {
             }
         }
         fun track(key:String,label:String,unit:String,color:Int,negate:Boolean=false):Series?{
+            val factor=when(unit){"GiB"->1.073741824;"MiB/s"->1.048576;"kB/s"->0.001;else->1.0}
+            val displayUnit=when(unit){"GiB"->"GB";"MiB/s","kB/s"->"MB/s";else->unit}
             val tr=series.optJSONObject(key)?:return null
             val a=tr.optJSONArray("points")?:return null
             val pts=(0 until a.length()).mapNotNull { i->
                 val p=a.optJSONArray(i)?:return@mapNotNull null
-                val index=p.optLong(0,-1);val avg=p.optDouble(1);val min=p.optDouble(2);val max=p.optDouble(3)
+                val index=p.optLong(0,-1);val avg=p.optDouble(1)*factor;val min=p.optDouble(2)*factor;val max=p.optDouble(3)*factor
                 if(index<0||index>end/bucket||!avg.isFinite()||!min.isFinite()||!max.isFinite()||min>avg||avg>max||p.optLong(4)<=0)return@mapNotNull null
                 Point(index*bucket,minOf(end,(index+1)*bucket),if(negate)-avg else avg,if(negate)-max else min,if(negate)-min else max,
                     p.optLong(5,-1).takeIf { it>=0 },p.optLong(6,-1).takeIf { it>=0 })
             }.sortedBy { it.start }
-            return if(pts.isEmpty())null else Series(label,unit,color,pts,tr.optLong("expectedMs",0))
+            return if(pts.isEmpty())null else Series(label,displayUnit,color,pts,tr.optLong("expectedMs",0))
         }
         fun fps(interval:Boolean):Series?{
             val p=ReportFpsTimeline.points(item).filter{interval||it.valid}.map{
@@ -104,8 +106,10 @@ internal object VisualReport {
         }
         fun footer(key:String,unit:String,negate:Boolean=false):String?{
             val t=series.optJSONObject(key)?:return null
-            val lo=value(t,"min");val hi=value(t,"max");val mean=value(t,"avg")
-            return "MAX "+fmt(if(negate)-lo else hi)+" "+unit+"    MIN "+fmt(if(negate)-hi else lo)+" "+unit+"    AVG "+fmt(if(negate)-mean else mean)+" "+unit
+            val factor=when(unit){"GiB"->1.073741824;"MiB/s"->1.048576;"kB/s"->0.001;else->1.0}
+            val displayUnit=when(unit){"GiB"->"GB";"MiB/s","kB/s"->"MB/s";else->unit}
+            val lo=value(t,"min")*factor;val hi=value(t,"max")*factor;val mean=value(t,"avg")*factor
+            return "MAX "+fmt(if(negate)-lo else hi)+" "+displayUnit+"    MIN "+fmt(if(negate)-hi else lo)+" "+displayUnit+"    AVG "+fmt(if(negate)-mean else mean)+" "+displayUnit
         }
         fun primary():List<Chart>{
             val f=fps(false);val frame=fps(true)
@@ -239,19 +243,20 @@ internal object VisualReport {
                 val lo=if(u=="°C")rawLo-pad else if(u=="MHz")maxOf(0.0,rawLo-pad) else minOf(0.0,rawLo)
                 val hi=if(u=="°C"||u=="MHz")rawHi+pad else maxOf(if(u=="%")100.0 else if(u=="FPS")60.0 else 1.0,rawHi)
                 val cpuMax=c.series.filter{it.unit==u}.mapNotNull{it.cpuAxisMax}.maxOrNull()
-                if(u=="FPS")axisScale(u,0.0,maxOf(144.0,rawHi)) else if(cpuMax!=null)axisScale(u,0.0,maxOf(cpuMax,rawHi),true) else ticks(lo,hi)
+                if(u=="FPS")axisScale(u,0.0,maxOf(144.0,rawHi)) else if(cpuMax!=null)axisScale(u,0.0,maxOf(cpuMax,rawHi),true) else axisScale(u,lo,hi)
             }
             val left=54f;val right=if(second==null)570f else 548f
             val legendRows=ceil(c.series.size/4.0).toInt().coerceAtLeast(1)
             val bottom=y+height-35f-legendRows*13-(if(c.footer!=null)14 else 0)
             val top=y+39f
-            fun py(v:Double,u:String):Float{val t=ticks.getValue(u);return bottom-(bottom-top)*((v-t.first())/(t.last()-t.first())).coerceIn(0.0,1.0).toFloat()}
+            fun py(v:Double,u:String):Float{val t=ticks.getValue(u);fun f(n:Double)=if(u=="ms"&&t.last()>200)ln1p(maxOf(0.0,n)/10)else n
+                return bottom-(bottom-top)*((f(v)-f(t.first()))/(f(t.last())-f(t.first()))).coerceIn(0.0,1.0).toFloat()}
             fun px(v:Long)=left+(right-left)*(v.toDouble()/end).coerceIn(0.0,1.0).toFloat()
             val cpuFrequency=c.series.any{it.cpuAxisMax!=null}
             val firstTicks=ticks.getValue(first)
             for((i,t) in firstTicks.withIndex()){val yy=py(t,first);line(left,yy,right,yy,GRID,.65f,true);if(!cpuFrequency||first!="MHz"||showCpuTickLabel(firstTicks,i,bottom-top))text(if(cpuFrequency&&first=="MHz")fmt(t,3).trimEnd('0').trimEnd('.') else tick(t),left-5,yy+3,8f,MUTED,align=Paint.Align.RIGHT)}
             if(second!=null)for(t in ticks.getValue(second)){val yy=py(t,second);text(tick(t),right+5,yy+3,8f,MUTED)}
-            text(first,left,top-5,8f,MUTED);if(second!=null)text(second,right,top-5,8f,MUTED,align=Paint.Align.RIGHT)
+            text(first+if(first=="ms"&&ticks.getValue(first).last()>200)" · log scale" else "",left,top-5,8f,MUTED);if(second!=null)text(second,right,top-5,8f,MUTED,align=Paint.Align.RIGHT)
             for(i in 0..5){val at=end*i/5;val xx=px(at);line(xx,top,xx,bottom,0xff303030.toInt(),.6f);text(duration(at).replace(" ",""),xx,bottom+12,8f,MUTED,align=if(i==0)Paint.Align.LEFT else if(i==5)Paint.Align.RIGHT else Paint.Align.CENTER)}
             canvas.save();canvas.clipRect(left,top,right,bottom)
             for(s in c.series){
@@ -275,6 +280,7 @@ internal object VisualReport {
     }
     private fun tick(v:Double)=if(abs(v)>=10||v%1==0.0)fmt(v,0)else fmt(v,1)
     internal fun axisScale(unit:String,lo:Double,hi:Double,cpuFrequency:Boolean=false):List<Double>{
+        if(unit=="ms"&&hi>200&&hi.isFinite()){val result=mutableListOf(0.0,10.0,30.0,100.0);var v=300.0;while(v<hi){result.add(round(v));v*=3.3333333};if(hi/result.last()<1.35&&result.size>4)result.removeAt(result.lastIndex);result.add(maxOf(ceil(hi),result.last()+1));return result}
         if(unit=="FPS"&&lo==0.0&&hi<=600.0){val result=mutableListOf(0.0,30.0,60.0,90.0,120.0,144.0);if(hi>144.0){var v=180.0;while(v<=maxOf(180.0,ceil(hi/30)*30)){result.add(v);v+=30}};return result}
         if(unit=="MHz"&&cpuFrequency&&hi.isFinite()&&hi>0&&hi<=15000){val result=mutableListOf(0.0);var v=300.0;while(v<hi){result.add(v);v+=300};result.add(hi);return result}
         return ticks(lo,hi)

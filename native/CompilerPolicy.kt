@@ -21,7 +21,7 @@ internal object CompilerPolicy {
         battery==null->"Battery readings unavailable"
         battery.first<30->"Battery below 30%"
         battery.second>=400->"Battery temperature is 40 C or higher"
-        available==null||available<1073741824L->"At least 1 GiB free storage required"
+        available==null||available<1073741824L->"At least 1.07 GB free storage required"
         else->null
     }
     fun args(pkg:String,mode:String):List<String>{

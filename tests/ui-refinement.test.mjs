@@ -36,7 +36,7 @@ assert.equal(hsvToHex({h:0,s:100,v:0}),'#000000');
 assert.ok(nativeSettings.includes('OverlayPolicy.normalizeColor')&&read('native/FpsOverlayService.kt').includes('val accent = fpsAccent'));
 const picker=read('src/OverlayColorPicker.tsx');
 for(const field of ['Hue','Saturation','Brightness','HEX overlay colour','Apply colour','Cancel'])assert.ok(picker.includes(field));
-assert.ok(screens.includes('return saved;')&&screens.includes('overlayColorHex(preview.color)'));
+assert.ok(screens.includes('return ok;')&&screens.includes('overlayColorHex(preview.color)'));
 for(const sample of ['62°C','64°C','38°C'])assert.ok(screens.includes(sample),'Overlay preview must show Celsius units');
 console.log('PASS: APK UI, legacy recovery boundaries, permissions and custom-overlay colour compatibility');
 

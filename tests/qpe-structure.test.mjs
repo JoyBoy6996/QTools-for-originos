@@ -39,7 +39,7 @@ assert.ok(monitor.includes('controlWorker=lane(1,8)')&&monitor.includes('readWor
 assert.ok(monitorRpc.includes('QpeProcess.readValue(reply)')&&!monitorRpc.includes('JSONObject().put("value",result'));
 assert.ok(read('native/RamMonitorModule.kt').includes('QpeProcess.call(react,"monitor.active")'));
 assert.ok(read('native/BatteryEngine.kt').includes('Battery engine must run in the native process'));
-assert.ok(read('src/Screens.tsx').includes('Engine PSS (MiB)'));
+assert.ok(read('src/Screens.tsx').includes('Engine PSS (MB)'));
 console.log('PASS: bounded read/control lanes, direct typed response, cross-process RAM guard and resource diagnostics');
 
 // Catch omitted bridge operations during future migrations.

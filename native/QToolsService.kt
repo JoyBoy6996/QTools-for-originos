@@ -140,6 +140,7 @@ class QToolsService : IQToolsService.Stub() {
         .put("minimum", minimum ?: JSONObject.NULL)
         .put("maximum", maximum ?: JSONObject.NULL)
         .put("low", low ?: JSONObject.NULL)
+        .put("low5",low5?:JSONObject.NULL)
         .put("frames", frames)
         .put("gaps", gaps)
         .put("overlapLosses", overlapLosses)

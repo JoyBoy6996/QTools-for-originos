@@ -101,7 +101,7 @@ const overlayView=read('native/FpsOverlayService.kt'),overlaySettings=read('nati
 assert.ok(!overlayView.includes('ACTION_LOCK')&&!overlayView.includes('FLAG_NOT_TOUCHABLE'));
 assert.ok(!screens.includes('accessibilityLabel="Touch-through"'));
 assert.ok(overlaySettings.includes('false,\n                false, false,'));
-assert.ok(overlayView.includes('OverlayPolicy.segments(nextFps,settings.showMetricLabels')&&overlayView.includes('OverlayPolicy.backgroundColor(style.opacity, recording&&!menu)')&&!overlayView.includes('recTime'));
+assert.ok(overlayView.includes('HudPolicy.rows(style.metrics,style.layout)')&&overlayView.includes('OverlayPolicy.backgroundColor(style.opacity, recording&&!menu)')&&!overlayView.includes('recTime'));
 assert.ok(packageService.includes('queryStatsForPackage')&&toolModule.includes('ACTION_USAGE_ACCESS_SETTINGS'));
 assert.ok(manager.includes('storageBreakdown(a.storage)')&&manager.includes('Allow Usage Access'));
 console.log('PASS: simplified interactive overlay and storage fallback wiring (static checks)');
@@ -159,7 +159,7 @@ assert.ok(history.includes('paddingTop:Math.max(20,ROOT_HEADER_FADE_HEIGHT)')&&h
 assert.ok(app.includes("screenLayout={({children,route})=>route.name==='Root'")&&app.includes('<RootHeaderFade tab={route.key} color={p.bg}/>'));
 for(const path of ['src/AppManager.tsx','src/RamMonitorScreen.tsx','src/PerformanceReport.tsx'])assert.ok(read(path).includes('paddingTop:ROOT_HEADER_FADE_HEIGHT'),path+' fade clearance');
 assert.equal((history.match(/showsVerticalScrollIndicator=\{!docked\}/g)||[]).length,2);
-assert.equal((screens.match(/<PageScroll docked/g)||[]).length,3);
+assert.equal((screens.match(/<PageScroll docked/g)||[]).length,2);
 assert.ok(screens.includes('<SessionList header={header} enabled={enabled} onOpen={openSession} docked/>'));
 assert.ok(rootHeader.includes("accessibilityLabel={'Access '+providerLabel.toLowerCase()}")&&!rootHeader.includes("t==='Home'?<View"));
 assert.ok(rootHeader.includes("fontWeight:'600',flexShrink:1,minWidth:0")&&rootHeader.includes("flexShrink:0,flexDirection:'row'")&&rootHeader.includes('color:providerColor'));
@@ -254,7 +254,7 @@ assert.ok(homeDashboard.includes('title="Access Domain"')&&homeDashboard.include
 for(const title of ['Hardware','Display','Network'])assert.ok(!homeDashboard.includes('title="'+title+'"'));
 assert.ok(homeDashboard.includes('<LiveHardware device={device}')&&!homeDashboard.includes('subtitle={privilege.')&&homeDashboard.includes("accessibilityLabel={'Access Domain, '+privilege.status}"));
 assert.ok(homeDashboard.includes("onPress={()=>nav.navigate('PrivilegeProvider')}")&&!homeDashboard.includes('Privilege provider ·'));
-assert.ok(rootDashboard.includes("providerReady?'Active':providerStatus==='Checking'?'Checking':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
+assert.ok(rootDashboard.includes("providerReady?'Active':providerStatus==='Checking'?'Checking':providerStatus==='Unverified'?'Unverified':'Inactive'")&&!rootDashboard.includes('Providers ›')&&!rootDashboard.includes('manage privilege providers'));
 assert.ok(screens.includes('function useHomePrivilege()')&&screens.includes('providerStatus?.connected===true&&providerStatus?.authorized===true'));
 assert.ok(overlayView.includes('p.alpha = 1f')&&overlayView.includes('OverlayPolicy.backgroundAlpha(style.opacity)')&&overlayView.includes('paint.alpha = 255')&&!overlayView.includes('config.opacity == 0'));
 assert.ok(screens.includes('Background opacity')&&!screens.includes('opacity:preview.opacity/100'));
@@ -340,13 +340,13 @@ for(const key of ['folder','file','image','archive','bookmark','transfer','searc
 assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFilesTest.kt')),'File Manager fixtures must use Android-compatible file APIs');
 
 
-assert.ok(providerUI.includes('title="Recovery"')&&providerUI.includes('title="Reset"')&&providerUI.includes('bridge.rotateDaemonKey()'));
-assert.ok(!providerUI.includes('title="UID"')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
+assert.ok(providerUI.includes('title="Recover Domain"')&&providerUI.includes('title="Reset Domain"')&&providerUI.includes('bridge.rotateDaemonKey()'));
+assert.ok(providerUI.includes('title="UID"')&&providerUI.includes("subpage==='details'")&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
 const redesignedTools=screens.slice(screens.indexOf('function Tools('),screens.indexOf('export function GamesPage'));
 assert.ok(redesignedTools.includes("layout:'featured',names:['Ultra Monster Mode']")&&redesignedTools.includes("name:'Monitoring',layout:'grid'")&&redesignedTools.includes("name:'Gaming & performance',layout:'list'")&&redesignedTools.includes("name:'System utilities',layout:'grid'"));
 assert.ok(redesignedTools.includes('matches=cards.filter(c=>toolMatches(c,query))')&&!redesignedTools.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 assert.ok(!redesignedTools.includes("nav.navigate('Games')")&&screens.includes("Games:{label:'Games',icon:'phosphor:game-controller'}")&&app.includes('<Stack.Screen name="Games"'));
-assert.ok(redesignedTools.includes('<PageScroll docked padding={16}>')&&history.includes('docked=false,padding=20')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
+assert.ok(redesignedTools.includes('<PageScroll padding={16} docked={false}>')&&redesignedTools.indexOf('</PageScroll>')<redesignedTools.indexOf('accessibilityLabel="Search tools"')&&history.includes('docked=false,padding=20')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
 assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&app.includes("status==='BETA'?p.danger:p.warning"));
 assert.ok(redesignedTools.includes('toolRows(items,columns)')&&redesignedTools.includes("alignItems:'stretch',gap:12")&&redesignedTools.includes('padding:16,gap:14'));
 assert.ok(redesignedTools.includes('toolColumnCount(')&&redesignedTools.includes('fontScale')&&redesignedTools.includes('minWidth:0'));
@@ -386,10 +386,10 @@ assert.ok(design.includes("request.layout==='file-menu'")&&design.includes('quic
 // Optional overlay metrics are appended in a fixed order; polling is gated by visible demand.
 const pillPolicy=read('native/OverlayPolicy.kt');
 assert.ok(pillPolicy.indexOf('group("CPU",usage,cpuTemp)')<pillPolicy.indexOf('group("GPU",gpuUsage')&&pillPolicy.indexOf('group("GPU",gpuUsage')<pillPolicy.indexOf('group("Battery",battery,power)'));
-assert.ok(pillPolicy.includes('gpuUsage?.takeUnless{it=="—"}')&&module.includes('overlayField(processor, "gpuUsage")')&&module.includes('overlayField(processor, "gpuTemperature")')&&module.includes('batteryField("batteryPowerW")'));
-assert.ok(overlayView.includes('OverlayRuntime.demand(token, if (live && !choosing) config else null)')&&overlayView.includes('OverlayRuntime.demand(token, null)'));
-assert.ok(module.includes('overlayHardwareQueued.compareAndSet(false, true)')&&module.includes('recordingHardwareCache["processor"]')&&module.includes('recordingHardwareCache["battery"]'));
-assert.ok(screens.includes('Overlay add-ons')&&screens.includes('Show metric labels')&&controller.includes('gpuUsage:true, gpuTemperature:true, batteryPower:true'));
+assert.ok(pillPolicy.includes('gpuUsage?.takeUnless{it=="—"}')&&read('native/HudPolicy.kt').includes('"gpuUsage","gpuFrequency","gpuTemperature"')&&read('native/HudPolicy.kt').includes('"batteryPowerW"'));
+assert.ok(overlayView.includes('OverlayRuntime.demand(token, wanted.toSet())')&&overlayView.includes('OverlayRuntime.demand(token,emptySet())'));
+assert.ok(module.includes('overlayHardwareQueued.compareAndSet(false,true)')&&module.includes('if(telemetry.currentId()!=null)recordingHardwareCache else overlayCache'));
+assert.ok(screens.includes('<Section>Metrics</Section>')&&screens.includes('Show metric labels')&&controller.includes('gpuUsage:true, gpuTemperature:true, batteryPower:true'));
 assert.ok(overlayView.includes('OverlayPolicy.durationOption(x / scale, y / scale)')&&overlayView.includes('sendRecording(listOf(5,10,15,20)[option])'));
 console.log('PASS: optional fixed-order overlay metrics, shared sampling and compact duration selector');
 
@@ -438,9 +438,9 @@ assert.ok(port.includes('targets.toSet()!=selectedPaths().toSet()')&&port.includ
 
 
 // The expanded and FPS-only overlays share pill geometry and metric text sizing.
-assert.ok(overlayView.includes('val radius=if(menu)8f else baseH/2f')&&overlayView.includes('OverlayPolicy.segments(nextFps,settings.showMetricLabels')&&overlayView.includes('paint.measureText(segment)')&&overlayView.includes('if (!dragging && (appliedSize != config.size'));
+assert.ok(overlayView.includes('val radius=if(menu||style.layout=="stacked")8f')&&overlayView.includes('HudPolicy.rows(style.metrics,style.layout)')&&overlayView.includes('HudPolicy.cells(id)')&&overlayView.includes('if (!dragging && (appliedSize != config.size'));
 assert.ok(pillPolicy.includes('const val METRIC_TEXT_SIZE = 14f')&&pillPolicy.includes('const val PILL_HEIGHT = 32f')&&pillPolicy.includes('const val SEPARATOR = " · "'));
-assert.ok(screens.includes("segments.join(' · ').length")&&screens.includes('borderRadius:height*scale/2')&&screens.includes("'120 FPS'")&&screens.includes('Theme accent'));
+assert.ok(screens.includes('preview.layout')&&screens.includes('maxChars')&&screens.includes('Secondary overlay')&&screens.includes('Accent color'));
 assert.ok(screens.includes("modeColor=accentColor(mode==='eco'?'Mint':mode==='balanced'?'Ice':'Rose',p.light)")&&screens.includes("backgroundColor:active?modeColor:'transparent'"));
 
 // Quick Boost retains the provider gate and is never executed directly by a tile.
@@ -456,7 +456,7 @@ assert.ok(!ramUI.includes('Boost history')&&!ramModule.includes('appendHistory')
 assert.ok(!gameModeUI.includes('title="Current configuration"')&&!main.includes('label="Share report image"'));
 assert.ok(!read('src/SystemTweaksScreen.tsx').includes('title="Status Bar Icons"')&&read('native/TweaksModule.kt').includes('require(feature!="icons")')&&read('native/TweaksModule.kt').includes('TweaksPolicy.features.keys.toList()'));
 const wirelessService=read('native/WirelessAdbPairingService.kt'),wirelessTransport=read('native/WirelessAdbTransport.kt'),wirelessCredentials=read('native/WirelessAdbCredentials.kt'),wirelessLauncher=read('native/QToolsAdbLauncher.kt'),wirelessPolicy=read('native/WirelessAdbPolicy.kt');
-assert.ok(providerUI.indexOf('title="QTools Domain"')<providerUI.indexOf('title="Wireless ADB"')&&providerUI.indexOf('title="Wireless ADB"')<providerUI.indexOf('title="Shizuku"'));
+assert.ok(providerUI.includes('accessibilityLabel="QTools logo"')&&providerUI.indexOf('title="Wireless ADB"')<providerUI.indexOf('title="Shizuku"'));
 assert.ok(providerUI.includes("await wireless.beginPairing()")&&providerUI.includes('openedStep.current===1||openedStep.current===3')&&providerUI.includes('bridge.startWirelessDaemon()'));
 assert.ok(wirelessService.includes('RemoteInput.Builder(CODE)')&&wirelessService.includes('SERVICE_TYPE_TLS_PAIRING')&&wirelessService.includes('START_NOT_STICKY')&&wirelessService.includes('stopForeground(STOP_FOREGROUND_REMOVE)'));
 assert.ok(wirelessService.includes('WirelessAdbTransport.exclusive(this)')&&wirelessService.includes('client.start()')&&wirelessService.indexOf('client.start()')<wirelessService.indexOf('WirelessAdbCredentials.save(this,identity)'));
@@ -473,7 +473,7 @@ assert.ok(wirelessModule.includes('WirelessAdbSettings.candidates(react,step,shu
 assert.ok(wirelessSettings.includes('DevelopmentSettingsDisabled')&&wirelessSettings.includes('ACTION_DEVICE_INFO_SETTINGS')&&wirelessSettings.includes('directWireless(c,dev)')&&!wirelessSettings.includes('QS_TILE_PREFERENCES')&&wirelessSettings.includes('PackageManager.GET_ACTIVITIES')&&wirelessSettings.includes('FLAG_SYSTEM'));
 assert.ok(wirelessService.includes('WirelessAdbSettings.notificationIntent(c,step)'));
 assert.ok(wirelessSettings.includes('com.vivo.settings.VivoSubSettings')&&wirelessSettings.includes('com.android.settings.development.AdbWirelessDebuggingFragment')&&wirelessSettings.includes('resolve(c,origin)')&&wirelessSettings.indexOf('resolve(c,origin)')<wirelessSettings.indexOf('for(pkg in packages)'));
-assert.ok(providerUI.includes('onPress={openWirelessSetup}')&&providerUI.includes("beginSetup(active?'inspect':adb.saved?'activate':'pair')")&&providerUI.includes("setSetup(active?'inspect':'activate')")&&providerUI.includes('onPress={completeSetup}'));
+assert.ok(providerUI.includes('onPress={startWireless}')&&providerUI.includes("void beginSetup('activate')")&&providerUI.includes("setSetup(active?'inspect':'activate')")&&providerUI.includes('onPress={completeSetup}'));
 assert.ok(providerUI.includes('onShow={()=>setModalShown(true)}')&&providerUI.includes('if(!adb.developer)void openStep(1)')&&providerUI.includes('openedStep.current===1||openedStep.current===3'));
 assert.ok(!providerUI.includes('title="1. Enable Developer Options" subtitle=')&&!providerUI.includes('title="2. Enable Wireless Debugging" subtitle='));
 console.log('PASS: two-step modal first, system Settings routing, Device Info fallback, Toast instructions and foreground transition');
@@ -508,7 +508,7 @@ assert.ok(wirelessLauncher.includes('DaemonWire.open(token,"response"')&&wireles
 assert.ok(module.includes('android.content.ClipData.newPlainText("QTools activation command",command)')&&module.includes('android.content.extra.IS_SENSITIVE'));
 assert.ok(engineRpc.includes('"prepareCommandActivation"->r.prepareCommandActivation(str("mode"),p,foreground)'));
 assert.ok(read('scripts/bootstrap.sh').includes('android:permission="android.permission.DUMP" android:grantUriPermissions="false"'));
-assert.ok(providerUI.includes('title="Activate Domain"')&&providerUI.includes('title="Activate using command"')&&providerUI.includes('bridge.prepareCommandActivation(manualMode)')&&providerUI.includes('bridge.cancelCommandActivation()'));
+assert.ok(providerUI.includes('title="Activate Domain"')&&providerUI.includes('title="Manual activation"')&&providerUI.includes('bridge.prepareCommandActivation(manualMode)')&&providerUI.includes('bridge.cancelCommandActivation()'));
 assert.ok(providerUI.includes('onRequestClose={dismissManual}')&&providerUI.includes('title="Cancel command"')&&providerUI.includes('Math.ceil(commandState.remainingMs/1000)')&&!providerUI.includes('{manualCommand}'));
 assert.ok(manualPolicy.includes('class Failure')&&manualProvider.includes('putString("status",(e as? ManualActivationPolicy.Failure)')&&wirelessLauncher.includes('ManualActivationPolicy.stage("input_invalid")'));
 assert.ok(providerUI.includes('shutdownSnapshot.connected&&')&&providerUI.includes('setShutdownSnapshot(null);setShutdownLaunching(true)')&&providerUI.includes("if(setup==='pair'||adb?.running)try"));
@@ -520,9 +520,8 @@ assert.ok(sizeKeepRules.includes('-dontwarn com.android.org.conscrypt.SSLParamet
 console.log('PASS: exact legacy Conscrypt R8 compatibility rules');
 
  // Explicit activation paths are independent; Shizuku permission must resolve before starting.
- const activationMenu=providerUI.slice(providerUI.indexOf("const start=()=>showDialog('Activate Domain'"),providerUI.indexOf('const showDebugging='));
- assert.ok(activationMenu.includes("text:'Wireless ADB'")&&activationMenu.includes('onPress:startWireless')&&activationMenu.includes("text:'Shizuku'")&&activationMenu.includes("onPress:()=>void action('start')")&&activationMenu.includes("text:'Manual command'")&&activationMenu.includes('onPress:openManual'));
- assert.ok(providerUI.includes('disabled={blocked||!state||state.updatePending} icon="play" onPress={start}')&&!providerUI.includes('onPress={()=>adb?.supported?start()'));
+ assert.ok(providerUI.includes('title="Wireless ADB"')&&providerUI.includes('onPress={startWireless}')&&providerUI.includes('title="Shizuku"')&&providerUI.includes("onPress={()=>void action('start')}")&&providerUI.includes('title="Manual activation"')&&providerUI.includes('onPress={openManual}'));
+ assert.ok(providerUI.includes("disabled={blocked||!state||state.updatePending||!adb?.supported}")&&!providerUI.includes('onPress={()=>adb?.supported?start()'));
  const shizukuStart=providerUI.slice(providerUI.indexOf("if(kind==='start'){"),providerUI.indexOf("const s=JSON.parse(kind==='wirelessStart'"));
  assert.ok(shizukuStart.includes('await bridge.authorizeDomainActivation()')&&shizukuStart.includes('if(!granted)throw Error')&&shizukuStart.includes("activationBridge==='wrong_uid'")&&shizukuStart.includes("activationBridge==='offline'")&&shizukuStart.includes("activationBridge!=='ready'")&&!shizukuStart.includes('beginSetup'));
  assert.ok(providerUI.includes('if(s.connected!==true)throw Error')&&providerUI.includes('if(startConfirmed&&!s.connected)')&&providerUI.includes('Promise.allSettled'));

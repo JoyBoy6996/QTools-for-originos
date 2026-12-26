@@ -264,7 +264,7 @@ internal class BatteryEngine private constructor(private val context:Context){
         val out=java.io.ByteArrayOutputStream()
         context.contentResolver.openInputStream(uri)?.use{input->
             val b=ByteArray(8192)
-            while(true){val n=input.read(b);if(n<0)break;require(out.size()+n<=20*1024*1024){"Backup exceeds 20 MiB"};out.write(b,0,n)}
+            while(true){val n=input.read(b);if(n<0)break;require(out.size()+n<=20*1024*1024){"Backup exceeds 20.97 MB"};out.write(b,0,n)}
         }?:error("Cannot open backup")
         return store.restore(JSONObject(out.toString("UTF-8"))).also{store.prune()}
     }

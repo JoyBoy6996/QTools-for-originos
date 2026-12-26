@@ -17,6 +17,20 @@ import java.io.File
 internal class DeviceMetrics(private val context: Context) {
     private var headroomAt=-10000L
     private var headroom:Float?=null
+    private val installedStorage by lazy {
+        if (Build.VERSION.SDK_INT >= 26) runCatching {
+            context.getSystemService(android.app.usage.StorageStatsManager::class.java)
+                ?.getTotalBytes(android.os.storage.StorageManager.UUID_DEFAULT)?.takeIf{it>0}?.div(1e9)
+        }.getOrNull() else null
+    }
+    private val vivoRamGb by lazy {
+        if (!Build.MANUFACTURER.equals("vivo",true) && !Build.BRAND.equals("iqoo",true)) null
+        else runCatching {
+            val proc=ProcessBuilder("/system/bin/getprop","sys.vivo.project.ramsize").start()
+            try { if(proc.waitFor(300,java.util.concurrent.TimeUnit.MILLISECONDS))proc.inputStream.bufferedReader().use{it.readLine()?.trim()?.toDoubleOrNull()}?.takeIf{it in 1.0..64.0} else null }
+            finally { proc.destroy() }
+        }.getOrNull()
+    }
     private var lastCpu: Pair<Long,Long>? = null
     private var lastNetwork: Triple<Long,Long,Long>? = null
     private fun read(path: String): String? = try { File(path).bufferedReader().use { it.readLine() } } catch (_: Exception) { null }
@@ -67,6 +81,8 @@ internal class DeviceMetrics(private val context: Context) {
         if(group==null||group=="memory"){
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memory)
+        put("ramInstalledGB",vivoRamGb?.takeIf{memory.totalMem>0&&it*1.073741824>=memory.totalMem/1e9&&it<=memory.totalMem/1e9*1.6}?:runCatching { ActivityManager.MemoryInfo::class.java.getField("advertisedMem").getLong(memory).takeIf{it>=memory.totalMem&&it>0}?.div(1e9) }.getOrNull())
+        put("ramAvailable",memory.availMem.takeIf{memory.totalMem>0&&it>=0}?.div(1073741824.0))
         put("ramTotal",memory.totalMem.takeIf { it>0 }?.let { it/1073741824.0 })
         put("ramUsed",memory.totalMem.takeIf { it>0 }?.let { (it-memory.availMem).coerceAtLeast(0)/1073741824.0 })
         put("ramLow",memory.lowMemory)
@@ -74,6 +90,7 @@ internal class DeviceMetrics(private val context: Context) {
         }
         if(group==null||group=="storage"){
         val storage = StatFs(context.filesDir.absolutePath)
+        put("storageInstalledGB",installedStorage?.takeIf{it>=storage.totalBytes/1e9})
         put("storageTotal",storage.totalBytes/1073741824.0)
         put("storageUsed",(storage.totalBytes-storage.availableBytes)/1073741824.0)
         put("storageAvailable",storage.availableBytes/1073741824.0)

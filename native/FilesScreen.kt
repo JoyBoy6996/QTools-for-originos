@@ -521,7 +521,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text(entry.name,style=MaterialTheme.typography.titleSmall)
                 Text(full)
-                Text(if(entry.directory)"Folder" else "${sizeText(entry.size)} · ${entry.size} bytes")
+                Text(if(entry.directory)"Folder" else sizeText(entry.size))
                 Text("Modified: "+DateFormat.getDateTimeInstance().format(Date(entry.modified)))
             }
         },confirmButton={PillButton(onClick={properties=null}){Text("Close")}})
@@ -1069,8 +1069,8 @@ private fun detail(entry: PrivilegedFiles.Entry): String {
 
 /** Sizes as a person reads them, because a byte count in a list is a number nobody parses. */
 private fun sizeText(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
-    bytes < 1024 * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
-    else -> String.format(java.util.Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
+    bytes == 0L -> "0 MB"
+    bytes < 1_000_000 -> String.format(java.util.Locale.US, "%.6f MB", bytes / 1_000_000.0)
+    bytes < 1_000_000_000 -> String.format(java.util.Locale.US, "%.2f MB", bytes / 1_000_000.0)
+    else -> String.format(java.util.Locale.US, "%.2f GB", bytes / 1_000_000_000.0)
 }

@@ -14,7 +14,7 @@ assert.deepEqual(selectApps(rows,'User','All risks','','Name',false),[user]);
 assert.deepEqual(selectApps(rows,'Disabled','All risks','','Name',false),[off]);
 assert.deepEqual(selectApps(rows,'All','Critical','systemui','Name',false),[critical]);
 assert.equal(selectApps([{...rec,apkBytes:null},{...user,apkBytes:0},{...off,apkBytes:12}],'All','All risks','','APK size',true).at(-1).pkg,rec.pkg);
-assert.equal(sizeText(0),'0 B');assert.equal(sizeText(null),unavailable);assert.equal(sizeText(NaN),unavailable);assert.equal(valueText(0),'0');
+assert.equal(sizeText(0),'0 MB');assert.equal(sizeText(null),unavailable);assert.equal(sizeText(NaN),unavailable);assert.equal(valueText(0),'0');
 assert.equal(appPrefs({risk:'fake',sort:'bad'}).risk,'All risks');
 assert.equal(shellPrefs({history:Array.from({length:400},(_,i)=>'cmd'+i)}).history.length,200);
 assert.deepEqual(rememberCommand(['id','wm size'],'wm size'),['wm size','id']);

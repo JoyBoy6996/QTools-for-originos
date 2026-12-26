@@ -71,7 +71,7 @@ assert.ok(reduced.some(p=>p.avg===8));assert.ok(reduced.length<=600);
 const beforeFill=JSON.stringify(fps);
 const filled=renderRuns(fps,{start:0,end:5000},500,true);
 assert.equal(filled.length,1);
-assert.ok(filled[0].some(p=>p.avg===0&&p.count===0));
+assert.ok(filled[0].every(p=>p.count>0));
 assert.equal(JSON.stringify(fps),beforeFill);
 for(const [peak,max] of [[30,60],[60,90],[90,120],[120,144],[144,165],[165,185],[185,185],[199,210]]){
  const ticks=chartTicks('FPS',0,peak);

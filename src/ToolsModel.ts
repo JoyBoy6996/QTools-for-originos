@@ -18,10 +18,9 @@ export function storageBreakdown(storage:AppRow['storage']){
 }
 export function sizeText(value:unknown):string{
  if(!finite(value)||value<0)return unavailable;
- if(value>=1073741824)return (value/1073741824).toFixed(2)+' GiB';
- if(value>=1048576)return (value/1048576).toFixed(1)+' MiB';
- if(value>=1024)return (value/1024).toFixed(1)+' KiB';
- return Math.round(value)+' B';
+ if(value===0)return "0 MB";
+ if(value>=1e9)return (value/1e9).toFixed(2)+' GB';
+ return (value/1e6).toFixed(value>=1e6?1:value>=1000?3:6)+' MB';
 }
 export const valueText=(value:unknown)=>value===null||value===undefined||value===''?unavailable:String(value);
 export const dateText=(value:unknown)=>finite(value)&&value>0?new Date(value).toLocaleString():unavailable;

@@ -40,9 +40,12 @@ internal class FrameTracker {
         cachedLow=computeLow()
         return cachedLow
     }
-    private fun computeLow():Double? {
+    private var low5At=-1L
+    private var cachedLow5:Double?=null
+    val low5:Double? get(){if(low5At!=intervals){low5At=intervals;cachedLow5=computeLow(.05)};return cachedLow5}
+    private fun computeLow(fraction:Double=.01):Double? {
         if (recent.size < 100) return null
-        val n = ceil(recent.size * 0.01).toInt()
+        val n = ceil(recent.size * fraction).toInt()
         var remaining = n
         var sum = 0.0
         for ((delta, count) in counts.descendingMap()) {

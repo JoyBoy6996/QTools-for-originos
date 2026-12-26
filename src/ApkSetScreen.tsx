@@ -82,7 +82,7 @@ export function ApkSetEditorPage(){
   {status}<Section>Split projects</Section><Action title="Refresh projects" disabled={busy} onPress={reload}/>
   {projects.map(item=><Surface key={item.id}><Row title={item.label} subtitle={item.packageName+' · '+item.modules+' APKs · '+sizeText(item.bytes)} icon="package" disabled={busy} onPress={()=>void execute(()=>native.openProject(item.id),s=>accept(s,true))}/><Action title="Delete project" disabled={busy} onPress={()=>showDialog('Delete split project?','Only QTools private copies and edits will be removed.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>void execute(()=>native.deleteProject(item.id),()=>setProjects(old=>old.filter(x=>x.id!==item.id)))}])}/></Surface>)}
   {!projects.length?<Copy muted>No split projects yet.</Copy>:null}
-  <Copy muted>Plain ZIP containers only; encrypted containers and incomplete or inconsistent sets are rejected. Up to 128 parts, 2 GiB total, 1 GiB per APK (subject to storage and parser limits).</Copy>
+  <Copy muted>Plain ZIP containers only; encrypted containers and incomplete or inconsistent sets are rejected. Up to 128 parts, 2.15 GB total, 1.07 GB per APK (subject to storage and parser limits).</Copy>
   <ToolAppPicker visible={picker} apps={apps} title="Choose split application" onClose={()=>setPicker(false)} onPick={a=>{setPicker(false);void execute(()=>native.importInstalled(a.packageName),s=>accept(s,true));}}/>
  </PageScroll>;
  const base=baseModule(project.parts),active=project.parts.find(x=>x.index===index);

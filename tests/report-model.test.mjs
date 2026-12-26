@@ -41,8 +41,8 @@ console.log('PASS: session graph peaks, gaps, policy grouping, zoom, legacy comp
 const {transferMiB,energyDelta}=await import('../src/ReportModel.ts');
 assert.equal(transferMiB(undefined),'-');
 assert.equal(transferMiB(null),'-');
-assert.equal(transferMiB(0),'0.00 MiB');
-assert.equal(transferMiB(1048576),'1.00 MiB');
+assert.equal(transferMiB(0),'0.00 MB');
+assert.equal(transferMiB(1048576),'1.05 MB');
 assert.equal(transferMiB(-1),'-');
 assert.equal(energyDelta(undefined,1),'-');
 assert.equal(energyDelta(1,null),'-');

@@ -1,5 +1,5 @@
 import type {ReportSession,ReportKind,Window} from './ReportModel';
-import {chartTitles,compactTitles,clusterReportKind,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,summaryCircleColors,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,renderRuns,showCpuTickLabel} from './ReportModel';
+import {chartTitles,compactTitles,clusterReportKind,primaryKinds,graphSeries,compactSeries,elapsed,fmt,finite,fpsResolution,sessionSummary,summaryStatusColor,summaryCircleColors,reportColor,thermalHeadline,defaultHidden,domains,chartTicks,chartPosition,frameTimeLog,renderRuns,showCpuTickLabel} from './ReportModel';
 import type {QualityPreferences} from './QualityModel';
 import {rememberedHidden} from './QualityModel';
 import {duration} from './UIModel';
@@ -51,14 +51,14 @@ export function buildReportPresentation(item:ReportSession,game:string,label:str
   const exclusive=kind==='overview',hidden=rememberedHidden(chart.series,quality.hiddenSeries[chart.actual],defaultHidden(chart.series,exclusive),exclusive);
   const active=chart.series.filter(s=>s.points.length&&!hidden.includes(s.id));
   const cpu=active.some(s=>s.cpuAxisMax!==undefined),fixed=new Set(active.filter(s=>s.unit==='FPS'||s.cpuAxisMax!==undefined).map(s=>s.unit));
-  const raw={...domains(active.filter(s=>fixed.has(s.unit))),...domains(active.filter(s=>!fixed.has(s.unit)),window,true)};
+  const raw={...domains(active.filter(s=>fixed.has(s.unit))),...domains(active.filter(s=>!fixed.has(s.unit)),window)};
   const scales=Object.fromEntries(Object.entries(raw).map(([u,[lo,hi]])=>[u,chartTicks(u,lo,hi,cpu)]));
   const units=Object.keys(scales),height=compactPlotHeight(cpu,scales.MHz?.length??0),m=plotMargins(cpu,units.length>1);
   const pw=Math.max(1,w-66-m.left-m.right),ph=height-m.top-m.bottom;
-  const y=(v:number,u:string)=>{const t=scales[u]??[0,1];return round(clamp(1-(v-t[0])/Math.max(1e-9,t[t.length-1]-t[0])));};
+  const y=(v:number,u:string)=>{const t=scales[u]??[0,1];return round(clamp(1-chartPosition(v,u,t)));};
   const x=(v:number)=>round(clamp(v/span));
-  const axes=units.map((unit,index)=>({unit,ticks:(scales[unit]??[]).map((value,i)=>({at:y(value,unit),label:index===0&&cpu&&unit==='MHz'&&!showCpuTickLabel(scales[unit],i,ph)?'':String(index===0&&cpu&&unit==='MHz'?Number(value.toFixed(3)):Number(value.toPrecision(4)))}))}));
-  const rendered=active.map(s=>({id:s.id,color:reportColor(s.color,theme.light,theme.ink),range:kind!=='fps'&&kind!=='overview'&&kind!=='recent'||exclusive&&s.unit!=='FPS',base:y(0,s.unit),runs:renderRuns(s,window,pw,true).map(run=>run.map(point=>[
+  const axes=units.map((unit,index)=>({unit:unit+(frameTimeLog(unit,scales[unit][scales[unit].length-1])?" · log scale":""),ticks:(scales[unit]??[]).map((value,i)=>({at:y(value,unit),label:index===0&&cpu&&unit==='MHz'&&!showCpuTickLabel(scales[unit],i,ph)?'':String(index===0&&cpu&&unit==='MHz'?Number(value.toFixed(3)):Number(value.toPrecision(4)))}))}));
+  const rendered=active.map(s=>({id:s.id,color:reportColor(s.color,theme.light,theme.ink),range:kind!=='fps'&&kind!=='overview'&&kind!=='recent'||exclusive&&s.unit!=='FPS',base:y(0,s.unit),runs:renderRuns(s,window,pw).map(run=>run.map(point=>[
    x(((point.sampleStart??point.start)+(point.sampleEnd??point.end))/2),y(point.avg,s.unit),y(point.min,s.unit),y(point.max,s.unit),x(point.start),x(point.end)]))}));
   return {title:chart.title,footer:chart.footer??'',height,m,axes,spikes:kind==='interval',labels:timeTicks(0,span,pw,scale).map(t=>t.label),rendered,legend:chart.series.filter(s=>s.points.length).map(s=>({label:s.label,color:reportColor(s.color,theme.light,theme.ink),visible:!hidden.includes(s.id)})),fpsNote:'',otherScales:units.slice(2).map(u=>u+' '+scales[u][0]+'–'+scales[u][scales[u].length-1]).join(' · ')};
  });
