@@ -12,7 +12,8 @@ import type {Routes} from './Routes';
 import {RootPage,RootHeaderFade,HardwarePage,GamesPage,OverlayPage,AppearancePage,PermissionsPage,DiagnosticsPage,AboutPage} from './Screens';
 import {SessionPage,ComparePage,GraphPage,ReportDetailsPage} from './HistoryScreen';
 import {AppManagerPage,AppDetailsPage,AppHistoryPage,ApkInstallPage} from './AppManager';
-import {ShellPage} from './ShellScreen';
+import {ShellPage,AndroidShellPage} from './ShellScreen';
+import {SystemShellAccessPage} from './SystemShellAccessScreen';
 import {NetworkLockPage} from './NetworkLockScreen';
 import {RefreshRatePage} from './RefreshRateScreen';
 import {GameModePage} from './GameModeScreen';
@@ -69,7 +70,7 @@ function Navigator(){
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>
  <NavigationContainer theme={theme} ref={navigationRef} onReady={()=>void onNavigatorReady()} onStateChange={()=>{const route=navigationRef.getCurrentRoute()?.name;if(route!=='Root'){diagnosticRoute(route);setWelcomeVisible(false);}}}>
- <Stack.Navigator screenLayout={({children,route})=>route.name==='Root'||route.name==='Graph'||route.name==='Shell'?<>{children}</>:<View style={{flex:1,backgroundColor:p.bg,overflow:'hidden'}}>{children}<RootHeaderFade tab={route.key} color={p.bg}/></View>} screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
+ <Stack.Navigator screenLayout={({children,route})=>route.name==='Root'||route.name==='Graph'||(route.name==='Shell'||route.name==='AndroidShell')?<>{children}</>:<View style={{flex:1,backgroundColor:p.bg,overflow:'hidden'}}>{children}<RootHeaderFade tab={route.key} color={p.bg}/></View>} screenOptions={{headerStyle:{backgroundColor:p.bg},headerTintColor:p.ink,headerShadowVisible:false,contentStyle:{backgroundColor:p.bg},animation:reduce?'none':'slide_from_right',headerTitleStyle:{fontWeight:'600',fontFamily}}}>
  <Stack.Screen name="Root" component={RootPage} options={{headerShown:false}}/>
  <Stack.Screen name="Hardware" component={HardwarePage} options={{title:'Hardware'}}/>
  <Stack.Screen name="AppManager" component={AppManagerPage} options={{title:"App Manager"}}/>
@@ -77,6 +78,8 @@ function Navigator(){
  <Stack.Screen name="AppHistory" component={AppHistoryPage} options={{title:"Operation history"}}/>
  <Stack.Screen name="ApkInstall" component={ApkInstallPage} options={{title:"Install APKs"}}/>
  <Stack.Screen name="Shell" component={ShellPage} options={{title:"ADB Shell",headerShown:false}}/>
+ <Stack.Screen name="AndroidShell" component={AndroidShellPage} options={{title:"Android Shell",headerShown:false}}/>
+ <Stack.Screen name="SystemShellAccess" component={SystemShellAccessPage} options={{title:"System UID activation"}}/>
  <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock"}}/>
  <Stack.Screen name="RefreshRate" component={RefreshRatePage} options={{title:"Force Refresh Rate"}}/>
  <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor",headerRight:()=> <ToolHeaderBadge status="BETA"/>}}/>

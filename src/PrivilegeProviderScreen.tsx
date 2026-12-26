@@ -2,7 +2,9 @@ import {diagnosticEvent} from './DiagnosticsClient';
 import {accessMessage} from './UIModel';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,BackHandler,Image,Linking,Modal,NativeModules,PermissionsAndroid,Platform,ScrollView,ToastAndroid,View} from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect,useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {Routes} from './Routes';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ModalFrame,Section} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
@@ -22,6 +24,7 @@ type Operation='disableDeveloper'|'disableWireless'|'disableBoth'|'start'|'wirel
 type Setup='pair'|'activate'|'recover'|'inspect';
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
+ const navigation=useNavigation<NativeStackNavigationProp<Routes>>();
  const q=useQ(),{p,showDialog,quality,reduce}=useUI(),[state,setState]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [subpage,setSubpage]=useState<'dashboard'|'troubleshoot'|'pairing'|'provider'|'shizuku'|'details'>('dashboard');
  const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false);
@@ -310,6 +313,7 @@ export function PrivilegeProviderPage(){
     <Row title="Shizuku" icon="shield" iconColor={p.accent} subtitle="Activate using Shizuku" disabled={blocked||!state} onPress={()=>setSubpage('shizuku')}/>
     <Divider/><Row title="Manual activation" icon="terminal" iconColor={p.accent} subtitle={commandLabel} disabled={blocked||!state||state.updatePending===true} onPress={openManual}/>
    </Surface></>:null}
+   <Section>Android Shell</Section><Surface><Row title="System UID activation" icon="terminal" iconColor={p.accent} subtitle="Independent · UID 1000" onPress={()=>navigation.navigate('SystemShellAccess')}/></Surface>
    <Section>Connection</Section><Surface>
     <Row title="Access provider" icon="shield" iconColor={p.accent} subtitle={selected?'QTools Domain':'Shizuku'} disabled={blocked||!state} onPress={()=>setSubpage('provider')}/>
     <Divider/><Row title="Wireless pairing" icon="wifi" iconColor={p.accent} subtitle={adbStatus} disabled={blocked||!adb?.supported} onPress={()=>setSubpage('pairing')}/>

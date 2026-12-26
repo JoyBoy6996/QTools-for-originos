@@ -244,7 +244,7 @@ assert.ok(providerUI.includes('Recover Domain?')&&providerUI.includes('bridge.fo
 console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
 
 assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
-assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes("connectedProvider==='daemon'&&selected==='daemon'")&&shellScreen.includes('!q.providerStatus.connected||!q.providerStatus.authorized))detach()'));
+assert.ok(shellScreen.includes("useToolVisible(system?'AndroidShell':'Shell')")&&shellScreen.includes("connectedProvider===expectedProvider&&selected===expectedProvider")&&shellScreen.includes('!q.providerStatus.connected||!q.providerStatus.authorized))detach()'));
 assert.ok(networkScreen.includes('title="NR Lock"')&&networkScreen.includes('title="Band Lock"')&&networkScreen.includes("onPress={()=>open('rat')}")&&networkScreen.includes("onPress={()=>open('band')}")&&networkScreen.includes("native.launch(target,true)"));
 assert.ok(networkModule.includes('NetworkLockTargets.recoveryAllowed(temporary)')&&daemonMain.includes('NetworkLockTargets.launchAllowed(target)'));
 const homeDashboard=screens.slice(screens.indexOf('function Home('),screens.indexOf('const LiveGraph='));

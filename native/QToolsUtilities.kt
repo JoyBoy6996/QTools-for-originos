@@ -284,13 +284,51 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
         domainShell("shell.ack",JSONObject().put("id",id).put("cursor",cursor.toLong()))
         true
     }
+    // System-only diagnostics use a distinct worker, key, port and activation state.
+    private val systemShellWorker=Executors.newSingleThreadExecutor()
+    private fun systemShell(op:String,args:JSONObject=JSONObject()):String{
+        shellForeground()
+        return SystemShellClient(context).call(op,args)
+    }
+    @ReactMethod fun systemShellStatus(p:Promise)=submit(systemShellWorker,p){shellForeground();SystemShellActivation.status(context)}
+    @ReactMethod fun prepareSystemShell(p:Promise)=submit(systemShellWorker,p){
+        shellForeground()
+        val command=SystemShellActivation.prepare(context)
+        val task=java.util.concurrent.FutureTask<Boolean>{
+            shellForeground()
+            val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip=ClipData.newPlainText("QTools activation",command)
+            if(Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
+            clipboard.setPrimaryClip(clip);true
+        }
+        try{check(main.post(task));task.get(3,java.util.concurrent.TimeUnit.SECONDS)}
+        catch(e:Exception){task.cancel(false);SystemShellActivation.cancel();throw e}
+    }
+    @ReactMethod fun cancelSystemShellActivation(p:Promise)=submit(systemShellWorker,p){shellForeground();SystemShellActivation.cancel();true}
+    @ReactMethod fun stopSystemShell(p:Promise)=submit(systemShellWorker,p){shellForeground();SystemShellActivation.stop(context);true}
+    @ReactMethod fun systemShellIdentity(p:Promise)=submit(systemShellWorker,p){shellForeground();SystemShellClient(context).identity().toString()}
+    @ReactMethod fun startSystemShell(command:String,provider:String,p:Promise)=submit(systemShellWorker,p){
+        check(provider=="system");SystemShellPolicy.argv(command)
+        systemShell("start",JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("command",command))
+    }
+    @ReactMethod fun readSystemShell(id:String,after:Double,p:Promise)=submit(systemShellWorker,p){
+        require(after.isFinite()&&after>=0&&after==after.toLong().toDouble())
+        systemShell("read",JSONObject().put("id",id).put("after",after.toLong()))
+    }
+    @ReactMethod fun cancelSystemShell(id:String,p:Promise)=submit(systemShellWorker,p){
+        systemShell("cancel",JSONObject().put("id",id));true
+    }
+    @ReactMethod fun ackSystemShell(id:String,cursor:Double,p:Promise)=submit(systemShellWorker,p){
+        require(cursor.isFinite()&&cursor>=0&&cursor==cursor.toLong().toDouble())
+        systemShell("ack",JSONObject().put("id",id).put("cursor",cursor.toLong()));true
+    }
     @ReactMethod fun loadToolPrefs(p:Promise)=submit(storageWorker,p){prefs.getString("ui","{}")?:"{}"}
     @ReactMethod fun saveToolPrefs(raw:String,p:Promise)=submit(storageWorker,p){
-        require(raw.length<=1_000_000){"Tool history too large"};val patch=JSONObject(raw);val data=JSONObject(prefs.getString("ui","{}")?:"{}");for(key in listOf("manager","shell"))if(patch.has(key))data.put(key,patch.getJSONObject(key));check(data.toString().length<=1_000_000);check(prefs.edit().putString("ui",data.toString()).commit());true
+        require(raw.length<=1_000_000){"Tool history too large"};val patch=JSONObject(raw);val data=JSONObject(prefs.getString("ui","{}")?:"{}");for(key in listOf("manager","shell","systemShell"))if(patch.has(key))data.put(key,patch.getJSONObject(key));check(data.toString().length<=1_000_000);check(prefs.edit().putString("ui",data.toString()).commit());true
     }
     override fun invalidate(){
         closed=true;context.removeActivityEventListener(activityEvents)
         watchPackages(false);main.post{installRequest?.reject("CLOSED","QTools closed");installRequest=null}
-        packages.close();packageWorker.shutdownNow();shellWorker.shutdown();storageWorker.shutdownNow();super.invalidate()
+        packages.close();packageWorker.shutdownNow();shellWorker.shutdown();systemShellWorker.shutdown();storageWorker.shutdownNow();super.invalidate()
     }
 }

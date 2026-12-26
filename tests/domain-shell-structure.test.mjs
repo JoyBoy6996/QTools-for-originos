@@ -19,8 +19,8 @@ assert.ok(summary.includes('stroke={color.ring}')&&summary.includes('fill={color
 console.log('PASS: authenticated Domain shell, dedicated lane, fixed timeout, detached execution, provider ownership, resumable output, Settings cleanup and exact session palette export');
 
 const app=read('src/App.tsx');
-assert.ok(app.includes('name="Shell" component={ShellPage} options={{title:"ADB Shell",headerShown:false}}')&&app.includes("route.name==='Shell'?"));
-assert.ok(screen.includes("connectedProvider!=='daemon'")&&screen.includes("selectedRef.current!=='daemon'")&&screen.includes("navigation.navigate('PrivilegeProvider')"));
+assert.ok(app.includes('name="Shell" component={ShellPage} options={{title:"ADB Shell",headerShown:false}}')&&app.includes("route.name==='Shell'||route.name==='AndroidShell'"));
+assert.ok(screen.includes("connectedProvider!==expectedProvider")&&screen.includes("selectedRef.current!==expectedProvider")&&screen.includes("navigation.navigate('PrivilegeProvider')"));
 assert.ok(!screen.includes('<ToolConnection')&&!screen.includes('QTools Shell · Non-PTY'));
 assert.ok(screen.includes('paddingTop:inset.top')&&screen.includes('paddingBottom:keyboardVisible?4:inset.bottom+8')&&screen.includes('removeClippedSubviews={false}'));
 assert.ok(screen.includes('tools.readShellClipboard()')&&module.includes('fun readShellClipboard')&&module.includes('clip.getItemAt(0).text')&&module.includes('shellForeground()'));

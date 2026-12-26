@@ -6,16 +6,38 @@ import {useFocusEffect} from '@react-navigation/native';
 import {visiblePolling} from './VisiblePolling';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI,ModalFrame} from './Design';
-import {tools,ensureFolder,errorText,useToolVisible,ToolInput,Chip} from './ToolCommon';
-import {ShellPrefs,Favorite,ShellResult,ConsoleBuffer,ConsoleLine,emptyConsole,appendConsole,library,rememberCommand,shellPrefs,shellStatus,moveShellHistory,insertShellClipboard,searchConsole} from './ToolsModel';
+import {tools as nativeTools,ensureFolder,errorText,useToolVisible,ToolInput,Chip} from './ToolCommon';
+import {ShellPrefs,Favorite,ShellResult,ConsoleBuffer,ConsoleLine,emptyConsole,appendConsole,library as adbLibrary,rememberCommand,shellPrefs,shellStatus,moveShellHistory,insertShellClipboard,searchConsole} from './ToolsModel';
 import {useQ} from './Controller';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {Routes} from './Routes';
 
 const fixedFont=14;
 export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
- useToolVisible('Shell');const {p,showDialog,tap,reduce}=useUI(),inset=useSafeAreaInsets(),q=useQ();
- const selected=q.providerStatus?.provider??q.connection?.provider;
+ return <ShellConsole system={false} onBack={()=>navigation.goBack()} onAccess={()=>navigation.navigate('PrivilegeProvider')}/>;
+}
+export function AndroidShellPage({navigation}:NativeStackScreenProps<Routes,'AndroidShell'>){
+ return <ShellConsole system onBack={()=>navigation.goBack()} onAccess={()=>navigation.navigate('SystemShellAccess')}/>;
+}
+const systemTools={
+ copyText:(value:string)=>nativeTools.copyText(value),
+ readShellClipboard:()=>nativeTools.readShellClipboard(),
+ exportToolText:(kind:string,content:string)=>nativeTools.exportToolText(kind,content),
+ loadToolPrefs:()=>nativeTools.loadToolPrefs(),
+ saveToolPrefs:(raw:string)=>nativeTools.saveToolPrefs(raw),
+ shellIdentity:()=>nativeTools.systemShellIdentity(),
+ startShell:(cmd:string,provider:string)=>nativeTools.startSystemShell(cmd,provider),
+ readShell:(id:string,cursor:number)=>nativeTools.readSystemShell(id,cursor),
+ cancelShell:(id:string)=>nativeTools.cancelSystemShell(id),
+ ackShell:(id:string,cursor:number)=>nativeTools.ackSystemShell(id,cursor),
+};
+const systemLibrary:typeof adbLibrary=Object.fromEntries(Object.entries(adbLibrary).map(([category,entries])=>[category,entries.filter(([,cmd])=>!cmd.includes('>')&&!cmd.startsWith('for '))]));
+systemLibrary.Device=[['System identity','id'],['UID','id -u'],['SELinux context','id -Z'],['SELinux enforcement','getenforce'],...systemLibrary.Device.slice(1),['Android SDK','getprop ro.build.version.sdk']];
+function ShellConsole({system,onBack,onAccess}:{system:boolean;onBack:()=>void;onAccess:()=>void}){
+ const tools=system?systemTools:nativeTools,library=system?systemLibrary:adbLibrary;
+ const expectedUid=system?1000:2000,expectedProvider=system?'system':'daemon',prefsKey=system?'systemShell':'shell';
+ useToolVisible(system?'AndroidShell':'Shell');const {p,showDialog,tap,reduce}=useUI(),inset=useSafeAreaInsets(),q=useQ();
+ const selected=system?'system':q.providerStatus?.provider??q.connection?.provider;
  const selectedRef=useRef(selected);selectedRef.current=selected;
  const [connectedProvider,setConnectedProvider]=useState<string|undefined>();
  const [uid,setUid]=useState<number|undefined>(),[buffer,setBuffer]=useState<ConsoleBuffer>(emptyConsole),[command,setCommand]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
@@ -25,7 +47,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const [expanded,setExpanded]=useState(false),[menuOpen,setMenuOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false),[outputQuery,setOutputQuery]=useState(''),[stopping,setStopping]=useState(false);
  const commandRef=useRef(command);commandRef.current=command;
  const draftRef=useRef(''),selectionRef=useRef({start:0,end:0}),stopRef=useRef(false);
- const isReady=uid===2000&&connectedProvider==='daemon'&&selected==='daemon';
+ const isReady=uid===expectedUid&&connectedProvider===expectedProvider&&selected===expectedProvider;
  const shownLines=useMemo(()=>searchOpen?searchConsole(buffer,outputQuery):buffer.lines,[buffer,searchOpen,outputQuery]);
  const categories=['Battery','Storage','CPU','Memory','Thermal','Display','Network'] as const;
 
@@ -34,7 +56,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const active=useRef<{id:string;cursor:number}|null>(null),connectLock=useRef(false);
  const append=useCallback((items:{kind:ConsoleLine['kind'];text:string}[])=>setBuffer(old=>appendConsole(old,items)),[]);
  const notify=useCallback((text:string)=>{setMessage(text);if(messageTimer.current)clearTimeout(messageTimer.current);messageTimer.current=setTimeout(()=>setMessage(''),4500);},[]);
- const savePrefs=useCallback((patch:Partial<ShellPrefs>)=>{const next=shellPrefs({...prefsRef.current,...patch});prefsRef.current=next;setPrefs(next);void tools.saveToolPrefs(JSON.stringify({shell:next})).catch((e:unknown)=>setError(errorText(e)));},[]);
+ const savePrefs=useCallback((patch:Partial<ShellPrefs>)=>{const next=shellPrefs({...prefsRef.current,...patch});prefsRef.current=next;setPrefs(next);void tools.saveToolPrefs(JSON.stringify({[prefsKey]:next})).catch((e:unknown)=>setError(errorText(e)));},[]);
  // Detaching only pauses UI polling. Domain retains the command and bounded output.
  const completed=useRef<{id:string;cursor:number}|null>(null);
  const detach=useCallback(()=>{
@@ -49,7 +71,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
   if(result.truncated)items.push({kind:'status',text:'\n[Earlier native output truncated.]\n'});
   for(const c of result.chunks)items.push({kind:c.stream,text:c.text});
   if(result.state!=='running'&&!result.more){
-   diagnosticEvent('Shell','operation',result.state==='cancelled'?'cancelled':result.exit===0?'success':typeof result.exit==='number'?'failure':'unverified');
+   if(!system)diagnosticEvent('Shell','operation',result.state==='cancelled'?'cancelled':result.exit===0?'success':typeof result.exit==='number'?'failure':'unverified');
    items.push({kind:'status',text:'\n'+shellStatus(result)+'\n'});
    append(items);completed.current={id:result.id,cursor:result.cursor};active.current=null;locked.current=false;setBusy(false);setStopping(false);stopRef.current=false;setStatus('');
    void tools.ackShell(result.id,result.cursor).catch(()=>{});return false;
@@ -66,18 +88,18 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
   }).catch((e:unknown)=>{if(g===generation.current){append([{kind:'status',text:'\n[Connection lost; reconnecting: '+errorText(e)+']\n'}]);detach();}});
  },[append,processResult,detach]);
  const connect=useCallback(async()=>{
-  if(connectLock.current||!focused.current||AppState.currentState!=='active'||locked.current||selectedRef.current!=='daemon')return;
+  if(connectLock.current||!focused.current||AppState.currentState!=='active'||locked.current||selectedRef.current!==expectedProvider)return;
   connectLock.current=true;const g=generation.current;
   try{
    const info=JSON.parse(await tools.shellIdentity());
-   if(!focused.current||AppState.currentState!=='active'||g!==generation.current||selectedRef.current!=='daemon')return;
-   if(info.uid!==2000||info.provider!=='daemon')throw Error('Access provider changed');
+   if(!focused.current||AppState.currentState!=='active'||g!==generation.current||selectedRef.current!==expectedProvider)return;
+   if(info.uid!==expectedUid||info.provider!==expectedProvider)throw Error('Access provider changed');
    if(info.recoverable!==true)throw Error('Update or restart Access Domain to use background shell');
    if(typeof info.jobId==='string'){
     const completedJob=completed.current;
     if(completedJob!==null&&completedJob.id===info.jobId){
      await tools.ackShell(completedJob.id,completedJob.cursor);
-     if(!focused.current||g!==generation.current||AppState.currentState!=='active'||selectedRef.current!=='daemon')return;
+     if(!focused.current||g!==generation.current||AppState.currentState!=='active'||selectedRef.current!==expectedProvider)return;
     }else{
      if(active.current?.id!==info.jobId){
       append([{kind:'status',text:'\n[Recovered Domain command]\n'}]);active.current={id:info.jobId,cursor:0};
@@ -93,25 +115,25 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  },[append,poll]);
  useFocusEffect(useCallback(()=>{
   focused.current=true;generation.current++;
-  void tools.loadToolPrefs().then((raw:string)=>{if(focused.current){const v=shellPrefs(JSON.parse(raw).shell);prefsRef.current=v;setPrefs(v);setLoaded(true);}}).catch((e:unknown)=>{if(focused.current){setError(errorText(e));setLoaded(true);}});
-  void q.refreshProviderStatus();void connect();
+  void tools.loadToolPrefs().then((raw:string)=>{if(focused.current){const v=shellPrefs(JSON.parse(raw)[prefsKey]);prefsRef.current=v;setPrefs(v);setLoaded(true);}}).catch((e:unknown)=>{if(focused.current){setError(errorText(e));setLoaded(true);}});
+  if(!system)void q.refreshProviderStatus();void connect();
   const sub=AppState.addEventListener('change',state=>{if(state!=='active')detach();else if(focused.current)void connect();});
   return()=>{focused.current=false;sub.remove();detach();};
  },[connect,detach,q.refreshProviderStatus]));
  useEffect(()=>{
-  if(!focused.current)return;
+  if(!focused.current||system)return;
   if(connectedProvider&&connectedProvider!==selected){detach();return;}
-  if(selected==='daemon'&&q.providerStatus&&q.providerStatus.provider===selected&&q.providerStatus.connected&&q.providerStatus.authorized){if(uid!==2000)void connect();}
-  else if(uid===2000&&q.providerStatus&&q.providerStatus.provider===selected&&(!q.providerStatus.connected||!q.providerStatus.authorized))detach();
+  if(selected===expectedProvider&&q.providerStatus&&q.providerStatus.provider===selected&&q.providerStatus.connected&&q.providerStatus.authorized){if(uid!==expectedUid)void connect();}
+  else if(uid===expectedUid&&q.providerStatus&&q.providerStatus.provider===selected&&(!q.providerStatus.connected||!q.providerStatus.authorized))detach();
  },[selected,q.providerStatus?.provider,q.providerStatus?.connected,q.providerStatus?.authorized,uid,connectedProvider,connect,detach]);
  useFocusEffect(useCallback(()=>{
-  if(selected!=='daemon'||uid===2000&&connectedProvider===selected)return;
-  const loop=visiblePolling(async()=>{await q.refreshProviderStatus();await connect();},3000,AppState.currentState==='active');
+  if(selected!==expectedProvider||!system&&uid===expectedUid&&connectedProvider===selected)return;
+  const loop=visiblePolling(async()=>{if(!system)await q.refreshProviderStatus();await connect();},3000,AppState.currentState==='active');
   const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));
   return()=>{loop.dispose();sub.remove();};
  },[uid,connectedProvider,selected,connect,q.refreshProviderStatus]));
  const run=useCallback(async(cmd:string)=>{
-  if(locked.current||!focused.current||!cmd.trim()||uid!==2000||connectedProvider!=='daemon'||connectedProvider!==selectedRef.current||AppState.currentState!=='active')return;locked.current=true;setBusy(true);setStatus('Starting…');setError('');setCommand('');commandRef.current='';selectionRef.current={start:0,end:0};draftRef.current='';setHistoryIndex(-1);setStopping(false);stopRef.current=false;
+  if(locked.current||!focused.current||!cmd.trim()||uid!==expectedUid||connectedProvider!==expectedProvider||connectedProvider!==selectedRef.current||AppState.currentState!=='active')return;locked.current=true;setBusy(true);setStatus('Starting…');setError('');setCommand('');commandRef.current='';selectionRef.current={start:0,end:0};draftRef.current='';setHistoryIndex(-1);setStopping(false);stopRef.current=false;
   nearEnd.current=true;const g=generation.current;
   append([{kind:'command',text:'\n$ '+cmd+'\n'}]);
   savePrefs({history:rememberCommand(prefsRef.current.history,cmd)});
@@ -123,8 +145,9 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  },[append,poll,processResult,savePrefs,uid,connectedProvider,detach]);
  function submit(){
   const cmd=command.trim();if(!cmd||busy||!loaded||!isReady)return;if(cmd.length>16384){setError('Command is too long');return;}
+  if(system&&!Object.values(systemLibrary).flat().some(([,supported])=>supported===cmd.replace(/[ \t]+/g,' '))){setError('Unsupported system diagnostic. Use the command library.');return;}
   const execute=()=>void run(cmd);
-  if(!prefsRef.current.acknowledged)showDialog('Android shell access','Commands execute through Domain with shell permissions on this device. They may change settings, stop apps, or delete accessible data. Commands are saved in local history; do not enter secrets. Commands continue through Domain when this app is closed, up to a fixed 30-second timeout. Cancellation cannot undo changes or guarantee stopping every descendant process.',[{text:'Cancel',style:'cancel'},{text:'I understand',onPress:()=>{savePrefs({acknowledged:true});execute();}}]);else execute();
+  if(!prefsRef.current.acknowledged)showDialog('Android shell access',system?'System UID 1000 runs only the supported read-only diagnostics. History is stored locally. Commands run for up to 30 seconds.':'Commands execute through Domain with shell permissions on this device. They may change settings, stop apps, or delete accessible data. Commands are saved in local history; do not enter secrets. Commands continue through Domain when this app is closed, up to a fixed 30-second timeout. Cancellation cannot undo changes or guarantee stopping every descendant process.',[{text:'Cancel',style:'cancel'},{text:'I understand',onPress:()=>{savePrefs({acknowledged:true});execute();}}]);else execute();
  }
  function stop(){const id=active.current?.id;if(!id||stopRef.current)return;stopRef.current=true;setStopping(true);setStatus('Cancellation requested…');void tools.cancelShell(id).catch((e:unknown)=>{if(active.current?.id===id){stopRef.current=false;setStopping(false);setError(errorText(e));}});}
  function replaceCommand(value:string){commandRef.current=value;selectionRef.current={start:value.length,end:value.length};setCommand(value);}
@@ -150,7 +173,7 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  const copy=()=>void tools.copyText(transcript()).then(()=>notify('Console copied')).catch((e:unknown)=>setError(errorText(e)));
  const exportLog=()=>void (async()=>{try{if(await ensureFolder())notify('Saved · '+await tools.exportToolText('Shell Logs',transcript()));}catch(e){setError(errorText(e));}})();
  const clear=()=>{setBuffer(emptyConsole);nearEnd.current=true;};
- const statusText=isReady?'Domain active':selected==='daemon'&&!q.providerStatus?'Checking Domain…':'Domain inactive';
+ const statusText=isReady?(system?'System Domain · UID 1000':'Domain active'):!system&&selected===expectedProvider&&!q.providerStatus?'Checking Domain…':'Domain inactive';
  const commandDisabled=!loaded||!isReady||!command.trim();
  const headerIcon=(icon:string,label:string,onPress:()=>void,disabled=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={()=>{tap();onPress();}} style={{width:44,height:44,alignItems:'center',justifyContent:'center',opacity:disabled ? .4 : 1}}><Glyph name={icon} color={p.ink} size={22}/></Pressable>;
  const shortcut=(name:string,onPress:()=>void,icon?:string)=><Pressable key={name} accessibilityRole="button" onPress={()=>{tap();onPress();}} style={{minHeight:42,paddingHorizontal:13,borderRadius:999,backgroundColor:p.raised,flexDirection:'row',alignItems:'center',gap:6}}>{icon?<Glyph name={icon} color={p.accent} size={16}/>:null}<Copy style={{fontSize:13,fontWeight:'600'}}>{name}</Copy></Pressable>;
@@ -158,10 +181,10 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
  return <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={0} style={{flex:1,backgroundColor:p.bg}}>
   <View style={{flex:1,minHeight:0,paddingTop:inset.top,paddingBottom:keyboardVisible?4:inset.bottom+8}}>
   <View style={{flexDirection:'row',alignItems:'center',paddingHorizontal:8,minHeight:56}}>
-   {headerIcon('back',expanded?'Exit expanded view':'Back',()=>expanded?setExpanded(false):navigation.goBack())}
+   {headerIcon('back',expanded?'Exit expanded view':'Back',()=>expanded?setExpanded(false):onBack())}
    <View style={{flex:1,minWidth:0,paddingHorizontal:4}}>
-    <Text style={{fontSize:20,fontWeight:'600',color:p.ink}} numberOfLines={1}>ADB Shell</Text>
-    <Pressable accessibilityRole={isReady?'text':'button'} accessibilityLabel={statusText} disabled={isReady} onPress={()=>navigation.navigate('PrivilegeProvider')}><Text style={{fontSize:12,color:isReady?p.good:p.muted}} numberOfLines={1}>{isReady?'● ':''}{statusText}</Text></Pressable>
+    <Text style={{fontSize:20,fontWeight:'600',color:p.ink}} numberOfLines={1}>{system?'Android Shell':'ADB Shell'}</Text>
+    <Pressable accessibilityRole={isReady?'text':'button'} accessibilityLabel={statusText} disabled={isReady} onPress={onAccess}><Text style={{fontSize:12,color:isReady?p.good:p.muted}} numberOfLines={1}>{isReady?'● ':''}{statusText}</Text></Pressable>
    </View>
    {headerIcon('paste','Paste command',()=>void paste(),expanded)}
    {headerIcon('search','Search terminal output',toggleSearch)}
@@ -175,10 +198,10 @@ export function ShellPage({navigation}:NativeStackScreenProps<Routes,'Shell'>){
     onScroll={e=>{if(searchOpen)return;const n=e.nativeEvent;nearEnd.current=n.contentSize.height-n.layoutMeasurement.height-n.contentOffset.y<60;}} scrollEventThrottle={100}
     onContentSizeChange={()=>{if(!searchOpen&&nearEnd.current&&buffer.lines.length)list.current?.scrollToEnd({animated:false});}}
     renderItem={({item})=><Text selectable style={{fontFamily:'monospace',fontSize:fixedFont,color:item.kind==='command'?p.good:item.kind==='stderr'?p.danger:item.kind==='status'?(/Exit 0\b/.test(item.text)?p.good:/Exit [1-9]\d*|failed|timed out|incomplete/i.test(item.text)?p.danger:p.muted):p.ink,lineHeight:19,includeFontPadding:false}}>{item.kind==='command'||item.kind==='status'?item.text.replace(/^\n+|\n+$/g,''):item.text}</Text>}
-    ListEmptyComponent={<Copy muted style={{fontSize:13}}>{searchOpen&&outputQuery.trim()?'No matching output':isReady?'Enter a command.':'Start or select Domain in Access.'}</Copy>}/>
+    ListEmptyComponent={<Copy muted style={{fontSize:13}}>{searchOpen&&outputQuery.trim()?'No matching output':isReady?'Enter a command.':system?'Activate System UID in Access.':'Start or select Domain in Access.'}</Copy>}/>
   </View>
   <View style={{paddingHorizontal:14,gap:5}}>
-   {status?<Copy muted style={{fontSize:12}}>{status}</Copy>:null}<ErrorText text={error||(!isReady&&selected==='daemon'?q.providerStatusError:undefined)}/>{message?<Copy style={{color:p.good,fontSize:12}}>{message}</Copy>:null}
+   {status?<Copy muted style={{fontSize:12}}>{status}</Copy>:null}<ErrorText text={error||(!system&&!isReady&&selected===expectedProvider?q.providerStatusError:undefined)}/>{message?<Copy style={{color:p.good,fontSize:12}}>{message}</Copy>:null}
   </View>
   {!expanded?<View style={{gap:8,paddingTop:4}}>
    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{flexGrow:0,flexShrink:0}} contentContainerStyle={{paddingHorizontal:12,gap:7,alignItems:'center'}}>

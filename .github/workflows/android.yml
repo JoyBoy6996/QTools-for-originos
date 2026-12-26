@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/file-manager, feature/qtools-persistent-engine, feature/wireless-adb, feature/ram-booster, feature/app-compiler, fix/optimization-report-ui, v1, feature/supabase-integration]
+    branches: [main, feature/native-daemon, ui-redesign, feature/battery-monitor, frame-res, feature/file-manager, feature/qtools-persistent-engine, feature/wireless-adb, feature/ram-booster, feature/app-compiler, fix/optimization-report-ui, v1, feature/supabase-integration, uid1000]
 concurrency:
   group: android-${{ github.ref }}-${{ github.ref == 'refs/heads/feature/qtools-persistent-engine' && github.sha || 'latest' }}
   cancel-in-progress: true
@@ -51,6 +51,7 @@ jobs:
           node --experimental-strip-types tests/coresync-model.test.mjs
           node tests/coresync-structure.test.mjs
           node tests/domain-shell-structure.test.mjs
+          node tests/system-shell-structure.test.mjs
           node --experimental-strip-types tests/session-circle-colors.test.mjs
           node tests/qpe-structure.test.mjs
           node --experimental-strip-types tests/hardware-model.test.mjs
