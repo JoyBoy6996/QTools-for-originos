@@ -26,6 +26,9 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     private var failures=0L
     private var dropped=0L
     private val lastQueued=mutableMapOf<String,Long>()
+    // First known failure is retained only if it falls inside the confirmed session.
+    private val missing=linkedMapOf<String,Pair<Long,String>>()
+    private val missingKeys=setOf("cpuUsage","gpuUsage","gpuFrequency","gpuMaxFrequency","cpuTemperature","gpuTemperature","ramUsed","ramAvailable","swapUsed","memoryFrequency","ramType","storageTotal","storageModel","storageTechnology","diskReadMiBs","diskWriteMiBs","batteryMa","batteryPowerW","batteryC","batteryFullMah","batteryDesignMah","batteryHealthPercent","batteryCycles","thermalStatus","thermalHeadroom","dashboardDisplayHz","rxKBps","txKBps")
     private data class ElectricalSample(val at:Long,val value:Double,val source:String)
     private var previousPower:ElectricalSample?=null
     private var previousCurrent:ElectricalSample?=null
@@ -48,7 +51,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     @Synchronized fun begin(recordId:String,startMs:Long,meta:JSONObject){
         if(id==recordId)return
         id=recordId;start=startMs;watermark=0;active=true;width=500
-        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();energy=0.0;chargingEnergy=0.0;dischargeTime=0;powerTime=0;failures=0;dropped=0;previousPower=null;previousCurrent=null;consumedMah=0.0;chargedMah=0.0;currentCoverageMs=0L;powerTransitionMs=0L;electricalDischargeMs=0L;batchCount=0L;batchTotalMs=0L;batchMaxMs=0L;hourlyDrain.reset()
+        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();missing.clear();energy=0.0;chargingEnergy=0.0;dischargeTime=0;powerTime=0;failures=0;dropped=0;previousPower=null;previousCurrent=null;consumedMah=0.0;chargedMah=0.0;currentCoverageMs=0L;powerTransitionMs=0L;electricalDischargeMs=0L;batchCount=0L;batchTotalMs=0L;batchMaxMs=0L;hourlyDrain.reset()
         metadata=JSONObject(meta.toString());events=JSONArray();lastApp="";rxTotal=0.0;txTotal=0.0;rxPairs=0;txPairs=0
     }
     @Synchronized fun updateMetadata(recordId:String,meta:JSONObject){if(id==recordId&&active)for(k in meta.keys())metadata.put(k,meta.get(k))}
@@ -62,6 +65,13 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
         if(!active||recordId!=id||at<start)return
         val values=raw.optJSONObject("values")?:return
         for(k in listOf("ramTotal","storageTotal","ramInstalledGB","storageInstalledGB","batteryCycles","batteryFullMah","batteryDesignMah","batteryHealthPercent","ramType","storageTechnology","storageModel"))if(!metadata.has(k)&&!values.isNull(k))metadata.put(k,values.get(k))
+        val status=raw.optJSONObject("status")
+        if(status!=null)for(k in missingKeys){
+            if(values.isNull(k)&&!status.isNull(k)&&k !in missing){
+                val reason=status.optString(k).take(120)
+                if(reason.isNotBlank())missing[k]=(at-start) to reason
+            }
+        }
         val sources=raw.optJSONObject("sources")?:JSONObject()
         val times=raw.optJSONObject("fieldSampledAt")
         val buckets=TreeMap<Long,MutableMap<String,Double>>()
@@ -177,7 +187,7 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
     /** Release only after the terminal session transaction succeeds. */
     @Synchronized fun releaseSaved(recordId:String){
         if(id!=recordId||active)return
-        tracks.clear();pending.clear();clusters.clear();lastQueued.clear()
+        tracks.clear();pending.clear();clusters.clear();lastQueued.clear();missing.clear()
         metadata=JSONObject();events=JSONArray();previousPower=null;previousCurrent=null;hourlyDrain.reset();id=""
     }
     @Synchronized fun snapshot(recordId:String):JSONObject?{
@@ -192,7 +202,9 @@ internal class SessionTelemetry(private val capacity:Int=240,private val recordi
                 .put("min",round(t.total.min)).put("max",round(t.total.max)).put("first",t.first).put("last",t.last)
                 .put("coveredMs",t.covered).put("above90Ms",t.above90).put("expectedMs",period(key)).put("firstAt",t.total.firstAt).put("lastAt",t.total.lastAt).put("sources",JSONArray(t.sources)))
         }
-        return JSONObject().put("version",2).put("bucketMs",width).put("series",data).put("metadata",metadata)
+        val unavailable=JSONObject()
+        for((key,entry) in missing)if(entry.first<=watermark&&!data.has(key)&&metadata.isNull(key))unavailable.put(key,entry.second)
+        return JSONObject().put("version",2).put("bucketMs",width).put("series",data).put("metadata",metadata).put("unavailableMetrics",unavailable)
             .put("clusters",JSONObject(clusters.mapKeys { it.key.toString() })).put("failedReads",failures).put("discardedSamples",dropped).put("appEvents",events)
             .put("receivedBytes",if(rxPairs>0)rxTotal else JSONObject.NULL).put("sentBytes",if(txPairs>0)txTotal else JSONObject.NULL)
             .put("networkScope","device").put("appNetworkStatus","unavailable").put("appEventScope","trackedTarget")

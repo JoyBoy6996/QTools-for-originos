@@ -24,7 +24,7 @@ internal object PerformanceCadence {
     fun period(key:String):Long=when{
         key=="thermalHeadroom"->10000L
         key.endsWith("Temperature")||key=="batteryC"||key=="thermalStatus"||key.startsWith("battery")||key=="dashboardDisplayHz"->2000L
-        key in setOf("ramUsed","ramAvailable","swapUsed","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes")->5000L
+        key in setOf("ramUsed","ramAvailable","swapUsed","rxKBps","txKBps","diskReadMiBs","diskWriteMiBs","memoryFrequency","rxBytes","txBytes","diskReadMiBs","diskWriteMiBs")->5000L
         else->1000L
     }
 }

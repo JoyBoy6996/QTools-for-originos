@@ -83,6 +83,8 @@ class PerformanceCadenceTest {
         assertEquals(5000L,PerformanceCadence.period("rxBytes"))
         assertEquals(750L,PerformanceCadence.initialOffset("storage"))
         assertEquals(1000L,PerformanceCadence.period("core0MHz"))
+        assertEquals(5000L,PerformanceCadence.period("diskReadMiBs"))
+        assertEquals(5000L,PerformanceCadence.period("diskWriteMiBs"))
         assertEquals(173L,SamplingPolicy.delayMs("monitoring",430.5,20,false))
         assertTrue("hardware.batch" in DaemonWire.operations)
         assertFalse("exec" in DaemonWire.operations)

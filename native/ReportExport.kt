@@ -60,7 +60,7 @@ internal object ReportExport {
                                 if(p.length()>=7)row("hardware_sample_time",k,p.getLong(5),p.getLong(6),null,null,null,p.getLong(4),null)
                             }
                         }
-                        for(k in listOf("energyWh","chargingWh","consumedMah","chargedMah","currentCoverageMs","currentDischargeMs","currentCapacityConvention","powerTransitionMs","hourlyDrainPct","hourlyDrainCoverageMs","hourlyDrainMethod","samplingDiagnostics","averageDischargeW","dischargeMs","powerCoverageMs","receivedBytes","sentBytes","metadata","clusters","appEvents","failedReads","discardedSamples"))row("telemetry",k,null,null,null,null,null,null,telemetry.opt(k))
+                        for(k in listOf("energyWh","chargingWh","consumedMah","chargedMah","currentCoverageMs","currentDischargeMs","currentCapacityConvention","powerTransitionMs","hourlyDrainPct","hourlyDrainCoverageMs","hourlyDrainMethod","samplingDiagnostics","unavailableMetrics","averageDischargeW","dischargeMs","powerCoverageMs","receivedBytes","sentBytes","metadata","clusters","appEvents","failedReads","discardedSamples"))row("telemetry",k,null,null,null,null,null,null,telemetry.opt(k))
                     }
                     row("metadata","appStats",null,null,null,null,null,null,item.opt("appStats"))
                 }

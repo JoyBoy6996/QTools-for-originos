@@ -1,7 +1,7 @@
 import {accentColor} from './UIModel';
 export type FrameStatistics={low5?:number|null;low1?:number|null;low01?:number|null;p50?:number|null;p95?:number|null;p99?:number|null;p999?:number|null;jitter?:number|null;over33?:number;over50?:number;over100?:number;ranges?:number[];rangeMs?:number[]};
 export type Track={points:([number,number,number,number,number]|[number,number,number,number,number,number,number])[];count:number;avg:number;min:number;max:number;first:number;last:number;coveredMs:number;expectedMs?:number;firstAt?:number;lastAt?:number;above90Ms?:number;sources?:string[]};
-export type Telemetry={version:number;bucketMs:number;series:Record<string,Track>;metadata?:Record<string,string|number|null>;clusters?:Record<string,string>;energyWh?:number|null;chargingWh?:number|null;consumedMah?:number|null;chargedMah?:number|null;currentCoverageMs?:number;currentDischargeMs?:number;powerTransitionMs?:number;hourlyDrainMethod?:string;currentCapacityConvention?:string;samplingDiagnostics?:Record<string,number>;dischargeMs?:number;powerCoverageMs?:number;averageDischargeW?:number|null;hourlyDrainPct?:number|null;hourlyDrainCoverageMs?:number;receivedBytes?:number|null;sentBytes?:number|null;networkScope?:'device';appNetworkStatus?:'unavailable';appEventScope?:'trackedTarget';failedReads?:number;discardedSamples?:number;appEvents?:{ms:number;packageName:string}[]};
+export type Telemetry={version:number;bucketMs:number;series:Record<string,Track>;metadata?:Record<string,string|number|null>;clusters?:Record<string,string>;energyWh?:number|null;chargingWh?:number|null;consumedMah?:number|null;chargedMah?:number|null;currentCoverageMs?:number;currentDischargeMs?:number;powerTransitionMs?:number;hourlyDrainMethod?:string;currentCapacityConvention?:string;samplingDiagnostics?:Record<string,number>;unavailableMetrics?:Record<string,string>;dischargeMs?:number;powerCoverageMs?:number;averageDischargeW?:number|null;hourlyDrainPct?:number|null;hourlyDrainCoverageMs?:number;receivedBytes?:number|null;sentBytes?:number|null;networkScope?:'device';appNetworkStatus?:'unavailable';appEventScope?:'trackedTarget';failedReads?:number;discardedSamples?:number;appEvents?:{ms:number;packageName:string}[]};
 export type FpsDetailRow=[number,number,number,number,number,number,number,number,number,boolean,(string|null)?];
 export type SampleStatistics={count:number;minimum?:number|null;maximum?:number|null;jitter?:number|null};
 export type ReportSession={id:string;packageName:string;startedAt:number;updatedAt:number;historyStatus:string;stopReason?:string;captureDiagnostics?:Record<string,number>;average?:number|null;minimum?:number|null;maximum?:number|null;low?:number|null;frames?:number;observedMs?:number;recordingElapsedMs?:number;bucketMs?:number;detailVersion?:number;detailThrough?:number;detailStoredThrough?:number;detailLimitMs?:number;fpsDetail?:FpsDetailRow[];sampleStatistics?:SampleStatistics;points?:{ms:number;fps:number;count?:number;observedMs?:number;peakMs?:number;minMs?:number;startMs?:number;endMs?:number}[];frameTimes?:number[];minimumKind?:string;frameStatistics?:FrameStatistics;telemetry?:Telemetry;appStats?:{packageName:string;frames:number;observedMs:number;average:number}[];apps?:string[];note?:string;customName?:string};
@@ -23,7 +23,7 @@ function trackSeries(s:ReportSession,key:string,label:string,unit:string,color:s
  const end=elapsed(s);
  const points=t.points.filter(p=>Array.isArray(p)&&(p.length===5||p.length===7)&&p.every(finite)&&p[0]>=0&&p[0]*w<=end&&p[4]>0&&p[2]<=p[1]&&p[1]<=p[3]).map(p=>({start:p[0]*w,end:Math.min(end,(p[0]+1)*w),avg:p[1]*factor,min:p[2]*factor,max:p[3]*factor,count:p[4],sampleStart:p[5],sampleEnd:p[6]})).sort((a,b)=>a.start-b.start);
  if(!points.length)return null;
- return {id:key,label,unit,color,points,avg:t.avg*factor,min:t.min*factor,max:t.max*factor,coveredMs:t.coveredMs,sources:t.sources,expectedMs:t.expectedMs};
+ return {id:key,label,unit,color,points,avg:t.avg*factor,min:t.min*factor,max:t.max*factor,coveredMs:t.coveredMs,sources:t.sources,expectedMs:(key==='diskReadMiBs'||key==='diskWriteMiBs')&&t.expectedMs===1000?5000:t.expectedMs};
 }
 function metric(s:ReportSession,key:string,i:number):Series|null{const [label,unit]=specs[key]??[key,''];return trackSeries(s,key,label,unit,key==='batteryPowerW'?accentColor('Ice',false):key==='batteryPercent'?accentColor('Mint',false):colors[i%colors.length]);}
 export function hasDetailedFps(s:ReportSession):boolean{
@@ -145,7 +145,7 @@ export function zoomWindow(w:Window,total:number,factor:number,center:number,min
 }
 export function connected(a:Point,b:Point,expectedMs?:number):boolean{
  if(a.segment!==undefined||b.segment!==undefined)return a.segment===b.segment&&b.start<=a.end+1;
- if(finite(expectedMs)&&finite(a.sampleEnd)&&finite(b.sampleStart))return b.sampleStart-a.sampleEnd<=expectedMs*1.7;
+ if(finite(expectedMs)&&finite(a.sampleEnd)&&finite(b.sampleStart))return b.sampleStart-a.sampleEnd<=expectedMs*2.5;
  return b.start<=a.end+1;
 }
 /** Separate true continuity runs before selecting chronological extrema per screen column.
@@ -350,10 +350,10 @@ function insight(avg:number|null,low:number|null,minimum:number|null,peak:number
  if(coverage!==null&&coverage<.8)parts.push('Limited FPS coverage (<80%).');
  return {title,description:parts.join(' '),lowWarning:avg!==null&&low!==null&&low<avg*.8};
 }
-/** Stored time-weighted same-supply current estimate; no legacy capacity guessing. */
-export function hourlyDrain(s:ReportSession):number|null{
- const t=s.telemetry,d=s.recordingElapsedMs,v=t?.hourlyDrainPct,c=t?.hourlyDrainCoverageMs;
- return finite(d)&&d>0&&finite(c)&&c>0&&c<=d&&c/d>=.8&&finite(v)&&v>=0?v:null;
+/** Measured discharge only, never extrapolated to an hourly rate or the unsampled period. */
+export function measuredBatteryDrop(s:ReportSession):number|null{
+ const t=s.telemetry,d=s.recordingElapsedMs,v=t?.consumedMah,c=t?.currentCoverageMs;
+ return finite(d)&&d>0&&finite(c)&&c>0&&c<=d&&finite(v)&&v>=0?v:null;
 }
 export type SummaryStatus='green'|'orange'|'red'|'neutral';
 export type SummaryCircle={label:string;value:string;unit:string;status:SummaryStatus};
@@ -424,5 +424,5 @@ export function sessionSummary(s:ReportSession){
  const usage=cpuUsage&&finite(cpuUsage.count)&&cpuUsage.count>0&&finite(cpuUsage.avg)&&cpuUsage.avg>=0&&cpuUsage.avg<=100?cpuUsage.avg:null;
  return {...result,title,status,cap,circles,average:fmt(avg),hasAverage:avg!==null,
   performance:[metric('Min FPS',minFps,fpsUnit),metric('Max FPS',maxFps,fpsUnit),metric('CPU usage',usage,'% · Avg'),metric('CPU freq.',averageCpuFrequency(s),'MHz · Avg',0)],
-  thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery max',t?.batteryC?.max,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2),metric('Est. hourly drain',hourlyDrain(s),'%/h')]};
+  thermal:[metric('CPU avg',t?.cpuTemperature?.avg,'°C'),metric('Battery max',t?.batteryC?.max,'°C'),metric('Avg discharge',s.telemetry?.averageDischargeW,'W',2),metric('Battery drop',measuredBatteryDrop(s),'mAh',2)]};
 }

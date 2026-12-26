@@ -484,6 +484,19 @@ internal class QToolsRuntime private constructor(private val context: android.co
 
     private val telemetry by lazy{SessionTelemetry(recordingCadence=true)}
     private var telemetryTask: ScheduledFuture<*>? = null
+    private val telemetryScheduleLock=Any()
+    private var telemetryScheduleGeneration=0L
+    private fun cancelTelemetrySchedule():Long=synchronized(telemetryScheduleLock){
+        telemetryScheduleGeneration++
+        telemetryTask?.cancel(false);telemetryTask=null
+        telemetryScheduleGeneration
+    }
+    private fun scheduleTelemetry(generation:Long,id:String,delay:Long,task:Runnable){
+        synchronized(telemetryScheduleLock){
+            if(generation!=telemetryScheduleGeneration||telemetry.currentId()!=id)return
+            telemetryTask=metricsWorker.schedule(task,delay.coerceAtLeast(0L),TimeUnit.MILLISECONDS)
+        }
+    }
     private var metadataPackage=""
     // Metadata is captured at recording start, not inferred from the current app at report time.
     private fun recordingMetadata(pkg: String): JSONObject {
@@ -501,20 +514,21 @@ internal class QToolsRuntime private constructor(private val context: android.co
         if(record.has("startElapsedMs")&&!terminal&&telemetry.currentId()!=id){
             metadataPackage=record.optString("packageName")
             telemetry.begin(id,record.getLong("startElapsedMs"),recordingMetadata(metadataPackage))
-            telemetryTask?.cancel(false)
+            val generation=cancelTelemetrySchedule()
             val due=PerformanceCadence.groups
             val armedAt=SystemClock.elapsedRealtime()
             metricsWorker.execute{recordingHardwareCache.clear()}
             val nextDue=due.keys.associateWith{armedAt+PerformanceCadence.initialOffset(it)}.toMutableMap()
-            telemetryTask=metricsWorker.scheduleWithFixedDelay({
-                if(telemetry.currentId()!=id)return@scheduleWithFixedDelay
+            val task=object:Runnable{
+                override fun run(){
+                if(telemetry.currentId()!=id)return
                 val now=SystemClock.elapsedRealtime()
                 val groups=due.keys.filter{now>=nextDue.getValue(it)}
-                if(groups.isEmpty())return@scheduleWithFixedDelay
+                if(groups.isEmpty()){scheduleTelemetry(generation,id,(nextDue.values.minOrNull()?:now)-now,this);return}
                 for(group in groups)nextDue[group]=now+due.getValue(group)
                 try{
                     val batchStarted=SystemClock.elapsedRealtime()
-                    val results=try{hardware.recordingSnapshots(groups)}finally{telemetry.noteBatch(id,SystemClock.elapsedRealtime()-batchStarted)}
+                    val results=try{hardware.recordingSnapshots(groups,reportSampling=true)}finally{telemetry.noteBatch(id,SystemClock.elapsedRealtime()-batchStarted)}
                     for((group,raw) in groups.zip(results)){
                         if(telemetry.currentId()!=id)break
                         if(raw==null){telemetry.fail(id);continue}
@@ -528,7 +542,14 @@ internal class QToolsRuntime private constructor(private val context: android.co
                         telemetry.sample(id,sample.optLong("sampledAt",SystemClock.elapsedRealtime()),sample)
                     }
                 }catch(_:Exception){telemetry.fail(id)}
-            },0,250,TimeUnit.MILLISECONDS)
+                finally{
+                    val delay=(nextDue.values.minOrNull()?:now)-SystemClock.elapsedRealtime()
+                    // No fixed 250ms idle wake-ups; no catch-up loop after a slow batch.
+                    scheduleTelemetry(generation,id,delay.coerceAtLeast(25L),this)
+                }
+                }
+            }
+            scheduleTelemetry(generation,id,0L,task)
         }
         val pkg=record.optString("packageName")
         if(telemetry.currentId()==id&&metadataPackage!=pkg&&pkg.isNotBlank()){metadataPackage=pkg;telemetry.updateMetadata(id,recordingMetadata(pkg))}
@@ -542,7 +563,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
             current.optString("state") in setOf("monitoring","idle")&&
             (!current.optBoolean("automatic")||it==current.optString("foregroundPackage"))}
         telemetry.advance(id,record.optLong("recordingElapsedMs",0),terminal,observed.orEmpty())
-        if(terminal){telemetryTask?.cancel(false);telemetryTask=null}
+        if(terminal)cancelTelemetrySchedule()
     }
 
     fun hardwareDetails(group: String, promise: QpeResult) {
@@ -1079,7 +1100,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun endCheckpointPolling() {
         clearRecovery()
         if (appCpuStartMs > 0 && appCpuEndMs == null) appCpuEndMs = android.os.Process.getElapsedCpuTime()
-        telemetryTask?.cancel(false);telemetryTask=null
+        cancelTelemetrySchedule()
         checkpointTask?.cancel(false)
         checkpointTask = null
         monitorRemote = null

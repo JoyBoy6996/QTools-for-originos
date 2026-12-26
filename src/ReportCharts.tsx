@@ -43,12 +43,15 @@ export const ReportChart=React.memo(function ReportChart({series,total,cursor,se
  const tickLabel=(v:number)=>indices?String(Math.round(v)):chartTimeLabel(v,span);
  const toggle=(id:string)=>{if(!preferenceKey){setLocalHidden(old=>toggleSeries(series,old,id,exclusiveOverlay));return;}
    saveQuality(current=>{const stored=current.hiddenSeries[preferenceKey],old=rememberedHidden(series,stored,defaultHidden(series,exclusiveOverlay),exclusiveOverlay),next=toggleSeries(series,old,id,exclusiveOverlay);return {hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(stored,series.map(s=>s.id),next,exclusiveOverlay?overlayChoice(series,next,stored?.overlayUnit):undefined)}};});};
+ const showAll=()=>{tap();if(!preferenceKey){setLocalHidden([]);return;}
+  saveQuality(current=>({hiddenSeries:{...current.hiddenSeries,[preferenceKey]:mergeVisibility(current.hiddenSeries[preferenceKey],series.map(s=>s.id),[])}}));};
  const selected=cursor!==null&&cursor>=window.start&&cursor<=window.end;
  // Plot actual measurements; missing buckets are not zero.
  return <Surface style={{padding:tall?6:16,gap:tall?3:8,...(tall?{flex:1}: {})}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
    <Copy style={{fontSize:14,fontWeight:'600',flex:1,paddingRight:tall?48:0}}>{title??'Timeline'}</Copy>
 
+   {!exclusiveOverlay&&hidden.some(id=>series.some(s=>s.id===id&&s.points.length))?<Pressable accessibilityRole="button" accessibilityLabel="Show all recorded series" onPress={showAll} style={{padding:8}}><Copy style={{fontSize:12,color:p.ink}}>Show all</Copy></Pressable>:null}
    {onFull?<Pressable accessibilityLabel="Fullscreen graph" accessibilityRole="button" onPress={onFull} hitSlop={6} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}><Glyph name="expand" size={17} color={p.muted}/></Pressable>:null}
   </View>
   {active.length?<View style={tall?{flex:1,minHeight:68}:{height}} onLayout={e=>{setWidth(e.nativeEvent.layout.width);if(tall)setPlotHeight(e.nativeEvent.layout.height);}}

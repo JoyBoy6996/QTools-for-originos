@@ -6,7 +6,7 @@ import {TextInput,useAppFont} from './Fonts';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ReportChart} from './ReportCharts';
 import {sessionChart,buildReportPresentation} from './ReportPresentation';
-import {ReportSession,ReportKind,Window,chartTitles,graphSeries,clusterReportKind,compactSeries,compactTitles,primaryKinds,secondaryKinds,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
+import {ReportSession,ReportKind,Window,chartTitles,graphSeries,clusterReportKind,compactSeries,compactTitles,primaryKinds,secondaryKinds,thermalHeadline,elapsed,fmt,finite,analysis,efficiency,measuredBatteryDrop,transferMiB,energyDelta,displayDelta,normalizeWindow,reportColor,fpsResolution} from './ReportModel';
 import {duration,ROOT_HEADER_FADE_HEIGHT} from './UIModel';
 import {exportFormats,ExportFormat,ExportDestination,sessionLabel} from './QualityModel';
 const native=NativeModules.QTools;
@@ -127,9 +127,9 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  {!validThreshold?<ErrorText text="Enter CPU/GPU 40–150°C and battery 20–80°C; defaults used until valid."/>:null}
  </Fold>
  <Fold title="Battery & power" subtitle="Device-wide energy and discharge">
- <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Net drain',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'-'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'-'],['Frames/J (estimated)',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Consumed',finite(t?.consumedMah)?fmt(t?.consumedMah,2)+' mAh':'-'],['Current coverage',finite(t?.currentCoverageMs)?fmt(100*(t?.currentCoverageMs??0)/total)+'%':'-'],['Power coverage',finite(t?.powerCoverageMs)?fmt(100*(t?.powerCoverageMs??0)/total)+'%':'-']]}/>
+ <Stats items={[[ 'First charge',fmt(battery?.first,0)+'%'],['Last charge',fmt(battery?.last,0)+'%'],['Charge level change',finite(battery?.first)&&finite(battery?.last)?fmt(battery.first-battery.last,0)+' pp':'-'],['Avg discharge',fmt(t?.averageDischargeW,2)+' W'],['Peak discharge',finite(tracks.batteryPowerW?.min)&&tracks.batteryPowerW.min<0?fmt(-tracks.batteryPowerW.min,2)+' W':'-'],['Frames/J (estimated)',fmt(power,2)],['Discharged',fmt(t?.energyWh,3)+' Wh'],['Charged',fmt(t?.chargingWh,3)+' Wh'],['Battery drop',finite(measuredBatteryDrop(item))?fmt(measuredBatteryDrop(item),2)+' mAh':'-'],['Current coverage',finite(t?.currentCoverageMs)?fmt(100*(t?.currentCoverageMs??0)/total)+'%':'-'],['Power coverage',finite(t?.powerCoverageMs)?fmt(100*(t?.powerCoverageMs??0)/total)+'%':'-']]}/>
  
- <Copy muted style={{fontSize:12}}>Signed battery power is voltage × current; negative means discharge. Energy and mAh integrate adjacent same-source readings only, excluding gaps and sign crossings. mAh uses the reported current without assuming cell configuration. FPS/W requires at least 80% measured FPS and discharge coverage; it is a device-wide approximation.</Copy>
+ <Copy muted style={{fontSize:12}}>Signed battery power is voltage × current; negative means discharge. Energy and mAh integrate adjacent same-source readings only, excluding gaps and sign crossings. Battery drop is measured over covered discharge intervals only, never extrapolated or based on assumed cell capacity. FPS/W requires at least 80% measured FPS and discharge coverage; it is a device-wide approximation.</Copy>
  </Fold>
  <Fold title="Device network totals" subtitle="Valid adjacent counter deltas">
  
@@ -143,6 +143,7 @@ export function AdvancedReport({item,labels,onDrag,onFull}:{item:ReportSession;l
  {(t?.appEvents??[]).slice(0,512).map((e,i)=><Row key={i} title={labels[e.packageName]??e.packageName} tail={<Copy muted>{duration(e.ms)}</Copy>}/>)}
  <Stats items={[[ 'Elapsed',duration(total)],['Observed',duration(item.observedMs)],['Read errors',String(t?.failedReads??'-')],['Discarded',String(t?.discardedSamples??'-')],['Hardware resolution',t?fmt(t.bucketMs/1000,1)+'s':'-'],['Stop reason',item.stopReason?.replaceAll('_',' ')??'-'],['FPS read errors',String(item.captureDiagnostics?.failedReads??'-')]]}/>
  {Object.entries(tracks).map(([k,v])=><Row key={k} title={k} subtitle={(v.sources??[]).join(', ')} tail={<Copy muted>{fmt(100*v.coveredMs/total,0)}%</Copy>}/>)}
+ {Object.entries(t?.unavailableMetrics??{}).filter(([k])=>!tracks[k]).map(([k,reason])=><Row key={k} title={({gpuUsage:'GPU utilization',gpuFrequency:'GPU frequency',gpuMaxFrequency:'GPU maximum frequency',batteryFullMah:'Battery full capacity',batteryDesignMah:'Battery design capacity',batteryHealthPercent:'Battery health',memoryFrequency:'DDR frequency',ramType:'RAM technology',storageTechnology:'Storage technology',storageModel:'Storage model'} as Record<string,string>)[k]??k} subtitle={reason} tail={<Copy muted>-</Copy>}/>)}
  <Copy muted>Coverage is estimated from adjacent valid samples.</Copy>
  </Fold>
 

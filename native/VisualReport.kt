@@ -75,7 +75,8 @@ internal object VisualReport {
                 Point(index*bucket,minOf(end,(index+1)*bucket),if(negate)-avg else avg,if(negate)-max else min,if(negate)-min else max,
                     p.optLong(5,-1).takeIf { it>=0 },p.optLong(6,-1).takeIf { it>=0 })
             }.sortedBy { it.start }
-            return if(pts.isEmpty())null else Series(label,displayUnit,color,pts,tr.optLong("expectedMs",0))
+            val expected=tr.optLong("expectedMs",0)
+            return if(pts.isEmpty())null else Series(label,displayUnit,color,pts,if(key in setOf("diskReadMiBs","diskWriteMiBs")&&expected==1000L)5000L else expected)
         }
         fun fps(interval:Boolean):Series?{
             val p=ReportFpsTimeline.points(item).filter{interval||it.valid}.map{
@@ -146,11 +147,11 @@ internal object VisualReport {
                 Metric("5% LOW",fmt(value(stats,"low5")),"FPS"),Metric("AVG",fmt(value(series.optJSONObject("cpuTemperature"),"avg")),"CPU °C"),
                 Metric("MAX",fmt(value(series.optJSONObject("batteryC"),"max")),"Battery °C"),Metric("AVG",fmt(value(telemetry,"averageDischargeW"),2),"Discharge W"))
         }
-        private fun hourlyDrain():Double{
+        private fun measuredBatteryDrop():Double{
             val elapsed=value(item,"recordingElapsedMs")
-            val covered=value(telemetry,"hourlyDrainCoverageMs")
-            val rate=value(telemetry,"hourlyDrainPct")
-            return if(elapsed.isFinite()&&elapsed>0&&covered.isFinite()&&covered>0&&covered<=elapsed&&covered/elapsed>=.8&&rate.isFinite()&&rate>=0)rate else Double.NaN
+            val covered=value(telemetry,"currentCoverageMs")
+            val consumed=value(telemetry,"consumedMah")
+            return if(elapsed.isFinite()&&elapsed>0&&covered.isFinite()&&covered>0&&covered<=elapsed&&consumed.isFinite()&&consumed>=0)consumed else Double.NaN
         }
         fun summary():Summary{
             val avg=value(item,"average").takeIf{it.isFinite()&&it>0}
@@ -174,7 +175,7 @@ internal object VisualReport {
             val unit=if(sampled!=null)"1s FPS"else if(item.optString("minimumKind")=="interval")"Interval FPS"else "FPS"
             return Summary(title,parts.joinToString(" "),fmt(avg?:Double.NaN),avg!=null,avg!=null&&low!=null&&low<avg*.8,
                 listOf(Metric("Max",fmt(value(sampled?:item,"maximum")),unit),Metric("Min",fmt(value(sampled?:item,"minimum")),unit),Metric("5% low",fmt(low?:Double.NaN),"FPS"),Metric("Jitter",fmt(value(sampled?:stats,"jitter")),if(sampled!=null)"1s FPS %"else "Interval %")),
-                listOf(Metric("CPU avg",fmt(value(cpu,"avg")),"°C"),Metric("Battery max",fmt(value(series.optJSONObject("batteryC"),"max")),"°C"),Metric("Avg discharge",fmt(value(telemetry,"averageDischargeW"),2),"W"),Metric("Est. hourly drain",fmt(hourlyDrain()),"%/h")))
+                listOf(Metric("CPU avg",fmt(value(cpu,"avg")),"°C"),Metric("Battery max",fmt(value(series.optJSONObject("batteryC"),"max")),"°C"),Metric("Avg discharge",fmt(value(telemetry,"averageDischargeW"),2),"W"),Metric("Battery drop",fmt(measuredBatteryDrop(),2),"mAh")))
         }
         fun warnings():List<String>{
             val out=mutableListOf<String>()
@@ -266,7 +267,7 @@ internal object VisualReport {
                     if(c.spikes){rect(px(p.start),py(p.avg,s.unit),maxOf(.5f,px(p.end)-px(p.start)),maxOf(0f,py(0.0,s.unit)-py(p.avg,s.unit)),s.color);line(xx,py(0.0,s.unit),xx,py(p.max,s.unit),s.color,1.3f)}
                     else{
                         val old=prev
-                        val linked=old!=null&&when{s.unit=="FPS"->(old.segment==null&&p.segment==null)||old.segment==p.segment;old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*1.7;else->p.start<=old.end+1}
+                        val linked=old!=null&&when{s.unit=="FPS"->(old.segment==null&&p.segment==null)||old.segment==p.segment;old.segment!=null||p.segment!=null->old.segment==p.segment&&p.start<=old.end+1;s.expected>0&&p.firstAt!=null&&old.lastAt!=null->p.firstAt-old.lastAt<=s.expected*2.5;else->p.start<=old.end+1}
                         if(linked&&old!=null)line(px((old.firstAt?:old.start)+((old.lastAt?:old.end)-(old.firstAt?:old.start))/2),py(old.avg,s.unit),xx,py(p.avg,s.unit),s.color,1.2f)else dot(xx,py(p.avg,s.unit),s.color)
                         if(p.max>p.min)line(xx,py(p.min,s.unit),xx,py(p.max,s.unit),s.color,.6f)
                     }

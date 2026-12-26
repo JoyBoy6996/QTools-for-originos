@@ -78,3 +78,11 @@ for(const [peak,max] of [[30,60],[60,90],[90,120],[120,144],[144,165],[165,185],
  assert.equal(ticks.at(-1),max);
  assert.ok(ticks.every((t,i)=>i===0||t>ticks[i-1]));
 }
+
+// Actual cadence tolerates a late sample, never a prolonged outage or source change.
+const gapPoint=(at,segment)=>({start:at,end:at+500,sampleStart:at,sampleEnd:at,avg:40,min:40,max:40,count:1,...(segment===undefined?{}:{segment})});
+assert.equal(connected(gapPoint(513),gapPoint(4088),2000),true);
+assert.equal(connected(gapPoint(19363),gapPoint(21111),1000),true);
+assert.equal(connected(gapPoint(0),gapPoint(5001),2000),false);
+assert.equal(connected(gapPoint(0,0),gapPoint(500,1),2000),false);
+assert.equal(renderRuns({...temperature,points:[gapPoint(513),gapPoint(4088)],expectedMs:2000},{start:0,end:5000},100).length,1);

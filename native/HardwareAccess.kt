@@ -116,11 +116,12 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
     private var batchLegacy=false
     private var legacyCursor=0
     private val directRetryAt=mutableMapOf<String,Long>()
+    private val reportRetryAt=mutableMapOf<String,Long>()
     // Only the metrics worker calls this method.
-    fun recordingSnapshots(groups:List<String>):List<JSONObject?> {
+    fun recordingSnapshots(groups:List<String>,reportSampling:Boolean=false):List<JSONObject?> {
         val shellGroups=groups.filter{it in setOf("processor","memory","storage","battery")}
         val daemon=DaemonProvider.selected(context)
-        if(batchProvider!=daemon){batchProvider=daemon;batchRetryAt=0L;batchLegacy=false;legacyCursor=0;directRetryAt.clear()}
+        if(batchProvider!=daemon){batchProvider=daemon;batchRetryAt=0L;batchLegacy=false;legacyCursor=0;directRetryAt.clear();reportRetryAt.clear()}
         val now=SystemClock.elapsedRealtime()
         var batch:JSONObject?=null
         if(shellGroups.isNotEmpty()&&now>=batchRetryAt){
@@ -146,7 +147,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
                 else batchRetryAt=SystemClock.elapsedRealtime()+30000
             }
         }
-        return groups.map{group->try{snapshot(group,batch?.optJSONObject(group),true)}catch(_:Exception){null}}
+        return groups.map{group->try{snapshot(group,batch?.optJSONObject(group),true,reportSampling)}catch(_:Exception){null}}
     }
     private fun missingRecordingFields(group:String,values:JSONObject):Boolean {
         val fields=when(group){
@@ -161,7 +162,7 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
             val c=cores.getJSONObject(i);c.opt("online")!=false&&(c.isNull("mhz")||c.isNull("usage")||c.isNull("scalingMaxMHz"))
         }))
     }
-    fun snapshot(group:String,recordingShell:JSONObject?=null,recording:Boolean=false):JSONObject {
+    fun snapshot(group:String,recordingShell:JSONObject?=null,recording:Boolean=false,reportSampling:Boolean=false):JSONObject {
         require(group in setOf("processor","memory","storage","battery","display","network"))
         val now=SystemClock.elapsedRealtime()
         val interval=when(group){"processor"->2000L;"storage"->5000L;else->1000L}
@@ -192,14 +193,24 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         }
         // Keep direct-only vendor readings rather than fabricating missing metrics.
         if(recording){
-            if(recordingShell!=null&&missingRecordingFields(group,values)&&now>=(directRetryAt[group]?:0L)){
+            // The recorder can back off optional, unavailable metadata independently of
+            // overlay requests; processor/GPU probing is unchanged.
+            val reportBackoff=reportSampling&&group in setOf("battery","memory","storage")
+            val retries=if(reportBackoff)reportRetryAt else directRetryAt
+            if(recordingShell!=null&&missingRecordingFields(group,values)&&now>=(retries[group]?:0L)){
                 val before=PerformanceSampleTimes.presentKeys(values)
                 val local=direct.collect(group)
                 merge(result,local)
                 val useful=PerformanceSampleTimes.mergeNew(times,before,values,local,local.optLong("sampledAt",SystemClock.elapsedRealtime()))
                 // Unsupported optional sensors do not force another full duplicate probe
                 // every second. Retry periodically, or continue if it supplies useful data.
-                directRetryAt[group]=if(useful)0L else SystemClock.elapsedRealtime()+5000L
+                val importantMissing=when(group){
+                    "battery"->listOf("batteryMa","batteryVoltage","batteryPowerW","batteryC").any{values.isNull(it)}
+                    "memory"->listOf("ramAvailable","swapUsed").any{values.isNull(it)}
+                    "storage"->listOf("diskReadMiBs","diskWriteMiBs").any{values.isNull(it)}
+                    else->true
+                }
+                retries[group]=if(useful)0L else SystemClock.elapsedRealtime()+if(reportBackoff&&!importantMissing)30000L else 5000L
             }
             val message=if(group in setOf("display","network"))"Direct readings sufficient"
                 else if(recordingShell==null)"Direct readings; privileged sample unavailable"

@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.json.JSONObject
 
 class PerformanceRecordingTest {
+    @Test fun unavailableReasonsAreConfirmedAndNeverReplaceMeasurements(){
+        val t=SessionTelemetry()
+        t.begin("a",1000,JSONObject())
+        val missing=JSONObject().put("values",JSONObject().put("batteryFullMah",JSONObject.NULL).put("cpuUsage",JSONObject.NULL))
+            .put("status",JSONObject().put("batteryFullMah","Permission denied").put("cpuUsage","Waiting for samples"))
+        t.sample("a",1100,missing)
+        assertEquals(0,t.snapshot("a")!!.getJSONObject("unavailableMetrics").length())
+        t.sample("a",1200,raw("cpuUsage" to 42.0))
+        t.advance("a",200,true)
+        val saved=t.snapshot("a")!!
+        assertEquals("Permission denied",saved.getJSONObject("unavailableMetrics").getString("batteryFullMah"))
+        assertFalse(saved.getJSONObject("unavailableMetrics").has("cpuUsage"))
+        assertEquals(42.0,saved.getJSONObject("series").getJSONObject("cpuUsage").getDouble("avg"),0.001)
+    }
     @Test fun cpuGraphHardwareCeilingIsSavedWithoutChangingSamples(){
         val t=SessionTelemetry()
         t.begin("cpu",1000,JSONObject())
