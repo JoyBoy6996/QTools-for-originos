@@ -562,7 +562,28 @@ assert.ok(screens.includes('sensorOptions')&&screens.includes('secondary?labelWi
 
 // Main HUD: the two battery toggles form one display group; secondary is unchanged.
 assert.ok(hudPolicy.includes('const val BATTERY_GROUP="batteryGroup"')&&hudPolicy.includes('fun mainDisplayIds'));
-assert.ok(overlayView.includes('Typeface.create("sans-serif",Typeface.NORMAL)')&&overlayView.includes('HudPolicy.mainSlot(id,style.showMetricLabels)'));
+assert.ok(overlayView.includes('Typeface.create("sans-serif",Typeface.NORMAL)')&&overlayView.includes('HudPolicy.mainSlot(id,labels)'));
 assert.ok(overlayView.includes('text("·",x+slot(id)-HudPolicy.MAIN_SEPARATOR/2f')&&overlayView.includes('canvas.clipRect(x,0f,x+slot(id)-HudPolicy.MAIN_SEPARATOR,baseH)'));
 assert.ok(screens.includes("MAIN_BATTERY_GROUP='batteryGroup'")&&screens.includes('mainHudSlot(id,labels)')&&screens.includes("fontFamily:'sans-serif',fontSize:13*scale"));
-assert.ok(screens.includes("m[0]==='fps'&&labels?' FPS':''")&&screens.includes("const combineBattery=!secondary"));
+assert.ok(screens.includes("m[0]==='fps'&&labels?<NativeText")&&screens.includes("const combineBattery=!secondary"));
+
+// Fixed spacing constants and per-metric width table must agree across native and preview.
+for(const name of ['MAIN_SEPARATOR','MAIN_PADDING_X','MAIN_PADDING_Y','MAIN_ROW_HEIGHT','MAIN_MIN_HEIGHT','MAIN_LABEL_GAP']){
+ const native=Number(hudPolicy.match(new RegExp(name+'=(\\d+)f'))?.[1]);
+ const preview=Number(screens.match(new RegExp(name+'=(\\d+)'))?.[1]);
+ assert.ok(Number.isFinite(native)&&native===preview,name);
+}
+const slotCode=hudPolicy.slice(hudPolicy.indexOf('fun mainSlot('),hudPolicy.indexOf('fun mainWidthSample('));
+const previewSlot=screens.slice(screens.indexOf('function mainHudSlot('),screens.indexOf('function OverlayControls('));
+const nativeTables=[...slotCode.matchAll(/when\(id\)\{/g)].map(m=>slotCode.slice(m.index+m[0].length).split('else->')[0]);
+const previewTables=[...previewSlot.matchAll(/Record<string,number>=\{([^}]+)\}/g)].map(m=>JSON.parse('{'+m[1].replace(/(\w+):/g,'"$1":')+'}'));
+for(let i=0;i<2;i++){
+ const table={};
+ for(const m of nativeTables[i].matchAll(/((?:"[^"]+"|BATTERY_GROUP)(?:,(?:"[^"]+"|BATTERY_GROUP))*)->(\d+)f/g)){
+  for(const id of m[1].split(','))table[id==='BATTERY_GROUP'?'batteryGroup':JSON.parse(id)]=Number(m[2]);
+ }
+ assert.deepEqual(table,previewTables[i]);
+}
+assert.ok(overlayView.includes('mainFontWidths.getOrPut(id to labels)')&&overlayView.includes('measure.measureText(HudPolicy.mainWidthSample(id))'));
+assert.ok(!overlayView.includes('measure.measureText(values'));
+console.log('PASS: compact HUD geometry parity, fixed font bounds, stable slots and narrow-screen wrapping');

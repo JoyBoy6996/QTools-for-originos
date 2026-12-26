@@ -514,7 +514,23 @@ class FpsOverlayService : Service() {
         private var lastTarget=""
         private fun chars(n:Int):Float = n*7.2f
         private fun label(id:String)=if(style.showMetricLabels||secondary)HudPolicy.label(id,secondary) else ""
-        private fun slot(id:String):Float=if(!secondary)HudPolicy.mainSlot(id,style.showMetricLabels) else chars(HudPolicy.cells(id,secondary)+label(id).length)+ (if(label(id).isNotEmpty())3f else 0f)+4f
+        private val mainFontWidths=mutableMapOf<Pair<String,Boolean>,Float>()
+        private fun slot(id:String):Float {
+            if(secondary)return chars(HudPolicy.cells(id,secondary)+label(id).length)+(if(label(id).isNotEmpty())3f else 0f)+4f
+            val labels=style.showMetricLabels
+            return mainFontWidths.getOrPut(id to labels){
+                // Reserve the same space for every reading, including a dash or a digit transition.
+                // The font guard is evaluated once per metric/label setting, not on each sample.
+                val measure=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize=HudPolicy.MAIN_TEXT_SIZE
+                    typeface=if(id=="fps")mainBoldTypeface else mainTypeface
+                    fontFeatureSettings="'tnum'"
+                }
+                val valueWidth=measure.measureText(HudPolicy.mainWidthSample(id))
+                val labelWidth=if(labels)measure.measureText(HudPolicy.mainLabel(id))+HudPolicy.MAIN_LABEL_GAP else 0f
+                maxOf(HudPolicy.mainSlot(id,labels),kotlin.math.ceil(valueWidth+labelWidth+1f)+HudPolicy.MAIN_SEPARATOR)
+            }
+        }
         private var labelWidth=0f
         private var valueWidth=0f
         fun update(j:JSONObject,settings:HudStyle,active:Boolean,choosingDuration:Boolean,hardware:Map<String,JSONObject>,accent:Int){
@@ -540,7 +556,7 @@ class FpsOverlayService : Service() {
             valueWidth=chars(rows.flatten().maxOfOrNull{HudPolicy.cells(it,secondary)}?:0)
             val content=if(secondary)labelWidth+4f+valueWidth else (rows.maxOfOrNull{row->row.sumOf{slot(it).toDouble()}.toFloat()}?:0f)
             pillWidth=max(if(style.metrics.any{it in HudPolicy.graphs})100f else 0f,content+padding).coerceAtLeast(36f)
-            hudHeight=max(if(secondary)24f else 30f,rows.size*(if(secondary)15f else HudPolicy.MAIN_ROW_HEIGHT)+10f+style.metrics.count{it in HudPolicy.graphs}*32f)
+            hudHeight=max(if(secondary)24f else HudPolicy.MAIN_MIN_HEIGHT,rows.size*(if(secondary)15f else HudPolicy.MAIN_ROW_HEIGHT)+(if(secondary)10f else HudPolicy.MAIN_PADDING_Y*2)+style.metrics.count{it in HudPolicy.graphs}*32f)
             invalidate()
         }
 
@@ -582,7 +598,7 @@ class FpsOverlayService : Service() {
                 return
             }
             paint.textAlign=Paint.Align.LEFT
-            var y=if(secondary)16f else 19f
+            var y=if(secondary)16f else HudPolicy.MAIN_PADDING_Y+HudPolicy.MAIN_TEXT_SIZE
             for(row in rows){
                 var x=if(secondary)6f else HudPolicy.MAIN_PADDING_X
                 for((index,id) in row.withIndex()){
@@ -599,10 +615,10 @@ class FpsOverlayService : Service() {
                         canvas.clipRect(x,0f,x+slot(id)-HudPolicy.MAIN_SEPARATOR,baseH)
                         if(id=="fps"){
                             text(value,x,y,size,accent,true)
-                            if(label.isNotEmpty())text(label,x+paint.measureText(value)+3f,y,size,accent,true)
+                            if(label.isNotEmpty())text(label,x+paint.measureText(value)+HudPolicy.MAIN_LABEL_GAP,y,size,accent,true)
                         }else{
                             if(label.isNotEmpty())text(label,x,y,size,0xffcccccc.toInt())
-                            val valueX=x+if(label.isNotEmpty())paint.measureText(label)+3f else 0f
+                            val valueX=x+if(label.isNotEmpty())paint.measureText(label)+HudPolicy.MAIN_LABEL_GAP else 0f
                             text(value,valueX,y,size,accent)
                         }
                         canvas.restore()

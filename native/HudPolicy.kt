@@ -56,10 +56,12 @@ internal object HudPolicy {
     // Display-only group: the two battery toggles remain independently selectable.
     const val BATTERY_GROUP="batteryGroup"
     const val MAIN_TEXT_SIZE=13f
-    const val MAIN_ROW_HEIGHT=20f
-    const val MAIN_PADDING_X=10f
-    const val MAIN_PADDING_Y=5f
-    const val MAIN_SEPARATOR=10f
+    const val MAIN_ROW_HEIGHT=18f
+    const val MAIN_PADDING_X=6f
+    const val MAIN_PADDING_Y=4f
+    const val MAIN_SEPARATOR=6f
+    const val MAIN_LABEL_GAP=2f
+    const val MAIN_MIN_HEIGHT=26f
     fun mainDisplayIds(metrics:List<String>):List<String> =
         if("batteryC" in metrics&&"batteryPowerW" in metrics)
             metrics.map{if(it=="batteryC")BATTERY_GROUP else it}.filterNot{it=="batteryPowerW"}
@@ -72,22 +74,32 @@ internal object HudPolicy {
     // Keep in sync with the preview model in Screens.tsx.
     fun mainSlot(id:String,showLabels:Boolean):Float {
         val value=when(id){
-            "fps","average","low"->32f
-            "cpuUsage","gpuUsage"->72f
-            "ramPercent"->34f
-            "batteryC"->38f
+            "fps","average","low"->31f
+            "cpuUsage","gpuUsage"->71f
+            "ramPercent"->33f
+            "batteryC"->37f
             "batteryPowerW"->50f
-            BATTERY_GROUP->90f
+            BATTERY_GROUP->88f
             else->0f
         }
         val label=if(!showLabels)0f else when(id){
-            "fps"->29f;"average"->29f;"low"->29f
-            "cpuUsage","gpuUsage","ramPercent"->31f
-            "batteryC",BATTERY_GROUP->45f
-            "batteryPowerW"->31f
+            "fps"->26f;"average"->28f;"low"->26f
+            "cpuUsage","gpuUsage"->28f;"ramPercent"->31f
+            "batteryC",BATTERY_GROUP->44f
+            "batteryPowerW"->30f
             else->0f
         }
         return value+label+MAIN_SEPARATOR
+    }
+    // Fixed representative bounds for a font-specific guard; never use live values for geometry.
+    fun mainWidthSample(id:String):String=when(id){
+        "fps","average","low"->"999+"
+        "cpuUsage","gpuUsage"->"100% 180°C"
+        "ramPercent"->"100%"
+        "batteryC"->"180°C"
+        "batteryPowerW"->"-300.0W"
+        BATTERY_GROUP->"180°C -300.0W"
+        else->""
     }
     fun rows(metrics:List<String>,layout:String,secondary:Boolean=false,maxWidth:Float=Float.MAX_VALUE,slot:(String)->Float={0f}):List<List<String>> {
         val raw=metrics.filterNot{it in graphs}

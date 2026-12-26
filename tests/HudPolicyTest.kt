@@ -36,10 +36,28 @@ class HudPolicyTest {
             .put("fieldSampledAt",JSONObject().put("batteryC",1000L).put("batteryPowerW",1000L))
         assertEquals("38°C 5.2W",HudPolicy.mainValue(HudPolicy.BATTERY_GROUP,JSONObject(),mapOf("battery" to battery),1100L))
         assertEquals("— —",HudPolicy.mainValue(HudPolicy.BATTERY_GROUP,JSONObject(),mapOf("battery" to battery),9000L))
-        assertEquals(113f,HudPolicy.mainSlot("cpuUsage",true),0.01f)
-        assertEquals(82f,HudPolicy.mainSlot("cpuUsage",false),0.01f)
+        assertEquals(105f,HudPolicy.mainSlot("cpuUsage",true),0.01f)
+        assertEquals(77f,HudPolicy.mainSlot("cpuUsage",false),0.01f)
         assertEquals("pill",OverlaySettings.parse("{}").layout)
         assertEquals("stacked",OverlaySettings.parse("""{"layout":"stacked"}""").layout)
+    }
+    @Test fun compactMainGeometryFitsReferenceSelectionAndStaysStable() {
+        val selected=listOf("fps","cpuUsage","gpuUsage","batteryC","batteryPowerW")
+        val padding=HudPolicy.MAIN_PADDING_X*2-HudPolicy.MAIN_SEPARATOR
+        val slot:(String)->Float={HudPolicy.mainSlot(it,true)}
+        val rows=HudPolicy.rows(selected,"pill",false,450f-padding,slot)
+        assertEquals(listOf(listOf("fps","cpuUsage","gpuUsage",HudPolicy.BATTERY_GROUP)),rows)
+        val width=rows.single().sumOf{slot(it).toDouble()}.toFloat()+padding
+        assertEquals(417f,width,0.01f)
+        assertTrue(width<452f)
+        assertEquals(26f,HudPolicy.MAIN_ROW_HEIGHT+HudPolicy.MAIN_PADDING_Y*2,0.01f)
+        assertEquals("100% 180°C",HudPolicy.mainWidthSample("cpuUsage"))
+        assertEquals("180°C -300.0W",HudPolicy.mainWidthSample(HudPolicy.BATTERY_GROUP))
+        val narrow=HudPolicy.rows(selected,"pill",false,320f-padding,slot)
+        assertEquals(rows.flatten(),narrow.flatten())
+        assertTrue(narrow.all{row->row.sumOf{slot(it).toDouble()}+padding<=320.0})
+        assertEquals(listOf(listOf("fps"),listOf("cpuUsage","gpuUsage"),listOf(HudPolicy.BATTERY_GROUP)),
+            HudPolicy.rows(selected,"stacked",false,450f-padding,slot))
     }
     @Test fun geometryDependsOnSelectionNotValueAndMissingRemainsMissing() {
         val selected=listOf("fps","average","cpuUsage","gpuUsage","ramPercent","fpsGraph")
