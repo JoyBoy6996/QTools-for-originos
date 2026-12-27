@@ -66,6 +66,7 @@ class ScreenRecorderService:Service(){
     private var video:File?=null
     private var audio:File?=null
     private var requestedOff=false
+    private var captureLandscape=false
     private var startedRecorder=false
     private var performanceId:String?=null
     private var thermalListener:PowerManager.OnThermalStatusChangedListener?=null
@@ -80,7 +81,7 @@ class ScreenRecorderService:Service(){
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onCreate(){
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"Screen recorder",NotificationManager.IMPORTANCE_LOW))
+        checkNotNull(getSystemService(NotificationManager::class.java)).createNotificationChannel(NotificationChannel(CHANNEL,"Screen recorder",NotificationManager.IMPORTANCE_LOW))
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         try{
@@ -132,7 +133,7 @@ class ScreenRecorderService:Service(){
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun showOverlay(){
-        val manager=getSystemService(WindowManager::class.java);wm=manager
+        val manager=checkNotNull(getSystemService(WindowManager::class.java));wm=manager
         val row=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(4),dp(2),dp(4),dp(2))
@@ -168,10 +169,12 @@ class ScreenRecorderService:Service(){
         record?.isEnabled=phase in setOf("ready","recording","paused")
         pause?.text=if(phase=="paused")"▶" else "Ⅱ";pause?.contentDescription=if(phase=="paused")"Resume" else "Pause"
         pause?.isEnabled=phase in setOf("recording","paused");pause?.alpha=if(pause?.isEnabled==true)1f else .4f
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION,notification())
+        checkNotNull(getSystemService(NotificationManager::class.java)).notify(NOTIFICATION,notification())
     }
     private fun toggleRecord(){
         if(phase=="ready"){
+            val rotation=checkNotNull(getSystemService(DisplayManager::class.java)).getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+            captureLandscape=rotation==Surface.ROTATION_90||rotation==Surface.ROTATION_270
             phase="consent";message="";refresh()
             try{startActivity(Intent(this,RecorderConsentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
             catch(e:Exception){phase="ready";message=e.message?:"Open QTools and retry";refresh()}
@@ -179,13 +182,13 @@ class ScreenRecorderService:Service(){
     }
     private fun begin(data:Intent){
         val c=checkNotNull(config);phase="preparing";refresh();foreground(true)
-        val p=getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK,data)?:error("Capture denied")
+        val p=checkNotNull(getSystemService(MediaProjectionManager::class.java)).getMediaProjection(Activity.RESULT_OK,data)?:error("Capture denied")
         projection=p
         p.registerCallback(object:MediaProjection.Callback(){
             override fun onStop(){if(projection===p&&phase in setOf("preparing","recording","paused")){message="Screen sharing ended";stopCapture()}}
         },main)
-        val d=getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?:error("Display unavailable")
-        val landscape=d.rotation==Surface.ROTATION_90||d.rotation==Surface.ROTATION_270
+        val d=checkNotNull(getSystemService(DisplayManager::class.java)).getDisplay(Display.DEFAULT_DISPLAY)?:error("Display unavailable")
+        val landscape=captureLandscape
         val mode=d.supportedModes.maxByOrNull{it.physicalWidth.toLong()*it.physicalHeight}?:d.mode
         val physical=ScreenRecorderPolicy.Size(mode.physicalWidth,mode.physicalHeight).oriented(landscape)
         worker.execute{
@@ -194,7 +197,7 @@ class ScreenRecorderService:Service(){
                     check(DaemonProvider.selected(this)){"Select Access Domain for Game Native"}
                     val j=JSONObject(DaemonClient(this).call("recorder.gameSize",JSONObject().put("pkg",c.pkg),5000))
                     check(!j.isNull("width")&&!j.isNull("height")){"Game output size unavailable. Keep the selected game open or choose Phone Native."}
-                    ScreenRecorderPolicy.Size(j.getInt("width"),j.getInt("height")).oriented(landscape)
+                    ScreenRecorderPolicy.Size(j.getInt("width"),j.getInt("height"))
                 }
                 val rate=ScreenRecorderPolicy.bitrate(size.width,size.height,c.fps,c.bitrate)
                 val mime=if(c.codec=="hevc")MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
@@ -233,7 +236,7 @@ class ScreenRecorderService:Service(){
     }
     private fun watchThermal(c:RecorderConfig){
         if(c.thermal==0)return
-        val pm=getSystemService(PowerManager::class.java)
+        val pm=checkNotNull(getSystemService(PowerManager::class.java))
         val listener=PowerManager.OnThermalStatusChangedListener{status->if(status>=c.thermal&&phase in setOf("recording","paused")){message="Thermal limit reached";stopCapture()}}
         thermalListener=listener;pm.addThermalStatusListener(java.util.concurrent.Executor{main.post(it)},listener)
         if(pm.currentThermalStatus>=c.thermal){message="Thermal limit reached";stopCapture()}
@@ -266,7 +269,7 @@ class ScreenRecorderService:Service(){
     private fun stopCapture(){
         if(phase !in setOf("preparing","recording","paused"))return
         accumulated=elapsed();phase="saving";refresh()
-        thermalListener?.let{getSystemService(PowerManager::class.java).removeThermalStatusListener(it)};thermalListener=null
+        thermalListener?.let{getSystemService(PowerManager::class.java)?.removeThermalStatusListener(it)};thermalListener=null
         worker.execute{
             var saved=false
             var failure:String?=null
@@ -344,7 +347,7 @@ class ScreenRecorderService:Service(){
     }
     override fun onDestroy(){
         main.removeCallbacks(tick);bar?.let{runCatching{wm?.removeView(it)}}
-        thermalListener?.let{getSystemService(PowerManager::class.java).removeThermalStatusListener(it)}
+        thermalListener?.let{getSystemService(PowerManager::class.java)?.removeThermalStatusListener(it)}
         if(phase!="off"){playback?.close();runCatching{projection?.stop()};runCatching{display?.release()};runCatching{recorder?.release()};video?.delete();audio?.delete()}
         phase="off";config=null;worker.shutdown();super.onDestroy()
     }

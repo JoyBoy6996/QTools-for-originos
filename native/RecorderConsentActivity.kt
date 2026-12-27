@@ -23,7 +23,7 @@ class RecorderConsentActivity:Activity(){
     }
     private fun requestCapture(){
         launched=true
-        try{startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(),103)}
+        try{startActivityForResult(checkNotNull(getSystemService(MediaProjectionManager::class.java)).createScreenCaptureIntent(),103)}
         catch(e:Exception){cancel();finish()}
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){

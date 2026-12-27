@@ -195,3 +195,13 @@ QTools incorporates third-party components and references with their own applica
 </p>
 
 <p align="center"><em>Built with passion for the OriginOS community.</em></p>
+
+
+### Screen Recorder (screen-recorder branch)
+
+- Turn on the recorder to display movable Record/Stop, Pause/Resume and elapsed-time controls. Drag the timer to reposition them.
+- Tap Record and approve Android's screen-sharing dialog. Select the game/app rather than the entire display for clean app-only capture. The floating control window is marked secure; full-display exclusion (including whether a black region remains) must be verified on each firmware.
+- Phone Native uses the largest advertised display mode, oriented when Record is pressed. Game Native requires Access Domain and a uniquely detected SurfaceView output buffer for the selected game. This is not necessarily the game's internal render resolution. Unknown/ambiguous dimensions and unsupported encoder combinations fail explicitly.
+- H.264/H.265, 30/60/90/120 FPS targets, automatic/custom bitrate, mic and optional Android playback audio; actual rates and audio availability depend on the hardware/app. Playback capture can be refused by the recorded app. Simultaneous playback and microphone capture requires vendor support.
+- Optional thermal stop follows Android thermal status. Optional performance recording starts only if FPS Monitor is already running and no other performance recording is active; it does not pause with the video. Files are published to Movies/QTools.
+- This branch requires real-device validation of secure-overlay behavior, capture picker/orientation, audio synchronization, sustained high-FPS capture, and process/storage interruptions.
