@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,12 +64,26 @@ private val fileTypography=Typography(
     labelLarge=TextStyle(fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold),
     labelMedium=TextStyle(fontSize=12.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium)
 )
+/** Match the selected app face while retaining every existing Material text size and weight. */
+private fun fileTypography(family:FontFamily?):Typography{
+    if(family==null)return fileTypography
+    fun TextStyle.withFace()=copy(fontFamily=family)
+    return fileTypography.copy(
+        displayLarge=fileTypography.displayLarge.withFace(),displayMedium=fileTypography.displayMedium.withFace(),displaySmall=fileTypography.displaySmall.withFace(),
+        headlineLarge=fileTypography.headlineLarge.withFace(),headlineMedium=fileTypography.headlineMedium.withFace(),headlineSmall=fileTypography.headlineSmall.withFace(),
+        titleLarge=fileTypography.titleLarge.withFace(),titleMedium=fileTypography.titleMedium.withFace(),titleSmall=fileTypography.titleSmall.withFace(),
+        bodyLarge=fileTypography.bodyLarge.withFace(),bodyMedium=fileTypography.bodyMedium.withFace(),bodySmall=fileTypography.bodySmall.withFace(),
+        labelLarge=fileTypography.labelLarge.withFace(),labelMedium=fileTypography.labelMedium.withFace(),labelSmall=fileTypography.labelSmall.withFace()
+    )
+}
 class FileManagerActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
   PrivilegedFiles.initialize(applicationContext)
   val spec=runCatching{FileThemeSpec.parse(intent.getStringExtra(FileThemeSpec.EXTRA).orEmpty())}.getOrElse{FileThemeSpec.fallback()}
   WindowCompat.setDecorFitsSystemWindows(window,false)
+  val selectedFamily=runCatching{AppFontStore.typeface(this,AppFontStore.restore(this))?.let{FontFamily(it)}}.getOrNull()
+  val typography=fileTypography(selectedFamily)
   setContent {
    val palette=spec.resolve(!isSystemInDarkTheme())
    val scheme=remember(palette){palette.scheme()}
@@ -81,7 +96,7 @@ class FileManagerActivity:ComponentActivity(){
        }
    }
    CompositionLocalProvider(LocalFileTheme provides spec, LocalAmoledTheme provides (palette["bg"]=="#000000")){
-    MaterialTheme(colorScheme=scheme,typography=fileTypography,
+    MaterialTheme(colorScheme=scheme,typography=typography,
         shapes=Shapes(extraSmall=FileActionShape,small=FileActionShape,medium=FileCardShape,large=FileCardShape,extraLarge=FileCardShape)){
      Surface(Modifier.fillMaxSize(),color=scheme.background){
       Column(Modifier.fillMaxSize().systemBarsPadding()){

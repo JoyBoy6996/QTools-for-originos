@@ -14,7 +14,7 @@ import type {Routes} from './Routes';
 export {HardwareDetails as HardwarePage} from './HardwareDetails';
 import {GameIcon} from './GameIcon';
 import {efficiencyModes} from './QualityModel';
-import {FloatingNav,tabs,DOCK_CONTENT_PADDING} from './FloatingNav';
+import {FloatingNav,tabs,DOCK_BOTTOM_GAP,DOCK_BASE_HEIGHT} from './FloatingNav';
 import {TabSwipeGuard,TabSwipeGuardContext,useRootTabPager} from './TabPager';
 import {quickShortcuts,defaultShortcuts,type ShortcutId} from './UIModel';
 import {RangeSlider} from './RangeSlider';
@@ -158,10 +158,11 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
  </View>;
  return <SessionList header={header} enabled={enabled} onOpen={openSession} docked/>;
 }
-function Tools({nav}:{nav:Nav}){
+function Tools({nav,dockHeight}:{nav:Nav;dockHeight:number}){
  const {p,tap}=useUI(),{connection}=useQ(),[query,setQuery]=useState('');
  const {width,fontScale}=useWindowDimensions();
- const [contentWidth,setContentWidth]=useState(0);
+ const [contentWidth,setContentWidth]=useState(0),[searchHeight,setSearchHeight]=useState(48);
+ const searchBottom=DOCK_BOTTOM_GAP+dockHeight+12;
  const toolsWidth=Math.min(contentWidth||Math.max(0,width-32),Math.max(0,width-32));
  const columns=toolColumnCount(toolsWidth,fontScale);
  const gridTitleLines=toolGridTitleLines(toolsWidth,fontScale,columns);
@@ -175,7 +176,7 @@ function Tools({nav}:{nav:Nav}){
  const icon=(card:ToolCard)=><View style={{width:44,height:44,borderRadius:14,backgroundColor:p.raised,alignItems:'center',justifyContent:'center',flexShrink:0}}><Glyph name={card.icon} color={p.accent} size={24}/></View>;
  const description=(card:ToolCard,grid=false)=><View style={{gap:4,minWidth:0}}><Copy style={{fontWeight:'600',fontSize:16,...(grid?{lineHeight:20,includeFontPadding:false,minHeight:20*fontScale*gridTitleLines}:{})}}>{card.name}</Copy><Copy muted style={{fontSize:13,...(grid?{lineHeight:18,includeFontPadding:false,minHeight:18*fontScale*(columns===2?2:1)}:{})}}>{card.subtitle}</Copy></View>;
  const listBody=(card:ToolCard)=><><View style={{flexShrink:0}}>{icon(card)}</View><View style={{flex:1,minWidth:0}}>{description(card)}</View></>;
- return <View style={{flex:1}}><PageScroll padding={16} docked={false}>
+ return <View style={{flex:1}}><PageScroll padding={16} docked={false} bottomPadding={searchBottom+searchHeight+12}>
 
   <Copy muted style={{fontSize:12}}>{query.trim()?matches.length+' matching tools':cards.length+' utilities · Rootless'} · {connection?.provider==='daemon'?'Domain selected':connection?.authorized&&connection.connected?'Shizuku connected':'Shizuku required for some tools'}</Copy>
   <View onLayout={e=>setContentWidth(e.nativeEvent.layout.width)} style={{gap:24}}>
@@ -210,7 +211,7 @@ function Tools({nav}:{nav:Nav}){
    })}
    {!matches.length?<Surface><Copy>No matching tools</Copy><Action title="Clear search" onPress={()=>setQuery('')}/></Surface>:null}
   </View>
- </PageScroll><View style={{paddingHorizontal:16,paddingTop:8,paddingBottom:DOCK_CONTENT_PADDING-22,backgroundColor:p.bg}}>  <TabSwipeGuard><View style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:14,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingHorizontal:12}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,minWidth:0,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View></TabSwipeGuard></View></View>;
+ </PageScroll><View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom:searchBottom}}><TabSwipeGuard><View onLayout={e=>setSearchHeight(e.nativeEvent.layout.height)} style={{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:p.surface,borderRadius:999,borderWidth:StyleSheet.hairlineWidth,borderColor:p.line,paddingHorizontal:16}}><Glyph name="search"/><TextInput accessibilityLabel="Search tools" value={query} onChangeText={setQuery} placeholder="Search tools…" placeholderTextColor={p.muted} autoCorrect={false} style={{flex:1,minWidth:0,color:p.ink,minHeight:48}}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} style={{width:48,height:48,alignItems:'center',justifyContent:'center'}}><Copy>×</Copy></Pressable>:null}</View></TabSwipeGuard></View></View>;
 }
 export function GamesPage(){
  useVisible('Games');const inset=useSafeAreaInsets();const q=useQ(),{p}=useUI(),[adding,setAdding]=useState(false),[error,setError]=useState('');
@@ -428,6 +429,7 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  const providerLabel=providerReady?'Active':providerStatus==='Checking'?'Checking':providerStatus==='Unverified'?'Unverified':'Inactive';
  const providerColor=providerReady?(p.light?'#007A42':'#4ADE80'):providerStatus==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350');
  const pager=useRootTabPager(focused,reduce,tap),{tab,choose}=pager;
+ const [dockHeight,setDockHeight]=useState(DOCK_BASE_HEIGHT);
  useEffect(()=>{if(focused)diagnosticRoute(tab==='FPS'?'FPS':undefined);},[focused,tab]);
  useEffect(()=>{if(focused){setTab(tab);void refreshProviderStatus();}},[focused,tab,setTab,refreshProviderStatus]);
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
@@ -444,11 +446,11 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
    </View>
   </View>
   <View style={{flex:1,overflow:'hidden'}}>
-   {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation} enabled={focused&&tab==='Settings'}/>}
+   {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation} dockHeight={dockHeight}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation} enabled={focused&&tab==='Settings'}/>}
    <RootHeaderFade tab={t} color={p.bg}/>
   </View>
  </Animated.View>)}</View>
  </TabSwipeGuardContext.Provider>
- <FloatingNav selected={tab} onSelect={choose} position={pager.position} gesture={pager.dock}/></SafeAreaView>;
+ <FloatingNav selected={tab} onSelect={choose} position={pager.position} gesture={pager.dock} onHeightChange={setDockHeight}/></SafeAreaView>;
 }
 

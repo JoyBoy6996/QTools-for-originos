@@ -30,7 +30,7 @@ class AppFontPolicyTest {
         val id=AppFontPolicy.localId(font())
         assertTrue(AppFontPolicy.isLocal(id));assertTrue(AppFontPolicy.validId(id))
         assertFalse(AppFontPolicy.validId("../font"));assertTrue(AppFontPolicy.validId("system"))
-        assertEquals(9,AppFontPolicy.builtins.size)
+        assertEquals(10,AppFontPolicy.builtins.size)
         assertEquals(AppFontPolicy.builtins.keys,AppFontPolicy.builtinAssets.keys)
         assertFalse(AppFontPolicy.validId("qtf_wingdings"))
         assertFalse(AppFontPolicy.validId("qtf_soda"))

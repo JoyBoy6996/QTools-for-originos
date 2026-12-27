@@ -7,6 +7,7 @@ export const tabs=['Home','Tools','FPS','Settings'] as const;
 export type Tab=typeof tabs[number];
 // The dock sits inside RootPage's safe area; keep scroll content clear of its raised position.
 export const DOCK_BOTTOM_GAP=20;
+export const DOCK_BASE_HEIGHT=68;
 export const DOCK_CONTENT_PADDING=122;
 type DockGesture={canDrag:()=>boolean;begin:(span:number)=>boolean;move:(dx:number)=>void;finish:(dx:number,vx:number,cancelled?:boolean)=>void};
 type DockControl<T extends string>={selected:T;onSelect:(tab:T)=>void;position:Animated.Value;gesture:DockGesture};
@@ -26,8 +27,8 @@ function NavIcon({name,active,color,size,animate}:{name:string;active:boolean;co
  const transform=name==='Settings'?[{rotate:progress.interpolate({inputRange:[0,1],outputRange:['-90deg','0deg']})}]:name==='FPS'?[{scaleY:progress.interpolate({inputRange:[0,.6,1],outputRange:[.55,1.2,1]})}]:[{translateY:progress.interpolate({inputRange:[0,.5,1],outputRange:[0,-3,0]})},{scale:progress.interpolate({inputRange:[0,.5,1],outputRange:[.95,1.1,1]})}];
  return <Animated.View style={{transform}}><Glyph name={name} size={size} color={color}/></Animated.View>;
 }
-export function FloatingNav(props:DockControl<Tab>){return <FloatingDock items={tabs} {...props}/>;}
-export function FloatingDock<T extends string>({items,selected,onSelect,position,gesture,icons,bottom=DOCK_BOTTOM_GAP}:DockControl<T>&{items:readonly T[];icons?:readonly string[];bottom?:number}){
+export function FloatingNav(props:DockControl<Tab>&{onHeightChange?:(height:number)=>void}){return <FloatingDock items={tabs} {...props}/>;}
+export function FloatingDock<T extends string>({items,selected,onSelect,position,gesture,icons,bottom=DOCK_BOTTOM_GAP,onHeightChange}:DockControl<T>&{items:readonly T[];icons?:readonly string[];bottom?:number;onHeightChange?:(height:number)=>void}){
  const {p}=useUI();
  const [width,setWidth]=useState(0),cell=width/items.length;
  const dragging=useRef(false),blocked=useRef(false);
@@ -47,7 +48,7 @@ export function FloatingDock<T extends string>({items,selected,onSelect,position
   onPanResponderTerminationRequest:()=>true,
  })).current;
  return <View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom,zIndex:10}}>
-  <View style={{backgroundColor:p.surface,borderRadius:999,padding:5}}>
+  <View onLayout={onHeightChange?e=>onHeightChange(e.nativeEvent.layout.height):undefined} style={{backgroundColor:p.surface,borderRadius:999,padding:5}}>
    <View onLayout={e=>{const next=e.nativeEvent.layout.width;if(next!==width){if(dragging.current){dragging.current=false;latest.current.gesture.finish(0,0,true);}setWidth(next);}}} style={{flexDirection:'row',alignItems:'stretch'}} {...pan.panHandlers}>
     {cell>0?<Animated.View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,width:cell,transform:[{translateX:x}],backgroundColor:p.raised,borderRadius:999}}/>:null}
     {items.map((tab,i)=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:selected===tab}} onPress={()=>{if(!dragging.current)onSelect(tab);}} style={{flex:1,minHeight:58,minWidth:0,alignItems:'center',justifyContent:'center',gap:3,paddingVertical:6}}><NavIcon name={icons?.[i]??tab} size={items.length>4?22:24} color={selected===tab?p.accent:p.muted} active={selected===tab} animate={!icons&&items.length===4&&items[0]==='Home'}/><Copy style={{fontSize:items.length>4?10:12,lineHeight:16,fontWeight:selected===tab?'600':'500',color:selected===tab?p.accent:p.muted}}>{tab}</Copy></Pressable>)}

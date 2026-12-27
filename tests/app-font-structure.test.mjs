@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const root=new URL('../',import.meta.url),src=new URL('../src/',import.meta.url);
@@ -28,8 +29,12 @@ assert.ok(read('scripts/bootstrap.sh').includes('prepare-personal-fonts.py')&&re
 assert.ok(!policy.includes('qtf_soda')&&!policy.includes('qtf_wingdings')&&!picker.includes('previewOnly'));
 assert.ok(!read('scripts/prepare-personal-fonts.py').includes('soda.ttf')&&!read('scripts/prepare-personal-fonts.py').includes('wingding.ttf'));
 
-assert.ok(policy.includes('const val DEFAULT=SYSTEM')&&policy.includes('fun preferredId(saved:String?)=saved?:DEFAULT'));
+assert.ok(policy.includes('const val DEFAULT="qtf_sfprodisplay"')&&policy.includes('fun preferredId(saved:String?)=saved?:DEFAULT'));
 assert.ok(store.includes('AppFontPolicy.preferredId(prefs(c).getString("selected",null))')&&store.includes('catch(_:Exception){prefs(c).edit().putString("selected",AppFontPolicy.SYSTEM)'));
+assert.ok(policy.includes('DEFAULT to "SF Pro Display Medium"')&&policy.includes('DEFAULT to "fonts/SFPRODISPLAYMEDIUM.ttf"'));
+assert.equal(createHash('sha256').update(readFileSync(new URL('assets/fonts/SFPRODISPLAYMEDIUM.ttf',root))).digest('hex'),'d0e321e1e677862ecf09583c4ba9663dda5a0a4aba0f0185b731a406a24fcac6');
+const fileActivity=read('native/FileManagerActivity.kt');
+assert.ok(fileActivity.includes('AppFontStore.typeface(this,AppFontStore.restore(this))')&&fileActivity.includes('FontFamily(it)')&&fileActivity.includes('typography=typography')&&fileActivity.includes('copy(fontFamily=family)'));
 const welcome=read('src/WelcomePopup.tsx'),ui=read('src/UIModel.ts');
 assert.ok(ui.includes("mode:'AMOLED',accent:'Ice'")&&read('native/QToolsModule.kt').includes('input.optString("accent", "Ice")'));
 assert.ok(welcome.includes("require('./assets/qtools_icon.webp')")&&welcome.includes('NativeModules.QTools.appVersion()')&&welcome.includes('<Copy')&&welcome.includes('<SafeAreaProvider')&&welcome.includes('<SafeAreaView'));

@@ -97,7 +97,7 @@ function useSession(id:string){
   },[id]);
   return {item,error,busy,retry:()=>retry(n=>n+1)};
 }
-export function PageScroll({children,scrollEnabled=true,refreshControl,docked=false,padding=20}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>;docked?:boolean;padding?:number}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} showsVerticalScrollIndicator={!docked} contentContainerStyle={{padding,paddingTop:Math.max(padding,ROOT_HEADER_FADE_HEIGHT),gap:16,paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
+export function PageScroll({children,scrollEnabled=true,refreshControl,docked=false,padding=20,bottomPadding}:{children:React.ReactNode;scrollEnabled?:boolean;refreshControl?:React.ReactElement<React.ComponentProps<typeof RefreshControl>>;docked?:boolean;padding?:number;bottomPadding?:number}){const inset=useSafeAreaInsets();return <ScrollView refreshControl={refreshControl} scrollEnabled={scrollEnabled} showsVerticalScrollIndicator={!docked} contentContainerStyle={[{padding,paddingTop:Math.max(padding,ROOT_HEADER_FADE_HEIGHT),gap:16,paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)},bottomPadding!=null?{paddingBottom:bottomPadding}:null]} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
 export function SessionPage({route,navigation}:NativeStackScreenProps<Routes,'Session'>){
  const {setTab}=useQ();useFocusEffect(useCallback(()=>{setTab('Session');},[setTab]));
  const {labels}=useQ(),h=useSession(route.params.id),[deleting,setDeleting]=useState(false),[error,setError]=useState('');
