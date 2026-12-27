@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const service=read('native/ScreenRecorderService.kt'), consent=read('native/RecorderConsentActivity.kt'), manifest=read('scripts/bootstrap.sh'), module=read('native/ScreenRecorderModule.kt');
+assert.ok(read('src/App.tsx').includes('name="ScreenRecorder"'));
+assert.ok(read('src/Screens.tsx').includes("nav.navigate('ScreenRecorder')"));
+assert.ok(read('native/QToolsPackage.kt').includes('ScreenRecorderModule(context)'));
+assert.ok(manifest.includes('specialUse|mediaProjection|microphone')&&manifest.includes('android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION'));
+assert.ok(consent.includes('createScreenCaptureIntent()')&&consent.includes('RESULT_OK'));
+assert.ok(service.includes('FLAG_SECURE')&&service.includes('registerCallback('));
+assert.ok(service.includes('recorder?.pause()')&&service.includes('recorder?.resume()')&&service.includes('START_NOT_STICKY'));
+assert.ok(service.includes('areSizeAndRateSupported')&&service.includes('IS_PENDING'));
+assert.ok(service.includes('recorder.gameSize')&&read('native/DaemonWire.kt').includes('recorder.gameSize'));
+assert.ok(module.includes('ScreenRecorderService.history(react).any'));
+assert.ok(read('native/RecorderPlaybackAudio.kt').includes('AudioPlaybackCaptureConfiguration.Builder'));
+console.log('PASS: recorder routing, explicit consent, foreground types, secure overlay, codec validation and storage wiring');

@@ -248,6 +248,12 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         else->error("Unsupported shell operation")
                     }
                 }
+            }else if(op=="recorder.gameSize"){
+                synchronized(lock){validate();renewExpiry()}
+                val args=request.getJSONObject("args");require(args.length()==1)
+                val pkg=args.getString("pkg");require(ScreenRecorderPolicy.validPackage(pkg))
+                val size=DumpRunner(3500,2_000_000).use{r->ScreenRecorderPolicy.bufferSize(r.run(listOf("/system/bin/dumpsys","-t","3","SurfaceFlinger")),pkg)}
+                JSONObject().put("width",size?.width?:JSONObject.NULL).put("height",size?.height?:JSONObject.NULL).toString()
             }else if(op=="battery.usage"){
                 val args=request.getJSONObject("args");require(args.length()==0)
                 synchronized(lock){

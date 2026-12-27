@@ -108,6 +108,9 @@ permissions = '''    <uses-permission android:name="android.permission.ACCESS_NE
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
@@ -185,10 +188,15 @@ ram_tile = '''        <service android:name="com.qtools.RamBoostTileService" and
 command_provider = '''        <provider android:name="com.qtools.ManualActivationProvider" android:authorities="${applicationId}.command-activation" android:process=":engine" android:exported="true" android:permission="android.permission.DUMP" android:grantUriPermissions="false" />
 '''
 wireless_service = '''        <service android:name="com.qtools.WirelessAdbPairingService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">\n            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated temporary local Wireless Debugging pairing" />\n        </service>\n'''
+recorder_service = """        <service android:name="com.qtools.ScreenRecorderService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse|mediaProjection|microphone">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled floating screen recording controls" />
+        </service>
+        <activity android:name="com.qtools.RecorderConsentActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+"""
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
 file_manager = '''        <activity android:name="com.qtools.FileManagerActivity" android:exported="false" />
         <provider android:name="com.qtools.DomainFileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true" />
 '''
-p.write_text(s.replace(closing_tag, provider + qpe_provider + command_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + closing_tag, 1))
+p.write_text(s.replace(closing_tag, provider + qpe_provider + command_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + recorder_service + closing_tag, 1))
 PY
