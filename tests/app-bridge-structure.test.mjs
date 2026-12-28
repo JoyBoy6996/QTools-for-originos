@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read = file => readFileSync(file,'utf8');
+const module=read('native/AppBridgeModule.kt');
+const main=read('native/QToolsDaemonMain.kt');
+const screen=read('src/AppBridgeScreen.tsx');
+assert.match(module,/compareAndSet\(false, true\)/);
+assert.match(module,/getPackagesForUid/);
+assert.match(module,/discovery_only/);
+assert.doesNotMatch(module,/grantRuntimePermission|transact\(|sendBinder|Runtime\.getRuntime|ProcessBuilder/);
+assert.match(main,/put\("appBridge","discovery_only"\)/);
+assert.match(read('native/QToolsPackage.kt'),/AppBridgeModule\(context\)/);
+assert.match(read('src/PrivilegeProviderScreen.tsx'),/<AppBridgeScreen domainState=/);
+assert.match(screen,/does not deliver privileged Binder access/);
+assert.doesNotMatch(screen,/grantPermission|startBridge/);
+assert.doesNotMatch(read('scripts/bootstrap.sh'),/AppBridgeModule|AppBridgeProvider/);
+console.log('App Bridge discovery structure: passed');

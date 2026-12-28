@@ -8,11 +8,12 @@ import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {useToolVisible,errorText} from './ToolCommon';
 import {visiblePolling} from './VisiblePolling';
+import {AppBridgeScreen} from './AppBridgeScreen';
 import {qualityStatusPeriod} from './QualityModel';
 const bridge=NativeModules.QTools;
 const wireless: {status:()=>Promise<string>;beginPairing:()=>Promise<boolean>;cancelPairing:()=>Promise<boolean>;openSettings:(step:number)=>Promise<boolean>;openShutdownSettings:(step:number)=>Promise<boolean>;resetPairing:()=>Promise<boolean>}=NativeModules.QToolsWirelessAdb;
 type CommandStatus={phase:string;message:string;remainingMs:number;mode?:'computer'|'android'};
-type Status={commandActivation?:CommandStatus;connected:boolean;selected:boolean;updatePending?:boolean;continuityEnabled?:boolean;uid?:number;protocol?:number;transport?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid'};
+type Status={commandActivation?:CommandStatus;connected:boolean;selected:boolean;updatePending?:boolean;continuityEnabled?:boolean;uid?:number;protocol?:number;transport?:string;appBridge?:string;uptimeMs?:number;monitoring?:boolean;error?:string;activationBridge?:'ready'|'offline'|'permission'|'wrong_uid'};
 type WirelessStatus={supported:boolean;developer:boolean;debugging:boolean;developerPage?:'developer'|'deviceInfo';saved:boolean;running:boolean;phase:string;message:string;notifications:boolean};
 type DebugTarget='developer'|'wireless'|'both';
 type DebugSnapshot={developer:boolean;debugging:boolean;connected:boolean};
@@ -23,7 +24,7 @@ type Setup='pair'|'activate'|'recover'|'inspect';
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
  const q=useQ(),navigation=useNavigation(),{p,showDialog,quality,reduce}=useUI(),[state,setState]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [subpage,setSubpage]=useState<'dashboard'|'troubleshoot'|'pairing'|'provider'|'shizuku'|'details'>('dashboard');
+ const [subpage,setSubpage]=useState<'dashboard'|'troubleshoot'|'pairing'|'provider'|'shizuku'|'details'|'appBridge'>('dashboard');
  const [shizukuParent,setShizukuParent]=useState<'dashboard'|'provider'>('dashboard');
  const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false);
  const [shutdown,setShutdown]=useState<Shutdown|null>(null),[shutdownSnapshot,setShutdownSnapshot]=useState<DebugSnapshot|null>(null),[shutdownLaunching,setShutdownLaunching]=useState(false);
@@ -294,7 +295,7 @@ export function PrivilegeProviderPage(){
  const debugBusy=busy==='disableBoth'||busy==='disableDeveloper'||busy==='disableWireless';
  const accessReady=selected?active:q.providerStatus?.provider==='shizuku'&&q.providerStatus.connected&&q.providerStatus.authorized;
  const readyTitle=accessReady?selected?'Domain active':'Shizuku connected':state?.updatePending?'Updating Domain':!state?'Checking access…':adb?.saved?'Domain inactive':'Activate QTools';
- const pageTitle={dashboard:'Access Domain',troubleshoot:'Troubleshooting',pairing:'Wireless pairing',provider:'Access provider',shizuku:'Shizuku',details:'Connection details'}[subpage];
+ const pageTitle={dashboard:'Access Domain',troubleshoot:'Troubleshooting',pairing:'Wireless pairing',provider:'Access provider',shizuku:'Shizuku',details:'Connection details',appBridge:'App Bridge'}[subpage];
  const switchProvider=(kind:'daemon'|'shizuku')=>{void action(kind);};
  return <PageScroll>
   {subpage!=='dashboard'?<Surface><Row title={pageTitle} icon="shield" iconColor={p.accent}/></Surface>:null}
@@ -326,8 +327,10 @@ export function PrivilegeProviderPage(){
     {adb.developer&&adb.debugging?<Action title={debugBusy?'Turning off…':'Turn off both'} disabled={blocked} onPress={()=>disable('both')}/>:null}
    </Surface></>:null}
    {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" iconColor={p.accent} onPress={stop}/>:null}
+   <Surface><Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental compatibility inspection" onPress={()=>setSubpage('appBridge')}/></Surface>
    <Surface><Row title="Troubleshooting" icon="refresh" iconColor={p.accent} onPress={()=>setSubpage('troubleshoot')}/></Surface>
   </>:null}
+  {subpage==='appBridge'?<AppBridgeScreen domainState={!active?'Inactive':state?.appBridge==='discovery_only'?'Connected · Discovery only':'Connected · Update required'}/>:null}
   {subpage==='provider'?<Surface>
    <Row title="QTools Domain" icon="shield" iconColor={p.accent} subtitle={active?'Available':'Activate Domain first'} tail={selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked||!active} onPress={()=>switchProvider('daemon')}/>
    <Divider/><Row title="Shizuku" icon="shield" iconColor={p.accent} subtitle={shizukuStatus} tail={!selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked} onPress={()=>{if(activation==='ready')switchProvider('shizuku');else{setShizukuParent('provider');setSubpage('shizuku');}}}/>
