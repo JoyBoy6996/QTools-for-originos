@@ -2,10 +2,10 @@ import React,{useEffect,useRef,useState} from 'react';
 import {AppState,NativeModules} from 'react-native';
 import {Action,Copy,Divider,Row,Surface,useUI} from './Design';
 
-type Candidate={packageName:string;label:string;state:string};
+type Candidate={packageName:string;label:string;state:string;canLaunch?:boolean};
 type Inspection={mode:'discovery_only';ownerProfile:boolean;managerInstalled:boolean;total:number;truncated:boolean;apps:Candidate[]};
 type Session={packageName:string;id?:string;grantId?:string;pid?:number;state:'awaiting_attach'|'attached'|'pending'|'allowed'|'authorized_disconnected'|'connecting'|'revoked'};
-type Status={active:boolean;mode:string;sessions:Session[];events?:{packageName:string;time:number;message:string}[]};
+type Status={active:boolean;mode:string;observer?:string;sessions:Session[];events?:{packageName:string;time:number;message:string}[]};
 
 const states:Record<string,string>={
  candidate:'Compatible manifest · Not authorized',unsupported_profile:'Unsupported profile',disabled_app:'App disabled',
@@ -29,6 +29,23 @@ export function AppBridgeScreen({domainState}:{domainState:string}){
     const next:Inspection=JSON.parse(await module.inspect());
     if(next.mode!=='discovery_only'||!Array.isArray(next.apps))throw Error('Invalid inspection result');
     if(live.current)setReport(next);
+   }else if(action==='connectOpen'){
+    // An explicit launch waits for attachment, instead of racing app startup.
+    await module.control('connect',value);
+    const deadline=Date.now()+6000;
+    let attached=false;
+    while(live.current&&Date.now()<deadline){
+     const next:Status=JSON.parse(await module.control('status',''));
+     if(!next.active||!Array.isArray(next.sessions))throw Error('Bridge stopped');
+     if(live.current)setStatus(next);
+     attached=next.sessions.some(s=>s.packageName===value&&['attached','pending','allowed'].includes(s.state));
+     if(attached)break;
+     await new Promise<void>(resolve=>setTimeout(resolve,250));
+    }
+    if(!live.current)return;
+    if(!attached){setNotice('Client has not attached yet. Open it normally; the Bridge will retry.');return;}
+    await module.openClient(value);
+    if(live.current)setNotice('Client opened after Binder attachment.');
    }else{
     const result=await module.control(action,value);
     const next:Status=JSON.parse(action==='status'?result:await module.control('status',''));
@@ -74,6 +91,7 @@ export function AppBridgeScreen({domainState}:{domainState:string}){
    <Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental · API v13"/>
    <Row title="Domain" tail={<Copy muted>{domainState}</Copy>}/>
    <Row title="Bridge" tail={<Copy muted>{status?status.active?'Active':'Inactive':'Not checked'}</Copy>}/>
+   {status?.active?<Row title="Reconnect mode" tail={<Copy muted>{status.observer==='process_start'?'Process events':status.observer==='activity_or_uid'?'Activity / UID events':'Scan fallback'}</Copy>}/>:null}
    <Copy muted>Authorized apps can run shell processes and remote Binder calls. UserService is not supported yet. Grant access only to trusted apps.</Copy>
    <Action primary title="Start Bridge" disabled={busy||!domainReady||status?.active===true||report?.managerInstalled===true} onPress={()=>void run('start')}/>
    <Action title="Stop Bridge" disabled={busy||!domainReady} onPress={()=>void run('stop')}/>
@@ -87,7 +105,7 @@ export function AppBridgeScreen({domainState}:{domainState:string}){
    <Row title="Owner profile" tail={<Copy muted>{report.ownerProfile?'Yes':'Unsupported'}</Copy>}/>
    <Copy muted>{report.total} potential client{report.total===1?'':'s'}{report.truncated?' · Showing first 200':''}.</Copy>
    {report.apps.map(app=><React.Fragment key={app.packageName}><Divider/><Row title={app.label} subtitle={app.packageName}/><Copy muted>{liveState(app.packageName)||states[app.state]||'Unverified'}</Copy>
-   {app.state==='candidate'?<Action title={liveState(app.packageName)==='Connecting…'?'Connecting…':'Connect / refresh Binder'} disabled={busy||status?.active!==true||liveState(app.packageName)==='Connecting…'} onPress={()=>void run('connect',app.packageName)}/>:null}</React.Fragment>)}
+   {app.state==='candidate'?<Action title={liveState(app.packageName)==='Connecting…'?'Connecting…':app.canLaunch?'Connect & open':'Connect / refresh Binder'} disabled={busy||status?.active!==true||liveState(app.packageName)==='Connecting…'} onPress={()=>void run(app.canLaunch?'connectOpen':'connect',app.packageName)}/>:null}</React.Fragment>)}
   </Surface>:null}
   {status?.active?<Surface style={{gap:8}}>
    <Row title="Client sessions" subtitle="Open the client and request permission. Status updates automatically."/>
@@ -96,6 +114,6 @@ export function AppBridgeScreen({domainState}:{domainState:string}){
    {s.state==='pending'&&s.id?<><Action primary title="Allow" disabled={busy} onPress={()=>confirm(s.id!,s.packageName)}/><Action title="Deny" disabled={busy} onPress={()=>void run('deny',s.id!)}/></>:null}
    {(s.state==='allowed'||s.state==='authorized_disconnected')&&s.id?<Action title="Revoke" disabled={busy} onPress={()=>void run('deny',s.grantId||s.id!)}/>:null}</React.Fragment>)}
   </Surface>:null}
-  {status?.active&&status.events?.length?<Surface style={{gap:8}}><Row title="Bridge activity"/>{status.events.slice(-8).reverse().map((item,i)=><React.Fragment key={item.time+'-'+i}><Divider/><Copy>{item.packageName}</Copy><Copy muted>{item.message}</Copy></React.Fragment>)}</Surface>:null}
+  {status?.active&&status.events?.length?<Surface style={{gap:8}}><Row title="Bridge activity"/>{status.events.slice(-8).reverse().map((item,i)=><React.Fragment key={item.time+'-'+i}><Divider/><Copy>{item.packageName}</Copy><Copy muted>{new Date(item.time).toLocaleTimeString()} · {item.message}</Copy></React.Fragment>)}</Surface>:null}
  </>;
 }

@@ -31,6 +31,31 @@ class AppBridgeModule(private val react: ReactApplicationContext) : ReactContext
         catch(e:Exception){busy.set(false);promise.reject("BRIDGE_CONTROL","Could not start Bridge request",e)}
     }
 
+    /** Explicit UI launch only after the verified client has attached. */
+    @ReactMethod fun openClient(pkg:String,promise:Promise){
+        if(pkg.length !in 3..255||!busy.compareAndSet(false,true)){
+            promise.reject("BRIDGE_BUSY","Bridge operation already in progress or invalid client");return
+        }
+        try{Thread({
+            try{
+                check(Process.myUid()/100000==0&&DaemonProvider.selected(react)){"Select QTools Domain first"}
+                val raw=DaemonClient(react).call("bridge.status",JSONObject().put("value",""),35000L)
+                val status=JSONObject(raw)
+                val sessions=status.getJSONArray("sessions")
+                check(status.optBoolean("active")&&(0 until sessions.length()).any{i->
+                    val session=sessions.getJSONObject(i)
+                    session.optString("packageName")==pkg&&session.optString("state") in setOf("attached","pending","allowed")
+                }){"Wait for the client to attach before opening"}
+                val launch=checkNotNull(react.packageManager.getLaunchIntentForPackage(pkg)){"Client has no launchable activity"}
+                check(launch.component?.packageName==pkg){"Client launch target changed"}
+                launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                react.startActivity(launch)
+                busy.set(false);promise.resolve("Opened client")
+            }catch(e:Exception){busy.set(false);promise.reject("BRIDGE_LAUNCH",e.message?:"Could not open client",e)}
+        },"qtools-bridge-launch").apply{isDaemon=true;start()}}
+        catch(e:Exception){busy.set(false);promise.reject("BRIDGE_LAUNCH","Could not open client",e)}
+    }
+
     @Suppress("DEPRECATION")
     @ReactMethod fun inspect(promise: Promise) {
         if (!busy.compareAndSet(false, true)) {
@@ -63,7 +88,8 @@ class AppBridgeModule(private val react: ReactApplicationContext) : ReactContext
                             app?.enabled == true, owner && (app?.uid ?: -1) in 10000..99999, unique)
                         val label = app?.let { runCatching { pm.getApplicationLabel(it).toString() }.getOrNull() }
                         rows.add(JSONObject().put("packageName", pkg.packageName)
-                            .put("label", (label ?: pkg.packageName).take(120)).put("state", state))
+                            .put("label", (label ?: pkg.packageName).take(120)).put("state", state)
+                            .put("canLaunch",state=="candidate"&&runCatching{pm.getLaunchIntentForPackage(pkg.packageName)!=null}.getOrDefault(false)))
                     }
                     val sorted = rows.sortedWith(compareBy<JSONObject> { it.getString("label").lowercase(java.util.Locale.ROOT) }
                         .thenBy { it.getString("packageName") })
