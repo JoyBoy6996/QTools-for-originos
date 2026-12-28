@@ -327,10 +327,10 @@ export function PrivilegeProviderPage(){
     {adb.developer&&adb.debugging?<Action title={debugBusy?'Turning off…':'Turn off both'} disabled={blocked} onPress={()=>disable('both')}/>:null}
    </Surface></>:null}
    {active?<Action title={busy==='stop'?'Stopping…':'Stop Domain'} disabled={blocked} icon="stop" iconColor={p.accent} onPress={stop}/>:null}
-   <Surface><Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental compatibility inspection" onPress={()=>setSubpage('appBridge')}/></Surface>
+   <Surface><Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental client access" onPress={()=>setSubpage('appBridge')}/></Surface>
    <Surface><Row title="Troubleshooting" icon="refresh" iconColor={p.accent} onPress={()=>setSubpage('troubleshoot')}/></Surface>
   </>:null}
-  {subpage==='appBridge'?<AppBridgeScreen domainState={!active?'Inactive':state?.appBridge==='discovery_only'?'Connected · Discovery only':'Connected · Update required'}/>:null}
+  {subpage==='appBridge'?<AppBridgeScreen domainState={!active?'Inactive':state?.appBridge==='restricted_v13'?'Connected · Restricted test':'Connected · Update required'}/>:null}
   {subpage==='provider'?<Surface>
    <Row title="QTools Domain" icon="shield" iconColor={p.accent} subtitle={active?'Available':'Activate Domain first'} tail={selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked||!active} onPress={()=>switchProvider('daemon')}/>
    <Divider/><Row title="Shizuku" icon="shield" iconColor={p.accent} subtitle={shizukuStatus} tail={!selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked} onPress={()=>{if(activation==='ready')switchProvider('shizuku');else{setShizukuParent('provider');setSubpage('shizuku');}}}/>

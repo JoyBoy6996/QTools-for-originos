@@ -10,10 +10,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Local, explicitly requested discovery only. No Binder delivery or permission grants. */
+/** Owner UI for local discovery and authenticated diagnostic Bridge control. */
 class AppBridgeModule(private val react: ReactApplicationContext) : ReactContextBaseJavaModule(react) {
     private val busy = AtomicBoolean(false)
     override fun getName() = "QToolsAppBridge"
+
+    @ReactMethod fun control(action:String,value:String,promise:Promise) {
+        if(action !in setOf("start","stop","status","connect","allow","deny")||value.length>255){
+            promise.reject("BRIDGE_INVALID","Unsupported Bridge request");return
+        }
+        if(!busy.compareAndSet(false,true)){promise.reject("BRIDGE_BUSY","Bridge operation already in progress");return}
+        try{Thread({
+            try{
+                if(action in setOf("start","connect","allow"))check(DaemonProvider.selected(react)){"Select QTools Domain first"}
+                check(Process.myUid()/100000==0){"Owner profile required"}
+                val result=DaemonClient(react).call("bridge."+action,JSONObject().put("value",value),35000L)
+                busy.set(false);promise.resolve(result)
+            }catch(e:Exception){busy.set(false);promise.reject("BRIDGE_CONTROL",e.message?:"Bridge request failed",e)}
+        },"qtools-app-bridge-control").apply{isDaemon=true;start()}}
+        catch(e:Exception){busy.set(false);promise.reject("BRIDGE_CONTROL","Could not start Bridge request",e)}
+    }
 
     @Suppress("DEPRECATION")
     @ReactMethod fun inspect(promise: Promise) {

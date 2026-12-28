@@ -1,19 +1,19 @@
-# App Bridge experiment
+# QTools App Bridge — restricted API v13 device experiment
 
-This branch contains a **discovery-only** experiment. It is not a Shizuku server or a replacement for the official manager. Existing Shizuku client and authenticated Domain operations are unchanged. It adds no public Binder, content provider, new Android permission, third-party execution or authorization.
+The experimental branch creates a separate shell-UID worker from the authenticated Domain. It can deliver the public Shizuku v13 Binder to a matching application provider, verify the calling UID, package, current signer set, install/update identity and process callback, receive and resolve a permission request, and execute two fixed diagnostics (`id` and `getprop ro.build.version.sdk`) after explicit consent. Grants are in-memory, tied to an attached process, and do not survive worker restart.
 
-From Access Domain → App Bridge, run an explicit local inspection. Candidates are classified by declared API permission, matching client authority, provider protection, enabled state, owner profile and unique UID. Results are not persisted or uploaded. Candidate does not imply a tested working client.
+## Test APKs
+Install the branch's QTools test APK and the separate **QTools-Bridge-Probe** debug APK from Actions. Use a spare/test device. The initial experiment conservatively blocks Bridge startup when the official Shizuku manager is installed; it does not interfere with its services. Do not uninstall apps or disable security checks on a device you rely on for banking.
 
-## Device validation checklist
-- Compare normal Domain and Shizuku-client operation on the baseline and this branch.
-- Verify the probe while Domain is offline, active, recovering and pending an update.
-- Check standard client, missing/disabled provider, missing API declaration, shared UID and app uninstall/reinstall. Re-run inspection after changes; snapshots are never authorization.
-- Repeat with official Shizuku installed, inactive and active. The inspection never delivers a binder.
-- Verify UI navigation, repeated taps, large lists and invalid/missing native module responses.
-- Compare FPS, CoreSync, Frame Engine, existing shell and file manager with baseline.
-- Check banking-app launch normally; respect app restrictions and use no financial credentials or transactions in compatibility experiments.
+1. Activate QTools Domain using its existing authorized activation.
+2. Access Domain → App Bridge → Inspect installed apps → Start Bridge → Deliver test Binder to QTools Bridge Probe.
+3. Open the Probe and check Binder. Request permission; return to QTools, refresh Bridge status, and allow.
+4. In Probe run id (expect UID 2000), read SDK version, and attempt the unsupported command (expect rejection).
+5. Revoke from QTools; Probe must reject further diagnostic requests even if the SDK caches the previous result.
+6. Request again, deny, test again; retry and allow. Stop Bridge; Probe must observe Binder death. Start Bridge and deliver again.
+7. Force stop/uninstall/reinstall Probe; repeat with changed signing identity and fresh sessions. Test official manager installed, shared UID, owner/profile restrictions and Domain stop, reset, switching providers, update handover, expiry, crash, reboot and background app removal. Repeat baseline FPS / Frame Engine / CoreSync checks. Inspect only genuine banking app launch compatibility and honor all application security checks.
 
-## Not implemented / release blockers
-External Binder delivery, actual Shizuku protocol server, client identity binding to signing history, explicit per-app consent, revocation, remote process lifecycle, UserService, conflict exclusion and end-to-end Android instrumentation. A future implementation must validate each server-side caller and fail closed, keep Domain credentials private, stop managed external sessions on revocation and provider shutdown, and test on a real device before enabling privileged access. Never impersonate the official manager or bypass banking-app checks.
+## Boundaries / remaining work
+No arbitrary command execution, raw Binder forwarding, setprop, UserService, old API, persistent grants or automatic app-start delivery. The test client specifically calls the public AIDL remote-process API; other apps may depend on UserService and are not claimed compatible. Only explicitly approved fixed diagnostics exist; no new privileged public component is added to QTools. The separate debug client uses the ordinary protected Shizuku provider. Diagnostic output may be consumed after revoke if already returned; no new command can be requested.
 
-The current branch intentionally exposes no new privileged API. CI must complete Android compilation before installing its test APK. No guarantee of banking compatibility.
+This is a real, bounded on-device handshake and execution test, not a complete Shizuku replacement. CI compilation and actual device testing are required; no claim of verified runtime interoperability yet.

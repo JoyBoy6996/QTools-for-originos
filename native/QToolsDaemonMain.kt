@@ -87,6 +87,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var leaseGeneration=0L
     private var expiryGeneration=0L
     private val lock=Any()
+    private val appBridge=AppBridgeSupervisor(owner,apk)
+    private val appBridgeLane=PerformanceSingleFlight()
     private var replacement:DaemonContinuity.Candidate?=null
     fun run(){
         try{
@@ -141,6 +143,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     }
     private fun cleanup(){
         stopping=true;lease?.cancel(false);expiry?.cancel(false)
+        try{appBridge.close()}catch(_:Exception){}
         try{fps?.closeForDaemon()}catch(_:Exception){}
         try{hardware?.closeForDaemon()}catch(_:Exception){}
         try{shellEngine.close()}catch(_:Exception){}
@@ -248,6 +251,11 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                         else->error("Unsupported shell operation")
                     }
                 }
+            }else if(op.startsWith("bridge.")){
+                val a=request.getJSONObject("args");require(a.length()==1)
+                val value=a.getString("value");require(value.length<=255)
+                synchronized(lock){validate();check(!monitoring||op in setOf("bridge.stop","bridge.status")){"Stop FPS monitoring before Bridge setup"};renewExpiry()}
+                appBridgeLane.run{validate();appBridge.request(op.removePrefix("bridge."),value)}
             }else if(op=="battery.usage"){
                 val args=request.getJSONObject("args");require(args.length()==0)
                 synchronized(lock){
@@ -332,7 +340,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback").put("continuityEnabled",pinnedSigners!=null)
-            .put("appBridge","discovery_only").put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","App Compiler"))).toString()
+            .put("appBridge","restricted_v13").put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","App Compiler"))).toString()
         DebuggingDisablePolicy.OP->{
             require(a.length()==1)
             check(Process.myUid()==2000){"Shell UID required"}

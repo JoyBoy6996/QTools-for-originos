@@ -3,6 +3,8 @@ set -euo pipefail
 ROOT="$(pwd)"
 npx --yes @react-native-community/cli@18.0.1 init QTools --version 0.79.5 --directory generated --skip-git-init --pm npm
 cd generated
+cp -R "$ROOT/bridge-probe" android/bridge-probe
+printf "\ninclude ':bridge-probe'\n" >> android/settings.gradle
 # Use patched RN 0.79-compatible CLI.
 npm pkg set 'version=1.0.0' 'devDependencies.@react-native-community/cli=18.0.1'
 # Patched parser releases; preserve RN 0.79.5 and all native library pins.
@@ -94,7 +96,7 @@ s = s.replace('versionName "1.0"', 'versionName "1.0.0"', 1)
 p.write_text(s)
 rules=Path('android/app/proguard-rules.pro')
 with rules.open('a') as out:
-    out.write('\n'+Path('../native-res/qtools-size.pro').read_text()+'\n-keep class com.qtools.QToolsAdbLauncher { public static void main(java.lang.String[]); }\n-keep class org.conscrypt.** { *; }\n-keep class io.github.muntashirakon.adb.** { *; }\n')
+    out.write('\n'+Path('../native-res/qtools-size.pro').read_text()+'\n-keep class com.qtools.QToolsAdbLauncher { public static void main(java.lang.String[]); }\n-keep class com.qtools.AppBridgeWorker { public static void main(java.lang.String[]); }\n-keep class org.conscrypt.** { *; }\n-keep class io.github.muntashirakon.adb.** { *; }\n')
 keep=Path('android/app/src/main/res/raw/qtools_size_keep.xml')
 keep.parent.mkdir(parents=True,exist_ok=True)
 keep.write_text(Path('../native-res/qtools_size_keep.xml').read_text())

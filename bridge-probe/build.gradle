@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.qtools.bridgeprobe'
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId 'com.qtools.bridgeprobe'
+        minSdk 30
+        targetSdk rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName '1.0-test'
+    }
+}
+dependencies {
+    implementation "dev.rikka.shizuku:api:13.1.5"
+    implementation "dev.rikka.shizuku:provider:13.1.5"
+}

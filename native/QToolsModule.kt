@@ -1220,6 +1220,9 @@ internal class QToolsRuntime private constructor(private val context: android.co
         if(previous==enabled)return@submitCheckpoint "Provider unchanged"
         val daemon=if(enabled)DaemonClient(context).status() else try{DaemonClient(context).status()}catch(_:Exception){null}
         check(daemon?.optBoolean("monitoring")!=true){"Prior daemon monitor is still active; wait for its lease to expire"}
+        if(!enabled&&daemon?.optString("appBridge")=="restricted_v13"){
+            DaemonClient(context).call("bridge.stop",JSONObject().put("value",""),12000L)
+        }
         DaemonProvider.set(context,enabled,!enabled&&daemon==null)
         if(!enabled&&daemon==null)"Provider saved. Allow 20 seconds before starting FPS." else "Provider saved"
     }

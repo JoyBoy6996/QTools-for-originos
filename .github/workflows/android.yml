@@ -136,6 +136,13 @@ jobs:
       - name: Build standalone ARM64 APK
         working-directory: generated/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -PqtoolsSizeMode=full --no-daemon
+      - name: Build separate App Bridge diagnostic client
+        working-directory: generated/android
+        run: ./gradlew :bridge-probe:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QTools-Bridge-Probe
+          path: generated/android/bridge-probe/build/outputs/apk/debug/bridge-probe-debug.apk
       - name: Verify APK contents and signature
         env:
           APK_PATH: generated/android/app/build/outputs/apk/release/app-release.apk
