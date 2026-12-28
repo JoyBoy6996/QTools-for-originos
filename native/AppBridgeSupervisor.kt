@@ -47,7 +47,7 @@ internal class AppBridgeSupervisor(private val owner:Int,private val apk:String)
             val line=JSONObject().put("op",op).put("value",value).toString()
             require(line.length<=4096)
             checkNotNull(output).apply{write(line);newLine();flush()}
-            read(7)
+            read(if(op=="connect")12 else 7)
         }catch(e:Exception){close();throw e}
         check(reply.optBoolean("ok")){reply.optString("error","Bridge rejected request")}
         return reply.getString("value")

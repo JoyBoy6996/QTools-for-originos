@@ -62,9 +62,7 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
         val endpoint=existing?:Endpoint(id).also{endpoints[pkg]=it}
         // A provider can decline if it already holds another living Binder.
         // Report the actual attach callback separately, not the provider reply.
-        val extras=Bundle().apply{putParcelable("moe.shizuku.privileged.api.intent.extra.BINDER",moe.shizuku.api.BinderContainer(endpoint))}
-        val reply=shell.contentResolver.call(android.net.Uri.parse("content://"+pkg+".shizuku"),"sendBinder",null,extras)
-        check(reply!=null){"Client provider did not respond"}
+        AppBridgeProviderDelivery.send(shell,pkg,id.uid,endpoint)
         return "Delivery attempted. Open the client and request access; then refresh this screen."
     }
     fun status():String {

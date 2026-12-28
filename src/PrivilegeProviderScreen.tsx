@@ -298,7 +298,7 @@ export function PrivilegeProviderPage(){
  const pageTitle={dashboard:'Access Domain',troubleshoot:'Troubleshooting',pairing:'Wireless pairing',provider:'Access provider',shizuku:'Shizuku',details:'Connection details',appBridge:'App Bridge'}[subpage];
  const switchProvider=(kind:'daemon'|'shizuku')=>{void action(kind);};
  return <PageScroll>
-  {subpage!=='dashboard'?<Surface><Row title={pageTitle} icon="shield" iconColor={p.accent}/></Surface>:null}
+  {subpage!=='dashboard'&&subpage!=='appBridge'?<Surface><Row title={pageTitle} icon="shield" iconColor={p.accent}/></Surface>:null}
   {subpage==='dashboard'?<>
    <Surface style={{alignItems:'center',paddingVertical:24,gap:10}}>
     <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:72,height:72,borderRadius:16}}/>

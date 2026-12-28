@@ -33,7 +33,15 @@ export function AppBridgeScreen({domainState}:{domainState:string}){
     if(!Array.isArray(next.sessions))throw Error('Invalid Bridge status');
     if(live.current){setStatus(next);if(action!=='status')setNotice(result);}
    }
-  }catch(e){if(live.current){setError(e instanceof Error?e.message:'Bridge request failed');if(action!=='inspect')setStatus(null);}}
+  }catch(e){
+   if(live.current)setError(e instanceof Error?e.message:'Bridge request failed');
+   if(action!=='inspect'&&action!=='status'){
+    try{
+     const latest:Status=JSON.parse(await NativeModules.QToolsAppBridge.control('status',''));
+     if(live.current)setStatus(Array.isArray(latest.sessions)?latest:null);
+    }catch{if(live.current)setStatus(null);}
+   }else if(action==='status'&&live.current)setStatus(null);
+  }
   finally{pending.current=false;if(live.current)setBusy(false);}
  };
  const confirm=(id:string,pkg:string)=>showDialog('Allow diagnostic access?',pkg+' can run the fixed shell diagnostics id and getprop ro.build.version.sdk. Access ends when its client disconnects or Bridge stops.',[{text:'Cancel',style:'cancel'},{text:'Allow',onPress:()=>void run('allow',id)}]);
