@@ -68,3 +68,14 @@ assert.ok(edit.includes('validProfileRatio(r,custom)')&&edit.includes('FrameEngi
 assert.ok(policy.includes('validProfileRatio(profile.ratio,profile.custom)')&&policy.includes('!validRatio(Ratio(src.toInt(),dst.toInt()))'));
 assert.ok(journal.includes('FrameEnginePolicy.validJournalRequest(key,req)'));
 console.log('PASS: custom preset editor, persisted mode, shared ratio validation and recovery');
+
+
+// Frame Engine must not consume the FPS monitor's live state or stop after transient write failures.
+const targetPolicy=read('native/FrameEngineTargetPolicy.kt'),runtime=read('native/FrameEngineRuntime.kt');
+assert.ok(engine.includes('ForegroundParser::retainedLine')&&targetPolicy.includes('ForegroundParser.observation(input)'));
+assert.ok(engine.includes('FrameEngineTargetPolicy.retainUnknown')&&targetPolicy.includes('GRACE_MS=5000L'));
+assert.ok(engine.includes('identityAt(t.pkg,t.pid)!=t')&&engine.includes('stat.started'));
+assert.ok(!engine.includes('failures>=3')&&engine.includes('hardConflict==next')&&engine.includes('FrameEngineTargetPolicy.retryDelay'));
+assert.ok(service.includes('FOREGROUND_SERVICE_IMMEDIATE')&&service.includes('stopSelfResult(latestStartId)'));
+assert.ok(runtime.includes('ensureFromApp')&&runtime.includes('try{startMonitor(c)}'));
+console.log('PASS: independent target policy, bounded uncertainty, PID identity, retry and notification lifecycle');

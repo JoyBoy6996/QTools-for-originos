@@ -15,7 +15,7 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     private data class Desired(val config:FrameEngineConfig,val interactive:Boolean,val until:Long,val epoch:Long)
     private data class Target(val pkg:String,val pid:Int,val started:Long)
     private data class Active(val profile:FrameEnginePolicy.Profile,val target:Target)
-    private val runner=DumpRunner(1800,8192)
+    private val runner=DumpRunner(1800,131072)
     private val settings=FrameEngineSettings()
     private val worker=Executors.newSingleThreadScheduledExecutor{r->Thread(r,"qtools-frame-engine").apply{isDaemon=true}}
     @Volatile private var desired=Desired(FrameEngineConfig(),false,0,0)
@@ -40,6 +40,9 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     private var lastRequest=JSONObject()
     private var stoppedEpoch=-1L
     private var idleProbeAt=0L
+    private var lastConfirmed=-1L
+    private var focusReason=""
+    private var hardConflict:Active?=null
     init{
         check(Process.myUid()==2000)
         worker.scheduleWithFixedDelay({tick()},0,500,TimeUnit.MILLISECONDS)
@@ -57,17 +60,10 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
     private fun leased(d:Desired)=!closed&&now()<d.until
     private fun cmd(vararg a:String)=runner.run(a.toList()).trim()
     private fun activeUser()=cmd("/system/bin/am","get-current-user")=="0"
-    private fun foreground():String?{
-        val rows=runner.select(listOf("/system/bin/dumpsys","-t","1","activity","activities")){line->
-            line.takeIf{it.contains("topResumedActivity")||it.contains("mResumedActivity")||it.contains("ResumedActivity")}
-        }
-        val top=rows.lineSequence().filter{it.contains("topResumedActivity")}.toList()
-        val pkg=ForegroundParser.packageName(if(top.isNotEmpty())top.joinToString("\n") else rows)?:return null
-        val candidates=if(top.isNotEmpty())top else rows.lineSequence().filter{it.contains("ResumedActivity")}.toList()
-        // Fail closed for secondary users/displays and ambiguous resumed records.
-        val match=candidates.filter{it.contains(" u0 "+pkg+"/")&&!Regex("""\bd[1-9][0-9]*\b""").containsMatchIn(it)}
-        return pkg.takeIf{match.isNotEmpty()&&match.size==candidates.size}
-    }
+    private fun foreground():FrameEngineTargetPolicy.Focus=try{
+        val rows=runner.select(listOf("/system/bin/dumpsys","-t","1","activity","activities"),ForegroundParser::retainedLine)
+        FrameEngineTargetPolicy.parse(rows)
+    }catch(e:Exception){FrameEngineTargetPolicy.Focus(null,e.message?:"Activity probe failed")}
     private fun eligiblePackage(pkg:String):Boolean{
         if(!FrameEnginePolicy.validPackage(pkg)||pkg=="com.qtools"+".originos")return false
         val third=cmd("/system/bin/pm","list","packages","-3","-e","--user","0",pkg)
@@ -79,24 +75,29 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         Os.kill(pid,0);false
     }catch(e:ErrnoException){e.errno==OsConstants.ESRCH}
     catch(_:Exception){false}
+    private fun identityAt(pkg:String,pid:Int):Target?=try{
+        val name=File("/proc/$pid/cmdline").inputStream().use{input->val b=ByteArray(512);val n=input.read(b);b.copyOf(n.coerceAtLeast(0))}
+            .takeWhile{it!=0.toByte()}.toByteArray().toString(Charsets.UTF_8)
+        val stat=DaemonRecoveryPolicy.parseStat(File("/proc/$pid/stat").readText())
+        if(name!=pkg||stat.state=='Z'||stat.started<=0)null else Target(pkg,pid,stat.started)
+    }catch(_:Exception){null}
     private fun identity(pkg:String):Target?{
-        val pid=runCatching{cmd("/system/bin/pidof",pkg).toIntOrNull()}.getOrNull()?.takeIf{it>1}?:return null
-        return try{
-            val name=File("/proc/$pid/cmdline").inputStream().use{input->val b=ByteArray(512);val n=input.read(b);b.copyOf(n.coerceAtLeast(0))}
-                .takeWhile{it!=0.toByte()}.toByteArray().toString(Charsets.UTF_8)
-            if(name!=pkg)return null
-            val stat=DaemonRecoveryPolicy.parseStat(File("/proc/$pid/stat").readText())
-            if(stat.state=='Z'||stat.started<=0)null else Target(pkg,pid,stat.started)
-        }catch(_:Exception){null}
+        val previous=active?.target?.takeIf{it.pkg==pkg}
+        if(previous!=null&&identityAt(pkg,previous.pid)==previous)return previous
+        val candidates=runCatching{cmd("/system/bin/pidof",pkg).split(Regex("\\s+")).mapNotNull{it.toIntOrNull()}}
+            .getOrDefault(emptyList()).filter{it>1}.distinct().mapNotNull{identityAt(pkg,it)}
+        val chosen=FrameEngineTargetPolicy.choosePid(candidates.map{it.pid},null)
+        return candidates.singleOrNull{it.pid==chosen}
     }
-    // Keep an existing selected process through a System UI interruption.
-    // Ordinary app switches retain QTools foreground scoping.
+    // A confirmed system UI interruption may retain an existing target only.
     private fun matchesForeground(pkg:String?,target:String)=pkg==target||
         (active?.target?.pkg==target&&pkg=="com.android.systemui")
     private fun stillEligible(d:Desired,t:Target):Boolean{
         val live=desired
         if(!leased(live)||live.epoch!=d.epoch||live.config!=d.config||!live.interactive)return false
-        if(!activeUser()||!matchesForeground(foreground(),t.pkg)||identity(t.pkg)!=t)return false
+        val focus=foreground()
+        focusReason=focus.reason
+        if(!activeUser()||focus.blocked||!matchesForeground(focus.pkg,t.pkg)||identityAt(t.pkg,t.pid)!=t)return false
         val after=desired
         return leased(after)&&after.epoch==d.epoch&&after.interactive
     }
@@ -111,10 +112,10 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             .put("package",target?.pkg?:JSONObject.NULL).put("pid",target?.pid?:JSONObject.NULL)
             .put("temperature",temp?:JSONObject.NULL).put("thermalPaused",heat)
             .put("transport",settings.lastWriteTransport).put("requests",readback).put("lastRequest",lastRequest)
-            .put("repairs",repairs).put("lastFailure",lastFailure).put("outputVerified",false).toString()
+            .put("foregroundReason",focusReason).put("repairs",repairs).put("lastFailure",lastFailure).put("outputVerified",false).toString()
     }
     private fun cleanup():FrameEngineTransaction.Recovery{
-        active=null;readback=JSONObject();readbackAt=0;slowReadbackAt=0;repairRetryAt=0
+        active=null;lastConfirmed=-1L;readback=JSONObject();readbackAt=0;slowReadbackAt=0;repairRetryAt=0
         return journal?.let{FrameEngineTransaction.recover(settings,it)}?:FrameEngineTransaction.Recovery.NONE
     }
     private fun release(){journal?.close();journal=null}
@@ -150,8 +151,14 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         if(!leased(d)||!d.config.enabled){
             recoverAndRelease(if(d.config.enabled)"lease_expired" else "stopped");return
         }
-        if(lastConfig!=d.config){failed=null;failures=0;nextAttempt=0;idleProbeAt=0;lastConfig=d.config}
-        if(!d.interactive||!activeUser()){
+        if(lastConfig!=d.config){failed=null;hardConflict=null;failures=0;nextAttempt=0;idleProbeAt=0;lastConfirmed=-1L;lastConfig=d.config}
+        val ownerActive=if(d.interactive)runCatching{activeUser()}.getOrNull() else false
+        if(ownerActive==null&&active!=null&&
+            d.config.profiles.contains(active!!.profile)&&
+            FrameEngineTargetPolicy.retainUnknown(now(),lastConfirmed,identityAt(active!!.target.pkg,active!!.target.pid)==active!!.target)){
+            publish("waiting","Owner check temporarily unavailable; retaining existing request");return
+        }
+        if(ownerActive!=true){
             val r=cleanup()
             publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "waiting","Screen locked, off, or owner inactive")
             return
@@ -167,8 +174,17 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             return
         }
         if(active==null&&now()<idleProbeAt)return
-        val observed=foreground()
-        val pkg=if(observed=="com.android.systemui")active?.target?.pkg else observed
+        val focus=foreground()
+        focusReason=focus.reason
+        val observed=focus.pkg
+        val current=active
+        if(observed==null&&!focus.blocked&&current!=null&&
+            d.config.profiles.contains(current.profile)&&
+            FrameEngineTargetPolicy.retainUnknown(now(),lastConfirmed,identityAt(current.target.pkg,current.target.pid)==current.target)){
+            publish("waiting","Foreground temporarily unavailable; retaining existing request")
+            return // Never write or start a new request from an uncertain reading.
+        }
+        val pkg=if(!focus.blocked&&observed=="com.android.systemui")current?.target?.pkg else observed.takeUnless{focus.blocked}
         val profile=d.config.profiles.firstOrNull{it.pkg==pkg&&(it.fg||it.sr)}
         val target=profile?.let{identity(it.pkg)}
         val next=if(profile!=null&&target!=null)Active(profile,target) else null
@@ -176,21 +192,31 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
             val r=cleanup()
             if(r==FrameEngineTransaction.Recovery.PENDING){publish("recovery","Restoration pending");return}
         }
-        if(next==null){failed=null;failures=0;nextAttempt=0;idleProbeAt=now()+2000;publish("waiting","No configured foreground application");return}
-        if(failed!=next){failed=next;failures=0;nextAttempt=0}
+        if(next==null){
+            // An unknown observation is not an app switch. Do not reset a conflict
+            // or backoff until a different package/process is confirmed.
+            if(observed!=null&&observed!="com.android.systemui"&&observed!=failed?.target?.pkg){
+                failed=null;hardConflict=null;failures=0;nextAttempt=0
+            }
+            idleProbeAt=now()+2000
+            publish("waiting",if(profile!=null)"No verified process for "+profile.pkg else if(observed!=null&&!focus.blocked)"No configured foreground application: "+observed else focus.reason)
+            return
+        }
+        lastConfirmed=now()
+        if(failed!=next){failed=next;hardConflict=null;failures=0;nextAttempt=0}
         if(active==null){
-            if(failures>=3){publish("conflict",lastFailure.ifBlank{"Request rejected or changed repeatedly"}+"; switch app or restart",target=target);return}
+            if(hardConflict==next){publish("conflict",lastFailure.ifBlank{"External active request"}+"; switch app or restart",target=target);return}
             if(now()<nextAttempt)return
             if(!eligiblePackage(next.target.pkg)){idleProbeAt=now()+3000;publish("waiting","Application is not an enabled user app",target=target);return}
             try{
                 val result=FrameEngineTransaction.apply(next.profile,next.target.pid,settings,journal!!,::pidAbsent){stillEligible(d,next.target)}
                 if(!result.requested){
-                    lastFailure=result.error?:"Request not retained";failures++;nextAttempt=now()+5000
+                    lastFailure=result.error?:"Request not retained";failures++;nextAttempt=now()+FrameEngineTargetPolicy.retryDelay(failures)
                     publish(if(result.recovery==FrameEngineTransaction.Recovery.PENDING)"recovery" else "retry",result.error?:"Request not retained",target=target)
                     return
                 }
                 active=next;readbackAt=0L;slowReadbackAt=0L;repairRetryAt=0;failures=0
-            }catch(e:Exception){lastFailure=e.message?:"Request rejected";failures++;nextAttempt=now()+5000;publish("retry",lastFailure,target=target);return}
+            }catch(e:Exception){lastFailure=e.message?:"Request rejected";if(lastFailure.startsWith("Existing vendor request:"))hardConflict=next;failures++;nextAttempt=now()+FrameEngineTargetPolicy.retryDelay(failures);publish(if(hardConflict==next)"conflict" else "retry",lastFailure,target=target);return}
         }
         // SolCube-style periodic repair: FI fast, GPU and SR slower.
         if(now()<repairRetryAt)return
@@ -206,25 +232,19 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
                 when(result.state){
                     FrameEngineRepair.State.CONFLICT->{
                         lastFailure=result.detail.take(500)
-                        val r=cleanup();failures=3;nextAttempt=now()+5000
+                        val r=cleanup();hardConflict=next;nextAttempt=now()+5000
                         publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "conflict",
                             "External active request: "+lastFailure,target=target);return
                     }
                     FrameEngineRepair.State.INTERRUPTED->{
-                        val r=cleanup()
-                        publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "waiting",
-                            "Foreground changed; restoring requests",target=target);return
+                        // Re-evaluate on the next tick. That tick enforces lease,
+                        // screen, profile and bounded focus/identity checks.
+                        publish("waiting","Request repair interrupted; rechecking foreground",target=target);return
                     }
                     FrameEngineRepair.State.FAILED->{
                         lastFailure=result.detail.take(500);failures++
-                        if(failures>=3){
-                            val r=cleanup()
-                            publish(if(r==FrameEngineTransaction.Recovery.PENDING)"recovery" else "conflict",
-                                "Repeated write failure: "+lastFailure,target=target)
-                        }else{
-                            repairRetryAt=now()+5000
-                            publish("retry","Vendor reset; write failed: "+lastFailure,target=target)
-                        }
+                        repairRetryAt=now()+FrameEngineTargetPolicy.retryDelay(failures)
+                        publish("retry","Vendor reset; write failed: "+lastFailure,target=target)
                         return
                     }
                     FrameEngineRepair.State.REAPPLIED->{repairs++;failures=0;repairRetryAt=0}
@@ -250,3 +270,4 @@ internal class FrameEngineController(private val owner:Int):AutoCloseable {
         }
     }
 }
+

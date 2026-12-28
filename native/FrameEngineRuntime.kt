@@ -1,5 +1,6 @@
 package com.qtools.originos
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -51,29 +52,46 @@ internal object FrameEngineRuntime {
     fun state(c:Context):String{
         if(!QpeProcess.isEngine(c))return QpeProcess.call(c,"frame.state").getString("value")!!
         val cfg=config(c);val pending=pending(c)
+        val notifications=runCatching{
+            val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.areNotificationsEnabled()&&
+                (Build.VERSION.SDK_INT<26||manager.getNotificationChannel("qtools_frame_engine")?.importance!=NotificationManager.IMPORTANCE_NONE)
+        }.getOrNull()
         return JSONObject().put("config",cfg.json()).put("pending",pending)
+            .put("notificationsAllowed",notifications?:JSONObject.NULL)
             .put("provider",if(DaemonProvider.selected(c))"daemon" else "shizuku")
             .put("status",JSONObject(live)).toString()
     }
     private val ensureWorker=java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.ArrayBlockingQueue<Runnable>(1)){r->Thread(r,"qpe-frame-resume").apply{isDaemon=true}}.apply{allowCoreThreadTimeOut(true)}
     private val ensurePending=AtomicBoolean(false)
+    private fun startMonitor(c:Context){
+        val i=Intent(c,FrameEngineMonitorService::class.java)
+        if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i) else c.startService(i)
+    }
+    /** Start from the visible app's context when possible instead of depending
+     * on the remote state-provider process to initiate a foreground service. */
+    private fun ensureFromApp(c:Context){
+        val state=QpeProcess.call(c,"frame.config")
+        val cfg=FrameEngineConfig.parse(requireNotNull(state.getString("value")))
+        if(!cfg.enabled&&!state.getBoolean("pending"))return
+        if(Build.VERSION.SDK_INT<31){QpeProcess.call(c,"frame.ensure");return}
+        try{startMonitor(c)}catch(_:Exception){QpeProcess.call(c,"frame.ensure")}
+    }
     fun ensure(c:Context){
         if(!QpeProcess.isEngine(c)){
             if(Looper.myLooper()==Looper.getMainLooper()){
                 if(ensurePending.compareAndSet(false,true)){
-                    try{ensureWorker.execute{try{QpeProcess.call(c.applicationContext,"frame.ensure")}catch(_:Exception){}finally{ensurePending.set(false)}}}
+                    try{ensureWorker.execute{try{ensureFromApp(c.applicationContext)}catch(_:Exception){}finally{ensurePending.set(false)}}}
                     catch(_:Exception){ensurePending.set(false)}
                 }
-            }else QpeProcess.call(c,"frame.ensure")
+            }else ensureFromApp(c)
             return
         }
         if(!config(c).enabled&&!pending(c))return
         if(Build.VERSION.SDK_INT<31){waiting("Frame Interpolation & Super Resolution requires Android 12 or newer");return}
-        try{
-            val i=Intent(c,FrameEngineMonitorService::class.java)
-            if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i) else c.startService(i)
-        }catch(e:Exception){waiting("Open Frame Interpolation & Super Resolution to resume: "+(e.message?:e.javaClass.simpleName))}
+        try{startMonitor(c)}
+        catch(e:Exception){waiting("Open Frame Interpolation & Super Resolution to resume: "+(e.message?:e.javaClass.simpleName))}
     }
     @Synchronized fun onBoot(c:Context){
         val cfg=config(c)
@@ -81,3 +99,4 @@ internal object FrameEngineRuntime {
         ensure(c)
     }
 }
+

@@ -16,8 +16,8 @@ const devicePresets=[[45,90],[60,120]] as const;
 const experimentalPresets=[[30,60],[30,90],[30,120],[60,90],[72,144]] as const;
 type Profile={pkg:string;fg:boolean;sr:boolean;source:number;target:number;custom?:boolean};
 type Config={enabled:boolean;boot:boolean;thermal:boolean;hot:number;cool:number;profiles:Profile[]};
-type Status={state:string;message?:string;settled?:boolean;package?:string|null;pid?:number|null;temperature?:number|null;thermalPaused?:boolean;transport?:string;requests?:Record<string,string|null>;outputVerified?:boolean;repairs?:number;lastFailure?:string;lastRequest?:{package?:string;pid?:number;at?:number;requests?:Record<string,string|null>}};
-type Snapshot={config:Config;pending:boolean;provider:'daemon'|'shizuku';status:Status};
+type Status={state:string;foregroundReason?:string;message?:string;settled?:boolean;package?:string|null;pid?:number|null;temperature?:number|null;thermalPaused?:boolean;transport?:string;requests?:Record<string,string|null>;outputVerified?:boolean;repairs?:number;lastFailure?:string;lastRequest?:{package?:string;pid?:number;at?:number;requests?:Record<string,string|null>}};
+type Snapshot={config:Config;pending:boolean;notificationsAllowed?:boolean|null;provider:'daemon'|'shizuku';status:Status};
 type Edit={op:'enabled'|'boot'|'thermal'|'hot'|'cool';value:boolean|number}|{op:'add'|'remove';pkg:string}|{op:'fi'|'sr';pkg:string;value:boolean}|{op:'preset'|'customPreset';pkg:string;source:number;target:number};
 
 const temperature=(v:number|null|undefined)=>v==null?'Unavailable':(v/10).toFixed(1)+'°C';
@@ -225,15 +225,15 @@ export function FrameDiagnosticsPage(){
  const f=useFrame(true),{p}=useUI(),[copyError,setCopyError]=useState('');
  if(!f.snap)return <Waiting f={f}/>;
  const s=f.snap,state=s.status,a=s.config.profiles.find(x=>x.pkg===state.package);
- const copy=async()=>{try{setCopyError('');await NativeModules.QToolsUtilities.copyText(JSON.stringify({provider:provider(s),enabled:s.config.enabled,pending:s.pending,status:state},null,2));ToastAndroid.show('Diagnostics copied',ToastAndroid.SHORT);}catch(e){setCopyError(errorText(e));}};
+ const copy=async()=>{try{setCopyError('');await NativeModules.QToolsUtilities.copyText(JSON.stringify({provider:provider(s),enabled:s.config.enabled,pending:s.pending,notificationsAllowed:s.notificationsAllowed,status:state},null,2));ToastAndroid.show('Diagnostics copied',ToastAndroid.SHORT);}catch(e){setCopyError(errorText(e));}};
  return <PageScroll>
   <Surface>
    <Row title="Engine status" tail={<Copy style={{color:state.state==='requested'?p.good:p.muted,fontSize:13}}>{statusLabel(s)}</Copy>}/>
    <Divider/><Row title="Application" subtitle={state.package?f.label(state.package):'—'}/><Row title="Process ID" subtitle={state.pid==null?'—':String(state.pid)}/>
-   <Row title="Access" subtitle={provider(s)}/><Row title="Settings transport" subtitle={state.transport??'Not connected'}/>
+   <Row title="Access" subtitle={provider(s)}/><Row title="Notifications" subtitle={s.notificationsAllowed===false?'Blocked in Android notification settings':s.notificationsAllowed===true?'Allowed':'Unknown'}/><Row title="Settings transport" subtitle={state.transport??'Not connected'}/>
    <Row title="Frame Interpolation" subtitle={a?.fg?a.source+' → '+a.target+' FPS request':'—'}/><Row title="Super Resolution" subtitle={a?.sr?'Configured':'—'}/>
    <Row title="Battery temperature" subtitle={temperature(state.temperature)}/><Row title="Automatic recoveries" subtitle={String(state.repairs??0)}/>
-   {state.message?<Copy muted>{state.message}</Copy>:null}{state.lastFailure?<><Divider/><Copy style={{fontWeight:'600'}}>Last request failure</Copy><Copy>{state.lastFailure}</Copy></>:null}
+   {state.foregroundReason?<Row title="Foreground detection" subtitle={state.foregroundReason}/>:null}{state.message?<Copy muted>{state.message}</Copy>:null}{state.lastFailure?<><Divider/><Copy style={{fontWeight:'600'}}>Last request failure</Copy><Copy>{state.lastFailure}</Copy></>:null}
   </Surface>
   <Section>Vendor requests</Section><Surface>{Object.keys(state.requests??{}).length?<Values values={state.requests??{}}/>:<Copy muted>No active request readbacks.</Copy>}</Surface>
   {state.lastRequest?.package?<><Section>Last verified request (historical)</Section><Surface><Copy muted>{f.label(state.lastRequest.package)} · PID {state.lastRequest.pid??'—'} · {state.lastRequest.at?new Date(state.lastRequest.at).toLocaleTimeString():'—'}</Copy><Values values={state.lastRequest.requests??{}}/></Surface></>:null}
@@ -241,3 +241,4 @@ export function FrameDiagnosticsPage(){
   <Copy muted>Readback confirms stored vendor requests only. Actual generated frames and super-resolution output are unverified. QTools FPS remains app-layer FPS.</Copy>
  </PageScroll>;
 }
+
