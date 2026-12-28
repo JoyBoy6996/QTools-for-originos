@@ -574,18 +574,19 @@ assert.ok(screens.includes('sensorOptions')&&screens.includes('secondary?labelWi
 // Main HUD: the two battery toggles form one display group; secondary is unchanged.
 assert.ok(hudPolicy.includes('const val BATTERY_GROUP="batteryGroup"')&&hudPolicy.includes('fun mainDisplayIds'));
 assert.ok(overlayView.includes('Typeface.create("sans-serif",Typeface.NORMAL)')&&overlayView.includes('HudPolicy.mainSlot(id,labels)'));
-assert.ok(overlayView.includes('text("·",x+slot(id)-HudPolicy.MAIN_SEPARATOR/2f')&&overlayView.includes('canvas.clipRect(x,0f,x+slot(id)-HudPolicy.MAIN_SEPARATOR,baseH)'));
-assert.ok(screens.includes("MAIN_BATTERY_GROUP='batteryGroup'")&&screens.includes('mainHudSlot(id,labels)')&&screens.includes("fontFamily:'sans-serif',fontSize:13*scale"));
+assert.ok(overlayView.includes("canvas.drawLine(dividerX")&&overlayView.includes("HudPolicy.mainRowWidth(row,::slot)")&&overlayView.includes("val fitted=if(natural>budget)")&&!overlayView.includes('text("·",')&&!overlayView.includes("paint.style=Paint.Style.STROKE;paint.strokeWidth=0.8f"));
+const previewModel=read("src/OverlayLayoutModel.ts");
+assert.ok(previewModel.includes("MAIN_BATTERY_GROUP='batteryGroup'")&&screens.includes('mainHudSlot(id,labels)')&&screens.includes("MAIN_FPS_SIZE:MAIN_TEXT_SIZE")&&screens.includes("MAIN_DIVIDER_HEIGHT*scale"));
 assert.ok(screens.includes("m[0]==='fps'&&labels?<NativeText")&&screens.includes("const combineBattery=!secondary"));
 
 // Fixed spacing constants and per-metric width table must agree across native and preview.
-for(const name of ['MAIN_SEPARATOR','MAIN_PADDING_X','MAIN_PADDING_Y','MAIN_ROW_HEIGHT','MAIN_MIN_HEIGHT','MAIN_LABEL_GAP']){
+for(const name of ['MAIN_SEPARATOR','MAIN_PADDING_X','MAIN_PADDING_Y','MAIN_ROW_HEIGHT','MAIN_MIN_HEIGHT','MAIN_LABEL_GAP','MAIN_FPS_SIZE','MAIN_TEXT_SIZE','MAIN_LABEL_SIZE','MAIN_DIVIDER_HEIGHT','MAIN_MULTI_RADIUS']){
  const native=Number(hudPolicy.match(new RegExp(name+'=(\\d+)f'))?.[1]);
- const preview=Number(screens.match(new RegExp(name+'=(\\d+)'))?.[1]);
+ const preview=Number(previewModel.match(new RegExp(name+'=(\\d+)'))?.[1]);
  assert.ok(Number.isFinite(native)&&native===preview,name);
 }
 const slotCode=hudPolicy.slice(hudPolicy.indexOf('fun mainSlot('),hudPolicy.indexOf('fun mainWidthSample('));
-const previewSlot=screens.slice(screens.indexOf('function mainHudSlot('),screens.indexOf('function OverlayControls('));
+const previewSlot=previewModel.slice(previewModel.indexOf('function mainHudSlot('),previewModel.indexOf('function mainRowWidth('));
 const nativeTables=[...slotCode.matchAll(/when\(id\)\{/g)].map(m=>slotCode.slice(m.index+m[0].length).split('else->')[0]);
 const previewTables=[...previewSlot.matchAll(/Record<string,number>=\{([^}]+)\}/g)].map(m=>JSON.parse('{'+m[1].replace(/(\w+):/g,'"$1":')+'}'));
 for(let i=0;i<2;i++){

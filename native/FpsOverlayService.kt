@@ -523,11 +523,13 @@ class FpsOverlayService : Service() {
                 // Reserve the same space for every reading, including a dash or a digit transition.
                 // The font guard is evaluated once per metric/label setting, not on each sample.
                 val measure=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textSize=HudPolicy.MAIN_TEXT_SIZE
+                    textSize=if(id=="fps")HudPolicy.MAIN_FPS_SIZE else HudPolicy.MAIN_TEXT_SIZE
                     typeface=if(id=="fps")mainBoldTypeface else mainTypeface
                     fontFeatureSettings="'tnum'"
                 }
                 val valueWidth=measure.measureText(HudPolicy.mainWidthSample(id))
+                measure.textSize=HudPolicy.MAIN_LABEL_SIZE
+                measure.typeface=mainTypeface
                 val labelWidth=if(labels)measure.measureText(HudPolicy.mainLabel(id))+HudPolicy.MAIN_LABEL_GAP else 0f
                 maxOf(HudPolicy.mainSlot(id,labels),kotlin.math.ceil(valueWidth+labelWidth+1f)+HudPolicy.MAIN_SEPARATOR)
             }
@@ -556,8 +558,9 @@ class FpsOverlayService : Service() {
             values=rows.flatten().associateWith{if(secondary)HudPolicy.value(it,j,raw,now,true) else HudPolicy.mainValue(it,j,raw,now)}
             labelWidth=chars(rows.flatten().maxOfOrNull{label(it).length}?:0)
             valueWidth=chars(rows.flatten().maxOfOrNull{HudPolicy.cells(it,secondary)}?:0)
-            val content=if(secondary)labelWidth+4f+valueWidth else (rows.maxOfOrNull{row->row.sumOf{slot(it).toDouble()}.toFloat()}?:0f)
-            pillWidth=max(if(style.metrics.any{it in HudPolicy.graphs})100f else 0f,content+padding).coerceAtLeast(36f)
+            val content=if(secondary)labelWidth+4f+valueWidth else (rows.maxOfOrNull{row->HudPolicy.mainRowWidth(row,::slot)}?:0f)
+            val outerPadding=if(secondary)padding else HudPolicy.MAIN_PADDING_X*2
+            pillWidth=max(if(style.metrics.any{it in HudPolicy.graphs})100f else 0f,content+outerPadding).coerceAtLeast(36f)
             hudHeight=max(if(secondary)24f else HudPolicy.MAIN_MIN_HEIGHT,rows.size*(if(secondary)15f else HudPolicy.MAIN_ROW_HEIGHT)+(if(secondary)10f else HudPolicy.MAIN_PADDING_Y*2)+style.metrics.count{it in HudPolicy.graphs}*32f)
             invalidate()
         }
@@ -571,14 +574,9 @@ class FpsOverlayService : Service() {
             canvas.save()
             canvas.scale(scale, scale)
             paint.color = OverlayPolicy.backgroundColor(style.opacity, recording&&!menu); paint.style = Paint.Style.FILL
-            val radius=if(secondary)6f else if(menu)8f else 10f
+            val radius=if(secondary)6f else if(menu)8f else
+                HudPolicy.mainRadius(baseW,baseH,style.layout,rows.size,style.metrics.count{it in HudPolicy.graphs})
             canvas.drawRoundRect(0f, 0f, baseW, baseH, radius, radius, paint)
-            if(!secondary&&!menu&&style.opacity>0){
-                paint.color=Color.argb((style.opacity*0.65f).toInt(),255,255,255)
-                paint.style=Paint.Style.STROKE;paint.strokeWidth=0.8f
-                canvas.drawRoundRect(0.5f,0.5f,baseW-0.5f,baseH-0.5f,radius,radius,paint)
-                paint.style=Paint.Style.FILL
-            }
             val accent = fpsAccent
             fun text(s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
                 paint.color = color; paint.alpha = 255; paint.textSize = size
@@ -600,9 +598,25 @@ class FpsOverlayService : Service() {
                 return
             }
             paint.textAlign=Paint.Align.LEFT
-            var y=if(secondary)16f else HudPolicy.MAIN_PADDING_Y+HudPolicy.MAIN_TEXT_SIZE
+            // Main geometry is selection-dependent, not sample-dependent. Center
+            // each row and its text groups inside stable slots.
+            fun mainPaint(size:Float,bold:Boolean=false) {
+                paint.textSize=size
+                paint.typeface=if(bold)mainBoldTypeface else mainTypeface
+                paint.fontFeatureSettings="'tnum'"
+            }
+            fun mainMeasure(value:String,size:Float,bold:Boolean=false):Float {
+                mainPaint(size,bold)
+                return paint.measureText(value)
+            }
+            fun mainText(value:String,x:Float,centerY:Float,size:Float,color:Int,bold:Boolean=false) {
+                mainPaint(size,bold)
+                val baseline=centerY-(paint.ascent()+paint.descent())/2f
+                text(value,x,baseline,size,color,bold)
+            }
+            var y=if(secondary)16f else HudPolicy.MAIN_PADDING_Y+HudPolicy.MAIN_ROW_HEIGHT/2f
             for(row in rows){
-                var x=if(secondary)6f else HudPolicy.MAIN_PADDING_X
+                var x=if(secondary)6f else (baseW-HudPolicy.mainRowWidth(row,::slot))/2f
                 for((index,id) in row.withIndex()){
                     val value=values[id]?:"—"
                     if(secondary){
@@ -611,29 +625,35 @@ class FpsOverlayService : Service() {
                         text(value.take(HudPolicy.cells(id,secondary)),x+labelWidth+4f,y,12f,accent,true)
                     }else{
                         val label=if(style.showMetricLabels)HudPolicy.mainLabel(id) else ""
-                        val size=HudPolicy.MAIN_TEXT_SIZE
-                        // Clip only exceptionally out-of-range vendor strings, never neighboring metrics.
-                        canvas.save()
-                        canvas.clipRect(x,0f,x+slot(id)-HudPolicy.MAIN_SEPARATOR,baseH)
-                        if(id=="fps"){
-                            text(value,x,y,size,accent,true)
-                            if(label.isNotEmpty())text(label,x+paint.measureText(value)+HudPolicy.MAIN_LABEL_GAP,y,size,accent,true)
+                        val bold=id=="fps"
+                        val size=if(bold)HudPolicy.MAIN_FPS_SIZE else HudPolicy.MAIN_TEXT_SIZE
+                        val cell=slot(id)-HudPolicy.MAIN_SEPARATOR
+                        val labelWidth=if(label.isEmpty())0f else mainMeasure(label,HudPolicy.MAIN_LABEL_SIZE)
+                        val gap=if(label.isEmpty())0f else HudPolicy.MAIN_LABEL_GAP
+                        val budget=(cell-labelWidth-gap).coerceAtLeast(1f)
+                        val natural=mainMeasure(value,size,bold)
+                        val fitted=if(natural>budget)size*budget/natural else size
+                        val valueWidth=if(fitted==size)natural else minOf(budget,mainMeasure(value,fitted,bold))
+                        val start=x+(cell-labelWidth-gap-valueWidth).coerceAtLeast(0f)/2f
+                        if(bold){
+                            mainText(value,start,y,fitted,accent,true)
+                            if(label.isNotEmpty())mainText(label,start+valueWidth+gap,y,HudPolicy.MAIN_LABEL_SIZE,0xffcccccc.toInt())
                         }else{
-                            if(label.isNotEmpty())text(label,x,y,size,0xffcccccc.toInt())
-                            val valueX=x+if(label.isNotEmpty())paint.measureText(label)+HudPolicy.MAIN_LABEL_GAP else 0f
-                            text(value,valueX,y,size,accent)
+                            if(label.isNotEmpty())mainText(label,start,y,HudPolicy.MAIN_LABEL_SIZE,0xffcccccc.toInt())
+                            mainText(value,start+labelWidth+gap,y,fitted,accent)
                         }
-                        canvas.restore()
                         if(index<row.lastIndex){
-                            paint.textAlign=Paint.Align.CENTER
-                            text("·",x+slot(id)-HudPolicy.MAIN_SEPARATOR/2f,y,size,0xff999999.toInt())
-                            paint.textAlign=Paint.Align.LEFT
+                            val dividerX=x+cell+HudPolicy.MAIN_SEPARATOR/2f
+                            paint.color=0xff666666.toInt()
+                            paint.strokeWidth=0.8f
+                            canvas.drawLine(dividerX,y-HudPolicy.MAIN_DIVIDER_HEIGHT/2f,dividerX,y+HudPolicy.MAIN_DIVIDER_HEIGHT/2f,paint)
                         }
                     }
                     x+=slot(id)
                 }
                 y+=if(secondary)15f else HudPolicy.MAIN_ROW_HEIGHT
             }
+            if(!secondary)y=HudPolicy.MAIN_PADDING_Y+rows.size*HudPolicy.MAIN_ROW_HEIGHT+9f
             for(id in style.metrics.filter{it in HudPolicy.graphs}){
                 val samples=if(id=="fpsGraph")fpsHistory.toList() else frameHistory.toList()
                 text(if(id=="fpsGraph")"FPS" else "ms",if(secondary)6f else HudPolicy.MAIN_PADDING_X,y,9f,accent)

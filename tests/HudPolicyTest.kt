@@ -36,8 +36,8 @@ class HudPolicyTest {
             .put("fieldSampledAt",JSONObject().put("batteryC",1000L).put("batteryPowerW",1000L))
         assertEquals("38°C 5.2W",HudPolicy.mainValue(HudPolicy.BATTERY_GROUP,JSONObject(),mapOf("battery" to battery),1100L))
         assertEquals("— —",HudPolicy.mainValue(HudPolicy.BATTERY_GROUP,JSONObject(),mapOf("battery" to battery),9000L))
-        assertEquals(105f,HudPolicy.mainSlot("cpuUsage",true),0.01f)
-        assertEquals(77f,HudPolicy.mainSlot("cpuUsage",false),0.01f)
+        assertEquals(100f,HudPolicy.mainSlot("cpuUsage",true),0.01f)
+        assertEquals(74f,HudPolicy.mainSlot("cpuUsage",false),0.01f)
         assertEquals("pill",OverlaySettings.parse("{}").layout)
         assertEquals("stacked",OverlaySettings.parse("""{"layout":"stacked"}""").layout)
     }
@@ -48,9 +48,9 @@ class HudPolicyTest {
         val rows=HudPolicy.rows(selected,"pill",false,450f-padding,slot)
         assertEquals(listOf(listOf("fps","cpuUsage","gpuUsage",HudPolicy.BATTERY_GROUP)),rows)
         val width=rows.single().sumOf{slot(it).toDouble()}.toFloat()+padding
-        assertEquals(417f,width,0.01f)
+        assertEquals(400f,width,0.01f)
         assertTrue(width<452f)
-        assertEquals(26f,HudPolicy.MAIN_ROW_HEIGHT+HudPolicy.MAIN_PADDING_Y*2,0.01f)
+        assertEquals(32f,HudPolicy.MAIN_ROW_HEIGHT+HudPolicy.MAIN_PADDING_Y*2,0.01f)
         assertEquals("100% 180°C",HudPolicy.mainWidthSample("cpuUsage"))
         assertEquals("180°C -300.0W",HudPolicy.mainWidthSample(HudPolicy.BATTERY_GROUP))
         val narrow=HudPolicy.rows(selected,"pill",false,320f-padding,slot)
@@ -58,6 +58,23 @@ class HudPolicyTest {
         assertTrue(narrow.all{row->row.sumOf{slot(it).toDouble()}+padding<=320.0})
         assertEquals(listOf(listOf("fps"),listOf("cpuUsage","gpuUsage"),listOf(HudPolicy.BATTERY_GROUP)),
             HudPolicy.rows(selected,"stacked",false,450f-padding,slot))
+    }
+    @Test fun capsuleAndCenteredRowsContainEveryMetric(){
+        assertEquals(16f,HudPolicy.mainRadius(80f,32f,"pill",1,0),0.01f)
+        assertEquals(18f,HudPolicy.mainRadius(220f,76f,"stacked",3,0),0.01f)
+        assertEquals(18f,HudPolicy.mainRadius(100f,42f,"pill",0,1),0.01f)
+        assertEquals(0f,HudPolicy.mainRowWidth(emptyList()){10f},0.01f)
+        val ids=HudPolicy.mainIds.filterNot{it in HudPolicy.graphs}
+        for(mask in 1 until (1 shl ids.size)){
+            val selected=ids.filterIndexed{i,_->mask and (1 shl i)!=0}
+            val expected=HudPolicy.mainDisplayIds(selected)
+            for(labels in listOf(false,true))for(layout in listOf("pill","stacked"))for(width in listOf(160f,320f,450f,800f)){
+                val slot:(String)->Float={HudPolicy.mainSlot(it,labels)}
+                val rows=HudPolicy.rows(selected,layout,false,width-HudPolicy.MAIN_PADDING_X*2+HudPolicy.MAIN_SEPARATOR,slot)
+                assertEquals(expected.sorted(),rows.flatten().sorted())
+                assertTrue(rows.all{HudPolicy.mainRowWidth(it,slot)+HudPolicy.MAIN_PADDING_X*2<=width})
+            }
+        }
     }
     @Test fun hardwareRemainsFreshDuringFpsWarmupAndExpiresIndependently() {
         fun group(at:Long,vararg fields:Pair<String,Number>)=JSONObject()

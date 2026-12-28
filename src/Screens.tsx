@@ -20,6 +20,7 @@ import {quickShortcuts,defaultShortcuts,type ShortcutId} from './UIModel';
 import {RangeSlider} from './RangeSlider';
 import {OverlayColorPicker} from './OverlayColorPicker';
 import {overlayPresets,overlayColorHex,customOverlayHex} from './OverlayColorModel';
+import {MAIN_BATTERY_GROUP,MAIN_SEPARATOR,MAIN_DIVIDER_HEIGHT,MAIN_PADDING_X,MAIN_PADDING_Y,MAIN_ROW_HEIGHT,MAIN_LABEL_GAP,MAIN_TEXT_SIZE,MAIN_FPS_SIZE,MAIN_LABEL_SIZE,mainHudSlot,mainRows,mainRowWidth,mainRadius,mainHudHeight} from './OverlayLayoutModel';
 import {SessionList,PageScroll} from './HistoryScreen';
 import {UpdateRow} from './UpdateRow';
 import {repositoryPage} from './UpdateModel';
@@ -252,14 +253,7 @@ function hudLabel(id:string,secondary:boolean){
  return ({cpuUsage:'CPU%',gpuUsage:'GPU%',cpuTemperature:'CPU',gpuTemperature:'GPU',batteryC:'BAT',ddrTemperature:'DDR',cameraTemperature:'CAM',batteryPercent:'BAT%',memoryFrequency:'DDR MHz'} as Record<string,string>)[id]??(id.startsWith('sensor:')?id.slice(7,25):hudLabels[id]??id);
 }
 function hudCells(id:string,secondary:boolean){return ['fps','average','low','low5'].includes(id)?3:['cpuUsage','gpuUsage'].includes(id)?(secondary?4:10):['ramPercent','batteryPercent'].includes(id)?4:['cpuTemperature','gpuTemperature','batteryC','ddrTemperature','cameraTemperature','batteryPowerW'].includes(id)||id.startsWith('sensor:')?7:id==='coreUsage'?31:id==='connection'?16:['rxKBps','txKBps'].includes(id)?12:9;}
-// Keep the primary HUD's stable slot geometry in sync with HudPolicy.mainSlot.
-const MAIN_BATTERY_GROUP='batteryGroup', MAIN_SEPARATOR=6, MAIN_PADDING_X=6, MAIN_PADDING_Y=4, MAIN_ROW_HEIGHT=18, MAIN_MIN_HEIGHT=26, MAIN_LABEL_GAP=2;
 function mainHudLabel(id:string){return id==='batteryC'||id===MAIN_BATTERY_GROUP?'Battery':id==='ramPercent'?'RAM':hudLabels[id]??id;}
-function mainHudSlot(id:string,labels:boolean){
- const value:Record<string,number>={fps:31,average:31,low:31,cpuUsage:71,gpuUsage:71,ramPercent:33,batteryC:37,batteryPowerW:50,batteryGroup:88};
- const label:Record<string,number>={fps:26,average:28,low:26,cpuUsage:28,gpuUsage:28,ramPercent:31,batteryC:44,batteryPowerW:30,batteryGroup:44};
- return (value[id]??0)+(labels?(label[id]??0):0)+MAIN_SEPARATOR;
-}
 function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const q=useQ(),{p,prefs}=useUI(),o=q.overlay;
  const [secondary,setSecondary]=useState(false),[draft,setDraft]=useState<Partial<HudStyle>>({}),[pickerOpen,setPickerOpen]=useState(false),[recordingPreview,setRecordingPreview]=useState(false);
@@ -286,13 +280,15 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  const requestedScale=.75+.75*preview.size/100;
  const padding=secondary?12:MAIN_PADDING_X*2-MAIN_SEPARATOR;
  const maxWidth=previewWidth?previewWidth/requestedScale-padding:999;
- const initialRows=secondary?metrics.map(m=>[m]):preview.layout==='stacked'?[['fps','average','low'],['cpuUsage','gpuUsage'],['ramPercent','batteryC','batteryPowerW',MAIN_BATTERY_GROUP]].map(ids=>metrics.filter(m=>ids.includes(m[0]))):[metrics];
- const rows=initialRows.flatMap(row=>{const parts:typeof metrics[]=[];let part:typeof metrics=[],width=0;for(const m of row){if(part.length&&width+slot(m[0])>maxWidth){parts.push(part);part=[];width=0;}part.push(m);width+=slot(m[0]);}if(part.length)parts.push(part);return parts;});
+ const rows=secondary?metrics.map(m=>[m]):mainRows(metrics.map(m=>m[0]),preview.layout,maxWidth,slot).map(ids=>ids.map(id=>metrics.find(m=>m[0]===id)!));
  const color=preview.color==='theme'?accentColor(prefs.accent,false):overlayColorHex(preview.color);
  const labelWidth=Math.max(0,...metrics.map(m=>label(m[0]).length))*7.2;
  const valueWidth=Math.max(0,...metrics.map(m=>hudCells(m[0],secondary)))*7.2;
- const contentWidth=secondary?labelWidth+4+valueWidth:Math.max(0,...rows.map(r=>r.reduce((n,m)=>n+slot(m[0]),0)));
- const baseWidth=Math.max(36,contentWidth+padding,selected.some(m=>m[0].endsWith('Graph'))?100:0);
+ const contentWidth=secondary?labelWidth+4+valueWidth:Math.max(0,...rows.map(r=>mainRowWidth(r.map(m=>m[0]),slot)));
+ const graphCount=selected.filter(m=>m[0].endsWith('Graph')).length;
+ const baseWidth=Math.max(36,contentWidth+(secondary?padding:MAIN_PADDING_X*2),graphCount?100:0);
+ const baseHeight=secondary?Math.max(24,rows.length*15+10+graphCount*32):mainHudHeight(rows.length,graphCount);
+ const radius=secondary?6:mainRadius(baseWidth,baseHeight,preview.layout,rows.length,graphCount);
  const scale=Math.min(requestedScale,previewWidth?previewWidth/baseWidth:requestedScale);
  const tab=(value:boolean,label:string)=><Pressable disabled={disabled} accessibilityRole="tab" accessibilityState={{selected:secondary===value}} onPress={()=>{setSecondary(value);setDraft({});setPickerOpen(false);onDrag(false);}} style={{flex:1,padding:12,borderRadius:12,backgroundColor:secondary===value?p.accent:p.raised,alignItems:'center'}}><Copy style={{color:secondary===value?p.onAccent:p.ink,fontWeight:'600'}}>{label}</Copy></Pressable>;
  return <>
@@ -300,14 +296,13 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  <Surface><Row title={secondary?'Live metrics overlay':'FPS overlay'} subtitle={secondary?'Live only · independent position':'Tap to record or stop · drag to move'} tail={<ThemedSwitch accessibilityLabel="Show overlay" disabled={disabled} value={style.enabled} onValueChange={enabled=>void commit({enabled})}/>}/><Copy muted style={{fontSize:12}}>Monitoring must be active. Both overlays can run together.</Copy></Surface>
  <Surface style={{paddingVertical:20,backgroundColor:p.raised}}><Copy muted>Live preview · example values</Copy>
  <View style={{width:'100%',minHeight:100,alignItems:'center',justifyContent:'center'}} onLayout={e=>setPreviewWidth(e.nativeEvent.layout.width)}>
- <View style={{width:baseWidth*scale,backgroundColor:!secondary&&recordingPreview?'rgba(164,40,53,'+Math.max(.8,preview.opacity/100)+')':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:(secondary?6:10)*scale,paddingHorizontal:(secondary?6:MAIN_PADDING_X)*scale,paddingVertical:(secondary?5:MAIN_PADDING_Y)*scale,minHeight:(secondary?24:MAIN_MIN_HEIGHT)*scale}}>
- {!secondary&&preview.opacity>0?<View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{borderRadius:10*scale,borderWidth:.8*scale,borderColor:'rgba(255,255,255,'+(.255*preview.opacity/100)+')'}]}/>:null}
- {rows.map((row,i)=><View key={i} style={{flexDirection:'row',height:(secondary?15:MAIN_ROW_HEIGHT)*scale,alignItems:'center'}}>{row.map((m,index)=>secondary?<View key={m[0]} style={{width:(labelWidth+4+valueWidth)*scale,flexDirection:'row',alignItems:'center'}}><NativeText numberOfLines={1} allowFontScaling={false} style={{width:(labelWidth+4)*scale,fontFamily:'monospace',fontSize:12*scale,color,includeFontPadding:false}}>{label(m[0])}</NativeText><NativeText numberOfLines={1} allowFontScaling={false} style={{fontFamily:'monospace',fontSize:12*scale,color,fontWeight:'700',includeFontPadding:false}}>{m[2]}</NativeText></View>:<View key={m[0]} style={{width:(slot(m[0])-(index===row.length-1?MAIN_SEPARATOR:0))*scale,flexDirection:'row',alignItems:'center'}}>
- <View style={{width:(slot(m[0])-MAIN_SEPARATOR)*scale,flexDirection:'row',alignItems:'center',overflow:'hidden'}}>
- {m[0]!=='fps'&&labels?<NativeText allowFontScaling={false} numberOfLines={1} style={{fontFamily:'sans-serif',fontSize:13*scale,color:'#ccc',marginRight:MAIN_LABEL_GAP*scale,includeFontPadding:false}}>{mainHudLabel(m[0])}</NativeText>:null}
- <NativeText allowFontScaling={false} numberOfLines={1} style={{fontFamily:'sans-serif',fontSize:13*scale,color,fontWeight:m[0]==='fps'?'700':'400',fontVariant:['tabular-nums'],includeFontPadding:false}}>{m[2]}</NativeText>{m[0]==='fps'&&labels?<NativeText allowFontScaling={false} numberOfLines={1} style={{fontFamily:'sans-serif',fontSize:13*scale,color,fontWeight:'700',marginLeft:MAIN_LABEL_GAP*scale,includeFontPadding:false}}>FPS</NativeText>:null}
+ <View style={{width:baseWidth*scale,backgroundColor:!secondary&&recordingPreview?'rgba(164,40,53,'+Math.max(.8,preview.opacity/100)+')':'rgba(20,20,21,'+(preview.opacity/100)+')',borderRadius:radius*scale,paddingHorizontal:(secondary?6:MAIN_PADDING_X)*scale,paddingVertical:(secondary?5:MAIN_PADDING_Y)*scale,minHeight:(secondary?24:baseHeight)*scale}}>
+ {rows.map((row,i)=><View key={i} style={{flexDirection:'row',height:(secondary?15:MAIN_ROW_HEIGHT)*scale,alignItems:'center',justifyContent:secondary?'flex-start':'center'}}>{row.map((m,index)=>secondary?<View key={m[0]} style={{width:(labelWidth+4+valueWidth)*scale,flexDirection:'row',alignItems:'center'}}><NativeText numberOfLines={1} allowFontScaling={false} style={{width:(labelWidth+4)*scale,fontFamily:'monospace',fontSize:12*scale,color,includeFontPadding:false}}>{label(m[0])}</NativeText><NativeText numberOfLines={1} allowFontScaling={false} style={{fontFamily:'monospace',fontSize:12*scale,color,fontWeight:'700',includeFontPadding:false}}>{m[2]}</NativeText></View>:<View key={m[0]} style={{width:(slot(m[0])-(index===row.length-1?MAIN_SEPARATOR:0))*scale,flexDirection:'row',alignItems:'center'}}>
+ <View style={{width:(slot(m[0])-MAIN_SEPARATOR)*scale,flexDirection:'row',alignItems:'center',justifyContent:'center'}}>
+ {m[0]!=='fps'&&labels?<NativeText allowFontScaling={false} numberOfLines={1} style={{fontFamily:'sans-serif',fontSize:MAIN_LABEL_SIZE*scale,color:'#ccc',marginRight:MAIN_LABEL_GAP*scale,includeFontPadding:false}}>{mainHudLabel(m[0])}</NativeText>:null}
+ <NativeText allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={{fontFamily:'sans-serif',fontSize:(m[0]==='fps'?MAIN_FPS_SIZE:MAIN_TEXT_SIZE)*scale,color,fontWeight:m[0]==='fps'?'700':'400',fontVariant:['tabular-nums'],includeFontPadding:false,flexShrink:1}}>{m[2]}</NativeText>{m[0]==='fps'&&labels?<NativeText allowFontScaling={false} numberOfLines={1} style={{fontFamily:'sans-serif',fontSize:MAIN_LABEL_SIZE*scale,color:'#ccc',marginLeft:MAIN_LABEL_GAP*scale,includeFontPadding:false}}>FPS</NativeText>:null}
  </View>
- {index<row.length-1?<NativeText allowFontScaling={false} style={{width:MAIN_SEPARATOR*scale,textAlign:'center',fontFamily:'sans-serif',fontSize:13*scale,color:'#999',includeFontPadding:false}}>·</NativeText>:null}</View>)}</View>)}
+ {index<row.length-1?<View style={{width:MAIN_SEPARATOR*scale,alignItems:'center',justifyContent:'center'}}><View style={{width:.8*scale,height:MAIN_DIVIDER_HEIGHT*scale,backgroundColor:'#666'}}/></View>:null}</View>)}</View>)}
  {selected.filter(m=>m[0].endsWith('Graph')).map(m=><View key={m[0]} style={{height:32*scale}}><NativeText style={{fontSize:9*scale,color}}>{m[0]==='fpsGraph'?'FPS':'ms'}</NativeText><Svg width="100%" height={19*scale} viewBox="0 0 100 20" preserveAspectRatio="none"><Path d="M0 10 L8 8 L16 9 L24 6 L32 12 L40 7 L48 9 L56 10 L64 6 L72 9 L80 7 L88 12 L100 8" fill="none" stroke={color} strokeWidth={1.3}/></Svg></View>)}
  {!selected.length?<Copy muted>Select metrics</Copy>:null}</View></View>
  {!secondary?<Row title="Recording preview" tail={<ThemedSwitch accessibilityLabel="Recording preview" value={recordingPreview} onValueChange={setRecordingPreview}/>}/>:null}</Surface>

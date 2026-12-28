@@ -55,13 +55,17 @@ internal object HudPolicy {
     }
     // Display-only group: the two battery toggles remain independently selectable.
     const val BATTERY_GROUP="batteryGroup"
-    const val MAIN_TEXT_SIZE=13f
-    const val MAIN_ROW_HEIGHT=18f
-    const val MAIN_PADDING_X=6f
-    const val MAIN_PADDING_Y=4f
-    const val MAIN_SEPARATOR=6f
-    const val MAIN_LABEL_GAP=2f
-    const val MAIN_MIN_HEIGHT=26f
+    const val MAIN_TEXT_SIZE=12f
+    const val MAIN_FPS_SIZE=16f
+    const val MAIN_LABEL_SIZE=11f
+    const val MAIN_ROW_HEIGHT=22f
+    const val MAIN_PADDING_X=8f
+    const val MAIN_PADDING_Y=5f
+    const val MAIN_SEPARATOR=10f
+    const val MAIN_DIVIDER_HEIGHT=12f
+    const val MAIN_LABEL_GAP=3f
+    const val MAIN_MIN_HEIGHT=32f
+    const val MAIN_MULTI_RADIUS=18f
     fun mainDisplayIds(metrics:List<String>):List<String> =
         if("batteryC" in metrics&&"batteryPowerW" in metrics)
             metrics.map{if(it=="batteryC")BATTERY_GROUP else it}.filterNot{it=="batteryPowerW"}
@@ -70,36 +74,44 @@ internal object HudPolicy {
         "fps"->"FPS";"ramPercent"->"RAM";"batteryC",BATTERY_GROUP->"Battery"
         else->labels[id]?:id
     }
-    // Fixed slots use the widest expected reading at 13sp, not the live value.
-    // Keep in sync with the preview model in Screens.tsx.
+    // Stable compact slots: never resize the window on a digit transition.
+    // Keep these fallback widths in sync with OverlayLayoutModel.ts.
     fun mainSlot(id:String,showLabels:Boolean):Float {
         val value=when(id){
-            "fps","average","low"->31f
-            "cpuUsage","gpuUsage"->71f
-            "ramPercent"->33f
-            "batteryC"->37f
-            "batteryPowerW"->50f
-            BATTERY_GROUP->88f
+            "fps"->31f
+            "average","low"->25f
+            "cpuUsage","gpuUsage"->64f
+            "ramPercent"->30f
+            "batteryC"->35f
+            "batteryPowerW"->45f
+            BATTERY_GROUP->81f
             else->0f
         }
         val label=if(!showLabels)0f else when(id){
-            "fps"->26f;"average"->28f;"low"->26f
-            "cpuUsage","gpuUsage"->28f;"ramPercent"->31f
-            "batteryC",BATTERY_GROUP->44f
-            "batteryPowerW"->30f
+            "fps"->20f;"average"->23f;"low"->20f
+            "cpuUsage","gpuUsage"->23f;"ramPercent"->24f
+            "batteryC",BATTERY_GROUP->36f
+            "batteryPowerW"->23f
             else->0f
         }
-        return value+label+MAIN_SEPARATOR
+        return value+label+(if(showLabels&&label>0)MAIN_LABEL_GAP else 0f)+MAIN_SEPARATOR
     }
-    // Fixed representative bounds for a font-specific guard; never use live values for geometry.
+    // Typical maximum stable values; unusually long readings are fitted
+    // inside their own slot instead of expanding the window or clipping.
     fun mainWidthSample(id:String):String=when(id){
-        "fps","average","low"->"999+"
+        "fps","average","low"->"999"
         "cpuUsage","gpuUsage"->"100% 180°C"
         "ramPercent"->"100%"
         "batteryC"->"180°C"
         "batteryPowerW"->"-300.0W"
         BATTERY_GROUP->"180°C -300.0W"
         else->""
+    }
+    fun mainRowWidth(row:List<String>,slot:(String)->Float):Float =
+        (row.sumOf{slot(it).toDouble()}.toFloat()-if(row.isEmpty())0f else MAIN_SEPARATOR).coerceAtLeast(0f)
+    fun mainRadius(width:Float,height:Float,layout:String,rowCount:Int,graphCount:Int):Float {
+        val half=minOf(width,height).coerceAtLeast(0f)/2f
+        return if(layout=="pill"&&rowCount==1&&graphCount==0)half else minOf(half,MAIN_MULTI_RADIUS)
     }
     fun rows(metrics:List<String>,layout:String,secondary:Boolean=false,maxWidth:Float=Float.MAX_VALUE,slot:(String)->Float={0f}):List<List<String>> {
         val raw=metrics.filterNot{it in graphs}
