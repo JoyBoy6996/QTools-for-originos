@@ -330,7 +330,7 @@ export function PrivilegeProviderPage(){
    <Surface><Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental client access" onPress={()=>setSubpage('appBridge')}/></Surface>
    <Surface><Row title="Troubleshooting" icon="refresh" iconColor={p.accent} onPress={()=>setSubpage('troubleshoot')}/></Surface>
   </>:null}
-  {subpage==='appBridge'?<AppBridgeScreen domainState={!active?'Inactive':state?.appBridge==='restricted_v13'?'Connected · Restricted test':'Connected · Update required'}/>:null}
+  {subpage==='appBridge'?<AppBridgeScreen domainState={!active?'Inactive':state?.appBridge==='shell_v13'?'Connected · API v13':'Connected · Update required'}/>:null}
   {subpage==='provider'?<Surface>
    <Row title="QTools Domain" icon="shield" iconColor={p.accent} subtitle={active?'Available':'Activate Domain first'} tail={selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked||!active} onPress={()=>switchProvider('daemon')}/>
    <Divider/><Row title="Shizuku" icon="shield" iconColor={p.accent} subtitle={shizukuStatus} tail={!selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked} onPress={()=>{if(activation==='ready')switchProvider('shizuku');else{setShizukuParent('provider');setSubpage('shizuku');}}}/>

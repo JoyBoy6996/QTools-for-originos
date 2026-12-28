@@ -37,7 +37,7 @@ internal class AppBridgeSupervisor(private val owner:Int,private val apk:String)
         }
         if(worker?.isAlive!=true){
             close()
-            if(op=="status")return JSONObject().put("active",false).put("mode","restricted_v13").put("sessions",JSONArray()).toString()
+            if(op=="status")return JSONObject().put("active",false).put("mode","shell_v13").put("sessions",JSONArray()).toString()
             error("Start App Bridge first")
         }
         return exchange(op,value)
@@ -65,7 +65,7 @@ internal class AppBridgeSupervisor(private val owner:Int,private val apk:String)
         // Close control writer to cause EOF, then terminate only this child.
         runCatching{output?.close()};output=null
         if(child!=null){
-            runCatching{if(!child.waitFor(250,TimeUnit.MILLISECONDS)){child.destroyForcibly();child.waitFor(500,TimeUnit.MILLISECONDS)}}
+            runCatching{if(!child.waitFor(2000,TimeUnit.MILLISECONDS)){child.destroyForcibly();child.waitFor(500,TimeUnit.MILLISECONDS)}}
         }
         reader?.shutdownNow();reader=null
         runCatching{input?.close()};input=null

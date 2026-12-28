@@ -36,7 +36,7 @@ public final class ProbeActivity extends Activity {
         });
         button(layout,"Run id", () -> execute(new String[]{"id"}));
         button(layout,"Read SDK version", () -> execute(new String[]{"getprop","ro.build.version.sdk"}));
-        button(layout,"Verify unsupported command rejected", () -> execute(new String[]{"sh","-c","echo blocked"}));
+        button(layout,"Run echo compatibility test", () -> execute(new String[]{"sh","-c","echo bridge-ok"}));
         setContentView(layout);
         Shizuku.addBinderReceivedListenerSticky(received);
         Shizuku.addBinderDeadListener(dead);

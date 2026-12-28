@@ -340,7 +340,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private fun dispatch(op:String,a:JSONObject):String=when(op){
         "status"->JSONObject().put("uid",Process.myUid()).put("protocol",DaemonWire.VERSION)
             .put("uptimeMs",SystemClock.elapsedRealtime()-started).put("monitoring",monitoring).put("monitorId",if(monitoring)monitorId else JSONObject.NULL).put("transport","Encrypted loopback").put("continuityEnabled",pinnedSigners!=null)
-            .put("appBridge","restricted_v13").put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","App Compiler"))).toString()
+            .put("appBridge","shell_v13").put("capabilities",JSONArray(listOf("FPS","Hardware","Game Mode","App Manager","Network Lock","RAM Monitor","File Manager","Battery Monitor","Frame Engine","System Tweaks","App Compiler"))).toString()
         DebuggingDisablePolicy.OP->{
             require(a.length()==1)
             check(Process.myUid()==2000){"Shell UID required"}

@@ -1,11 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {NativeModules} from 'react-native';
+import {AppState,NativeModules} from 'react-native';
 import {Action,Copy,Divider,Row,Surface,useUI} from './Design';
 
 type Candidate={packageName:string;label:string;state:string};
 type Inspection={mode:'discovery_only';ownerProfile:boolean;managerInstalled:boolean;total:number;truncated:boolean;apps:Candidate[]};
-type Session={packageName:string;id?:string;pid?:number;state:'awaiting_attach'|'attached'|'pending'|'allowed'};
-type Status={active:boolean;mode:string;sessions:Session[]};
+type Session={packageName:string;id?:string;pid?:number;state:'awaiting_attach'|'attached'|'pending'|'allowed'|'authorized_disconnected'};
+type Status={active:boolean;mode:string;sessions:Session[];events?:{packageName:string;time:number;message:string}[]};
 
 const states:Record<string,string>={
  candidate:'Compatible manifest · Not authorized',unsupported_profile:'Unsupported profile',disabled_app:'App disabled',
@@ -44,14 +44,16 @@ export function AppBridgeScreen({domainState}:{domainState:string}){
   }
   finally{pending.current=false;if(live.current)setBusy(false);}
  };
- const confirm=(id:string,pkg:string)=>showDialog('Allow diagnostic access?',pkg+' can run the fixed shell diagnostics id and getprop ro.build.version.sdk. Access ends when its client disconnects or Bridge stops.',[{text:'Cancel',style:'cancel'},{text:'Allow',onPress:()=>void run('allow',id)}]);
- const domainReady=domainState==='Connected · Restricted test';
+ const confirm=(id:string,pkg:string)=>showDialog('Allow shell-level access?',pkg+' can run shell commands and call Android system services as UID 2000. Android still enforces shell permissions, but these apps share the Domain’s shell privilege level. Access remains active for this verified installation until revoked or Bridge stops. Completed changes and detached processes may not be reversible. Only allow apps you trust.',[{text:'Cancel',style:'cancel'},{text:'Allow',onPress:()=>void run('allow',id)}]);
+ const domainReady=domainState==='Connected · API v13';
+ useEffect(()=>{if(!domainReady)return;const listener=AppState.addEventListener('change',next=>{if(next==='active')void run('status');});void run('status');return()=>listener.remove();},[domainReady]);
+ const liveState=(pkg:string)=>{const entries=status?.sessions.filter(s=>s.packageName===pkg)||[];return entries.some(s=>s.state==='allowed')?'Shell access allowed':entries.some(s=>s.state==='authorized_disconnected')?'Authorized · Disconnected':entries.some(s=>s.state==='pending')?'Permission requested':entries.some(s=>s.state==='attached')?'Attached · Not authorized':entries.length?'Waiting for attach':null;};
  return <>
   <Surface style={{gap:10}}>
-   <Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental · Restricted API v13"/>
+   <Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental · API v13"/>
    <Row title="Domain" tail={<Copy muted>{domainState}</Copy>}/>
    <Row title="Bridge" tail={<Copy muted>{status?status.active?'Active':'Inactive':'Not checked'}</Copy>}/>
-   <Copy muted>Test Binder delivery, client permission requests and two fixed shell diagnostics. Arbitrary commands, raw Binder forwarding and UserService are not supported.</Copy>
+   <Copy muted>Authorized apps can run shell processes and remote Binder calls. UserService is not supported yet. Grant access only to trusted apps.</Copy>
    <Action primary title="Start Bridge" disabled={busy||!domainReady||status?.active===true||report?.managerInstalled===true} onPress={()=>void run('start')}/>
    <Action title="Stop Bridge" disabled={busy||!domainReady} onPress={()=>void run('stop')}/>
    <Action title="Refresh bridge status" disabled={busy||!domainReady} onPress={()=>void run('status')}/>
@@ -63,15 +65,16 @@ export function AppBridgeScreen({domainState}:{domainState:string}){
    <Row title="Shizuku manager" tail={<Copy muted>{report.managerInstalled?'Installed · Bridge blocked':'Not detected'}</Copy>}/>
    <Row title="Owner profile" tail={<Copy muted>{report.ownerProfile?'Yes':'Unsupported'}</Copy>}/>
    <Copy muted>{report.total} potential client{report.total===1?'':'s'}{report.truncated?' · Showing first 200':''}.</Copy>
-   {report.apps.map(app=><React.Fragment key={app.packageName}><Divider/><Row title={app.label} subtitle={app.packageName}/><Copy muted>{states[app.state]||'Unverified'}</Copy>
-   {app.state==='candidate'?<Action title="Deliver test Binder" disabled={busy||status?.active!==true} onPress={()=>void run('connect',app.packageName)}/>:null}</React.Fragment>)}
+   {report.apps.map(app=><React.Fragment key={app.packageName}><Divider/><Row title={app.label} subtitle={app.packageName}/><Copy muted>{liveState(app.packageName)||states[app.state]||'Unverified'}</Copy>
+   {app.state==='candidate'?<Action title="Connect / refresh Binder" disabled={busy||status?.active!==true} onPress={()=>void run('connect',app.packageName)}/>:null}</React.Fragment>)}
   </Surface>:null}
   {status?.active?<Surface style={{gap:8}}>
    <Row title="Client sessions" subtitle="Open the client, request permission, then refresh here"/>
    {status.sessions.length===0?<Copy muted>No delivered clients yet.</Copy>:null}
-   {status.sessions.map(s=><React.Fragment key={s.id||s.packageName}><Divider/><Row title={s.packageName} subtitle={s.state==='pending'?'Permission requested':s.state==='allowed'?'Diagnostic access allowed':s.state==='attached'?'Attached · Waiting for request':'Waiting for successful Binder attach'}/>
+   {status.sessions.map(s=><React.Fragment key={s.id||s.packageName}><Divider/><Row title={s.packageName} subtitle={s.state==='pending'?'Permission requested':s.state==='allowed'?'Shell access allowed':s.state==='authorized_disconnected'?'Authorized · Reconnecting when app runs':s.state==='attached'?'Attached · Waiting for request':'Waiting for successful Binder attach'}/>
    {s.state==='pending'&&s.id?<><Action primary title="Allow" disabled={busy} onPress={()=>confirm(s.id!,s.packageName)}/><Action title="Deny" disabled={busy} onPress={()=>void run('deny',s.id!)}/></>:null}
-   {s.state==='allowed'&&s.id?<Action title="Revoke" disabled={busy} onPress={()=>void run('deny',s.id!)}/>:null}</React.Fragment>)}
+   {(s.state==='allowed'||s.state==='authorized_disconnected')&&s.id?<Action title="Revoke" disabled={busy} onPress={()=>void run('deny',s.id!)}/>:null}</React.Fragment>)}
   </Surface>:null}
+  {status?.active&&status.events?.length?<Surface style={{gap:8}}><Row title="Bridge activity"/>{status.events.slice(-8).reverse().map((item,i)=><React.Fragment key={item.time+'-'+i}><Divider/><Copy>{item.packageName}</Copy><Copy muted>{item.message}</Copy></React.Fragment>)}</Surface>:null}
  </>;
 }

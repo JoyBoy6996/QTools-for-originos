@@ -1,20 +1,25 @@
 package com.qtools.originos
 
-/** Deliberately bounded process contract for the first real on-device test. */
+/** Bounded process request parsing. Shell commands are executed only after explicit session consent. */
 internal object AppBridgeExecutionPolicy {
-    fun diagnostic(command:List<String>,env:List<String>?,directory:String?):List<String>? {
-        if(!env.isNullOrEmpty()||directory !in setOf(null,"","/","/data/local/tmp"))return null
-        val input=when {
-            command.size==1->command[0]
-            command.size==3&&command[0] in setOf("sh","/system/bin/sh")&&command[1]=="-c"->command[2]
-            command==listOf("getprop","ro.build.version.sdk")->"getprop ro.build.version.sdk"
-            command==listOf("/system/bin/getprop","ro.build.version.sdk")->"getprop ro.build.version.sdk"
-            else->return null
+    data class Request(val argv:List<String>,val environment:Map<String,String>,val directory:String)
+    private val envName=Regex("[A-Za-z_][A-Za-z0-9_]{0,127}")
+    private val baseEnv=mapOf("PATH" to "/system/bin:/system/xbin:/vendor/bin","HOME" to "/data/local/tmp","TMPDIR" to "/data/local/tmp",
+        "USER" to "shell","LOGNAME" to "shell","ANDROID_ROOT" to "/system","ANDROID_DATA" to "/data")
+    fun parse(command:List<String>,env:List<String>?,directory:String?):Request {
+        require(command.size in 1..128&&command.first().isNotBlank()&&command.all{it.length<=16384&&'\u0000' !in it}&&command.sumOf{it.length}<=32768){"Invalid process arguments"}
+        val dir=directory?.takeIf{it.isNotEmpty()}?:"/data/local/tmp"
+        require(dir.startsWith("/")&&dir.length<=4096&&'\u0000' !in dir){"Invalid process directory"}
+        val values=baseEnv.toMutableMap()
+        require((env?.size?:0)<=128&&((env?.sumOf{it.length})?:0)<=32768){"Invalid process environment"}
+        env?.forEach{entry->
+            val pos=entry.indexOf('=')
+            require(pos>0&&'\u0000' !in entry){"Malformed environment entry"}
+            val key=entry.substring(0,pos)
+            require(envName.matches(key)&&!key.startsWith("QTOOLS_")){"Invalid environment key"}
+            values[key]=entry.substring(pos+1)
         }
-        return when(input){
-            "id","/system/bin/id"->listOf("/system/bin/id")
-            "getprop ro.build.version.sdk"->listOf("/system/bin/getprop","ro.build.version.sdk")
-            else->null
-        }
+        // No inherited worker environment, Domain secret or APK classpath.
+        return Request(command.toList(),values.toMap(),dir)
     }
 }
