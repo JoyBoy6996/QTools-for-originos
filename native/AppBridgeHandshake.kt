@@ -13,10 +13,10 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Experimental API v13 client handshake. Authorization is session-only. The
@@ -26,11 +26,12 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
     private val pm=shell.packageManager
     private val endpoints=ConcurrentHashMap<String,Endpoint>()
     @Volatile private var closed=false
-    private val deliveryGate=ReentrantLock()
+    private val deliveryWorkers=Executors.newFixedThreadPool(2){r->Thread(r,"qtools-bridge-delivery").apply{isDaemon=true}}
     private val processSlots=AtomicInteger(0)
     private val events=ArrayDeque<JSONObject>()
+    private var nextHealthCheck=0L
     private val reconnectTimer=ScheduledThreadPoolExecutor(1){r->Thread(r,"qtools-bridge-reconnect").apply{isDaemon=true}}.apply{removeOnCancelPolicy=true}
-    init{reconnectTimer.scheduleWithFixedDelay({runCatching{reconnect()}},5,5,TimeUnit.SECONDS)}
+    init{reconnectTimer.scheduleWithFixedDelay({runCatching{reconnect()}},1,1,TimeUnit.SECONDS)}
     private fun event(pkg:String,message:String){synchronized(events){if(events.size>=50)events.removeFirst();events.addLast(JSONObject().put("packageName",pkg).put("time",System.currentTimeMillis()).put("message",message.take(160)))}}
 
 
@@ -62,32 +63,46 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
         return Identity(pkg,uid,fingerprint,info.firstInstallTime,info.lastUpdateTime,app.sourceDir)
     }
     fun deliver(pkg:String):String{
-        check(deliveryGate.tryLock()){"Binder delivery already in progress; retry"}
-        try{
-            ownerActive()
-            val id=identity(pkg)
-            check(endpoints.containsKey(pkg)||endpoints.size<16){"Too many connected applications"}
-            val existing=endpoints[pkg]
-            if(existing!=null&&(!existing.checkIdentity()||existing.identity!=id))error("Client changed; restart Bridge before reconnecting")
-            val endpoint=existing?:Endpoint(id).also{endpoints[pkg]=it}
-            try{AppBridgeProviderDelivery.send(shell,pkg,id.uid,endpoint);event(pkg,"Binder delivery attempted")}
-            catch(e:Exception){event(pkg,"Binder delivery failed");throw e}
-            return "Delivery attempted. Open the client and request access."
-        }finally{deliveryGate.unlock()}
+        ownerActive()
+        val id=identity(pkg)
+        check(endpoints.containsKey(pkg)||endpoints.size<16){"Too many selected applications"}
+        val existing=endpoints[pkg]
+        if(existing!=null&&(!existing.checkIdentity()||existing.identity!=id))error("Client changed; restart Bridge before reconnecting")
+        val endpoint=existing?:Endpoint(id).also{endpoints[pkg]=it}
+        endpoint.select()
+        queueDelivery(endpoint,manual=true)
+        return "Connection requested. Open the client and request access."
+    }
+    private fun queueDelivery(endpoint:Endpoint,manual:Boolean=false){
+        val attempt=endpoint.beginDelivery(manual)?:return
+        try{deliveryWorkers.execute{
+            try{
+                if(!endpoint.canDeliver(attempt))return@execute
+                ownerActive()
+                if(!endpoint.checkIdentity()||!endpoint.canDeliver(attempt))return@execute
+                AppBridgeProviderDelivery.send(shell,endpoint.identity.pkg,endpoint.identity.uid,endpoint)
+                event(endpoint.identity.pkg,"Binder delivered; waiting for client attach")
+            }catch(e:Exception){
+                event(endpoint.identity.pkg,"Binder delivery failed: "+(e.message?:"unavailable").take(100))
+            }finally{endpoint.finishDelivery(attempt)}
+        }}catch(e:Exception){endpoint.finishDelivery(attempt);throw e}
     }
     private fun reconnect(){
         if(closed||endpoints.isEmpty())return
-        if(runCatching{noManager();ownerActive()}.isFailure){close();return}
-        val waiting=endpoints.values.filter{it.checkIdentity()&&it.shouldReconnect()}
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now>=nextHealthCheck){
+            nextHealthCheck=now+5000L
+            if(runCatching{noManager();ownerActive()}.isFailure){close();return}
+            endpoints.values.forEach{it.checkIdentity()}
+        }
+        val waiting=endpoints.values.filter{it.shouldReconnect()}
         if(waiting.isEmpty())return
-        // Only reconnect applications previously explicitly selected by the user.
-        // Do not wake stopped apps; re-deliver after a matching process is observed.
+        // Retry only explicitly selected apps that are already running.
         val running=DumpRunner(1200,262144).use{it.run(listOf("/system/bin/ps","-A","-o","NAME"))}
             .lineSequence().map{it.trim()}.toSet()
         for(endpoint in waiting){
             if(running.any{it==endpoint.identity.pkg||it.startsWith(endpoint.identity.pkg+":")}){
-                endpoint.markAttempt()
-                runCatching{deliver(endpoint.identity.pkg)}
+                queueDelivery(endpoint)
             }
         }
     }
@@ -107,6 +122,7 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
     fun close(){
         closed=true
         reconnectTimer.shutdownNow()
+        deliveryWorkers.shutdownNow()
         endpoints.values.forEach{it.close()}
         endpoints.clear()
     }
@@ -115,11 +131,30 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
         private val clients=HashMap<Int,Client>()
         private val endpointId=UUID.randomUUID().toString()
         private var packageAllowed=false
-        private var everAttached=false
         private var invalidated=false
-        private var lastAttempt=0L
-        fun shouldReconnect():Boolean=synchronized(gate){!invalidated&&everAttached&&clients.isEmpty()&&android.os.SystemClock.elapsedRealtime()-lastAttempt>=10000}
-        fun markAttempt()=synchronized(gate){lastAttempt=android.os.SystemClock.elapsedRealtime()}
+        private var reconnectEnabled=true
+        private var generation=0L
+        private var delivering=false
+        private var nextAttempt=0L
+        private var retryCount=0
+        fun select()=synchronized(gate){reconnectEnabled=true;nextAttempt=0;retryCount=0}
+        fun shouldReconnect():Boolean=synchronized(gate){
+            !closed&&!invalidated&&reconnectEnabled&&!delivering&&clients.isEmpty()&&android.os.SystemClock.elapsedRealtime()>=nextAttempt
+        }
+        fun beginDelivery(manual:Boolean):Long?=synchronized(gate){
+            if(closed||invalidated||!reconnectEnabled||delivering||(!manual&&(clients.isNotEmpty()||android.os.SystemClock.elapsedRealtime()<nextAttempt)))return@synchronized null
+            delivering=true;generation
+        }
+        fun canDeliver(attempt:Long):Boolean=synchronized(gate){!closed&&!invalidated&&reconnectEnabled&&generation==attempt}
+        fun finishDelivery(attempt:Long)=synchronized(gate){
+            delivering=false
+            if(generation==attempt){
+                // Start fast; cap retries to avoid spinning on an incompatible provider.
+                val delay=if(clients.isNotEmpty())0L else (1000L shl retryCount.coerceAtMost(3))
+                nextAttempt=android.os.SystemClock.elapsedRealtime()+delay
+                retryCount=(retryCount+1).coerceAtMost(3)
+            }
+        }
         init{attachInterface(null,DESCRIPTOR)}
         fun checkIdentity():Boolean=synchronized(gate){
             if(invalidated)return@synchronized false
@@ -156,7 +191,7 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
             val death=IBinder.DeathRecipient{synchronized(gate){clients[pid]?.takeIf{it.id==id}?.let{remove(pid,it)}}}
             val c=Client(id,pid,callback,death,allowed=packageAllowed)
             callback.asBinder().linkToDeath(death,0)
-            clients[pid]=c;everAttached=true;event(identity.pkg,"Client attached")
+            clients[pid]=c;retryCount=0;nextAttempt=0;event(identity.pkg,"Client attached")
             try{notifyAttach(c)}catch(e:Exception){remove(pid,c);throw e}
         }
         private fun notifyAttach(c:Client){
@@ -169,15 +204,16 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
         }
         private fun remove(pid:Int,c:Client){
             clients.remove(pid);c.allowed=false;c.pending=null
+            if(clients.isEmpty()){nextAttempt=0;retryCount=0}
             c.processes.toList().forEach{it.stop()};event(identity.pkg,"Client disconnected")
             runCatching{c.callback.asBinder().unlinkToDeath(c.death,0)}
         }
-        fun close()=synchronized(gate){invalidated=true;packageAllowed=false;clients.toMap().forEach{(pid,c)->remove(pid,c)}}
+        fun close()=synchronized(gate){invalidated=true;reconnectEnabled=false;generation++;packageAllowed=false;clients.toMap().forEach{(pid,c)->remove(pid,c)}}
         fun rows():List<JSONObject> = synchronized(gate){
             if(!checkIdentity())return@synchronized emptyList()
-            if(clients.isEmpty())listOf(JSONObject().put("packageName",identity.pkg).put("id",endpointId).put("state",if(packageAllowed)"authorized_disconnected" else "awaiting_attach"))
+            if(clients.isEmpty())listOf(JSONObject().put("packageName",identity.pkg).put("id",endpointId).put("state",if(packageAllowed)"authorized_disconnected" else if(!reconnectEnabled)"revoked" else if(delivering)"connecting" else "awaiting_attach"))
             else clients.values.sortedBy{it.pid}.map{c->JSONObject().put("packageName",identity.pkg).put("pid",c.pid)
-                .put("id",c.id).put("state",if(c.allowed)"allowed" else if(c.pending!=null)"pending" else "attached")}
+                .put("id",c.id).put("grantId",endpointId).put("state",if(c.allowed)"allowed" else if(c.pending!=null)"pending" else if(!reconnectEnabled)"revoked" else "attached")}
         }
         fun decide(id:String,allow:Boolean):Boolean=synchronized(gate){
             val c=clients.values.firstOrNull{it.id==id}
@@ -185,10 +221,14 @@ internal class AppBridgeHandshake(private val shell:Context, private val manager
             check(checkIdentity()){"Client changed"}
             if(allow)check(c!=null&&c.callback.asBinder().isBinderAlive&&c.pending!=null){"Client must explicitly request permission"}
             packageAllowed=allow
+            reconnectEnabled=allow;generation++;nextAttempt=0;retryCount=0
             clients.values.toList().forEach{entry->
                 entry.allowed=allow
                 val request=entry.pending;entry.pending=null
                 if(!allow)entry.processes.toList().forEach{it.stop()}
+                // SDK caches permissionGranted in bindApplication; a permission
+                // result callback alone does not reliably refresh that cache.
+                runCatching{notifyAttach(entry)}
                 if(request!=null)runCatching{replyPermission(entry,request,allow)}
             }
             event(identity.pkg,if(allow)"Shell access approved for this app installation" else "Shell access revoked or denied")

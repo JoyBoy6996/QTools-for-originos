@@ -71,10 +71,10 @@ class AppBridgeModule(private val react: ReactApplicationContext) : ReactContext
                         .put("ownerProfile", owner).put("managerInstalled", managerInstalled)
                         .put("total", sorted.size).put("truncated", sorted.size > AppBridgePolicy.MAX_ROWS)
                         .put("apps", JSONArray(sorted.take(AppBridgePolicy.MAX_ROWS)))
-                    promise.resolve(result.toString())
+                    busy.set(false);promise.resolve(result.toString())
                 } catch (e: Exception) {
-                    promise.reject("BRIDGE_INSPECTION", "Compatibility inspection unavailable", e)
-                } finally { busy.set(false) }
+                    busy.set(false);promise.reject("BRIDGE_INSPECTION", "Compatibility inspection unavailable", e)
+                }
             }, "qtools-app-bridge-inspect").apply { isDaemon = true; start() }
         } catch (e: Exception) {
             busy.set(false)
@@ -82,3 +82,4 @@ class AppBridgeModule(private val react: ReactApplicationContext) : ReactContext
         }
     }
 }
+
