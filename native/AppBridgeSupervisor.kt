@@ -13,7 +13,7 @@ internal class AppBridgeSupervisor(private val owner:Int,private val apk:String)
     private var output:java.io.BufferedWriter?=null
     private var reader:java.util.concurrent.ExecutorService?=null
     @Synchronized fun request(op:String,value:String):String {
-        require(op in setOf("start","stop","status","connect","allow","deny"))
+        require(op in setOf("start","stop","status","connect","authorize","allow","deny","clear"))
         if(op=="stop"){close();return "Stopped"}
         if(op=="start"){
             if(worker?.isAlive==true)return "Already active"

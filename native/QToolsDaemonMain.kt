@@ -253,8 +253,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
                 }
             }else if(op.startsWith("bridge.")){
                 val a=request.getJSONObject("args");require(a.length()==1)
-                val value=a.getString("value");require(value.length<=255)
-                synchronized(lock){validate();check(!monitoring||op in setOf("bridge.stop","bridge.status")){"Stop FPS monitoring before Bridge setup"};renewExpiry()}
+                val value=a.getString("value");require(value.length<=320)
+                synchronized(lock){validate();check(!monitoring||op in setOf("bridge.stop","bridge.status","bridge.deny","bridge.clear")){"Stop FPS monitoring before Bridge setup"};renewExpiry()}
                 appBridgeLane.run{validate();appBridge.request(op.removePrefix("bridge."),value)}
             }else if(op=="battery.usage"){
                 val args=request.getJSONObject("args");require(args.length()==0)

@@ -24,7 +24,7 @@ type Setup='pair'|'activate'|'recover'|'inspect';
 export function PrivilegeProviderPage(){
  useToolVisible('PrivilegeProvider');
  const q=useQ(),navigation=useNavigation(),{p,showDialog,quality,reduce}=useUI(),[state,setState]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null),[busy,setBusy]=useState<Operation|'refresh'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [subpage,setSubpage]=useState<'dashboard'|'troubleshoot'|'pairing'|'provider'|'shizuku'|'details'|'appBridge'>('dashboard');
+ const [subpage,setSubpage]=useState<'dashboard'|'troubleshoot'|'pairing'|'provider'|'shizuku'|'details'|'appBridge'|'appBridgeDiagnostics'>('dashboard');
  const [shizukuParent,setShizukuParent]=useState<'dashboard'|'provider'>('dashboard');
  const [setup,setSetup]=useState<Setup|null>(null),[setupBusy,setSetupBusy]=useState(false),[modalShown,setModalShown]=useState(false);
  const [shutdown,setShutdown]=useState<Shutdown|null>(null),[shutdownSnapshot,setShutdownSnapshot]=useState<DebugSnapshot|null>(null),[shutdownLaunching,setShutdownLaunching]=useState(false);
@@ -148,10 +148,10 @@ export function PrivilegeProviderPage(){
   }
  }
  const backToParent=useCallback(()=>{
-  setSubpage(subpage==='details'?'troubleshoot':subpage==='shizuku'?shizukuParent:'dashboard');
+  setSubpage(subpage==='appBridgeDiagnostics'?'appBridge':subpage==='details'?'troubleshoot':subpage==='shizuku'?shizukuParent:'dashboard');
   setError('');
  },[subpage,shizukuParent]);
- useLayoutEffect(()=>{navigation.setOptions({headerLeft:subpage==='dashboard'?undefined:()=> <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={backToParent} style={{minWidth:48,minHeight:48,justifyContent:'center'}}><Glyph name="back" color={p.ink} size={24}/></Pressable>});},[navigation,subpage,backToParent,p.ink]);
+ useLayoutEffect(()=>{navigation.setOptions({title:subpage==='appBridge'?'App Bridge':subpage==='appBridgeDiagnostics'?'Bridge diagnostics':'Access Domain',headerLeft:subpage==='dashboard'?undefined:()=> <Pressable accessibilityLabel="Back" accessibilityRole="button" onPress={backToParent} style={{minWidth:48,minHeight:48,justifyContent:'center'}}><Glyph name="back" color={p.ink} size={24}/></Pressable>});},[navigation,subpage,backToParent,p.ink]);
  useFocusEffect(useCallback(()=>{if(subpage==='dashboard')return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{backToParent();return true;});return()=>back.remove();},[subpage,backToParent]));
  async function openStep(step:number){
   if(setupLaunching.current)return;
@@ -295,10 +295,10 @@ export function PrivilegeProviderPage(){
  const debugBusy=busy==='disableBoth'||busy==='disableDeveloper'||busy==='disableWireless';
  const accessReady=selected?active:q.providerStatus?.provider==='shizuku'&&q.providerStatus.connected&&q.providerStatus.authorized;
  const readyTitle=accessReady?selected?'Domain active':'Shizuku connected':state?.updatePending?'Updating Domain':!state?'Checking access…':adb?.saved?'Domain inactive':'Activate QTools';
- const pageTitle={dashboard:'Access Domain',troubleshoot:'Troubleshooting',pairing:'Wireless pairing',provider:'Access provider',shizuku:'Shizuku',details:'Connection details',appBridge:'App Bridge'}[subpage];
+ const pageTitle={dashboard:'Access Domain',troubleshoot:'Troubleshooting',pairing:'Wireless pairing',provider:'Access provider',shizuku:'Shizuku',details:'Connection details',appBridge:'App Bridge',appBridgeDiagnostics:'Bridge diagnostics'}[subpage];
  const switchProvider=(kind:'daemon'|'shizuku')=>{void action(kind);};
  return <PageScroll>
-  {subpage!=='dashboard'&&subpage!=='appBridge'?<Surface><Row title={pageTitle} icon="shield" iconColor={p.accent}/></Surface>:null}
+  {subpage!=='dashboard'&&subpage!=='appBridge'&&subpage!=='appBridgeDiagnostics'?<Surface><Row title={pageTitle} icon="shield" iconColor={p.accent}/></Surface>:null}
   {subpage==='dashboard'?<>
    <Surface style={{alignItems:'center',paddingVertical:24,gap:10}}>
     <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:72,height:72,borderRadius:16}}/>
@@ -330,7 +330,7 @@ export function PrivilegeProviderPage(){
    <Surface><Row title="App Bridge" icon="shield" iconColor={p.accent} subtitle="Experimental client access" onPress={()=>setSubpage('appBridge')}/></Surface>
    <Surface><Row title="Troubleshooting" icon="refresh" iconColor={p.accent} onPress={()=>setSubpage('troubleshoot')}/></Surface>
   </>:null}
-  {subpage==='appBridge'?<AppBridgeScreen domainState={!active?'Inactive':state?.appBridge==='shell_v13'?'Connected · API v13':'Connected · Update required'}/>:null}
+  {(subpage==='appBridge'||subpage==='appBridgeDiagnostics')?<AppBridgeScreen domainState={!active?'Inactive':state?.appBridge==='shell_v13'?'Connected · API v13':'Connected · Update required'} diagnostics={subpage==='appBridgeDiagnostics'} onDiagnostics={()=>setSubpage('appBridgeDiagnostics')}/>:null}
   {subpage==='provider'?<Surface>
    <Row title="QTools Domain" icon="shield" iconColor={p.accent} subtitle={active?'Available':'Activate Domain first'} tail={selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked||!active} onPress={()=>switchProvider('daemon')}/>
    <Divider/><Row title="Shizuku" icon="shield" iconColor={p.accent} subtitle={shizukuStatus} tail={!selected?<Glyph name="check" color={p.good}/>:null} disabled={blocked} onPress={()=>{if(activation==='ready')switchProvider('shizuku');else{setShizukuParent('provider');setSubpage('shizuku');}}}/>

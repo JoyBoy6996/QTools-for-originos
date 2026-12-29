@@ -33,6 +33,8 @@ object AppBridgeWorker {
                     val response=when(op){
                         "status"->service.status()
                         "connect"->service.deliver(value)
+                        "authorize"->service.authorize(value)
+                        "clear"->service.clearEvents()
                         "allow"->service.decision(value,true)
                         "deny"->service.decision(value,false)
                         "stop"->"Stopped"
