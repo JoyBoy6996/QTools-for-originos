@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/JoyBoy6996/QTools-for-originos/releases"><strong>Download</strong></a> ·
+  <a href="guide.md"><strong>Beginner’s Guide</strong></a> ·
   <a href="https://t.me/+nTutbLVD6fo3NTZl">Support Group</a> ·
   <a href="https://t.me/+kvlRCoPVxHVlOTA1">Telegram Channel</a> ·
   <a href="https://t.me/c/2112511839/1235">Donate</a> ·
@@ -54,7 +55,7 @@ Whether you want to understand frame pacing during a game, investigate battery d
 
 | Tool | What it does |
 | :--- | :--- |
-| **CoreSync** | Time-limited CPU and memory performance requests through compatible vendor interfaces, with selectable profiles and stop controls. |
+| **CoreSync (iQOO Neo 10 exclusive)** | Time-limited CPU and memory performance requests on supported firmware, with selectable profiles and stop controls. |
 | **Game Library** | View recognized games and manually include apps for game-related utilities. |
 | **Game Mode Editor** | Configure supported per-game performance interventions, FPS caps and rendering options. |
 | **Frame Interpolation & Super Resolution** | Experimental vendor-backed graphics enhancements for compatible apps and firmware. |
@@ -88,6 +89,8 @@ Customize quick access, themes and fonts, and explore [QSpoof](https://t.me/iqoo
 - Hardware readings and vendor controls vary by model, chipset, firmware and permissions. Unsupported functions may be unavailable.
 
 ## Getting started
+
+**New to QTools? Read the [complete beginner’s guide](guide.md) for step-by-step setup, every tool, settings and troubleshooting.**
 
 1. Download and install the official QTools APK.
 2. Open the app and complete the introductory prompts. Optional diagnostic sharing is your choice.
