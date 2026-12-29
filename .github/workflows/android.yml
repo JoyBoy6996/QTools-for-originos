@@ -173,6 +173,7 @@ jobs:
           grep -Eq "^application(-icon-[0-9]+:|:.* icon=)" apk-badging.txt
       - name: Compare APK size phases and protected payload
         run: |
+          set -euo pipefail
           python3 scripts/audit-apk-size.py inspect generated/android/app/build/outputs/apk/release/app-release.apk apk-size-audit/full.json
           python3 scripts/audit-apk-size.py compare apk-size-audit/plain.json apk-size-audit/code.json apk-size-audit/full.json apk-size-audit/comparison.json | tee apk-size-audit/summary.md
           cat apk-size-audit/summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -230,7 +231,7 @@ jobs:
             --ks-pass env:QTOOLS_RELEASE_STORE_PASSWORD --key-pass env:QTOOLS_RELEASE_KEY_PASSWORD \
             --out production/QTools-v1.0.0-arm64.apk generated/android/app/build/outputs/apk/release/app-release.apk
           "$apksigner" verify --print-certs production/QTools-v1.0.0-arm64.apk | tee production/SIGNING-CERTIFICATE.txt
-          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' production/SIGNING-CERTIFICATE.txt)
+          actual=$(awk '/^(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer( #[0-9]+)?:) certificate SHA-256 digest:/ {print tolower($NF)}' production/SIGNING-CERTIFICATE.txt | sort -u)
           [[ "${actual,,}" == "$expected" ]] || { echo "Production signing certificate mismatch"; exit 1; }
           (cd production && sha256sum QTools-v1.0.0-arm64.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4

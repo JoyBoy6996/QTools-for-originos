@@ -20,6 +20,7 @@ REQUIRED_CLASSES = {
     "FileManagerActivity", "DomainFileProvider", "ApkEditorModule", "ApkSetModule",
     "CpuAppsModule", "CpuAppsService",
 }
+GENERATED_PROFILE_ASSETS = {"assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"}
 REQUIRED_ASSETS = {
     "assets/index.android.bundle", "assets/uad/uad_lists.json", "assets/uad/LICENSE",
     "assets/licenses/forcehz-MIT.txt", "assets/licenses/shizuku-next-Apache-2.0.txt",
@@ -105,8 +106,15 @@ def inspect(apk):
 def compare(plain, code, full):
     stages = {"icons_and_dependencies": plain, "code_shrinking": code, "resource_shrinking": full}
     for label, current in stages.items():
-        if current["protected_sha256"] != plain["protected_sha256"]:
-            raise ValueError("Assets or native libraries changed in " + label)
+        reference, candidate = plain["protected_sha256"], current["protected_sha256"]
+        # AGP regenerates baseline profiles against each mode's DEX layout.
+        # Preserve the entry set; permit byte differences only for generated profiles.
+        if reference.keys() != candidate.keys():
+            raise ValueError("Assets or native library entries changed in " + label)
+        changed = {name for name in reference if reference[name] != candidate[name]}
+        unexpected = changed - GENERATED_PROFILE_ASSETS
+        if unexpected:
+            raise ValueError("Assets or native libraries changed in " + label + ": " + ", ".join(sorted(unexpected)))
         if current["required_classes_verified"] != len(REQUIRED_CLASSES):
             raise ValueError("Runtime class verification incomplete: " + label)
     result = {"baseline_bytes": BASELINE, "pre_file_manager_bytes": PRE_FILE_MANAGER,
@@ -135,7 +143,7 @@ def main():
         for label, stage in result["stages"].items():
             print(f"| {label.replace('_', ' ')} | {stage['apk_bytes']:,} |")
         print(f"\nTotal reduction: {result['total_savings_bytes']:,} bytes ({result['total_savings_bytes']/BASELINE:.1%}).")
-        print("\nAssets and native libraries identical across comparison modes; required runtime class definitions present. Device smoke tests still required.")
+        print("\nAssets and native libraries identical across comparison modes except generated DEX baseline profiles; required runtime class definitions present. Device smoke tests still required.")
     else:
         raise ValueError("Unknown mode")
 
