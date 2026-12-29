@@ -116,9 +116,9 @@ export function ModalFrame({children,sheet=false,onDismiss}:{children:React.Reac
  return <View style={{flex:1,justifyContent:sheet?'flex-end':'center',alignItems:'center',paddingHorizontal:16,paddingTop:inset.top+12,paddingBottom:inset.bottom+16,backgroundColor:'#0009'}}>{onDismiss?<Pressable accessibilityRole="button" accessibilityLabel="Dismiss dialog" onPress={onDismiss} style={StyleSheet.absoluteFillObject}/>:null}<View accessibilityViewIsModal style={{width:'100%',maxWidth:480,maxHeight:Math.max(120,screen.height-inset.top-inset.bottom-40),flexShrink:1}}>{children}</View></View>;
 }
 /** Translucent action panel; navigation dock uses an opaque surface. */
-export function FloatingPanel({title,children,onDismiss}:{title:string;children:React.ReactNode;onDismiss:()=>void}){
+export function FloatingPanel({title,children,onDismiss,opaque=false}:{title:string;children:React.ReactNode;onDismiss:()=>void;opaque?:boolean}){
  const {p,reduce}=useUI(),inset=useSafeAreaInsets(),screen=useWindowDimensions();
- const tint=p.light?'rgba(255,255,255,0.92)':p.bg==='#000000'?'rgba(20,20,20,0.86)':'rgba(34,34,34,0.90)';
+ const tint=opaque?p.surface:p.light?'rgba(255,255,255,0.92)':p.bg==='#000000'?'rgba(20,20,20,0.86)':'rgba(34,34,34,0.90)';
  return <Modal transparent visible animationType={reduce?'none':'fade'} statusBarTranslucent onRequestClose={onDismiss}>
   <View style={{flex:1,justifyContent:'flex-end',alignItems:'center',paddingHorizontal:16,paddingTop:inset.top+12,paddingBottom:inset.bottom+20}}>
    <Pressable accessibilityRole="button" accessibilityLabel="Dismiss panel" onPress={onDismiss} style={[StyleSheet.absoluteFillObject,{backgroundColor:p.light?'#0002':'#0003'}]}/>

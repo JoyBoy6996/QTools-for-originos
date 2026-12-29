@@ -227,7 +227,7 @@ export function AppBridgeScreen({domainState,diagnostics=false,onDiagnostics}:{d
    {report.truncated?<Copy muted style={{fontSize:12}}>Showing the first {report.apps.length} apps.</Copy>:null}
   </Surface>}
   <Surface><Row title="Diagnostics" subtitle="Connection history and errors" icon="history" iconColor={p.accent} onPress={onDiagnostics}/></Surface>
-  {selected&&selected.authorized?<FloatingPanel title="Application access" onDismiss={()=>setManaged(null)}>
+  {selected&&selected.authorized?<FloatingPanel opaque title="Application access" onDismiss={()=>setManaged(null)}>
    <View style={{flexDirection:'row',gap:12,alignItems:'center'}}><AppIcon app={selected} uri={icons[iconKey(selected)]} size={52}/><View style={{flex:1,minWidth:0,gap:4}}><Copy style={{fontSize:19,fontWeight:'600'}}>{selected.label}</Copy><Copy muted style={{fontSize:12}}>{selected.packageName}</Copy><Copy style={{color:p.good,fontSize:12}}>Authorized</Copy></View></View>
    <Divider/>
    <Row title="Connection" tail={<Copy muted>{selected.connected?'Connected':'Disconnected'}</Copy>}/>

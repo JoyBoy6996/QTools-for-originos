@@ -101,3 +101,6 @@ assert.match(worker,/"clear"->service.clearEvents\(\)/);
 assert.match(read('src/PrivilegeProviderScreen.tsx'),/appBridgeDiagnostics/);
 assert.doesNotMatch(screen,/Inspect installed apps|Client sessions|Refresh bridge status|Deliver test Binder/);
 console.log('App Bridge unified UI, explicit consent, matching filter pill, diagnostics and revocation: passed');
+
+assert.match(read('src/Design.tsx'),/const tint=opaque\?p.surface:/);
+assert.match(screen,/<FloatingPanel opaque title="Application access"/);
