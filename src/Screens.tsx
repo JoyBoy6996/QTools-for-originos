@@ -24,7 +24,7 @@ import {MAIN_BATTERY_GROUP,MAIN_SEPARATOR,MAIN_DIVIDER_HEIGHT,MAIN_PADDING_X,MAI
 import {SessionList,PageScroll} from './HistoryScreen';
 import {UpdateRow} from './UpdateRow';
 import {repositoryPage} from './UpdateModel';
-import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from './ToolsLayout';
+import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolsSearchBottom} from './ToolsLayout';
 const bridge=NativeModules.QTools;
 type Nav=NativeStackScreenProps<Routes,'Root'>['navigation'];
 const thermal=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=6?['None','Light','Moderate','Severe','Critical','Emergency','Shutdown'][v]:'Unavailable';
@@ -159,11 +159,10 @@ function FPS({nav,enabled}:{nav:Nav;enabled:boolean}){
  </View>;
  return <SessionList header={header} enabled={enabled} onOpen={openSession} docked/>;
 }
-function Tools({nav,dockHeight}:{nav:Nav;dockHeight:number}){
+function Tools({nav,searchBottom}:{nav:Nav;searchBottom:number}){
  const {p,tap}=useUI(),{connection}=useQ(),[query,setQuery]=useState('');
  const {width,fontScale}=useWindowDimensions();
  const [contentWidth,setContentWidth]=useState(0),[searchHeight,setSearchHeight]=useState(48);
- const searchBottom=DOCK_BOTTOM_GAP+dockHeight+4;
  const toolsWidth=Math.min(contentWidth||Math.max(0,width-32),Math.max(0,width-32));
  const columns=toolColumnCount(toolsWidth,fontScale);
  const gridTitleLines=toolGridTitleLines(toolsWidth,fontScale,columns);
@@ -425,11 +424,14 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
  const providerColor=providerReady?(p.light?'#007A42':'#4ADE80'):providerStatus==='Checking'?p.muted:(p.light?'#B91C1C':'#EF5350');
  const pager=useRootTabPager(focused,reduce,tap),{tab,choose}=pager;
  const [dockHeight,setDockHeight]=useState(DOCK_BASE_HEIGHT);
+ const [pagerBottom,setPagerBottom]=useState<number|null>(null),[dockTop,setDockTop]=useState<number|null>(null);
+ const insets=useSafeAreaInsets();
+ const searchBottom=toolsSearchBottom(pagerBottom,dockTop,DOCK_BOTTOM_GAP+dockHeight-insets.bottom);
  useEffect(()=>{if(focused)diagnosticRoute(tab==='FPS'?'FPS':undefined);},[focused,tab]);
  useEffect(()=>{if(focused){setTab(tab);void refreshProviderStatus();}},[focused,tab,setTab,refreshProviderStatus]);
  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
  <TabSwipeGuardContext.Provider value={pager.block}>
- <View onLayout={pager.onLayout} style={{flex:1,overflow:'hidden'}} {...pager.panHandlers}>{pager.mounted.map(t=><Animated.View key={t} pointerEvents={tab===t&&pager.interactive?'auto':'none'} style={[StyleSheet.absoluteFillObject,{backgroundColor:p.bg,opacity:pager.visible.includes(t)?1:0,zIndex:pager.visible.includes(t)?1:0,transform:[{translateX:pager.transforms[tabs.indexOf(t)]}]}]} accessibilityElementsHidden={tab!==t||!pager.interactive} importantForAccessibility={tab===t&&pager.interactive?'auto':'no-hide-descendants'}>
+ <View onLayout={e=>{pager.onLayout(e);const {y,height}=e.nativeEvent.layout;setPagerBottom(y+height);}} style={{flex:1,overflow:'hidden'}} {...pager.panHandlers}>{pager.mounted.map(t=><Animated.View key={t} pointerEvents={tab===t&&pager.interactive?'auto':'none'} style={[StyleSheet.absoluteFillObject,{backgroundColor:p.bg,opacity:pager.visible.includes(t)?1:0,zIndex:pager.visible.includes(t)?1:0,transform:[{translateX:pager.transforms[tabs.indexOf(t)]}]}]} accessibilityElementsHidden={tab!==t||!pager.interactive} importantForAccessibility={tab===t&&pager.interactive?'auto':'no-hide-descendants'}>
   <View style={[{backgroundColor:p.bg,paddingHorizontal:22,paddingTop:10,paddingBottom:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},t==='Home'&&{backgroundColor:p.surface,marginHorizontal:20,marginTop:10,marginBottom:8,borderRadius:16,paddingHorizontal:12,paddingTop:10,paddingBottom:10,flexWrap:'wrap'}]}>
    {t==='Home'?<View style={{flexDirection:'row',alignItems:'center',gap:10,flexShrink:1,minWidth:0}}>
     <Image source={require('./assets/qtools_icon.webp')} accessibilityLabel="QTools logo" resizeMode="contain" style={{width:44,height:44,borderRadius:10,flexShrink:0}}/>
@@ -441,11 +443,11 @@ export function RootPage({navigation}:NativeStackScreenProps<Routes,'Root'>){
    </View>
   </View>
   <View style={{flex:1,overflow:'hidden'}}>
-   {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation} dockHeight={dockHeight}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation} enabled={focused&&tab==='Settings'}/>}
+   {t==='Home'?<Home nav={navigation} openFps={()=>choose('FPS')}/>:t==='Tools'?<Tools nav={navigation} searchBottom={searchBottom}/>:t==='FPS'?<FPS nav={navigation} enabled={focused&&tab==='FPS'}/>:<Settings nav={navigation} enabled={focused&&tab==='Settings'}/>}
    <RootHeaderFade tab={t} color={p.bg}/>
   </View>
  </Animated.View>)}</View>
  </TabSwipeGuardContext.Provider>
- <FloatingNav selected={tab} onSelect={choose} position={pager.position} gesture={pager.dock} onHeightChange={setDockHeight}/></SafeAreaView>;
+ <FloatingNav selected={tab} onSelect={choose} position={pager.position} gesture={pager.dock} onHeightChange={setDockHeight} onTopChange={setDockTop}/></SafeAreaView>;
 }
 

@@ -15,3 +15,10 @@ export function toolRows<T>(items:readonly T[],columns:1|2):T[][]{
 export function toolMatches(card:{name:string;subtitle:string;tag?:string},query:string):boolean{
  return (card.name+' '+card.subtitle+' '+(card.tag??'')).toLowerCase().includes(query.trim().toLowerCase());
 }
+
+/** Dock and pager positions are relative to the same safe-area parent. */
+export const TOOLS_DOCK_GAP=2;
+export function toolsSearchBottom(pagerBottom:number|null,dockTop:number|null,fallbackOffset:number):number{
+ const offset=pagerBottom!==null&&dockTop!==null?pagerBottom-dockTop:fallbackOffset;
+ return Math.max(0,offset+TOOLS_DOCK_GAP);
+}

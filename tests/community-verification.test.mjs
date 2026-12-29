@@ -27,7 +27,7 @@ assert.ok(screen.includes('if(next.completed)onVerified()')&&screen.includes('di
 assert.ok(native.includes('firstInstallTime')&&native.includes('lastUpdateTime')&&native.includes('longVersionCode'));
 assert.ok(native.includes('savedInstall!=install')&&native.includes('state.opened==ALL')&&native.includes('.commit()'));
 assert.ok(module.includes('verificationWorker=lane(1,4)')&&module.includes('verificationWorker.shutdownNow()'));
-assert.ok(screens.includes('const searchBottom=DOCK_BOTTOM_GAP+dockHeight+4')&&screens.includes('bottomPadding={searchBottom+searchHeight+12}'));
+assert.ok(screens.includes('const searchBottom=toolsSearchBottom(pagerBottom,dockTop,DOCK_BOTTOM_GAP+dockHeight-insets.bottom)')&&screens.includes('bottomPadding={searchBottom+searchHeight+12}'));
 assert.ok(screens.includes('h.storage.installed==null?"Usable":"Installed"')&&screens.includes('hardwareCapacity(h.storage.available)'));
 const core=hardware.slice(hardware.indexOf('function CoreTile'),hardware.indexOf('function MetricGraph'));
 assert.ok(core.includes('justifyContent:\'space-between\'')&&core.indexOf('{usage}')<core.indexOf('<Spark')&&!core.includes('Usage: {'));

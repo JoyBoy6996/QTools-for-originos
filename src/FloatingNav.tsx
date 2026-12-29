@@ -27,8 +27,8 @@ function NavIcon({name,active,color,size,animate}:{name:string;active:boolean;co
  const transform=name==='Settings'?[{rotate:progress.interpolate({inputRange:[0,1],outputRange:['-90deg','0deg']})}]:name==='FPS'?[{scaleY:progress.interpolate({inputRange:[0,.6,1],outputRange:[.55,1.2,1]})}]:[{translateY:progress.interpolate({inputRange:[0,.5,1],outputRange:[0,-3,0]})},{scale:progress.interpolate({inputRange:[0,.5,1],outputRange:[.95,1.1,1]})}];
  return <Animated.View style={{transform}}><Glyph name={name} size={size} color={color}/></Animated.View>;
 }
-export function FloatingNav(props:DockControl<Tab>&{onHeightChange?:(height:number)=>void}){return <FloatingDock items={tabs} {...props}/>;}
-export function FloatingDock<T extends string>({items,selected,onSelect,position,gesture,icons,bottom=DOCK_BOTTOM_GAP,onHeightChange}:DockControl<T>&{items:readonly T[];icons?:readonly string[];bottom?:number;onHeightChange?:(height:number)=>void}){
+export function FloatingNav(props:DockControl<Tab>&{onHeightChange?:(height:number)=>void;onTopChange?:(top:number)=>void}){return <FloatingDock items={tabs} {...props}/>;}
+export function FloatingDock<T extends string>({items,selected,onSelect,position,gesture,icons,bottom=DOCK_BOTTOM_GAP,onHeightChange,onTopChange}:DockControl<T>&{items:readonly T[];icons?:readonly string[];bottom?:number;onHeightChange?:(height:number)=>void;onTopChange?:(top:number)=>void}){
  const {p}=useUI();
  const [width,setWidth]=useState(0),cell=width/items.length;
  const dragging=useRef(false),blocked=useRef(false);
@@ -47,7 +47,7 @@ export function FloatingDock<T extends string>({items,selected,onSelect,position
   onPanResponderTerminate:()=>{if(!dragging.current)return;dragging.current=false;latest.current.gesture.finish(0,0,true);},
   onPanResponderTerminationRequest:()=>true,
  })).current;
- return <View pointerEvents="box-none" style={{position:'absolute',left:16,right:16,bottom,zIndex:10}}>
+ return <View pointerEvents="box-none" onLayout={onTopChange?e=>onTopChange(e.nativeEvent.layout.y):undefined} style={{position:'absolute',left:16,right:16,bottom,zIndex:10}}>
   <View onLayout={onHeightChange?e=>onHeightChange(e.nativeEvent.layout.height):undefined} style={{backgroundColor:p.surface,borderRadius:999,padding:5}}>
    <View onLayout={e=>{const next=e.nativeEvent.layout.width;if(next!==width){if(dragging.current){dragging.current=false;latest.current.gesture.finish(0,0,true);}setWidth(next);}}} style={{flexDirection:'row',alignItems:'stretch'}} {...pan.panHandlers}>
     {cell>0?<Animated.View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,width:cell,transform:[{translateX:x}],backgroundColor:p.raised,borderRadius:999}}/>:null}

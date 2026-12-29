@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines} from '../src/ToolsLayout.ts';
+import {toolColumnCount,toolRows,toolMatches,toolGridTitleLines,toolsSearchBottom,TOOLS_DOCK_GAP} from '../src/ToolsLayout.ts';
 import {modes,accents,accentLabel,accentColor,defaults,preferences,palette,ROOT_HEADER_FADE_HEIGHT,appendLive,percent,numberText,duration,quickShortcuts,defaultShortcuts,homeHardware,homeTemperatureColor,homeHardwareColumns} from '../src/UIModel.ts';
 function luminance(hex){
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
@@ -210,3 +210,15 @@ for(const light of [false,true]){
 }
 assert.equal(homeHardwareColumns(360,1),2);assert.equal(homeHardwareColumns(320,1),1);assert.equal(homeHardwareColumns(420,1.5),1);
 console.log('PASS: actual hardware units, missing and zero readings, validated capacity, inclusive temperature boundaries and responsive grid');
+// The actual visible gap is independent of differing safe-area offsets and dock heights.
+assert.equal(TOOLS_DOCK_GAP,2);
+for(const [pagerBottom,dockTop] of [[760,675],[736,675],[800,710],[400,330],[760.5,683.25],[712,712]]){
+ const bottom=toolsSearchBottom(pagerBottom,dockTop,88);
+ assert.equal(dockTop-(pagerBottom-bottom),2);
+}
+assert.equal(toolsSearchBottom(null,null,88),90);
+assert.equal(toolsSearchBottom(760,null,64),66);
+assert.equal(toolsSearchBottom(null,675,64),66);
+assert.equal(toolsSearchBottom(700,720,88),0);
+assert.equal(toolsSearchBottom(null,null,-10),0);
+console.log('PASS: Tools search pill measured 2dp dock gap and initial layout fallback');
