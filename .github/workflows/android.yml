@@ -168,7 +168,7 @@ jobs:
           "$aapt" dump badging "$APK_PATH" > apk-badging.txt
           grep -F "package: name='com.qtools.originos'" apk-badging.txt
           grep -F "application-label:'QTools'" apk-badging.txt
-          grep -F "package: name='com.qtools.originos' versionCode='12' versionName='1.0.0'" apk-badging.txt
+          grep -F "package: name='com.qtools.originos' versionCode='13' versionName='1.0.0'" apk-badging.txt
           # Check that the APK declares a launcher icon, regardless of its format.
           grep -Eq "^application(-icon-[0-9]+:|:.* icon=)" apk-badging.txt
       - name: Compare APK size phases and protected payload

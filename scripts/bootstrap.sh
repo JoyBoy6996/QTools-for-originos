@@ -89,7 +89,7 @@ s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
 assert s.count('versionCode 1') == 1, 'Android versionCode template changed'
 assert s.count('versionName "1.0"') == 1, 'Android versionName template changed'
-s = s.replace('versionCode 1', 'versionCode 12', 1)
+s = s.replace('versionCode 1', 'versionCode 13', 1)
 s = s.replace('versionName "1.0"', 'versionName "1.0.0"', 1)
 p.write_text(s)
 rules=Path('android/app/proguard-rules.pro')

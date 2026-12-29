@@ -192,8 +192,8 @@ assert.ok(!fpsPage.includes('q.record(')&&!fpsPage.includes('<Modal')&&fpsPage.i
 assert.ok(overlayView.includes('sendRecording(listOf(5,10,15,20)[option])')&&overlayView.includes('sendRecording(-1)'));
 const releaseBootstrap=read('scripts/bootstrap.sh'),releaseWorkflow=read('.github/workflows/android.yml');
 assert.ok(releaseBootstrap.includes('18.0.1 init')&&releaseBootstrap.includes("npm pkg set 'version=1.0.0'"));
-assert.ok(releaseBootstrap.includes("'versionCode 12'")&&releaseBootstrap.includes('versionName "1.0.0"'));
-assert.ok(releaseWorkflow.includes("package: name='com.qtools.originos' versionCode='12' versionName='1.0.0'"));
+assert.ok(releaseBootstrap.includes("'versionCode 13'")&&releaseBootstrap.includes('versionName "1.0.0"'));
+assert.ok(releaseWorkflow.includes("package: name='com.qtools.originos' versionCode='13' versionName='1.0.0'"));
 assert.equal(releaseWorkflow.split('QTools-v1.0.0-arm64.apk').length,4);
 assert.ok(!releaseBootstrap.includes('0.1.70-beta')&&!releaseWorkflow.includes('0.1.70-beta'));
 assert.ok(releaseWorkflow.includes("inputs.production_sign")&&releaseWorkflow.includes("unresolved high or critical npm runtime advisories"));

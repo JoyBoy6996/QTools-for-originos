@@ -25,14 +25,15 @@ assert.equal(parseReleases([release('v1.0.0',{assets:[{...apk,browser_download_u
 assert.throws(()=>trackedDownload(-1));
 assert.match(trackedDownload(12),/\/download\/12$/);
 // First stable release must upgrade the previous beta and never offer itself to 1.0.0.
-const stable=release('v1.0.0',{body:'Version-Code: 12',assets:[{...apk,name:'QTools-v1.0.0-arm64.apk',browser_download_url:url+'/download/v1.0.0/QTools-v1.0.0-arm64.apk'}]});
-const futureBeta=release('v1.1.0-beta',{body:'Version-Code: 13',prerelease:true});
-const futureStable=release('v1.0.1',{body:'Version-Code: 14'});
+const stable=release('v1.0.0',{body:'Version-Code: 13',assets:[{...apk,name:'QTools-v1.0.0-arm64.apk',browser_download_url:url+'/download/v1.0.0/QTools-v1.0.0-arm64.apk'}]});
+const futureBeta=release('v1.1.0-beta',{body:'Version-Code: 14',prerelease:true});
+const futureStable=release('v1.0.1',{body:'Version-Code: 15'});
 const initial=parseReleases([stable]);
 assert.equal(findUpdate(initial,'0.1.70-beta',11)?.tag,'v1.0.0');
-assert.equal(findUpdate(initial,'1.0.0',12),null);
+assert.equal(findUpdate(initial,'1.0.0',12)?.tag,'v1.0.0');
+assert.equal(findUpdate(initial,'1.0.0',13),null);
 assert.equal(initial[0].apk?.name,'QTools-v1.0.0-arm64.apk');
-assert.equal(findUpdate(parseReleases([stable,futureBeta]),'1.0.0',12),null);
-assert.equal(findUpdate(parseReleases([futureStable,futureBeta]),'1.0.0',12)?.tag,'v1.0.1');
-assert.equal(findUpdate(parseReleases([release('v1.0.1',{body:'Version-Code: 12'})]),'1.0.0',12),null);
+assert.equal(findUpdate(parseReleases([stable,futureBeta]),'1.0.0',13),null);
+assert.equal(findUpdate(parseReleases([futureStable,futureBeta]),'1.0.0',13)?.tag,'v1.0.1');
+assert.equal(findUpdate(parseReleases([release('v1.0.1',{body:'Version-Code: 13'})]),'1.0.0',13),null);
 console.log('Cloud update model: passed');
