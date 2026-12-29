@@ -239,12 +239,6 @@ Only supported firmware and validated resources can be used. Requested frequency
 
 **Troubleshooting:** If the engine is waiting, open the selected game in the foreground, avoid floating or split-screen windows while testing, check access and temperature, and use **Diagnostics**. A configured target is only a request, not proof that interpolation is working. Unsupported games or firmware may ignore it.
 
-### Ultra Monster Mode
-
-Open the tool, select an application and tap **Activate**. It provides an entertainment animation and opens a surprise video when finished; it does not change CPU/GPU frequencies, thermal settings or game performance. Cancel or close the screen to exit.
-
-For actual supported performance requests, use System Tweaks or CoreSync on eligible hardware.
-
 ### QSpoof
 
 Tap **QSpoof** in Tools to open its Telegram community link. It is an external utility reference, not a built-in QTools engine. Review the external project's instructions and risks independently; QTools does not control what it changes.
