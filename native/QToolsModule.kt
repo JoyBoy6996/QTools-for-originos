@@ -39,6 +39,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
         java.util.concurrent.ArrayBlockingQueue<Runnable>(queue)).apply{allowCoreThreadTimeOut(true)}
     private val controlWorker=lane(1,8)
     private val readWorker=lane(2,8)
+    private val verificationWorker=lane(1,4)
     @Volatile private var uiAvailable=false
     private val uiProof=QpeUiProof{uiAvailable&&react.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null}
     private val readOps=setOf("monitorSnapshot","hardwareDetails","deviceDiagnostics","selectedProviderStatus",
@@ -72,7 +73,7 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     }
     override fun getName() = "QTools"
     override fun initialize(){super.initialize();uiAvailable=true;runtime.attach(react)}
-    override fun invalidate(){react.runOnUiQueueThread{exitGraphFullscreen()};uiAvailable=false;controlWorker.shutdownNow();readWorker.shutdownNow();runtime.detach(react);super.invalidate()}
+    override fun invalidate(){react.runOnUiQueueThread{exitGraphFullscreen()};uiAvailable=false;controlWorker.shutdownNow();readWorker.shutdownNow();verificationWorker.shutdownNow();runtime.detach(react);super.invalidate()}
     private var graphActivity:android.app.Activity?=null
     private var graphOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private var graphStatusVisible=true
@@ -121,6 +122,16 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun saveUiPreferences(raw: String, promise: Promise) { rpc("saveUiPreferences",promise,Bundle().apply{putString("raw",raw)}) }
     @ReactMethod fun uiHaptic() { runtime.uiHaptic() }
     @ReactMethod fun launchApp(packageName: String, promise: Promise) { runtime.launchApp(packageName, QpeResult.react(promise)) }
+    // Independent local UI persistence; never enters the privileged monitor RPC lane.
+    private fun communityVerification(promise:Promise,work:()->String){
+        if(!uiAvailable){promise.reject("CLOSED","QTools UI closed");return}
+        try{verificationWorker.execute{
+            try{promise.resolve(work())}catch(e:Exception){promise.reject("COMMUNITY_VERIFICATION",e)}
+        }}catch(e:Exception){promise.reject("BUSY",e)}
+    }
+    @ReactMethod fun communityVerificationStatus(promise:Promise)=communityVerification(promise){CommunityVerification.status(react)}
+    @ReactMethod fun communityVerificationOpened(install:String,step:String,promise:Promise)=communityVerification(promise){CommunityVerification.opened(react,install,step)}
+    @ReactMethod fun communityVerificationComplete(install:String,promise:Promise)=communityVerification(promise){CommunityVerification.complete(react,install)}
     @ReactMethod fun appVersion(promise: Promise) { runtime.appVersion(QpeResult.react(promise)) }
     @ReactMethod fun consumeUpgradeNotice(promise:Promise) { rpc("consumeUpgradeNotice",promise) }
     @ReactMethod fun hardwareDetails(group: String, promise: Promise) { rpc("hardwareDetails",promise,Bundle().apply{putString("group",group)}) }

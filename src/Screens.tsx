@@ -68,8 +68,8 @@ function LiveHardware({device,nav}:{device:Record<string,unknown>|null;nav:Nav})
   <View style={{flexDirection:direction,gap:16,alignItems:'stretch'}}>
    <HardwareTile label="BATTERY" value={h.battery==null?'-':hardwareValue(h.battery,0)+'%'} subtitle="Charge level" amount={h.battery} color={p.good} onPress={()=>nav.navigate('Hardware',{group:'battery'})}
     details={<View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:6}}><HardwareDetail label="Cycles" value={hardwareValue(h.cycles,0)}/><View style={{marginLeft:'auto',alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:2}}><Glyph name="thermal" size={12} color={tempColor}/><Copy style={{fontSize:13,fontWeight:'500',color:tempColor,fontVariant:['tabular-nums']}}>{h.temperature==null?'-':hardwareValue(h.temperature,1)+'°C'}</Copy></View></View>}/>
-   <HardwareTile label="STORAGE" value={hardwareValue(h.storage.installed!=null&&h.storage.available!=null?h.storage.installed-gibToGb(h.storage.available):h.storage.used==null?null:gibToGb(h.storage.used),1)} unit="GB" subtitle={h.storage.installed!=null?'of '+numberText(h.storage.installed,0)+' GB used / reserved':h.storage.total==null?'Used storage':'of '+hardwareCapacity(h.storage.total)+' usable'} amount={h.storage.installed!=null&&h.storage.available!=null?100*(1-gibToGb(h.storage.available)/h.storage.installed):h.storage.percent} color={hardwareWarning(h.storage.installed!=null&&h.storage.available!=null?100*(1-gibToGb(h.storage.available)/h.storage.installed):h.storage.percent,h.storage.available==null?null:gibToGb(h.storage.available))?(p.light?"#B91C1C":"#EF5350"):p.accent} onPress={()=>nav.navigate('Hardware',{group:'storage'})}
-    details={<HardwareDetail label="Available" value={hardwareCapacity(h.storage.available)}/>}/>
+   <HardwareTile label="STORAGE" value={hardwareValue(h.storage.installed!=null&&h.storage.available!=null?h.storage.installed-gibToGb(h.storage.available):h.storage.used==null?null:gibToGb(h.storage.used),1)} unit="GB" subtitle={h.storage.installed!=null&&h.storage.available!=null?'Used / reserved':'Used storage'} amount={h.storage.installed!=null&&h.storage.available!=null?100*(1-gibToGb(h.storage.available)/h.storage.installed):h.storage.percent} color={hardwareWarning(h.storage.installed!=null&&h.storage.available!=null?100*(1-gibToGb(h.storage.available)/h.storage.installed):h.storage.percent,h.storage.available==null?null:gibToGb(h.storage.available))?(p.light?"#B91C1C":"#EF5350"):p.accent} onPress={()=>nav.navigate('Hardware',{group:'storage'})}
+    details={<View style={{flexDirection:'row',gap:8,alignItems:'flex-start'}}><HardwareDetail label={h.storage.installed==null?"Usable":"Installed"} value={h.storage.installed==null?hardwareCapacity(h.storage.total):numberText(h.storage.installed,0)+" GB"}/><HardwareDetail label="Available" value={hardwareCapacity(h.storage.available)}/></View>}/>
   </View>
  </>;
 }
@@ -163,7 +163,7 @@ function Tools({nav,dockHeight}:{nav:Nav;dockHeight:number}){
  const {p,tap}=useUI(),{connection}=useQ(),[query,setQuery]=useState('');
  const {width,fontScale}=useWindowDimensions();
  const [contentWidth,setContentWidth]=useState(0),[searchHeight,setSearchHeight]=useState(48);
- const searchBottom=DOCK_BOTTOM_GAP+dockHeight+12;
+ const searchBottom=DOCK_BOTTOM_GAP+dockHeight+4;
  const toolsWidth=Math.min(contentWidth||Math.max(0,width-32),Math.max(0,width-32));
  const columns=toolColumnCount(toolsWidth,fontScale);
  const gridTitleLines=toolGridTitleLines(toolsWidth,fontScale,columns);
@@ -384,7 +384,7 @@ export function AboutPage(){
   </React.Fragment>)}
  </Surface>
  <Section>GitHub</Section><Surface><Row title="Source code" subtitle="Star us on GitHub to support QTools" icon="code" onPress={()=>open(repositoryPage)}/></Surface>
- <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open(communityLinks.support)}/><Divider/><Row title="Support development" subtitle="Donate to support us" icon="heart" onPress={()=>open(communityLinks.donate)}/></Surface><ErrorText text={error}/>
+ <Section>Community</Section><Surface><Row title="Support group" subtitle="Join our Telegram community" icon="send" onPress={()=>open(communityLinks.support)}/><Divider/><Row title="Telegram channel" subtitle="Updates and announcements" icon="send" onPress={()=>open(communityLinks.channel)}/><Divider/><Row title="Support development" subtitle="Donate to support us" icon="heart" onPress={()=>open(communityLinks.donate)}/></Surface><ErrorText text={error}/>
  <Copy muted style={{textAlign:'center',fontSize:13,paddingVertical:12}}>Built with passion for the OriginOS community.</Copy>
  </PageScroll>;
 }

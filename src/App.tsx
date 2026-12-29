@@ -29,6 +29,7 @@ import {ApkEditorPage} from './ApkEditorScreen';
 import {ApkSetEditorPage} from './ApkSetScreen';
 import {PrivilegeProviderPage} from './PrivilegeProviderScreen';
 import {WelcomePopup} from './WelcomePopup';
+import {CommunityVerificationScreen} from './CommunityVerificationScreen';
 
 const Stack=createNativeStackNavigator<Routes>();
 const navigationRef=createNavigationContainerRef<Routes>();
@@ -47,7 +48,8 @@ function FrameEngineHeaderTitle(){
 }
 function Navigator(){
  const {p,ready,reduce,showDialog}=useUI(),{fontFamily,ready:fontReady}=useAppFont();
- const [welcomeVisible,setWelcomeVisible]=useState(false);
+ const [welcomeVisible,setWelcomeVisible]=useState(false),[verified,setVerified]=useState(false);
+ const markVerified=useCallback(()=>setVerified(true),[]);
  const checking=useRef(false),pending=useRef(false),recoverySeen=useRef(false),recoveryReading=useRef(false);
  const checkNetworkRecovery=useCallback(async():Promise<boolean>=>{if(recoveryReading.current)return true;if(!navigationRef.isReady())return false;recoveryReading.current=true;try{const state=JSON.parse(await NativeModules.QToolsNetworkLock.status());if(state.busy)return true;if(!state.recovery){recoverySeen.current=false;return false;}if(navigationRef.getCurrentRoute()?.name==='NetworkLock'||recoverySeen.current)return true;recoverySeen.current=true;setWelcomeVisible(false);showDialog('Assistant recovery required','A previous Network Lock request may have left your assistant configuration changed. Open Network Lock to review and restore it. No network settings will be changed.',[{text:'Later',style:'cancel'},{text:'Open recovery',onPress:()=>{if(navigationRef.isReady())navigationRef.navigate('NetworkLock');}}]);return true;}catch{return false;}finally{recoveryReading.current=false;}},[showDialog]);
  const openRamBoost=useCallback(async()=>{if(!navigationRef.isReady())return;try{if(await NativeModules.QToolsRamMonitor.consumeOpenRamBoost()&&navigationRef.isReady())navigationRef.navigate('RamMonitor',{boost:true});}catch{}},[]);
@@ -56,7 +58,7 @@ function Navigator(){
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openBattery',()=>void openBattery());const sub=AppState.addEventListener('change',state=>{if(state==='active')void openBattery();});return()=>{event.remove();sub.remove();};},[openBattery]);
  const openCompleted=useCallback(async function drain(){if(!navigationRef.isReady())return;if(checking.current){pending.current=true;return;}checking.current=true;try{const id=await NativeModules.QTools.consumeCompletedSession();if(typeof id==='string'&&id&&navigationRef.isReady()){const route=navigationRef.getCurrentRoute();if(route?.name!=='Session'||(route.params as {id?:string}|undefined)?.id!==id)navigationRef.navigate('Session',{id});}}catch{}finally{checking.current=false;if(pending.current){pending.current=false;void drain();}}},[]);
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){flushDiagnostics(true);void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
- useEffect(()=>{if(!ready)return;let alive=true;void Promise.resolve().then(()=>NativeModules.QTools.consumeUpgradeNotice()).then((updated:boolean)=>{if(alive&&updated&&AppState.currentState==='active')ToastAndroid.show('QTools updated',ToastAndroid.SHORT);}).catch(()=>{});return()=>{alive=false;};},[ready]);
+ useEffect(()=>{if(!ready||!verified)return;let alive=true;void Promise.resolve().then(()=>NativeModules.QTools.consumeUpgradeNotice()).then((updated:boolean)=>{if(alive&&updated&&AppState.currentState==='active')ToastAndroid.show('QTools updated',ToastAndroid.SHORT);}).catch(()=>{});return()=>{alive=false;};},[ready,verified]);
  const onNavigatorReady=useCallback(async()=>{
   const offer=!welcomeOffered;welcomeOffered=true;flushDiagnostics(true);
   const recovery=checkNetworkRecovery();
@@ -65,6 +67,9 @@ function Navigator(){
   if(offer&&!blocked&&!recoverySeen.current&&navigationRef.isReady()&&navigationRef.getCurrentRoute()?.name==='Root'&&AppState.currentState!=='background'&&AppState.currentState!=='inactive')setWelcomeVisible(true);
  },[checkNetworkRecovery,openCompleted,openBattery,openRamBoost]);
  if(!ready||!fontReady)return <View style={{flex:1,backgroundColor:p.bg,justifyContent:'center'}}><StatusBar barStyle={p.light?'dark-content':'light-content'}/><Loading text="Opening QTools…"/></View>;
+ // Do not mount the navigation container or its routes until this install
+ // has completed verification. Back/resume/deep-link events cannot skip it.
+ if(!verified)return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/><CommunityVerificationScreen onVerified={markVerified}/></>;
  const base=p.light?DefaultTheme:DarkTheme;
  const theme={...base,colors:{...base.colors,primary:p.accent,background:p.bg,card:p.bg,text:p.ink,border:p.line,notification:p.danger}};
  return <><StatusBar barStyle={p.light?'dark-content':'light-content'}/>

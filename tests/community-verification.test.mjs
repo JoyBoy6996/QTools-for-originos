@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {verificationSteps,decodeVerification,openedCount,stepOpened,canContinueVerification} from '../src/CommunityVerificationModel.ts';
+import {communityLinks} from '../src/UIModel.ts';
+const state=(opened,completed=false)=>({install:'100:200:1:1.0',version:'1.0',opened,completed});
+for(let mask=0;mask<=7;mask++){
+ const s=decodeVerification(JSON.stringify(state(mask)));
+ assert.equal(openedCount(s),[0,1,2].filter(i=>(mask&(1<<i))!==0).length);
+ verificationSteps.forEach((step,i)=>assert.equal(stepOpened(s,step),Boolean(mask&(1<<i))));
+ assert.equal(canContinueVerification(s),mask===7);
+ assert.equal(s.completed,false);
+ if(mask!==7)assert.throws(()=>decodeVerification(JSON.stringify(state(mask,true))));
+}
+assert.equal(canContinueVerification(null),false);
+assert.equal(decodeVerification(JSON.stringify(state(7,true))).completed,true);
+for(const raw of ['null','{}','garbage',JSON.stringify(state(-1)),JSON.stringify(state(8)),JSON.stringify(state(1.5)),JSON.stringify({...state(7),install:''}),JSON.stringify({...state(7),completed:'true'})])assert.throws(()=>decodeVerification(raw));
+assert.equal(communityLinks.support,'https://t.me/+nTutbLVD6fo3NTZl');
+assert.equal(communityLinks.channel,'https://t.me/+kvlRCoPVxHVlOTA1');
+assert.equal(communityLinks.donate,'https://t.me/c/2112511839/1235');
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const app=read('src/App.tsx'),screen=read('src/CommunityVerificationScreen.tsx'),native=read('native/CommunityVerification.kt'),module=read('native/QToolsModule.kt'),screens=read('src/Screens.tsx'),hardware=read('src/HardwareDetails.tsx'),welcome=read('src/WelcomePopup.tsx');
+assert.ok(app.indexOf('if(!verified)return')<app.indexOf('<NavigationContainer'));
+assert.ok(app.includes('<CommunityVerificationScreen onVerified={markVerified}/>')&&app.includes('<WelcomePopup onClose='));
+assert.ok(!screen.includes('Modal')&&!screen.includes('WelcomePopup')&&!welcome.includes('CommunityVerification'));
+assert.ok(screen.includes('if(!state||state.completed)return')&&screen.indexOf('await Linking.openURL(action.url)')<screen.indexOf('native.communityVerificationOpened(install,action.id)'));
+assert.ok(screen.includes('if(next.completed)onVerified()')&&screen.includes('disabled={busy||!canContinueVerification(state)}'));
+assert.ok(native.includes('firstInstallTime')&&native.includes('lastUpdateTime')&&native.includes('longVersionCode'));
+assert.ok(native.includes('savedInstall!=install')&&native.includes('state.opened==ALL')&&native.includes('.commit()'));
+assert.ok(module.includes('verificationWorker=lane(1,4)')&&module.includes('verificationWorker.shutdownNow()'));
+assert.ok(screens.includes('const searchBottom=DOCK_BOTTOM_GAP+dockHeight+4')&&screens.includes('bottomPadding={searchBottom+searchHeight+12}'));
+assert.ok(screens.includes('h.storage.installed==null?"Usable":"Installed"')&&screens.includes('hardwareCapacity(h.storage.available)'));
+const core=hardware.slice(hardware.indexOf('function CoreTile'),hardware.indexOf('function MetricGraph'));
+assert.ok(core.includes('justifyContent:\'space-between\'')&&core.indexOf('{usage}')<core.indexOf('<Spark')&&!core.includes('Usage: {'));
+assert.ok(core.includes('core.online!==false')&&core.includes('core.minMHz')&&core.includes('core.maxMHz'));
+assert.ok(screens.includes("open(communityLinks.channel)")&&welcome.includes("open(communityLinks.donate)"));
+console.log('PASS: verification masks, invalid state rejection, navigation gate, persistent install identity, link ordering, and all three UI fixes');

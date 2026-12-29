@@ -175,10 +175,12 @@ console.log('PASS: touch-transparent theme header fade, docked scroll indicator 
 assert.ok(screens.includes("tag:'BETA'")&&screens.includes("tag:'EXCLUSIVE'")&&!monster.includes('Open video again'));
 assert.ok(screens.includes("['Mahesh','Aditya','##UNKNOWN','Atom','Soum']"),'All five distinct contributors and requested name order must be preserved');
 const communityModel=read('src/UIModel.ts'),communityReadme=read('README.md'),communityWelcome=read('src/WelcomePopup.tsx');
-assert.ok(communityModel.includes("support:'https://t.me/+nTutbLVD6fo3NTZl'")&&communityModel.includes("donate:'https://t.me/+kvlRCoPVxHVlOTA1'"));
+assert.ok(communityModel.includes("support:'https://t.me/+nTutbLVD6fo3NTZl'")&&communityModel.includes("channel:'https://t.me/+kvlRCoPVxHVlOTA1'")&&communityModel.includes("donate:'https://t.me/c/2112511839/1235'"));
 for(const name of ['support','donate'])assert.ok(screens.includes('open(communityLinks.'+name+')')&&communityWelcome.includes('open(communityLinks.'+name+')'));
 assert.equal(communityReadme.split('https://t.me/+nTutbLVD6fo3NTZl').length-1,3);
 assert.equal(communityReadme.split('https://t.me/+kvlRCoPVxHVlOTA1').length-1,2);
+assert.equal(communityReadme.split('https://t.me/c/2112511839/1235').length-1,2);
+assert.ok(screens.includes('open(communityLinks.channel)'));
 assert.ok(communityReadme.includes('https://t.me/iqoo_neo10_channel/700')&&screens.includes("require('./assets/qtools_icon.webp')"));
 assert.ok(module.includes('DashboardCpuPolicy.valid(processorSample')&&controller.includes('cpuLoading'));
 assert.ok(gameMode.includes('GameModePolicy::validHelp')&&gameMode.includes('GameModePolicy.customMatches'));
@@ -372,7 +374,7 @@ assert.ok(redesignedTools.includes("layout:'featured',names:['Ultra Monster Mode
 assert.ok(redesignedTools.includes('matches=cards.filter(c=>toolMatches(c,query))')&&!redesignedTools.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
 assert.ok(!redesignedTools.includes("nav.navigate('Games')")&&screens.includes("Games:{label:'Games',icon:'phosphor:game-controller'}")&&app.includes('<Stack.Screen name="Games"'));
 assert.ok(redesignedTools.includes('<PageScroll padding={16} docked={false} bottomPadding={searchBottom+searchHeight+12}>')&&redesignedTools.indexOf('</PageScroll>')<redesignedTools.indexOf('accessibilityLabel="Search tools"')&&history.includes('docked=false,padding=20')&&history.includes('paddingBottom:inset.bottom+(docked?DOCK_CONTENT_PADDING:28)'));
-assert.ok(redesignedTools.includes('const searchBottom=DOCK_BOTTOM_GAP+dockHeight+12')&&redesignedTools.includes("position:'absolute',left:16,right:16,bottom:searchBottom")&&redesignedTools.includes('borderRadius:999')&&redesignedTools.includes('onLayout={e=>setSearchHeight(e.nativeEvent.layout.height)}'));
+assert.ok(redesignedTools.includes('const searchBottom=DOCK_BOTTOM_GAP+dockHeight+4')&&redesignedTools.includes("position:'absolute',left:16,right:16,bottom:searchBottom")&&redesignedTools.includes('borderRadius:999')&&redesignedTools.includes('onLayout={e=>setSearchHeight(e.nativeEvent.layout.height)}'));
 assert.ok(!redesignedTools.includes('paddingBottom:DOCK_CONTENT_PADDING-22')&&screens.includes('onHeightChange={setDockHeight}')&&screens.includes('dockHeight={dockHeight}')&&floating.includes('onHeightChange(e.nativeEvent.layout.height)'));
 assert.ok(redesignedTools.includes('backgroundColor:p.accent')&&redesignedTools.includes('color:p.onAccent')&&app.includes("status==='BETA'?p.danger:p.warning"));
 assert.ok(redesignedTools.includes('toolRows(items,columns)')&&redesignedTools.includes("alignItems:'stretch',gap:12")&&redesignedTools.includes('padding:16,gap:14'));

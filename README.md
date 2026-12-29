@@ -12,7 +12,8 @@
 <p align="center">
   <a href="https://github.com/JoyBoy6996/QTools-for-originos/releases"><strong>Download</strong></a> ·
   <a href="https://t.me/+nTutbLVD6fo3NTZl">Support Group</a> ·
-  <a href="https://t.me/+kvlRCoPVxHVlOTA1">Donate</a> ·
+  <a href="https://t.me/+kvlRCoPVxHVlOTA1">Telegram Channel</a> ·
+  <a href="https://t.me/c/2112511839/1235">Donate</a> ·
   <a href="https://github.com/JoyBoy6996/QTools-for-originos/issues">Report a Bug</a>
 </p>
 
@@ -191,7 +192,8 @@ QTools incorporates third-party components and references with their own applica
 <p align="center">
   <a href="https://github.com/JoyBoy6996/QTools-for-originos"><strong>Star on GitHub</strong></a> ·
   <a href="https://t.me/+nTutbLVD6fo3NTZl"><strong>Join Telegram</strong></a> ·
-  <a href="https://t.me/+kvlRCoPVxHVlOTA1"><strong>Donate</strong></a>
+  <a href="https://t.me/+kvlRCoPVxHVlOTA1"><strong>Telegram Channel</strong></a> ·
+  <a href="https://t.me/c/2112511839/1235"><strong>Donate</strong></a>
 </p>
 
 <p align="center"><em>Built with passion for the OriginOS community.</em></p>

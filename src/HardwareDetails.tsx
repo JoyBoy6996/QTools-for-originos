@@ -71,12 +71,16 @@ const Spark=React.memo(function Spark({points,min,max,end}:{points:HardwarePoint
  </Svg>;
 });
 function CoreTile({core,points,end}:{core:Core;points:HardwarePoint[];end:number}){
+ const usage=core.online!==false&&finite(core.usage)&&core.usage>=0&&core.usage<=100?numberText(core.usage,0)+'%':'-';
  return <Surface style={{flexBasis:'47%',flexGrow:1,padding:12,gap:6}}>
- <Copy muted style={{fontSize:12}}>CPU {core.id}</Copy>
+ <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
+  <Copy muted style={{fontSize:12,flexShrink:1}}>CPU {core.id}</Copy>
+  <View accessible accessibilityLabel={'CPU '+core.id+' usage: '+(usage==='-'?'Unavailable':usage)}><Copy style={{fontSize:12,fontWeight:'600',fontVariant:['tabular-nums']}}>{usage}</Copy></View>
+ </View>
  <Copy style={{fontSize:22,fontWeight:'600',fontVariant:['tabular-nums']}}>{core.online===false?'Offline':finite(core.mhz)?numberText(core.mhz,0)+' MHz':'-'}</Copy>
  <Spark points={points} max={core.maxMHz??undefined} end={end}/>
  <Copy muted style={{fontSize:11}}>Min {finite(core.minMHz)?numberText(core.minMHz,0):'-'} · Max {finite(core.maxMHz)?numberText(core.maxMHz,0):'-'} MHz</Copy>
- <Copy muted style={{fontSize:12}}>Usage: {finite(core.usage)?numberText(core.usage,0)+'%':'-'}</Copy></Surface>;
+ </Surface>;
 }
 function MetricGraph({label,value,unit,points,end,min,max,digits=1}:{label:string;value:unknown;unit:string;points:HardwarePoint[];end:number;min?:number;max?:number;digits?:number}){
  const {p}=useUI();
