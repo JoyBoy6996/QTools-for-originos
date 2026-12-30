@@ -177,7 +177,12 @@ Use the [Android build workflow](.github/workflows/android.yml) for the referenc
 
 **Contributors:** Mahesh · Aditya · `##UNKNOWN` · Atom · Soum
 
-**Special Thanks:** [SolCube](https://github.com/HerrKaizer/SolCube) — Two frame generation presets.
+**Special Thanks:**
+
+- [SolCube](https://github.com/HerrKaizer/SolCube) — Two frame generation presets.
+- [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) — Native File Manager components adapted for QTools.
+- [vivo-HighRefresh-NoRoot](https://github.com/AndroPlus-org/vivo-HighRefresh-NoRoot) — Vivo RMS request payload for Force Refresh Rate.
+- [RootActivityLauncher](https://github.com/zacharee/RootActivityLauncher) — Technical reference for Network Lock.
 
 Thank you to everyone who tests builds, reports firmware-specific issues and helps improve QTools.
 
