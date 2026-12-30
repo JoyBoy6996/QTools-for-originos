@@ -177,6 +177,8 @@ Use the [Android build workflow](.github/workflows/android.yml) for the referenc
 
 **Contributors:** Mahesh · Aditya · `##UNKNOWN` · Atom · Soum
 
+**Special Thanks:** [SolCube](https://github.com/HerrKaizer/SolCube) — Two frame generation presets.
+
 Thank you to everyone who tests builds, reports firmware-specific issues and helps improve QTools.
 
 ### Third-party notices
