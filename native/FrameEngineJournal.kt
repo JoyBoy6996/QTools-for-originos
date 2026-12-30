@@ -61,7 +61,13 @@ internal class FrameEngineJournal(private val owner:Int):FrameEngineTransaction.
         }
         require(bytes.size in 1..8192){"Invalid journal size"}
         val j=JSONObject(bytes.toString(Charsets.UTF_8))
-        check(j.getInt("version")==1&&j.getInt("owner")==owner){"Frame Engine journal owner mismatch"}
+        check(j.getInt("version")==1){"Unknown Frame Engine journal version"}
+        // This journal is owned by shell, not the app UID. After reinstall,
+        // accept the old UID only for the currently installed QTools owner.
+        // Keep all path/lock/entry validation and compare-before-restore intact.
+        check(FrameEngineJournalOwner.accepts(j.getInt("owner"),owner){
+            DaemonContinuity.installed().uid
+        }){"Frame Engine journal owner mismatch"}
         val a=j.getJSONArray("entries");require(a.length() in 1..4)
         val entries=(0 until a.length()).map{i->
             val v=a.getJSONObject(i)

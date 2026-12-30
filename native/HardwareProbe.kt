@@ -37,6 +37,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
     private var cpuUsage = emptyMap<String,Double?>()
     private var lastDisk: Triple<String,HardwareMath.Disk,Long>? = null
     private var lastThermal: Cached<JSONArray>? = null
+    private var lastGpuUsage: Cached<Pair<String,Double>>? = null
     private val cpuRoot = "/sys/devices/system/cpu"
     private val kgsl = "/sys/class/kgsl/kgsl-3d0"
     private val whitespace = Regex("\\s+")
@@ -158,9 +159,27 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
             val pct="$kgsl/gpu_busy_percentage"; val busy="$kgsl/gpubusy"
             val percentPaths=(listOf(pct,"$kgsl/devfreq/gpu_busy_percentage")+devfreq.map{"$it/gpu_busy_percentage"}).distinct()
             val busyPaths=(listOf(busy)+devfreq.map{"$it/gpubusy"}).distinct()
+            val emptyWindows=mutableSetOf<String>()
             val util=percentPaths.firstNotNullOfOrNull{path->HardwareMath.percent(read(path))?.let{path to it}}
-                ?:busyPaths.firstNotNullOfOrNull{path->HardwareMath.busy(read(path))?.let{path to it}}
-            r.put("gpuUsage",util?.second,percentPaths+busyPaths,label=util?.first?.let { "$source · "+it.substringAfterLast('/') })
+                ?:busyPaths.firstNotNullOfOrNull{path->
+                    val raw=read(path)
+                    if(raw?.trim()?.split(whitespace)==listOf("0","0"))emptyWindows.add(path)
+                    HardwareMath.busy(raw)?.let{path to it}
+                }
+            val sampledAt=clock()
+            if(util!=null)lastGpuUsage=Cached(sampledAt,util)
+            // A competing KGSL reader can consume the interval. Only reuse a
+            // recent sample from the same counter for an explicit empty window;
+            // never conceal missing/denied/malformed data or refresh its age.
+            val held=if(util==null)lastGpuUsage?.takeIf{
+                it.value.first in emptyWindows&&sampledAt-it.at in 0L..3000L
+            }else null
+            val shown=util?:held?.value
+            r.put("gpuUsage",shown?.second,percentPaths+busyPaths,label=shown?.first?.let {
+                "$source · "+it.substringAfterLast('/')+if(held!=null)" (last valid sample)" else ""
+            })
+            if(held!=null)r.times.put("gpuUsage",held.at)
+            if(util==null&&held==null)lastGpuUsage=null
         }
     }
     private fun thermals(r:Result,fallback:List<HardwareMath.Thermal>,group:String,fallbackAt:Long) {

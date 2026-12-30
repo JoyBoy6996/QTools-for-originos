@@ -13,7 +13,7 @@ internal object PackagePolicy {
         "com.android.packageinstaller","com.google.android.packageinstaller","com.android.documentsui","com.google.android.documentsui",
         "com.android.keychain","com.android.externalstorage","com.android.emergency","com.android.cellbroadcastreceiver",
         "com.google.android.cellbroadcastreceiver","com.google.android.gms","com.google.android.gsf","com.android.vending",
-        "moe.shizuku.privileged.api","com.qtools.originos","com.qtools")
+        "moe.shizuku.privileged.api","com.qtools"+".originos","com.qtools")
     fun inherentlyProtected(pkg:String)=pkg in exact||pkg.startsWith("com.android.providers.")||
         pkg.startsWith("com.android.internal.")||pkg.startsWith("com.android.modulemetadata")||
         pkg.startsWith("com.android.connectivity")||pkg.startsWith("com.android.resolv")||

@@ -17,6 +17,24 @@ class HardwareProbeTest {
         override fun names(path:String)=dirs[path].orEmpty()
         override fun canonical(path:String)=aliases[path]?:path
     }
+    @Test fun emptyGpuWindowRetainsOnlyRecentSameCounterSample(){
+        var now=1000L
+        val f=Fake()
+        val busy="/sys/class/kgsl/kgsl-3d0/gpubusy"
+        f.data[busy]="40 100"
+        val probe=HardwareProbe({now},"Fixture",f)
+        assertEquals(40.0,probe.collect("processor").getJSONObject("values").getDouble("gpuUsage"),0.001)
+        now=2000L;f.data[busy]="0 0"
+        val held=probe.collect("processor")
+        assertEquals(40.0,held.getJSONObject("values").getDouble("gpuUsage"),0.001)
+        assertEquals(1000L,held.getJSONObject("fieldSampledAt").getLong("gpuUsage"))
+        now=4001L
+        assertTrue(probe.collect("processor").getJSONObject("values").isNull("gpuUsage"))
+        now=5000L;f.data[busy]="0 100"
+        assertEquals(0.0,probe.collect("processor").getJSONObject("values").getDouble("gpuUsage"),0.001)
+        now=6000L;f.denied.add(busy)
+        assertTrue(probe.collect("processor").getJSONObject("values").isNull("gpuUsage"))
+    }
     @Test fun processorSharedPolicyAndOfflineCore() {
         var now=1000L
         val f=Fake()

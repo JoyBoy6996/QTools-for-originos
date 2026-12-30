@@ -97,7 +97,7 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
             guard()
             check(retiredRead(key)==expected){"External change preserved"}
             if(original==null)command("/system/bin/content","delete","--user","0","--uri","content://settings/"+key.table,"--where","name='"+key.row+"'")
-            else command("/system/bin/content","insert","--user","0","--uri","content://settings/"+key.table,"--bind","name:s:"+key.row,"--bind","value:s:"+original)
+            else command("/system/bin/content","insert","--user","0","--uri","content://settings/"+key.table,"--bind","name:s:"+key.row,"--bind","value:s:"+original.replace(":","\\:"))
         }
         check(retiredRead(key)==original){"Legacy restore readback mismatch"}
     }

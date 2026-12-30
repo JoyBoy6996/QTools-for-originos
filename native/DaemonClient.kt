@@ -118,6 +118,11 @@ internal class DaemonClient(private val context:Context) {
         var lastHandoverError="Update handover is settling"
         val pool=ThreadPoolExecutor(0,2,30,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
+        // Slow app/game/file operations cannot occupy FPS/control or FI heartbeat slots.
+        val toolPool=ThreadPoolExecutor(0,2,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
+            {r->Thread(r,"qtools-daemon-tool-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
+        val framePool=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
+            {r->Thread(r,"qtools-daemon-frame-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
         // Hardware cannot occupy either of the two existing control sockets.
         val hardwarePool=ThreadPoolExecutor(0,1,30,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
             {r->Thread(r,"qtools-daemon-hardware-ipc").apply{isDaemon=true}},ThreadPoolExecutor.AbortPolicy())
@@ -199,7 +204,9 @@ internal class DaemonClient(private val context:Context) {
         val sendBy=DaemonSocketIO.deadline(minOf(5000L,timeout))
         val end=DaemonSocketIO.deadline(timeout)
         val socket=Socket(Proxy.NO_PROXY)
-        val executor=when(op){"hardware","hardware.batch"->hardwarePool;"cpu.apps"->cpuAppsPool;"ram.processes"->ramReadPool;"tweaks.exchange"->tweaksPool;"shell.identity","shell.start","shell.read","shell.cancel","shell.ack"->shellPool;"compiler.capabilities","compiler.inspect","compiler.start","compiler.poll","compiler.cancel"->compilerPool;else->pool}
+        val executor=when(op){"hardware","hardware.batch"->hardwarePool;"cpu.apps"->cpuAppsPool;"ram.processes"->ramReadPool;"tweaks.exchange"->tweaksPool;"shell.identity","shell.start","shell.read","shell.cancel","shell.ack"->shellPool;"compiler.capabilities","compiler.inspect","compiler.start","compiler.poll","compiler.cancel"->compilerPool;"frame.heartbeat"->framePool
+            else->if(op.startsWith("game.")||op.startsWith("package.")||op.startsWith("file.")||
+                op.startsWith("network.")||op=="ram.boost"||op==DebuggingDisablePolicy.OP)toolPool else pool}
         val task=try{executor.submit<String>{socket.use{exchange(it,op,args,sendBy,end)}}}catch(e:Exception){socket.close();throw e}
         try{return task.get(timeout,TimeUnit.MILLISECONDS)}
         catch(e:ExecutionException){throw (e.cause?:e)}

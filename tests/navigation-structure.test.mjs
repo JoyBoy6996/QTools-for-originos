@@ -355,7 +355,7 @@ console.log('PASS: persistent native monitoring and upgraded APK compatibility w
 
 const fileManagerUI=read('src/FileManagerScreen.tsx'),fileManagerBridge=read('native/FileManagerModule.kt'),fileManagerEngine=read('native/DaemonFiles.kt'),fileManagerPolicy=read('native/FileManagerPolicy.kt');
 assert.ok(app.includes('name="FileManager"')&&screens.includes("nav.navigate('FileManager')")&&read('native/QToolsPackage.kt').includes('FileManagerModule(context)'));
-assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('synchronized(fileEngine){validate();fileEngine.dispatch')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
+assert.ok(daemonWire.includes('"file.list"')&&daemonMain.includes('fileBusy=true')&&daemonMain.includes('try{validate();fileEngine.dispatch')&&daemonMain.includes('finally{synchronized(lock){fileBusy=false}}')&&fileManagerPolicy.includes('Relative path segments are forbidden')&&fileManagerEngine.includes('Copy verification failed'));
 
 // Detect duplicate glyph keys before the generated Android TypeScript check.
 const glyphRegistry=read('src/Design.tsx').split('const paths:Record<string,string>={')[1].split('\n};')[0];

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import java.lang.reflect.Method
 
 /**
@@ -22,7 +23,7 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
     private var attribution:AttributionSource?=null
     private var call:Method?=null
     private var insert:Method?=null
-    private var attempted=false
+    private val retry=FrameEngineRetry(SystemClock::elapsedRealtime)
     var lastTransport="uninitialized"
         private set
     var lastWriteTransport="uninitialized"
@@ -33,8 +34,7 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
     }
     private fun connect():Boolean{
         if(provider!=null)return true
-        if(attempted)return false
-        attempted=true
+        if(!retry.ready())return false
         return try{
             guard()
             val am=Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)
@@ -47,6 +47,7 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
             val i=remote.javaClass.methods.single{it.name=="insert"&&it.parameterCount==4&&it.parameterTypes[0]==AttributionSource::class.java}
             attribution=AttributionSource.Builder(Process.myUid()).setPackageName("com.android.shell").build()
             call=c;insert=i;provider=remote
+            retry.connected()
             true
         }catch(_:Exception){release();false}
         catch(_:LinkageError){release();false}
@@ -60,6 +61,7 @@ internal class FrameEngineSettings : FrameEngineTransaction.Settings, AutoClosea
             catch(_:LinkageError){}
         }
         manager=null;provider=null;attribution=null;call=null;insert=null
+        retry.failed()
     }
     private fun command(vararg args:String):String{
         val out=runner.run(args.toList()).trim()

@@ -50,7 +50,12 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private val timers=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     // Short unauthenticated handshakes run outside the operation lock; bound both
     // concurrent connections and queued work. Closing deadlines also bound writes.
-    private val connections=ThreadPoolExecutor(0,4,20,TimeUnit.SECONDS,SynchronousQueue<Runnable>())
+    private val connections=ThreadPoolExecutor(0,16,20,TimeUnit.SECONDS,SynchronousQueue<Runnable>())
+    // Keep connection capacity for heartbeats even when authenticated tool work is slow.
+    private val bulkSlots=java.util.concurrent.Semaphore(8)
+    private val lock=Any()
+    private val exclusiveWork=DaemonExclusiveWork(lock)
+    private var fileBusy=false // guarded by lock; prevents file/stop/handover races
     private val ioTimers=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
     private var lease:ScheduledFuture<*>?=null
     private var expiry:ScheduledFuture<*>?=null
@@ -71,8 +76,8 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     private var packageEngine:PackageService?=null
     private var databaseUpload:DaemonDatabaseUpload?=null
     private val fileEngine=DaemonFiles(stopApp={ pkg ->
-        synchronized(lock) {
-            check(!stopping&&!monitoring){"Stop FPS monitoring before app data backup or restore"}
+        exclusive {
+            check(!monitoring){"Stop FPS monitoring before app data backup or restore"}
             val service=packageService()
             val info=JSONObject(service.inspect(pkg,0))
             val risk=info.getString("risk")
@@ -86,7 +91,6 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
     @Volatile private var stopping=false
     private var leaseGeneration=0L
     private var expiryGeneration=0L
-    private val lock=Any()
     private var replacement:DaemonContinuity.Candidate?=null
     fun run(){
         try{
@@ -154,6 +158,15 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         try{fileEngine.close()}catch(_:Exception){}
         monitoring=false
     }
+    // Reserve incompatible operations under the short control lock, then do I/O
+    // without holding it. The reservation is also checked by stop/handover/start.
+    private fun <T> exclusive(validate:()->Unit={}, action:()->T):T=
+        exclusiveWork.run({
+            validate()
+            check(!stopping&&!monitoring){"Stop FPS monitoring or wait for the active tool"}
+        },action)
+    private fun isControl(op:String)=op=="frame.heartbeat"||op=="status"||op=="stop"||
+        op in setOf("fps.snapshot","fps.stop","fps.record","fps.recordStop","fps.detail","fps.ack","fps.segments")
     private fun handle(s:Socket,closeListener:()->Unit){
         if(!s.inetAddress.isLoopbackAddress)return
         s.tcpNoDelay=true
@@ -171,135 +184,159 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         val envelope=JSONObject().put("version",DaemonWire.VERSION)
         val authenticatedAt=SystemClock.elapsedRealtime()
         var stopAfterReply=false
+        var bulkAcquired=false
         try{
-            val request=JSONObject(String(raw,Charsets.UTF_8))
-            val op=request.getString("op")
-            require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
-            fun validate(){
-                check(!stopping&&!s.isClosed){"Daemon stopping or connection expired"}
-                if(op!="stop"&&op!=DaemonContinuityPolicy.OP&&request.getString("apk")!=apk)
-                    throw UpdateRequired()
-                if(op==DaemonContinuityPolicy.OP)check(request.getString("apk")!=apk){"Domain already uses this APK"}
-                check(SystemClock.elapsedRealtime()-authenticatedAt<=2000){"Daemon busy; request was not executed"}
-            }
-            val value=if(op.startsWith("file.")){
-                synchronized(lock){validate();renewExpiry()}
-                synchronized(fileEngine){validate();fileEngine.dispatch(op,request.getJSONObject("args"))}
-            }else if(op=="hardware"||op=="hardware.batch"){
-                // Capture the service under the authenticated control lock, then release
-                // that lock before probing sysfs. Only one hardware request can run.
-                val service=synchronized(lock){validate();renewExpiry();hardware()}
-                hardwareLane.run {
-                    validate()
+            try{
+                val request=JSONObject(String(raw,Charsets.UTF_8))
+                val op=request.getString("op")
+                require(request.getInt("version")==DaemonWire.VERSION&&op in DaemonWire.operations){"Unsupported protocol or operation"}
+                if(!isControl(op)){
+                    check(bulkSlots.tryAcquire()){"Daemon busy; retry tool request"}
+                    bulkAcquired=true
+                }
+                fun validate(){
+                    check(!stopping&&!s.isClosed){"Daemon stopping or connection expired"}
+                    if(op!="stop"&&op!=DaemonContinuityPolicy.OP&&request.getString("apk")!=apk)
+                        throw UpdateRequired()
+                    if(op==DaemonContinuityPolicy.OP)check(request.getString("apk")!=apk){"Domain already uses this APK"}
+                    check(SystemClock.elapsedRealtime()-authenticatedAt<=2000){"Daemon busy; request was not executed"}
+                }
+                val value=if(op.startsWith("file.")){
+                    synchronized(lock){
+                        validate();renewExpiry()
+                        check(!fileBusy){"File operation already in progress"}
+                        fileBusy=true
+                    }
+                    try{validate();fileEngine.dispatch(op,request.getJSONObject("args"))}
+                    finally{synchronized(lock){fileBusy=false}}
+                }else if(op.startsWith("package.")||op.startsWith("game.")||op=="ram.boost"||
+                    op.startsWith("network.")||op==DebuggingDisablePolicy.OP){
+                    exclusive({validate();renewExpiry()}){
+                        // No slow package, game, network or RAM command holds lock.
+                        if(op=="ram.boost")synchronized(lock){
+                            check(!ramReadBusy.get()&&compiler?.busy()!=true){"RAM or ART operation in progress"}
+                        }
+                        dispatch(op,request.getJSONObject("args"))
+                    }
+                }else if(op=="hardware"||op=="hardware.batch"){
+                    // Capture the service under the authenticated control lock, then release
+                    // that lock before probing sysfs. Only one hardware request can run.
+                    val service=synchronized(lock){validate();renewExpiry();hardware()}
+                    hardwareLane.run {
+                        validate()
+                        val args=request.getJSONObject("args")
+                        if(op=="hardware")service.snapshot(args.getString("group"),args.getBoolean("skipGpu"))
+                        else{
+                            val groups=args.getJSONArray("groups")
+                            require(groups.length() in 1..4)
+                            service.snapshotBatch(Array(groups.length()){groups.getString(it)})
+                        }
+                    }
+                }else if(op=="ram.processes"){
                     val args=request.getJSONObject("args")
-                    if(op=="hardware")service.snapshot(args.getString("group"),args.getBoolean("skipGpu"))
-                    else{
-                        val groups=args.getJSONArray("groups")
-                        require(groups.length() in 1..4)
-                        service.snapshotBatch(Array(groups.length()){groups.getString(it)})
+                    synchronized(lock){
+                        validate()
+                        require(args.length()==0)
+                        check(!monitoring&&!exclusiveWork.busy()){"Stop FPS monitoring or wait for the active tool"}
+                        check(compiler?.busy()!=true){"ART job in progress"}
+                        check(ramReadBusy.compareAndSet(false,true)){"RAM operation already in progress"}
+                        try{renewExpiry()}catch(e:Exception){ramReadBusy.set(false);throw e}
                     }
-                }
-            }else if(op=="ram.processes"){
-                val args=request.getJSONObject("args")
-                synchronized(lock){
+                    try{RamEngine.processes()}finally{ramReadBusy.set(false)}
+                }else if(op in setOf("compiler.capabilities","compiler.inspect")){
+                    val service=synchronized(lock){validate();renewExpiry();compiler()}
+                    val args=request.getJSONObject("args")
                     validate()
-                    require(args.length()==0)
-                    check(!monitoring){"Stop FPS monitoring before RAM operations"}
-                    check(compiler?.busy()!=true){"ART job in progress"}
-                    check(ramReadBusy.compareAndSet(false,true)){"RAM operation already in progress"}
-                    try{renewExpiry()}catch(e:Exception){ramReadBusy.set(false);throw e}
-                }
-                try{RamEngine.processes()}finally{ramReadBusy.set(false)}
-            }else if(op in setOf("compiler.capabilities","compiler.inspect")){
-                val service=synchronized(lock){validate();renewExpiry();compiler()}
-                val args=request.getJSONObject("args")
-                validate()
-                if(op=="compiler.capabilities"){require(args.length()==0);service.capabilities()}
-                else{require(args.length()==1);service.inspect(args.getString("pkg"))}
-            }else if(op=="cpu.apps"){
-                synchronized(lock){validate();renewExpiry()}
-                require(request.getJSONObject("args").length()==0)
-                cpuAppsLane.run{validate();CpuAppsEngine.read()}
-            }else if(op=="tweaks.exchange"){
-                synchronized(lock){validate();renewExpiry()}
-                val args=request.getJSONObject("args");require(args.length()==1)
-                tweaksLane.run{validate();TweaksShell(owner).use{it.exchange(args.getString("raw"))}}
-            }else if(op=="coresync.exchange"){
-                synchronized(lock){validate();renewExpiry()}
-                val args=request.getJSONObject("args");require(args.length()==1)
-                tweaksLane.run{validate();coreSync.exchange(args.getString("raw"))}
-            }else if(op.startsWith("shell.")){
-                synchronized(lock){validate();renewExpiry()}
-                val args=request.getJSONObject("args")
-                shellLane.run{
-                    validate()
-                    check(android.os.Process.myUid()==2000){"Owner shell required"}
-                    when(op){
-                        "shell.identity"->{require(args.length()==0);JSONObject().put("uid",2000).put("provider","daemon").put("recoverable",true).put("jobId",shellEngine.currentId()?:JSONObject.NULL).toString()}
-                        "shell.start"->{
-                            require(args.length()==2)
-                            DumpRunner(1500,4096).use{r->check(r.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}
-                            validate()
-                            shellEngine.start(args.getString("command"),args.getString("id"))
-                        }
-                        "shell.read"->{require(args.length()==2);shellEngine.read(args.getString("id"),args.getLong("after"))}
-                        "shell.cancel"->{require(args.length()==1);shellEngine.cancel(args.getString("id"));"Cancelled"}
-                        "shell.ack"->{require(args.length()==2);shellEngine.acknowledge(args.getString("id"),args.getLong("cursor"));"Acknowledged"}
-                        else->error("Unsupported shell operation")
-                    }
-                }
-            }else if(op=="battery.usage"){
-                val args=request.getJSONObject("args");require(args.length()==0)
-                synchronized(lock){
-                    validate();renewExpiry()
-                    check(batteryAccountingBusy.compareAndSet(false,true)){"Battery accounting already running"}
-                }
-                try{BatteryUsageReader.read()}finally{batteryAccountingBusy.set(false)}
-            }else synchronized(lock){
-                validate()
-                val result=if(op==DaemonContinuityPolicy.OP){
+                    if(op=="compiler.capabilities"){require(args.length()==0);service.capabilities()}
+                    else{require(args.length()==1);service.inspect(args.getString("pkg"))}
+                }else if(op=="cpu.apps"){
+                    synchronized(lock){validate();renewExpiry()}
                     require(request.getJSONObject("args").length()==0)
-                    check(!monitoring){"Waiting for the previous FPS monitor lease to end"}
-                    check(!batteryAccountingBusy.get()){"Waiting for battery accounting to finish"}
-                    check(compiler?.busy()!=true){"Waiting for the ART compilation job to finish"}
-                    check(!ramReadBusy.get()){"Waiting for the RAM scan to finish"}
-                    // The persistent engine runs hardware, CPU and tweak work outside
-                    // the control lock. Hold these non-queuing lanes until commit is set
-                    // so an already-running operation cannot overlap the replacement.
-                    hardwareLane.run { cpuAppsLane.run { tweaksLane.run { shellLane.run {
-                        check(!shellEngine.busy()){"Stop the active shell command before Domain update"}
-                        synchronized(fileEngine){
-                            fileEngine.requireIdleForHandover()
-                            val signing=checkNotNull(pinnedSigners){"Update continuity unavailable; recover Domain"}
-                            val candidate=DaemonContinuity.prepare(key,owner,apk,signing,request.getString("apk"))
-                            replacement=candidate;stopping=true
+                    cpuAppsLane.run{validate();CpuAppsEngine.read()}
+                }else if(op=="tweaks.exchange"){
+                    synchronized(lock){validate();renewExpiry()}
+                    val args=request.getJSONObject("args");require(args.length()==1)
+                    tweaksLane.run{validate();TweaksShell(owner).use{it.exchange(args.getString("raw"))}}
+                }else if(op=="coresync.exchange"){
+                    synchronized(lock){validate();renewExpiry()}
+                    val args=request.getJSONObject("args");require(args.length()==1)
+                    tweaksLane.run{validate();coreSync.exchange(args.getString("raw"))}
+                }else if(op.startsWith("shell.")){
+                    synchronized(lock){validate();renewExpiry()}
+                    val args=request.getJSONObject("args")
+                    shellLane.run{
+                        validate()
+                        check(android.os.Process.myUid()==2000){"Owner shell required"}
+                        when(op){
+                            "shell.identity"->{require(args.length()==0);JSONObject().put("uid",2000).put("provider","daemon").put("recoverable",true).put("jobId",shellEngine.currentId()?:JSONObject.NULL).toString()}
+                            "shell.start"->{
+                                require(args.length()==2)
+                                DumpRunner(1500,4096).use{r->check(r.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}}
+                                validate()
+                                shellEngine.start(args.getString("command"),args.getString("id"))
+                            }
+                            "shell.read"->{require(args.length()==2);shellEngine.read(args.getString("id"),args.getLong("after"))}
+                            "shell.cancel"->{require(args.length()==1);shellEngine.cancel(args.getString("id"));"Cancelled"}
+                            "shell.ack"->{require(args.length()==2);shellEngine.acknowledge(args.getString("id"),args.getLong("cursor"));"Acknowledged"}
+                            else->error("Unsupported shell operation")
                         }
-                    } } } }
-                    "Handover accepted"
-                }else dispatch(op,request.getJSONObject("args"))
-                stopAfterReply=(op=="stop"||op==DaemonContinuityPolicy.OP)&&stopping
-                if(!stopping)renewExpiry()
-                result
-            }
-            envelope.put("ok",true).put("value",value)
-        }catch(e:Exception){
-            if(e is UpdateRequired)envelope.put("code",DaemonContinuityPolicy.REQUIRED)
-            envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
-        try{
+                    }
+                }else if(op=="battery.usage"){
+                    val args=request.getJSONObject("args");require(args.length()==0)
+                    synchronized(lock){
+                        validate();renewExpiry()
+                        check(batteryAccountingBusy.compareAndSet(false,true)){"Battery accounting already running"}
+                    }
+                    try{BatteryUsageReader.read()}finally{batteryAccountingBusy.set(false)}
+                }else synchronized(lock){
+                    validate()
+                    val result=if(op==DaemonContinuityPolicy.OP){
+                        require(request.getJSONObject("args").length()==0)
+                        check(!monitoring){"Waiting for the previous FPS monitor lease to end"}
+                        check(!exclusiveWork.busy()&&!fileBusy){"Waiting for active tool operations to finish"}
+                        check(!batteryAccountingBusy.get()){"Waiting for battery accounting to finish"}
+                        check(compiler?.busy()!=true){"Waiting for the ART compilation job to finish"}
+                        check(!ramReadBusy.get()){"Waiting for the RAM scan to finish"}
+                        // The persistent engine runs hardware, CPU and tweak work outside
+                        // the control lock. Hold these non-queuing lanes until commit is set
+                        // so an already-running operation cannot overlap the replacement.
+                        hardwareLane.run { cpuAppsLane.run { tweaksLane.run { shellLane.run {
+                            check(!shellEngine.busy()){"Stop the active shell command before Domain update"}
+                            synchronized(fileEngine){
+                                fileEngine.requireIdleForHandover()
+                                val signing=checkNotNull(pinnedSigners){"Update continuity unavailable; recover Domain"}
+                                val candidate=DaemonContinuity.prepare(key,owner,apk,signing,request.getString("apk"))
+                                replacement=candidate;stopping=true
+                            }
+                        } } } }
+                        "Handover accepted"
+                    }else dispatch(op,request.getJSONObject("args"))
+                    stopAfterReply=(op=="stop"||op==DaemonContinuityPolicy.OP)&&stopping
+                    if(!stopping)renewExpiry()
+                    result
+                }
+                envelope.put("ok",true).put("value",value)
+            }catch(e:Exception){
+                if(e is UpdateRequired)envelope.put("code",DaemonContinuityPolicy.REQUIRED)
+                envelope.put("ok",false).put("error",(e.message?:e.javaClass.simpleName).take(300))}
+            catch(_:LinkageError){envelope.put("ok",false).put("error","Platform API unavailable")}
             var reply=envelope.toString().toByteArray(Charsets.UTF_8)
             if(reply.size>DaemonWire.MAX_REPLY)reply=JSONObject().put("version",DaemonWire.VERSION).put("ok",false).put("error","Response exceeded limit").toString().toByteArray(Charsets.UTF_8)
             val encrypted=DaemonWire.seal(key,"response",sn,cn,reply)
             val deadline=ioTimers.schedule({try{s.close()}catch(_:Exception){}},3,TimeUnit.SECONDS)
             try{DaemonSocketIO.write(s,DaemonWire.header(encrypted.size,DaemonWire.MAX_REPLY+DaemonWire.GCM_TAG_BYTES),encrypted)}
             finally{deadline.cancel(false)}
-        }finally{if(stopAfterReply)closeListener()}
+        }finally{
+            if(bulkAcquired)bulkSlots.release()
+            if(stopAfterReply)closeListener()
+        }
     }
     private class UpdateRequired:IllegalStateException("Installed QTools update requires authenticated Domain handover")
     private fun fps()=fps?:QToolsService().also{fps=it}
     private fun hardware()=hardware?:HardwareService("QTools Daemon").also{hardware=it}
     private fun game()=game?:GameModeEngine(0).also{game=it}
     private fun start(action:()->String):String {
-        check(!monitoring){"Stop the active monitor first"}
+        check(!monitoring&&!exclusiveWork.busy()){"Stop the active monitor or wait for the active tool"}
         check(!ramReadBusy.get()){"RAM process scan in progress; retry monitoring"}
         check(compiler?.busy()!=true){"ART job in progress"}
         val userCheck=DumpRunner(2000,4096)
@@ -352,10 +389,10 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
         }
         "resource"->JSONObject().put("pssMiB",android.os.Debug.getPss().takeIf{it>0}?.let{it/1024.0}?:JSONObject.NULL)
             .put("cpuSeconds",Process.getElapsedCpuTime()/1000.0).toString()
-        "compiler.start"->{require(a.length()==3);check(!monitoring&&!ramReadBusy.get()){"Stop monitoring and RAM operations first"};compiler().start(a.getString("id"),a.getString("pkg"),a.getString("mode"))}
+        "compiler.start"->{require(a.length()==3);check(!monitoring&&!ramReadBusy.get()&&!exclusiveWork.busy()){"Stop monitoring and RAM or tool operations first"};compiler().start(a.getString("id"),a.getString("pkg"),a.getString("mode"))}
         "compiler.poll"->{require(a.length()==1);compiler().poll(a.getString("id"))}
         "compiler.cancel"->{require(a.length()==1);compiler().cancel(a.getString("id"))}
-        "stop"->{check(compiler?.busy()!=true){"ART job in progress"};check(!monitoring){"Stop FPS monitoring first"};check(!ramReadBusy.get()){"RAM operation in progress"};stopping=true;"Stopped"}
+        "stop"->{check(!exclusiveWork.busy()&&!fileBusy){"Tool operation in progress"};check(compiler?.busy()!=true){"ART job in progress"};check(!monitoring){"Stop FPS monitoring first"};check(!ramReadBusy.get()){"RAM operation in progress"};stopping=true;"Stopped"}
         "fps.start"->start{fps().startMonitoring(a.getString("pkg"))}
         "fps.auto"->{
             val arr=a.getJSONArray("packages");require(arr.length() in 1..500)
@@ -395,7 +432,7 @@ private class DaemonServer(private val key:ByteArray,private val owner:Int,priva
             "Accepted"
         }
         "package.dbCommit"->{val service=packageService();val upload=databaseUpload?:error("No database upload");databaseUpload=null;service.loadRawDatabase(upload.finish(),upload.revision)}
-        "ram.boost"->{check(compiler?.busy()!=true){"ART job in progress"};check(!monitoring){"Stop FPS monitoring before Quick Boost"};check(!ramReadBusy.get()){"RAM process scan in progress; retry Quick Boost"};require(a.length()==0);RamEngine.boost()}
+        "ram.boost"->{require(a.length()==0);RamEngine.boost()}
         "network.grant","network.assist"->network(op)
         else->error("Unsupported operation")
     }

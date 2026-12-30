@@ -34,7 +34,7 @@ internal class AppCompilerEngine:AutoCloseable{
     private fun owner(){check(Process.myUid()==2000&&run("/system/bin/am","get-current-user").trim()=="0"){"Owner shell required"}}
     private fun packageCheck(pkg:String){
         CompilerPolicy.args(pkg,"verify")
-        require(!PackagePolicy.inherentlyProtected(pkg)&&pkg!="com.qtools.originos"&&pkg!="com.qtools"){"Protected package"}
+        require(!PackagePolicy.inherentlyProtected(pkg)){"Protected package"}
         val target="package:"+pkg
         check(run("/system/bin/pm","list","packages","-3","--user","0",pkg).lineSequence().any{it.trim()==target}){"User application not installed"}
         check(run("/system/bin/pm","list","packages","-s","--user","0",pkg).lineSequence().none{it.trim()==target}){"System packages excluded"}

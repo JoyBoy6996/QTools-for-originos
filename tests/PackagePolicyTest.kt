@@ -5,6 +5,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PackagePolicyTest {
+    @Test fun protectsInstalledIdAfterBootstrap(){
+        assertTrue(PackagePolicy.inherentlyProtected("com.qtools"+".originos"))
+        assertTrue(PackagePolicy.inherentlyProtected("com.qtools"))
+        assertFalse(PackagePolicy.inherentlyProtected("com.example.game"))
+    }
+
     @Test fun protectedNeverDestructive(){
         for(risk in listOf("Critical","Unsafe","Unknown"))for(action in listOf("disable","uninstall","clearData","forceStop"))
             assertNotNull(PackagePolicy.denied(action,risk,true,true,true,emptySet(),risk))

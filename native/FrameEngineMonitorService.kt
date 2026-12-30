@@ -28,7 +28,7 @@ class FrameEngineMonitorService:Service(){
     private var started=false
     @Volatile private var destroyed=false
     @Volatile private var selected:Boolean?=null
-    private val kickPending=java.util.concurrent.atomic.AtomicBoolean(false)
+    private val wakeups=FrameEngineWakeups()
     private var lastNotice="" // main-thread only
     private var latestStartId=0
     private val stopRequested=java.util.concurrent.atomic.AtomicBoolean(false)
@@ -68,9 +68,21 @@ class FrameEngineMonitorService:Service(){
         }
     }
     private fun kick(){
-        if(!started||destroyed||!kickPending.compareAndSet(false,true))return
-        try{worker.execute{try{tick()}finally{kickPending.set(false)}}}
-        catch(_:Exception){kickPending.set(false)}
+        if(!started||destroyed)return
+        wakeups.signal()
+        enqueueKick()
+    }
+    private fun enqueueKick(){
+        if(destroyed||!wakeups.acquire())return
+        try{worker.execute{
+            try{
+                while(!destroyed&&wakeups.consume())tick()
+            }finally{
+                wakeups.release()
+                // Close the signal-vs-release race without losing the event.
+                if(!destroyed&&wakeups.pending())enqueueKick()
+            }
+        }}catch(_:java.util.concurrent.RejectedExecutionException){wakeups.release()}
     }
     private fun notice(message:String):Notification{
         val mgr=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -109,9 +121,10 @@ class FrameEngineMonitorService:Service(){
     private fun tick(){
         if(destroyed)return
         try{
-            if(stopRequested.get()){
-                FrameEngineRuntime.stop(this)
-                stopRequested.set(false)
+            if(stopRequested.getAndSet(false)){
+                try{FrameEngineRuntime.stop(this)}
+                catch(e:Exception){stopRequested.set(true);throw e}
+                catch(e:LinkageError){stopRequested.set(true);throw e}
             }
             val cfg=FrameEngineRuntime.config(this)
             if(!cfg.enabled&&!FrameEngineRuntime.pending(this)){
