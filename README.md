@@ -188,7 +188,11 @@ Thank you to everyone who tests builds, reports firmware-specific issues and hel
 
 ### Third-party notices
 
-QTools incorporates third-party components and references with their own applicable license terms. The native file manager includes components adapted from [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next/tree/acf26ca97515449a6d831fd1ae352090fa12d4a7) (Apache 2.0). See the [license notices](assets/licenses/), [Universal Android Debloater license](assets/uad/LICENSE) and [UAD notice](assets/uad/NOTICE.txt). Network Lock references GPL-3.0 upstream behavior; distribution obligations and dependency/font permissions must be reviewed before a production release. The repository does not currently declare a project-wide license.
+QTools incorporates third-party components and references with their own applicable license terms. The native file manager includes components adapted from [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next/tree/acf26ca97515449a6d831fd1ae352090fa12d4a7) (Apache 2.0). See the [license notices](assets/licenses/), [Universal Android Debloater license](assets/uad/LICENSE) and [UAD notice](assets/uad/NOTICE.txt). Network Lock references GPL-3.0 upstream behavior; distribution obligations and dependency/font permissions must be reviewed before a production release.
+
+### Copyright
+
+Copyright © 2026 JoyBoy and the respective QTools contributors. **All rights reserved** for original QTools material only. See the [copyright notice](LICENSE) for scope and third-party exceptions. Third-party rights, licenses and permission requirements remain unchanged.
 
 ---
 
