@@ -136,6 +136,7 @@ private sealed interface Ask {
 @Composable
 fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) = FilesScreen(bottomPadding, Internal, onBack)
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen(bottomPadding: Dp, initialPath:String, onBack: () -> Unit) {
     val context = LocalContext.current
