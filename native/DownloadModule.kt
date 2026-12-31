@@ -53,6 +53,8 @@ class DownloadModule(private val ctx:ReactApplicationContext):ReactContextBaseJa
     val raw=if(intent?.action==Intent.ACTION_SEND)intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
     val shared=Regex("https?://[^\\s<>]+",RegexOption.IGNORE_CASE).find(raw)?.value.orEmpty()
     val open=intent?.getBooleanExtra("qtools.openDownloads",false)==true
+    val resumePaused=intent?.getBooleanExtra("qtools.resumePausedDownloads",false)==true
+    if(resumePaused){intent?.removeExtra("qtools.resumePausedDownloads");work.execute{runCatching{engine.all("resume");DownloadService.start(ctx)}}}
     if(shared.isNotEmpty()||open){intent?.removeExtra(Intent.EXTRA_TEXT);intent?.removeExtra("qtools.openDownloads");intent?.removeExtra("qtools.resumeDownloads");p.resolve(shared.ifEmpty{"OPEN"})}else p.resolve("")
    }catch(e:Exception){p.reject("DOWNLOAD","Unable to read shared link")}
   }
