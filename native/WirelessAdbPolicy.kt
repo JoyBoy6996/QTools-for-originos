@@ -9,27 +9,36 @@ internal object WirelessAdbPolicy {
     const val LOOPBACK="127.0.0.1"
     const val START_MARKER="QTOOLS_ADB_LAUNCHED"
     const val MAX_RESPONSE_BYTES=8192
-    private val receiptLine=Regex("""Result: Bundle\[\{status=([0-9a-f]{64})}\]""")
-    /** Send only the public, one-use challenge to the fixed shell-only provider.
-     * The persistent Domain key is never part of this command. */
-    fun witnessCommand(packageName:String,challenge:ByteArray):String{
-        require(packageName=="com.qtools"+".originos"&&challenge.size==32){"Invalid wireless witness target"}
-        return "exec:/system/bin/content call --user 0 --uri content://"+packageName+
-            ".wireless-witness --method verifyWireless --arg "+DaemonWire.hex(challenge)
-    }
-    /** Android may print diagnostic lines before or after the result. Require one
-     * unambiguous structured receipt, not just the first line or any hex token. */
+    fun isReceipt(raw:String)=raw.length==64&&raw.all{it in "0123456789abcdef"}
+    // Same structured content-call response as the original wireless launcher.
     fun witnessReceipt(output:String):String{
-        require(output.length<MAX_RESPONSE_BYTES){"Wireless verification response too large"}
-        val results=output.lineSequence().map{it.trim()}.filter{it.startsWith("Result:")}.toList()
-        val line=results.singleOrNull()?.let{receiptLine.matchEntire(it)}
-            ?:error("Android did not return a valid wireless verification receipt. Retry activation.")
-        return line.groupValues[1]
+        val results=output.lineSequence().map{it.trim()}.filter{it.startsWith("Result: Bundle[")}.toList()
+        val result=results.singleOrNull()?:error("Invalid wireless verification response")
+        val prefix="Result: Bundle[{status="
+        val suffix="}]"
+        check(result.startsWith(prefix)&&result.endsWith(suffix)){"Invalid wireless verification response"}
+        val value=result.removePrefix(prefix).removeSuffix(suffix)
+        check(isReceipt(value)){"Invalid wireless verification response"}
+        return value
     }
-    fun uniqueResponse(output:String,accept:(String)->Boolean):String{
-        require(output.length<MAX_RESPONSE_BYTES){"ADB response too large"}
-        return output.lineSequence().map{it.trim()}.filter(accept).singleOrNull()
-            ?:error("ADB helper did not return a unique response. Retry or recover Domain.")
+    /** Legacy ADB exec replies are newline-terminated, not EOF-terminated.
+     * Ignore diagnostic lines before a known marker, never wait for EOF after it. */
+    fun readReply(input:java.io.InputStream,accept:(String)->Boolean,checkDeadline:()->Unit):String{
+        val line=java.io.ByteArrayOutputStream()
+        var total=0
+        while(total<MAX_RESPONSE_BYTES){
+            checkDeadline()
+            val b=input.read()
+            if(b<0||b==10){
+                val value=line.toString("UTF-8").trim()
+                check(value!="QTools ADB helper failed"){"ADB helper failed. Retry or recover Domain."}
+                if(accept(value))return value
+                if(b<0)break
+                line.reset()
+            }else line.write(b)
+            total++
+        }
+        error("ADB helper did not return the expected response. Retry or recover Domain.")
     }
     fun validCode(code:String)=code.length==6&&code.all{it in '0'..'9'}
     fun validPort(port:Int)=port in 1..65535
@@ -77,7 +86,7 @@ internal object WirelessAdbPolicy {
     fun command(apk:String,entry:String,mode:String):String{
         require(apk.startsWith("/data/app/")&&apk.endsWith("/base.apk")&&apk.all{it.isLetterOrDigit()||it in "/._-+=~"}){"Unexpected installed APK path"}
         require(entry in setOf("com.qtools.QToolsAdbLauncher","com.qtools"+".originos.QToolsAdbLauncher"))
-        require(mode in setOf("--launch","--recover"))
+        require(mode in setOf("--launch","--recover","--verify"))
         return "exec:CLASSPATH='"+apk+"' QTOOLS_DAEMON_APK='"+apk+"' /system/bin/app_process /system/bin --nice-name=qtools-adb-activation "+entry+" "+mode
     }
 }

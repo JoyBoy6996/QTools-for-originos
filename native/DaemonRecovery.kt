@@ -51,12 +51,6 @@ internal object DaemonRecovery {
         try{Os.kill(expected.pid,signal)}
         catch(e:ErrnoException){if(e.errno!=OsConstants.ESRCH)throw e}
     }
-    fun requireAbsent(){
-        check(Process.myUid()==2000){"ADB shell UID required"}
-        DumpRunner(3000,2_000_000).use{runner->
-            check(scan(runner).isEmpty()){"Existing Domain process detected. Use Recover Domain."}
-        }
-    }
     fun stopAll():String{
         check(Process.myUid()==2000){"ADB shell UID required"}
         val runner=DumpRunner(3000,2_000_000)

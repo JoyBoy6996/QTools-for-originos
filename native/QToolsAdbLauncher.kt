@@ -26,7 +26,6 @@ object QToolsAdbLauncher {
             }
             when(args.singleOrNull()){
                 "--launch"->{
-                    DaemonRecovery.requireAbsent()
                     val key=ByteArray(DaemonActivationPolicy.KEY_BYTES)
                     try{
                         // Raw ADB exec stream does not need a half-close: exactly 32 bytes are read here;
@@ -37,6 +36,17 @@ object QToolsAdbLauncher {
                         catch(e:Exception){try{child.destroyForcibly()}catch(_:Exception){};throw e}
                         println(WirelessAdbPolicy.START_MARKER)
                     }finally{key.fill(0)}
+                }
+                "--verify"->{
+                    val nonce=ByteArray(32)
+                    try{
+                        DataInputStream(FileInputStream(FileDescriptor.`in`)).readFully(nonce)
+                        val result=DumpRunner(7000,4096).use{runner->
+                            runner.run(listOf("/system/bin/content","call","--user","0","--uri",
+                                "content://com.qtools"+".originos.wireless-witness","--method","verifyWireless","--arg",DaemonWire.hex(nonce)))
+                        }
+                        println(WirelessAdbPolicy.witnessReceipt(result))
+                    }finally{nonce.fill(0)}
                 }
                 "--recover"->println(DaemonRecovery.stopAll())
                 else->error("Unsupported activation mode")

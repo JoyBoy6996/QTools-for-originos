@@ -246,7 +246,7 @@ assert.ok(packageService.includes('1048576L')&&packageProxy.includes('1048576'))
 assert.ok(toolModule.includes('Daemon database differs from local state')&&toolModule.includes('Open QTools in the foreground to manage applications'));
 
 const recoveryPolicy=read('native/DaemonRecoveryPolicy.kt'),recoveryEngine=read('native/DaemonRecovery.kt');
-assert.ok(read('native/QToolsAdbLauncher.kt').includes('DaemonRecovery.stopAll()')&&recoveryEngine.includes('fun requireAbsent()'));
+assert.ok(read('native/QToolsAdbLauncher.kt').includes('DaemonRecovery.stopAll()')&&recoveryEngine.includes('fun stopAll()'));
 assert.ok(recoveryPolicy.includes('processName==name')&&recoveryPolicy.includes('it=="2000"')&&recoveryPolicy.includes('app_process64'));
 assert.ok(recoveryEngine.includes('actual==expected')&&recoveryEngine.includes('OsConstants.SIGTERM')&&recoveryEngine.includes('OsConstants.SIGKILL')&&recoveryEngine.includes('survivors.isEmpty()'));
 assert.ok(module.includes('forceStopDaemons(consent:Boolean')&&module.includes('check(consent)')&&module.includes('WirelessAdbTransport.recover(context,conn)')&&module.includes('if(reset)DaemonKey.clearAfterStop(context)'));
@@ -476,7 +476,7 @@ assert.ok(wirelessTransport.includes('WirelessAdbPolicy.LOOPBACK')&&wirelessTran
 assert.ok(wirelessCredentials.includes('AndroidKeyStore')&&wirelessCredentials.includes('AES/GCM/NoPadding')&&wirelessCredentials.includes('noBackupFilesDir'));
 assert.ok(wirelessLauncher.includes('readFully(key)')&&wirelessLauncher.includes('child.outputStream.use')&&wirelessLauncher.includes('DaemonRecovery.stopAll()'));
 assert.ok(module.includes('WirelessAdbTransport.connected(context)')&&module.includes('fun disableDebugging(target:String,consent:Boolean')&&!module.includes('WirelessAdbTransport.cleanup')&&module.includes('val verified=awaitDaemon()'));
-assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover"))'));
+assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover","--verify"))'));
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingService" android:exported="false"')&&read('scripts/prepare-wireless-adb.sh').includes('c849886ebc6d48e7b46d967e78a6bb65c90c3b74'));
 console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity and fixed launch/recovery');
 
@@ -492,7 +492,7 @@ console.log('PASS: single-page setup, Settings routing and foreground refresh');
 
 assert.ok(!providerUI.includes('manualPort')&&!providerUI.includes('Manual connection port')&&!providerUI.includes('portValue()'));
 assert.ok(!wirelessPolicy.includes('manual:Int')&&!wirelessService.includes('Enter port + code')&&wirelessService.includes('phase=="code"&&WirelessAdbPolicy.validPort(port)'));
-assert.ok(wirelessTransport.includes('current==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(platformPort(),discovered)')&&wirelessTransport.includes('verifyShell(c,opened)')&&wirelessTransport.indexOf('verifyShell(c,opened)')<wirelessTransport.indexOf('return opened')&&wirelessTransport.includes('witness.verify(receipt')&&wirelessTransport.includes('WirelessAdbPolicy.witnessCommand(c.packageName,nonce)')&&wirelessTransport.includes('WirelessAdbPolicy.witnessReceipt(output)'));
+assert.ok(wirelessTransport.includes('current==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(platformPort(),discovered)')&&wirelessTransport.includes('verifyShell(c,opened)')&&wirelessTransport.indexOf('verifyShell(c,opened)')<wirelessTransport.indexOf('return opened')&&wirelessTransport.includes('witness.verify(receipt')&&wirelessTransport.includes('readLine(connection,command(c,"--verify"),nonce,WirelessAdbPolicy::isReceipt)')&&wirelessLauncher.includes('WirelessAdbPolicy.witnessReceipt(result)'));
 assert.ok(read('native/DebuggingDisablePolicy.kt').includes('listOf(WIRELESS,DEVELOPER)')&&read('native/QToolsDaemonMain.kt').includes('DebuggingDisablePolicy.OP->')&&module.includes('client.status(2500);true')&&!wirelessLauncher.includes('--disable-debugging'));
 assert.ok(read('native/DebuggingDisablePolicy.kt').includes('unset CLASSPATH QTOOLS_DAEMON_APK QTOOLS_DAEMON_TOKEN')&&read('native/DebuggingDisablePolicy.kt').includes('settings put global')&&module.includes('optJSONArray("results")')&&module.includes('put("detail"'));
 console.log('PASS: code-only pairing, bounded rediscovery, verified automatic connection, no manual port input');

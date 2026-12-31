@@ -15,6 +15,7 @@ assert.ok(!/Shizuku|Manual activation|setSubpage/.test(screen));
 assert.ok(!/dev\.rikka\.shizuku|command-activation/.test(boot));
 assert.ok(screen.includes('bridge.resetWirelessDomain(true)')&&screen.includes('bridge.recoverWirelessDaemon(true)'));
 assert.ok(native.indexOf('check(result.getInt("remaining")==0)')<native.indexOf('if(reset)DaemonKey.clearAfterStop(context)'));
-assert.ok(launcher.indexOf('DaemonRecovery.requireAbsent()')<launcher.indexOf('val child=detached'));
+assert.ok(native.indexOf('if(existing!=null)')<native.indexOf('WirelessAdbTransport.launch(context,conn,key)'));
+assert.ok(launcher.includes('println(WirelessAdbPolicy.START_MARKER)'));
 assert.ok(native.includes('check(!checkpoint.isActive()&&monitorRemote==null)'));
 console.log('PASS: all 16 setup combinations, active Domain reuse, wireless-only activation, exact recovery and reset ordering');
