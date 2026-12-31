@@ -52,6 +52,8 @@ internal class DownloadEngine private constructor(private val context:Context) {
       // Keep the destination journal intact; recovery may need provider access and runs off the UI thread.
       j.put("state",if(prefs.getBoolean("autoResume",true)&&j.optString("state")!="pausing")"queued" else "paused")
      }
+     if(j.opt("priority") is Boolean)j.put("priority",if(j.optBoolean("priority"))"high" else "normal")
+     val priorHistory=j.optJSONArray("speedHistory");if(priorHistory!=null){val h=ArrayDeque<Long>();for(i in maxOf(0,priorHistory.length()-60) until priorHistory.length())h.addLast(priorHistory.optLong(i));history[dir.name]=h}
      if(j.optString("state")=="completed"){runCatching{clearParts(dir)};if(j.optString("uri").isNotEmpty()){j.remove("pending");j.remove("publishPhase");j.remove("publishName")}}
      tasks[dir.name]=j;save(j)
     }
@@ -93,7 +95,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
    "pause"->{if(current in listOf("queued","scheduled","waiting","connecting","downloading","verifying")){if(running.containsKey(id)){state(j,"pausing");running[id]?.set(true)}else state(j,"paused")}}
    "resume"->{if(!running.containsKey(id)&&current in listOf("paused","failed","waiting","queued","scheduled")){j.put("manualQueue",false).put("scheduledAt",0);state(j,"queued")}}
    "cancel"->{if(current!="completed"&&current!="publishing"){if(running.containsKey(id)){state(j,"cancelling");running[id]?.set(true)}else{require(j.optString("pending").isEmpty()){"Recover the interrupted export before cancelling"};clearParts(dir(id));state(j,"cancelled")}}}
-   "restart"->{require(!running.containsKey(id)&&current!="completed"&&j.optString("pending").isEmpty());clearParts(dir(id));j.remove("validator");j.remove("ranges");j.remove("sha256");j.put("manualQueue",false).put("scheduledAt",0).put("size",-1).put("retriesUsed",0);history.remove(id);state(j,"queued")}
+   "restart"->{require(!running.containsKey(id)&&current!="completed"&&j.optString("pending").isEmpty());clearParts(dir(id));j.remove("validator");j.remove("ranges");j.remove("sha256");j.put("manualQueue",false).put("scheduledAt",0).put("size",-1).put("retriesUsed",0).put("elapsed",0).put("sessionBytes",0).put("peak",0);j.remove("speedHistory");history.remove(id);state(j,"queued")}
    "url"->{require(!running.containsKey(id)&&current in listOf("paused","failed","waiting","queued","scheduled","cancelled")&&j.optString("pending").isEmpty());j.put("url",DownloadPolicy.url(value));save(j)}
    "rename"->{require(!running.containsKey(id)&&current!="completed"&&j.optString("pending").isEmpty());j.put("name",DownloadPolicy.name(value));save(j)}
    "delete"->{require(!running.containsKey(id)&&j.optString("pending").isEmpty());if(current=="completed"){val uri=j.optString("uri");if(uri.isNotEmpty())require(storage.delete(uri)){"File could not be deleted; use Remove history instead"}};require(dir(id).deleteRecursively());tasks.remove(id);samples.remove(id);history.remove(id);segmentSamples.remove(id);lastCheckpoint.remove(id)}
@@ -141,7 +143,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
   val now=android.os.SystemClock.elapsedRealtime()
   val arr=JSONArray()
   for((id,j) in tasks.entries.sortedBy{it.value.optLong("order",it.value.optLong("created"))}){
-   val copy=JSONObject(j.toString());copy.remove("url");copy.remove("validator");copy.remove("source");copy.put("exportRecovery",j.optString("pending").isNotEmpty());copy.remove("pending");copy.remove("checksum");copy.remove("publishName");copy.remove("publishPhase");copy.remove("sha256");copy.remove("uri")
+   val copy=JSONObject(j.toString());copy.remove("url");copy.remove("validator");copy.remove("source");copy.put("exportRecovery",j.optString("pending").isNotEmpty());copy.remove("pending");copy.remove("checksum");copy.remove("publishName");copy.remove("publishPhase");copy.remove("sha256");copy.remove("uri");copy.remove("speedHistory")
    val ranges=j.optJSONArray("ranges")
    val rows=JSONArray();var done=0L
    if(j.optString("state")=="completed"){done=j.optLong("size",0);if(ranges!=null)for(i in 0 until ranges.length()){val r=ranges.getJSONArray(i);val size=r.getLong(1)-r.getLong(0)+1;rows.put(JSONObject().put("done",size).put("size",size).put("speed",0))}}
@@ -151,7 +153,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
    val speed=if(!moving||prev==null)0L else if(now-prev.at<750)prev.speed else ((done-prev.done).coerceAtLeast(0)*1000.0/(now-prev.at)).toLong()
    if(prev==null||!moving||now-prev.at>=750){samples[id]=Sample(done,now,speed);if(moving){val h=history.getOrPut(id){ArrayDeque()};h.addLast(speed);while(h.size>60)h.removeFirst();j.put("peak",maxOf(j.optLong("peak"),speed))}}
    var begin=started[id]
-   if(begin!=null&&now-(lastCheckpoint[id]?:begin.second)>=5000){j.put("sessionBytes",j.optLong("sessionBytes")+(done-begin.first).coerceAtLeast(0));j.put("elapsed",j.optLong("elapsed")+(now-begin.second).coerceAtLeast(0));started[id]=done to now;lastCheckpoint[id]=now;begin=started[id];runCatching{save(j)}}
+   if(begin!=null&&now-(lastCheckpoint[id]?:begin.second)>=5000){j.put("sessionBytes",j.optLong("sessionBytes")+(done-begin.first).coerceAtLeast(0));j.put("elapsed",j.optLong("elapsed")+(now-begin.second).coerceAtLeast(0));started[id]=done to now;lastCheckpoint[id]=now;begin=started[id];j.put("speedHistory",JSONArray(history[id]?.toList()?:emptyList<Long>()));runCatching{save(j)}}
    val elapsed=j.optLong("elapsed")+if(begin!=null)(now-begin.second).coerceAtLeast(0) else 0L
    val avg=if(elapsed>0) ((j.optLong("sessionBytes")+if(begin!=null)(done-begin.first).coerceAtLeast(0) else 0L)*1000.0/elapsed).toLong() else 0L
    copy.put("done",done).put("speed",speed).put("segments",rows).put("history",JSONArray(history[id]?.toList()?:emptyList<Long>())).put("elapsed",elapsed).put("average",avg).put("peak",j.optLong("peak"));arr.put(copy)
@@ -205,7 +207,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
  private fun retry(stop:AtomicBoolean,id:String,aborted:()->Boolean={false},action:()->Unit){
   var attempt=0
   while(true){check(stop);if(aborted())throw Stopped();try{action();return}catch(e:Exception){
-   if(e is Stopped||e is NetworkUnavailable||e is Changed||e is RangeRejected||e is SecurityException||e is javax.net.ssl.SSLException||e is IllegalArgumentException||e is HttpFailure&&!DownloadPolicy.transient(e.code)||attempt>=prefs.getInt("retries",5))throw e
+   if(e is Stopped||e is NetworkUnavailable||e is Changed||e is RangeRejected||e is SecurityException||e is javax.net.ssl.SSLException||e is IllegalArgumentException||e is HttpFailure&&(!DownloadPolicy.transient(e.code)||(e.retryAfter?:0)>120)||attempt>=prefs.getInt("retries",5))throw e
    attempt++;synchronized(this){tasks[id]?.let{it.put("retriesUsed",it.optLong("retriesUsed")+1)}}
    val end=android.os.SystemClock.elapsedRealtime()+DownloadPolicy.retryDelay(attempt,(e as? HttpFailure)?.retryAfter)
    while(android.os.SystemClock.elapsedRealtime()<end){check(stop);if(aborted())throw Stopped();if(!networkAllowed(id))throw NetworkUnavailable();Thread.sleep(200)}
@@ -319,7 +321,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
     }
     val workers=DownloadPolicy.workerCount(j.optInt("connections"),running.size)
     var failure=downloadParts(workers)
-    if(failure is HttpFailure&&(failure.code==429||failure.code==503)&&workers>1&&!stop.get()){
+    if(failure is HttpFailure&&(failure.code==429||failure.code==503)&&(failure.retryAfter?:0)<=120&&workers>1&&!stop.get()){
      val until=android.os.SystemClock.elapsedRealtime()+DownloadPolicy.retryDelay(3,failure.retryAfter)
      while(android.os.SystemClock.elapsedRealtime()<until){check(stop);Thread.sleep(200)}
      failure=downloadParts(1)
@@ -356,7 +358,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
     else if(e is NetworkUnavailable||j.optString("sha256").isEmpty()&&!connected(j.optBoolean("wifi")))state(j,"waiting","Waiting for connection")
     else state(j,"failed",when(e){is HttpFailure,is Changed,is RangeRejected,is ResumeUnavailable,is IllegalArgumentException->e.message.orEmpty();is SecurityException->"Storage access denied; choose the folder again";is javax.net.ssl.SSLException->"TLS verification failed";else->"Download interrupted; retry or check storage"})
    }
-  }finally{synchronized(this){val begin=started.remove(id);if(begin!=null){val done=if(j.optString("state")=="completed")j.optLong("size") else folder.listFiles()?.filter{it.name.startsWith("part-")}?.sumOf{it.length()}?:0L;j.put("sessionBytes",j.optLong("sessionBytes")+(done-begin.first).coerceAtLeast(0));j.put("elapsed",j.optLong("elapsed")+(android.os.SystemClock.elapsedRealtime()-begin.second).coerceAtLeast(0))};j.put("activeConnections",0);running.remove(id);localDeadline.remove(id);lastCheckpoint.remove(id);segmentSamples.remove(id);runCatching{save(j)}}}
+  }finally{synchronized(this){val begin=started.remove(id);if(begin!=null){val done=if(j.optString("state")=="completed")j.optLong("size") else folder.listFiles()?.filter{it.name.startsWith("part-")}?.sumOf{it.length()}?:0L;j.put("sessionBytes",j.optLong("sessionBytes")+(done-begin.first).coerceAtLeast(0));j.put("elapsed",j.optLong("elapsed")+(android.os.SystemClock.elapsedRealtime()-begin.second).coerceAtLeast(0))};j.put("activeConnections",0).put("speedHistory",JSONArray(history[id]?.toList()?:emptyList<Long>()));running.remove(id);localDeadline.remove(id);lastCheckpoint.remove(id);segmentSamples.remove(id);runCatching{save(j)}}}
  }
  private fun completeExport(j:JSONObject,files:List<File>,stop:AtomicBoolean){
   val result=storage.publish(j,files,{check(stop)}){uri,phase,name->synchronized(this){j.put("pending",uri).put("publishPhase",phase).put("publishName",name);save(j)}}

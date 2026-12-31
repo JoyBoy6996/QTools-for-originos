@@ -1,5 +1,5 @@
-import React,{useState,useCallback,useRef} from 'react';
-import {NativeModules,View,Pressable,Alert,Switch,PermissionsAndroid,Platform} from 'react-native';
+import React,{useState,useCallback,useRef,useMemo} from 'react';
+import {NativeModules,View,Pressable,PanResponder,Alert,Switch,PermissionsAndroid,Platform} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Svg,{Polyline,Line} from 'react-native-svg';
@@ -37,6 +37,11 @@ function SpeedHistory({values,color,line}:{values:number[];color:string;line:str
  const peak=Math.max(1,...values);
  const points=values.map((v,i)=>[i*300/Math.max(1,values.length-1),76-72*v/peak].join(',')).join(' ');
  return <View><Svg width="100%" height={84} viewBox="0 0 300 84" preserveAspectRatio="none"><Line x1="0" y1="76" x2="300" y2="76" stroke={line} strokeWidth={1}/><Line x1="0" y1="40" x2="300" y2="40" stroke={line} strokeWidth={1} strokeDasharray="3 5"/>{values.length>1?<Polyline points={points} fill="none" stroke={color} strokeWidth={2}/>:null}</Svg><Copy muted style={{fontSize:12}}>{values.length>1?'Recent samples · peak '+bytes(peak)+'/s':'Waiting for speed samples'}</Copy></View>;
+}
+function QueueDrag({onMove,color}:{onMove:(direction:'up'|'down',steps:number)=>void;color:string}){
+ const callback=useRef(onMove);callback.current=onMove;
+ const pan=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderRelease:(_e,g)=>{if(Math.abs(g.dy)>=20)callback.current(g.dy<0?'up':'down',Math.max(1,Math.min(10,Math.round(Math.abs(g.dy)/100))));}}),[]);
+ return <View {...pan.panHandlers} accessible accessibilityLabel="Drag to reorder download" style={{padding:10}}><Glyph name="layers" color={color}/></View>;
 }
 export function DownloadManagerPage({route}:Props){
  useToolVisible('DownloadManager');
@@ -101,7 +106,7 @@ export function DownloadManagerPage({route}:Props){
   {error?<Copy style={{color:p.danger}}>{error}</Copy>:null}
   {visible.length===0?<Surface><Copy muted>No {tab.toLowerCase()} downloads</Copy></Surface>:null}
   {visible.map(d=><Surface key={d.id} style={{gap:8}}>
-   <Pressable onPress={()=>{setSelected(selected===d.id?'':d.id);setEdit(null);}} accessibilityRole="button" style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="download" color={p.accent}/><View style={{flex:1}}><Copy style={{fontWeight:'600'}}>{d.name||'Detecting filename…'}</Copy><Copy muted>{labels[d.state]||d.state} · {bytes(d.done)} / {bytes(d.size)}</Copy></View><Glyph name="next"/></Pressable>
+   <Pressable onPress={()=>{setSelected(selected===d.id?'':d.id);setEdit(null);}} accessibilityRole="button" style={{flexDirection:'row',alignItems:'center',gap:10}}><Glyph name="download" color={p.accent}/><View style={{flex:1}}><Copy style={{fontWeight:'600'}}>{d.name||'Detecting filename…'}</Copy><Copy muted>{labels[d.state]||d.state} · {bytes(d.done)} / {bytes(d.size)}</Copy></View>{tab!=='Queued'?<Glyph name="next"/>:null}</Pressable>{tab==='Queued'?<QueueDrag color={p.muted} onMove={(direction,steps)=>void perform(async()=>{for(let i=0;i<steps;i++)await native.action(d.id,'move',direction);})}/>:null}
    <View style={{height:5,backgroundColor:p.raised,borderRadius:99,overflow:'hidden'}}><View style={{width:pct(d.state==='completed'?100:percent(d.done,d.size)),height:5,backgroundColor:p.accent}}/></View>
    {d.segments.length?<View style={{flexDirection:'row',gap:1}}>{Array.from({length:Math.min(32,d.segments.length)},(_,i)=>{const from=Math.floor(i*d.segments.length/Math.min(32,d.segments.length)),to=Math.floor((i+1)*d.segments.length/Math.min(32,d.segments.length));const part=d.segments.slice(from,to);return <View key={i} style={{flex:1,height:13,borderRadius:2,backgroundColor:p.raised,justifyContent:'flex-end',overflow:'hidden'}}><View style={{height:pct(percent(part.reduce((n,s)=>n+s.done,0),part.reduce((n,s)=>n+s.size,0))),backgroundColor:p.accent}}/></View>;})}</View>:null}
    <View style={{flexDirection:'row',justifyContent:'space-between'}}><Copy muted>{bytes(d.speed)}/s</Copy><Copy muted>{d.activeConnections||0} connections</Copy><Copy muted>{d.size>=0?(d.state==='completed'?100:percent(d.done,d.size))+'%':'-'}</Copy></View>
