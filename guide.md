@@ -335,6 +335,14 @@ df -h
 
 **Troubleshooting:** If calling, SMS or mobile data is affected, immediately restore the original/automatic network settings. If the tool displays an assistant recovery prompt, open Recovery and follow its instructions to restore the assistant configuration. Do not change unfamiliar radio settings or bypass unsupported-device restrictions.
 
+### Download Manager
+
+Open **Tools → Download Manager**, choose **New download**, paste a direct HTTP(S) file URL, choose the number of connections, then tap **Download**. Text links can also be shared from a browser. Files are exported to **Download/QTools** on Android 10 or newer.
+
+Use **Pause** and **Resume** for supported servers. A valid server range response and resource validator are required to safely reuse parallel segments. Single-stream downloads may restart from zero. If a signed URL expires, pause the task, edit the URL, and resume; a mismatched file is rejected. Select **Restart** only to intentionally discard the old partial data.
+
+Android can stop background work; persisted jobs can be resumed from the app. The foreground notification offers Pause all. Actual speeds depend on the server and connection.
+
 ### File Manager
 
 **What it does:** Browses and manages files in supported storage locations using Domain access.

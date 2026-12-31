@@ -102,6 +102,7 @@ permissions = '''    <uses-permission android:name="android.permission.ACCESS_NE
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
@@ -170,10 +171,21 @@ ram_tile = '''        <service android:name="com.qtools.RamBoostTileService" and
 witness_provider = '''        <provider android:name="com.qtools.WirelessWitnessProvider" android:authorities="${applicationId}.wireless-witness" android:process=":engine" android:exported="true" android:permission="android.permission.DUMP" android:grantUriPermissions="false" />
 '''
 wireless_service = '''        <service android:name="com.qtools.WirelessAdbPairingService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">\n            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated temporary local Wireless Debugging pairing" />\n        </service>\n'''
+download_service = '''        <service android:name="com.qtools.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false" />
+'''
+# The existing exported launcher receives standard text shares; no new exported service.
+activity_close = '</activity>'
+assert activity_close in s, 'Main activity manifest template changed'
+s = s.replace(activity_close, '''    <intent-filter>
+              <action android:name="android.intent.action.SEND" />
+              <category android:name="android.intent.category.DEFAULT" />
+              <data android:mimeType="text/plain" />
+            </intent-filter>
+          </activity>''', 1)
 closing_tag = '    </application>'
 assert closing_tag in s, 'QTools Android manifest is missing its closing application tag'
 file_manager = '''        <activity android:name="com.qtools.FileManagerActivity" android:exported="false" />
         <provider android:name="com.qtools.DomainFileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true" />
 '''
-p.write_text(s.replace(closing_tag, qpe_provider + witness_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + closing_tag, 1))
+p.write_text(s.replace(closing_tag, qpe_provider + witness_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + download_service + closing_tag, 1))
 PY

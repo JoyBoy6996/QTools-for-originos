@@ -25,6 +25,7 @@ import {RamMonitorPage} from './RamMonitorScreen';
 import {AppCompilerPage} from './AppCompilerScreen';
 import {BatteryMonitorPage} from './BatteryMonitorScreen';
 import {FileManagerPage} from './FileManagerScreen';
+import {DownloadManagerPage} from './DownloadManagerScreen';
 import {ApkEditorPage} from './ApkEditorScreen';
 import {ApkSetEditorPage} from './ApkSetScreen';
 import {PrivilegeProviderPage} from './PrivilegeProviderScreen';
@@ -56,16 +57,18 @@ function Navigator(){
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openRamBoost',()=>void openRamBoost());const sub=AppState.addEventListener('change',state=>{if(state==='active')void openRamBoost();});return()=>{event.remove();sub.remove();};},[openRamBoost]);
  const openBattery=useCallback(async()=>{if(!navigationRef.isReady())return;try{if(await NativeModules.QToolsBatteryMonitor.consumeOpenBattery()&&navigationRef.isReady()&&navigationRef.getCurrentRoute()?.name!=='BatteryMonitor')navigationRef.navigate('BatteryMonitor');}catch{}},[]);
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openBattery',()=>void openBattery());const sub=AppState.addEventListener('change',state=>{if(state==='active')void openBattery();});return()=>{event.remove();sub.remove();};},[openBattery]);
+ const openDownloads=useCallback(async()=>{if(!navigationRef.isReady())return;try{const shared=await NativeModules.QToolsDownloads.consumeIncoming();if(typeof shared==='string'&&shared&&navigationRef.isReady())navigationRef.navigate('DownloadManager',shared==='OPEN'?undefined:{sharedUrl:shared});}catch{}},[]);
+ useEffect(()=>{const e=DeviceEventEmitter.addListener('qtools.openDownloads',()=>void openDownloads());const sub=AppState.addEventListener('change',state=>{if(state==='active')void openDownloads();});return()=>{e.remove();sub.remove();};},[openDownloads]);
  const openCompleted=useCallback(async function drain(){if(!navigationRef.isReady())return;if(checking.current){pending.current=true;return;}checking.current=true;try{const id=await NativeModules.QTools.consumeCompletedSession();if(typeof id==='string'&&id&&navigationRef.isReady()){const route=navigationRef.getCurrentRoute();if(route?.name!=='Session'||(route.params as {id?:string}|undefined)?.id!==id)navigationRef.navigate('Session',{id});}}catch{}finally{checking.current=false;if(pending.current){pending.current=false;void drain();}}},[]);
  useEffect(()=>{const event=DeviceEventEmitter.addListener('qtools.openSession',()=>void openCompleted());const app=AppState.addEventListener('change',state=>{if(state==='active'){flushDiagnostics(true);void openCompleted();void checkNetworkRecovery();}});return()=>{event.remove();app.remove();};},[openCompleted,checkNetworkRecovery]);
  useEffect(()=>{if(!ready||!verified)return;let alive=true;void Promise.resolve().then(()=>NativeModules.QTools.consumeUpgradeNotice()).then((updated:boolean)=>{if(alive&&updated&&AppState.currentState==='active')ToastAndroid.show('QTools updated',ToastAndroid.SHORT);}).catch(()=>{});return()=>{alive=false;};},[ready,verified]);
  const onNavigatorReady=useCallback(async()=>{
   const offer=!welcomeOffered;welcomeOffered=true;flushDiagnostics(true);
   const recovery=checkNetworkRecovery();
-  await Promise.all([openCompleted(),openBattery(),openRamBoost()]);
+  await Promise.all([openCompleted(),openBattery(),openRamBoost(),openDownloads()]);
   const blocked=await recovery;
   if(offer&&!blocked&&!recoverySeen.current&&navigationRef.isReady()&&navigationRef.getCurrentRoute()?.name==='Root'&&AppState.currentState!=='background'&&AppState.currentState!=='inactive')setWelcomeVisible(true);
- },[checkNetworkRecovery,openCompleted,openBattery,openRamBoost]);
+ },[checkNetworkRecovery,openCompleted,openBattery,openRamBoost,openDownloads]);
  if(!ready||!fontReady)return <View style={{flex:1,backgroundColor:p.bg,justifyContent:'center'}}><StatusBar barStyle={p.light?'dark-content':'light-content'}/><Loading text="Opening QTools…"/></View>;
  // Do not mount the navigation container or its routes until this install
  // has completed verification. Back/resume/deep-link events cannot skip it.
@@ -97,6 +100,7 @@ function Navigator(){
   <Stack.Screen name="AppCompiler" component={AppCompilerPage} options={{title:"App Compiler"}}/>
   <Stack.Screen name="BatteryMonitor" component={BatteryMonitorPage} options={{title:"Battery Monitor"}}/>
   <Stack.Screen name="ApkEditor" component={ApkEditorPage} options={{title:"APK Editor",headerRight:()=> <ToolHeaderBadge status="BETA"/>}}/>
+  <Stack.Screen name="DownloadManager" component={DownloadManagerPage} options={{title:"Download Manager"}}/>
   <Stack.Screen name="FileManager" component={FileManagerPage} options={{title:"File Manager"}}/>
   <Stack.Screen name="ApkSetEditor" component={ApkSetEditorPage} options={{title:"Split APK Editor"}}/>
  <Stack.Screen name="Games" component={GamesPage} options={{title:'Game library'}}/>
