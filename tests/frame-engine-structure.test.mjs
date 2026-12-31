@@ -23,7 +23,7 @@ assert.ok(cardsLine&&groupsLine,'Tools registry missing');
 const names=Array.from(cardsLine.matchAll(/\{name:'([^']+)',icon:/g),m=>m[1]);
 const grouped=Array.from(groupsLine.matchAll(/names:\[([^\]]+)\]/g),m=>m[1]).flatMap(s=>Array.from(s.matchAll(/'([^']+)'/g),m=>m[1]));
 assert.ok(names.includes('Frame Interpolation & Super Resolution'),'FI & SR card missing');
-assert.equal(names.length,15,'Unexpected number of Tools entries');
+assert.equal(names.length,16,'Unexpected number of Tools entries');
 assert.equal(names.filter(name=>name==='CoreSync').length,1,'CoreSync must be a single tool');
 assert.ok(groupsLine.includes("names:['Force Refresh Rate','Game Mode Editor','Frame Interpolation & Super Resolution','CoreSync']"),'CoreSync must be in Gaming & performance');
 assert.equal(names.filter(name=>name==='App Compiler').length,1,'App Compiler must be a single tool');
@@ -35,6 +35,8 @@ assert.ok(!app.includes('name="QSpoof"')&&!cardsLine.includes("nav.navigate('QSp
 
 assert.ok(!names.includes('Games'),'Games must remain outside the Tools tab');
 assert.ok(names.includes('APK Editor')&&names.includes('File Manager'),'Existing utilities must remain');
+assert.equal(names.filter(name=>name==='Download Manager').length,1,'Download Manager must be a single tool');
+assert.ok(app.includes('<Stack.Screen name="DownloadManager"')&&groupsLine.includes("'Download Manager'"),'Download Manager route and group must be registered');
 assert.equal(new Set(names).size,names.length,'Duplicate tool card');
 assert.equal(new Set(grouped).size,grouped.length,'Duplicate tool category entry');
 assert.deepEqual([...grouped].sort(),[...names].sort(),'Tool cards must all appear exactly once in visible categories');
