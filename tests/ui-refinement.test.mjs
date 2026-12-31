@@ -14,7 +14,7 @@ for(const button of ['Undo','Redo','Refresh workspace','All projects','Build & s
 assert.ok(!tweaks.includes('Previous touch settings recovery')&&!tweaks.includes('Restore previous touch settings'));
 assert.ok(tweaks.includes('Restore Original Settings')&&tweaks.includes('state.retiredTouchBackup')&&tweaks.includes("restore('all')"));
 const permission=screens.slice(screens.indexOf('export function PermissionsPage'),screens.indexOf('export function AboutPage'));
-for(const action of ["requestConnection('overlay')","requestConnection('notifications')","requestConnection('shizuku')","nav.navigate('PrivilegeProvider')",'openBatterySettings()','Linking.openSettings()','Background restrictions'])assert.ok(permission.includes(action),action);
+for(const action of ["requestConnection('overlay')","requestConnection('notifications')","nav.navigate('PrivilegeProvider')",'openBatterySettings()','Linking.openSettings()','Background restrictions'])assert.ok(permission.includes(action),action);
 assert.ok(permission.includes('q.providerStatus')&&permission.includes('background.active'));
 
 assert.deepEqual(Object.keys(overlayPresets),['white','mint','cyan','amber']);

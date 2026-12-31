@@ -21,7 +21,6 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
     private val busy=AtomicBoolean(false)
     private val generation=AtomicInteger()
     private val releaseQueued=AtomicBoolean(false)
-    private val access=ToolsAccess(react,CpuAppsService::class.java,"cpu_apps_v1"){ICpuAppsService.Stub.asInterface(it)}
     @Volatile private var closed=false
     private var apps:List<ApplicationInfo> = emptyList()
     private var appsAt=-60000L
@@ -37,8 +36,7 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
                 check(generation.get()==token){"CPU app reading expired; retry"}
                 check(Process.myUid()/100000==0){"Android owner profile required"}
                 val daemon=DaemonProvider.selected(react)
-                val raw=if(daemon)DaemonClient(react).call("cpu.apps",timeoutOverrideMs=10000)
-                    else access.get().readApps()
+                val raw=DaemonClient(react).call("cpu.apps",timeoutOverrideMs=10000)
                 foreground()
                 check(generation.get()==token&&daemon==DaemonProvider.selected(react)){"CPU app reading expired; retry"}
                 val obj=JSONObject(raw)
@@ -68,10 +66,10 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
                 }
                 check(generation.get()==token){"CPU app reading expired; retry"}
                 promise.resolve(JSONObject().put("rows",out).put("intervalMs",obj.getLong("intervalMs"))
-                    .put("ageMs",obj.getLong("ageMs")).put("cores",obj.getInt("cores")).put("source",obj.getString("source")).put("provider",if(daemon)"Domain" else "Shizuku").toString())
+                    .put("ageMs",obj.getLong("ageMs")).put("cores",obj.getInt("cores")).put("source",obj.getString("source")).put("provider","Domain").toString())
             }catch(e:Exception){promise.reject("CPU_APPS",e)}
             finally{
-                if(generation.get()!=token||closed){clear();access.disconnect()}else access.idleAfter()
+                if(generation.get()!=token||closed)clear()
                 busy.set(false)
             }
         }}catch(e:Exception){busy.set(false);promise.reject("CPU_APPS",e)}
@@ -80,8 +78,8 @@ class CpuAppsModule(private val react:ReactApplicationContext):ReactContextBaseJ
         generation.incrementAndGet()
         // Serial cleanup also covers release racing with the read's finally block.
         if(closed||!releaseQueued.compareAndSet(false,true))return
-        try{worker.execute{try{clear();access.disconnect()}finally{releaseQueued.set(false)}}}
+        try{worker.execute{try{clear();}finally{releaseQueued.set(false)}}}
         catch(_:Exception){releaseQueued.set(false)}
     }
-    override fun invalidate(){closed=true;generation.incrementAndGet();access.close();worker.shutdown();super.invalidate()}
+    override fun invalidate(){closed=true;generation.incrementAndGet();worker.shutdown();super.invalidate()}
 }

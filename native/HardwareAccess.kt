@@ -10,58 +10,12 @@ import android.os.Looper
 import android.os.SystemClock
 import org.json.JSONObject
 import org.json.JSONArray
-import rikka.shizuku.Shizuku
 
 /** Used only by the hardware metrics worker. Binding is independent of FPS monitoring. */
 internal class HardwareAccess(private val context: Context,private val api:DeviceMetrics) {
     private val direct=HardwareProbe(SystemClock::elapsedRealtime,"Direct")
-    private val main=Handler(Looper.getMainLooper())
-    private val args=Shizuku.UserServiceArgs(ComponentName(context.packageName,HardwareService::class.java.name))
-        .tag("qtools_hardware").processNameSuffix("hardware").daemon(false).version(3)
-    @Volatile private var remote:IHardwareService?=null
-    @Volatile private var state="Not connected"
-    @Volatile private var closed=false
-    private var connection:ServiceConnection?=null
-    private var nextBind=0L
-    private val idle=Runnable { release() }
     private val publicCache=mutableMapOf<String,Pair<Long,JSONObject>>()
-    private fun authorized():Boolean = try { Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED } catch(_:Exception){false}
-
-    private fun release(){
-        main.removeCallbacks(idle)
-        val old=connection
-        connection=null;remote=null;state="Not connected"
-        if(old!=null)try { Shizuku.unbindUserService(args,old,true) } catch(_:Exception) {}
-    }
-    private fun touch() {
-        main.post {
-            if(closed)return@post
-            if(!authorized()){release();state="Shizuku unavailable or not authorized";return@post}
-            main.removeCallbacks(idle);main.postDelayed(idle,10000)
-            if(remote?.asBinder()?.isBinderAlive==true)return@post
-            if(remote!=null){release();main.postDelayed(idle,10000)}
-            if(connection!=null||SystemClock.elapsedRealtime()<nextBind)return@post
-            val c=object:ServiceConnection{
-                override fun onServiceConnected(name:ComponentName,binder:IBinder){
-                    if(connection!==this||closed)return
-                    remote=IHardwareService.Stub.asInterface(binder);state="Connected"
-                }
-                override fun onServiceDisconnected(name:ComponentName){
-                    if(connection!==this)return
-                    remote=null;connection=null;state="Disconnected";nextBind=SystemClock.elapsedRealtime()+5000
-                }
-            }
-            connection=c;state="Connecting"
-            try {
-                Shizuku.bindUserService(args,c)
-                main.postDelayed({if(connection===c&&remote==null){release();state="Connection timed out";nextBind=SystemClock.elapsedRealtime()+5000}},5000)
-            } catch(_:Exception) {
-                release();state="Connection failed";nextBind=SystemClock.elapsedRealtime()+5000
-            }
-        }
-    }
-    fun close(){closed=true;main.post { release() }}
-
+    fun close(){}
     private fun merge(target:JSONObject,from:JSONObject) {
         val values=target.getJSONObject("values"); val sources=target.getJSONObject("sources");val statuses=target.getJSONObject("status")
         val v=from.getJSONObject("values");val s=from.getJSONObject("sources");val status=from.getJSONObject("status")
@@ -127,7 +81,6 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         if(shellGroups.isNotEmpty()&&now>=batchRetryAt){
             try{
                 if(daemon){
-                    main.post{release()}
                     val client=DaemonClient(context)
                     if(batchLegacy){
                         // Explicitly unsupported batch protocol: one legacy request per
@@ -138,9 +91,6 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
                         legacyCursor=(order.indexOf(group)+1)%order.size
                         batch=JSONObject().put(group,JSONObject(client.call("hardware",JSONObject().put("group",group).put("skipGpu",false),4000)))
                     }else batch=JSONObject(client.call("hardware.batch",JSONObject().put("groups",JSONArray(shellGroups)),4000))
-                }else if(authorized()){
-                    touch()
-                    remote?.takeIf{it.asBinder().isBinderAlive}?.let{batch=JSONObject(it.snapshotBatch(shellGroups.toTypedArray()))}
                 }
             }catch(e:Exception){
                 if(daemon&&!batchLegacy&&e.message=="Unsupported protocol or operation")batchLegacy=true
@@ -222,25 +172,14 @@ internal class HardwareAccess(private val context: Context,private val api:Devic
         val missingThermal=values.optJSONArray("thermalSensors")?.length()==0
         val needsShell=(values.keys().asSequence().any { values.isNull(it) }||missingCore||missingThermal)
         if(group in setOf("processor","memory","storage","battery")&&needsShell&&DaemonProvider.selected(context)){
-            main.post{release()}
             val message=try{
                 merge(result,JSONObject(DaemonClient(context).call("hardware",JSONObject().put("group",group).put("skipGpu",!values.isNull("gpuUsage")))))
                 "QTools Daemon connected"
             }catch(_:Exception){"QTools Daemon unavailable"}
             return result.put("shell",message).put("sampledAt",SystemClock.elapsedRealtime())
         }
-        if(group in setOf("processor","memory","storage","battery")&&needsShell&&authorized()) {
-            touch()
-            val service=remote
-            if(service!=null&&service.asBinder().isBinderAlive)try {
-                val shell=JSONObject(service.snapshot(group,!values.isNull("gpuUsage")))
-                merge(result,shell)
-            }catch(_:Exception){main.post { if(remote===service){release();nextBind=SystemClock.elapsedRealtime()+3000;state="Read failed"} }}
-        }else if(group in setOf("processor","memory","storage","battery")&&!authorized()){
-            main.post {release();state="Shizuku unavailable or not authorized"}
-        }
         // Capacity health is derived only in the probe from a matched pair on one battery supply.
         // Never combine capacity measurements from different sources to calculate health.
-        return result.put("shell",if(!needsShell) "Direct readings sufficient" else if(authorized()) state else "Shizuku unavailable or not authorized").put("sampledAt",SystemClock.elapsedRealtime())
+        return result.put("shell","Direct readings sufficient").put("sampledAt",SystemClock.elapsedRealtime())
     }
 }

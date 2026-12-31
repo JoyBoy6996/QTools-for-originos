@@ -72,7 +72,7 @@ Whether you want to understand frame pacing during a game, investigate battery d
 | **File Manager** | Browse supported storage locations, manage files and archives, and perform authorized file operations. |
 | **APK Editor** | Inspect and edit supported APK resources and metadata, handle split APK sets, rebuild and sign output. |
 | **Network Lock** | Access supported Vivo/iQOO network RAT and band-lock screens. |
-| **Access Domain** | Set up and manage rootless privileged access through Wireless ADB, Shizuku or a generated activation command. |
+| **Access Domain** | Set up and manage rootless privileged access through Wireless Debugging. |
 
 Customize quick access, themes and fonts, and explore [QSpoof](https://t.me/iqoo_neo10_channel/700) through its community link.
 
@@ -85,7 +85,6 @@ Customize quick access, themes and fonts, and explore [QSpoof](https://t.me/iqoo
 - Android devices with a **64-bit ARM (arm64-v8a)** architecture.
 - Designed and tested primarily for compatible vivo/iQOO devices running OriginOS.
 - Wireless ADB activation requires Android 11 or newer and the owner device profile.
-- Shizuku in ADB shell mode is an optional activation path for supported tools.
 - Hardware readings and vendor controls vary by model, chipset, firmware and permissions. Unsupported functions may be unavailable.
 
 ## Getting started
@@ -95,10 +94,7 @@ Customize quick access, themes and fonts, and explore [QSpoof](https://t.me/iqoo
 1. Download and install the official QTools APK.
 2. Open the app and complete the introductory prompts. Optional diagnostic sharing is your choice.
 3. Open **Access Domain** from Home.
-4. Choose a supported activation method:
-   - **Wireless ADB:** follow the in-app steps to enable Developer options and Wireless debugging, then pair your device.
-   - **Shizuku:** start Shizuku using ADB, grant permission and activate the Domain.
-   - **Activate using command:** copy the command generated inside QTools into an authorized computer ADB or Android shell.
+4. Follow the four guided steps: enable Developer Options, enable Wireless Debugging, pair the device using the six-digit code in the QTools notification, and activate Domain.
 5. Confirm that the Domain is active. Grant additional permissions only for the tools you use.
 
 You can view hardware information without enabling every permission. For the FPS overlay, grant display-over-other-apps access when requested. Background services may also need notifications and appropriate battery settings.

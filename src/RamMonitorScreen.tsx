@@ -148,7 +148,7 @@ export function RamMonitorPage(){
    </Surface>
    <ErrorText text={summaryError}/>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
-    <Copy style={{flex:1,fontSize:13,color:domainReady?p.good:p.muted}}>{domainReady?(provider==='shizuku'?'Shizuku connected':'Domain connected'):q.running?'Paused during FPS monitoring':!processError?'Checking provider…':'Provider unavailable'}</Copy>
+    <Copy style={{flex:1,fontSize:13,color:domainReady?p.good:p.muted}}>{domainReady?'Domain connected':q.running?'Paused during FPS monitoring':!processError?'Checking provider…':'Provider unavailable'}</Copy>
     {diagnostics?.factor?<Copy muted style={{fontSize:12}}>Memory {diagnostics.factor.toLowerCase()}</Copy>:null}
    </View>
    {!domainReady?<View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Open Access" onPress={()=>navigation.navigate('PrivilegeProvider')}/></View><View style={{flex:1}}><Action title="Retry" disabled={working!==null||q.running} onPress={refresh}/></View></View>:null}

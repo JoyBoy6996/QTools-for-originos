@@ -7,7 +7,6 @@ import {useUI} from './Design';
 import {visiblePolling} from './VisiblePolling';
 import {providerForegroundHandler,providerStatusMode} from './ProviderStatusPolicy';
 export type Diagnostics = {
-  status(): Promise<string>;
   connectionStatus(): Promise<string>;
   monitorConnectionStatus(): Promise<string>;
   selectedProviderStatus(): Promise<string>;
@@ -16,7 +15,6 @@ export type Diagnostics = {
   overlaySettings(): Promise<string>;
   saveOverlaySettings(raw: string): Promise<string>;
   requestOverlayPermission(): Promise<string>;
-  authorize(): Promise<string>;
   layers(): Promise<string>;
   captureFrameTimes(packageName: string): Promise<string>;
   startMonitoring(packageName: string): Promise<string>;
@@ -164,8 +162,8 @@ function useController() {
     try { await native.requestOverlayPermission(); }
     catch (error) { setOverlayError(String(error)); }
   }
-  const [connection,setConnection]=useState<{connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'}|null>(null);
   const [providerStatus,setProviderStatus]=useState<ProviderStatus|null>(null);
+  const connection=providerStatus;
   const [providerStatusError,setProviderStatusError]=useState('');
   const providerProbe=useRef<{generation:number;promise:Promise<boolean>}|null>(null),providerGeneration=useRef(0);
   const lastProviderProbe=useRef({generation:-1,at:0,verified:false});
@@ -184,7 +182,7 @@ function useController() {
       let verified=false;
       try{
         const next=JSON.parse(await bridge.selectedProviderStatus()) as ProviderStatus;
-        if((next.provider!=='daemon'&&next.provider!=='shizuku')||typeof next.connected!=='boolean'||typeof next.authorized!=='boolean'||(next.authorized&&(!next.connected||next.uid!==2000)))throw Error('Invalid provider status');
+        if((next.provider!=='daemon')||typeof next.connected!=='boolean'||typeof next.authorized!=='boolean'||(next.authorized&&(!next.connected||next.uid!==2000)))throw Error('Invalid provider status');
         if(generation===providerGeneration.current){
           setProviderStatus(old=>old?.provider===next.provider&&old.connected===next.connected&&old.authorized===next.authorized&&old.uid===next.uid&&old.reason===next.reason&&old.detail===next.detail?old:next);
           setProviderStatusError('');verified=next.connected&&next.authorized;
@@ -287,37 +285,33 @@ function useController() {
   const monitorRead=useRef(false);
   const notificationPrompted=useRef(false);
   useEffect(()=>{
-    if(!['Home','Tools','GameMode','Settings','Permissions','AppManager','Shell','NetworkLock','PrivilegeProvider'].includes(tab))return;
-    const settings=tab==='Settings'||tab==='Permissions';
+    if(tab!=='Settings'&&tab!=='Permissions')return;
     let disposed=false;
     let refreshing=false;
     async function update(){
       if(!native||disposed||refreshing||AppState.currentState!=='active')return;
       refreshing=true;
       try{
-        const status=JSON.parse(await native.connectionStatus()) as {connected:boolean;authorized:boolean;provider?:'daemon'|'shizuku'};
-        if(!disposed){setConnection(old=>old?.connected===status.connected&&old?.authorized===status.authorized&&old?.provider===status.provider?old:status);setConnectionError('');}
-        if(settings){const allowed=Platform.OS!=='android'||Number(Platform.Version)<33||await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);if(!disposed){setNotificationAllowed(allowed);void refreshOverlay();}}
-      }catch(error){if(!disposed){setConnection(null);setConnectionError(String(error));}}
+        const allowed=Platform.OS!=='android'||Number(Platform.Version)<33||await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);if(!disposed){setNotificationAllowed(allowed);void refreshOverlay();}
+      }catch(error){if(!disposed)setConnectionError(String(error));}
       finally{refreshing=false;}
     }
     const loop=visiblePolling(update,statusMs,AppState.currentState==='active');
     const sub=AppState.addEventListener('change',state=>loop.setActive(state==='active'));
     return()=>{disposed=true;loop.dispose();sub.remove();};
   },[tab,statusMs]);
-  async function requestConnection(action:'shizuku'|'overlay'|'notifications'){
+  async function requestConnection(action:'overlay'|'notifications'){
     if(connectionAction.current||!native)return;
     connectionAction.current=true;setConnectionBusy(true);setConnectionError('');
     try{
-      if(action==='shizuku')await native.authorize();
-      else if(action==='overlay')await native.requestOverlayPermission();
+      if(action==='overlay')await native.requestOverlayPermission();
       else if(Platform.OS==='android'&&Number(Platform.Version)>=33){
         const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
         setNotificationAllowed(result===PermissionsAndroid.RESULTS.GRANTED);
         if(result===PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)setConnectionError('Enable notifications from Android app settings.');
       }
     }catch(error){setConnectionError(String(error));}
-    finally{connectionAction.current=false;setConnectionBusy(false);if(action==='shizuku')void refreshProviderStatus();}
+    finally{connectionAction.current=false;setConnectionBusy(false);}
   }
   useEffect(() => {
     let disposed = false;

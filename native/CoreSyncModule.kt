@@ -32,14 +32,13 @@ internal object CoreSyncProviderGuard {
         }
         val current=boot(c)
         if(old!=null&&old>=0&&current>=0&&old!=current){clear(c);return}
-        error("Stop CoreSync or verify its expiry before switching access provider")
+        error("Stop CoreSync or verify its expiry before resetting Domain")
     }
 }
 
 class CoreSyncModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react){
     override fun getName()="QToolsCoreSync"
     private val worker=Executors.newSingleThreadExecutor()
-    private val access=ToolsAccess(react,CoreSyncService::class.java,"core_sync"){ICoreSyncService.Stub.asInterface(it)}
     private val cache=AtomicFile(File(react.noBackupFilesDir,"coresync-history-v1.json"))
     private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open CoreSync in the foreground"}}
     private fun saveCache(result:JSONObject){
@@ -56,25 +55,21 @@ class CoreSyncModule(private val react:ReactApplicationContext):ReactContextBase
                 DaemonProvider.beginGame();held=true
                 val daemon=DaemonProvider.selected(react)
                 val action=request.getString("action")
-                val send:(String)->String=if(daemon){
+                val send:(String)->String=run{
                     val client=DaemonClient(react)
                     val invoke:(String)->String={raw->client.call("coresync.exchange",JSONObject().put("raw",raw),timeoutOverrideMs=if(action=="test")60000L else 30000L)}
-                    invoke
-                }else{
-                    val service=access.get()
-                    val invoke:(String)->String={raw->service.exchange(raw)}
                     invoke
                 }
                 if(action=="start"||action=="test"){foreground();CoreSyncProviderGuard.mark(react)}
                 val result=JSONObject(send(request.toString()))
-                check(result.getInt("uid")==2000&&result.getString("provider")== (if(daemon)"Domain" else "Shizuku")){"CoreSync response identity mismatch"}
+                check(result.getInt("uid")==2000&&result.getString("provider")== ("Domain")){"CoreSync response identity mismatch"}
                 if(result.getString("state")=="idle"&&result.optString("compatibility")!="recovery")CoreSyncProviderGuard.clear(react)
                 else{CoreSyncProviderGuard.mark(react);keep=!daemon}
                 // History caching is only for offline display, never recovery.
                 runCatching{saveCache(result)}
                 response=result.toString()
             }catch(e:Exception){error=e;keep=true}
-            finally{try{try{if(!keep)access.idleAfter()}finally{if(held)DaemonProvider.endGame()}}catch(e:Exception){if(error==null)error=e}}
+            finally{try{run{if(held)DaemonProvider.endGame()}}catch(e:Exception){if(error==null)error=e}}
             val failure=error
             if(failure!=null)p.reject("CORE_SYNC",failure)else p.resolve(response)
         }}catch(e:Exception){p.reject("CORE_SYNC",e)}
@@ -91,5 +86,5 @@ class CoreSyncModule(private val react:ReactApplicationContext):ReactContextBase
             catch(e:Exception){p.reject("CORE_SYNC",e)}
         }}catch(e:Exception){p.reject("CORE_SYNC",e)}
     }
-    override fun invalidate(){worker.shutdown();access.close();super.invalidate()}
+    override fun invalidate(){worker.shutdown();super.invalidate()}
 }

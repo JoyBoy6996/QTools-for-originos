@@ -10,7 +10,7 @@ import {errorText,useToolVisible} from './ToolCommon';
 import {visiblePolling} from './VisiblePolling';
 import {qualityStatusPeriod} from './QualityModel';
 const native=NativeModules.QToolsNetworkLock;
-type Status={owner:boolean;shizuku:boolean;provider?:'daemon'|'shizuku';connected?:boolean;monitoring?:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
+type Status={owner:boolean;provider?:'daemon'|'shizuku';connected?:boolean;monitoring?:boolean;secure:boolean;version:string|null;rat:boolean;band:boolean;recovery:boolean;busy:boolean};
 type Result={requested?:boolean;trigger?:string;error?:string;cleanup?:'RESTORED'|'CHANGED_EXTERNALLY'|'FAILED';recovery:boolean};
 export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'NetworkLock'>){
  useToolVisible('NetworkLock');const {p,showDialog,quality}=useUI();const period=qualityStatusPeriod(quality.efficiencyMode);
@@ -34,7 +34,7 @@ export function NetworkLockPage({navigation}:NativeStackScreenProps<Routes,'Netw
   finally{locked.current=false;setBusy(false);void refresh();}
  }
  const working=busy||!!status?.busy;
- const connected=status?.connected??status?.shizuku??false;
+ const connected=status?.connected??false;
  const canOpen=!!status?.owner&&connected&&!status.recovery&&!working&&!status.monitoring;
  function open(target:'rat'|'band'){if(canOpen&&(target==='rat'?status?.rat:status?.band))void run(target);}
  return <PageScroll>

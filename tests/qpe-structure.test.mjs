@@ -7,11 +7,11 @@ assert.match(boot,/FrameEngineBootReceiver" android:process=":engine"/);
 assert.match(boot,/QpeStateProvider"[\s\S]*?android:process=":engine" android:exported="false"/);
 assert.match(boot,/p\.write_text\(s\.replace\(closing_tag,[^\n]*\bframe_service\b/);
 assert.ok(boot.includes('if (QpeProcess.isEngine(this)) return'));
-assert.ok(boot.includes('enableMultiProcessSupport(QpeProcess.isEngine(this))'));
-assert.ok(boot.includes('requestBinderForNonProviderProcess(this)'));
+assert.ok(!boot.includes('enableMultiProcessSupport(QpeProcess.isEngine(this))'));
+assert.ok(!boot.includes('requestBinderForNonProviderProcess(this)'));
 assert.ok(ipc.includes('Binder.getCallingUid()==Process.myUid()'));
 assert.ok(frame.includes('compareAndSave')&&frame.includes('Configuration changed; refresh and retry'));
-assert.ok(client.includes('QpeProcess.call(c,"provider.get")')&&client.includes('QpeProcess.call(c,"provider.set"'));
+assert.ok(client.includes("fun selected(c:Context):Boolean=true")&&!client.includes("provider.set"));
 assert.ok(read('native/FrameEngineController.kt').includes('now()+20000'),'Do not remove shell lease');
 console.log('PASS: private engine process, provider ownership, graphics lease and manifest wiring');
 

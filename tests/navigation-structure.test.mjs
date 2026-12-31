@@ -90,7 +90,7 @@ assert.ok(shellEngine.includes('proc.waitFor(30,TimeUnit.SECONDS)'));
 assert.ok(shellEngine.includes('drain(j,"stdout"')&&shellEngine.includes('drain(j,"stderr"'));
 assert.ok(shellScreen.includes('const fixedFont=14'));
 assert.ok(!shellScreen.includes('Shell preferences')&&!shellScreen.includes('setFontSize'));
-assert.ok(toolModule.includes('packages=ToolsAccess')&&toolModule.includes('domainShell("shell.start"'));
+assert.ok(toolModule.includes('val s=daemonPackages()')&&toolModule.includes('domainShell("shell.start"'));
 assert.ok(!toolModule.includes('releaseShellInternal()')&&toolModule.includes('domainShell("shell.ack"'));
 assert.ok(read('native/QToolsPackage.kt').includes('QToolsUtilities(context)'));
 assert.ok(read('scripts/bootstrap.sh').includes('assets/uad/'));
@@ -209,37 +209,20 @@ assert.ok(daemonMain.includes('InetAddress.getByAddress(byteArrayOf(127,0,0,1))'
 assert.ok(daemonClient.includes('Proxy.NO_PROXY')&&daemonClient.includes('DaemonWire.equal(proof')&&daemonClient.includes('DaemonWire.open(key,"response"'));
 assert.ok(daemonMain.includes('DaemonWire.open(key,"request"')&&daemonMain.includes('SynchronousQueue<Runnable>()')&&!daemonMain.includes('LocalServerSocket'));
 assert.ok(!daemonWire.includes('"exec"')&&!daemonWire.includes('"shell"'));
-assert.ok(module.includes('remoteReady(remote)')&&module.includes('monitorConnectionStatus')&&module.includes('selectDaemon'));
+assert.ok(module.includes('remoteReady(remote)')&&module.includes('monitorConnectionStatus')&&!module.includes('fun selectDaemon'));
 const sizeKeepRules=read('native-res/qtools-size.pro');
 assert.ok(read('scripts/bootstrap.sh').includes("Path('../native-res/qtools-size.pro').read_text()"),'Size keep rules must be appended to generated Android project');
 assert.ok(sizeKeepRules.includes('-keep class com.qtools.QToolsDaemonMain { public static void main(java.lang.String[]); }'),'Domain app_process entry must survive shrinking');
-assert.ok(sizeKeepRules.includes('-keep class com.qtools.DaemonActivationService { public <init>(android.content.Context); }'),'Domain activation constructor must survive shrinking');
-assert.ok(sizeKeepRules.includes('-keep class com.qtools.** { *; }'),'Native engine and Shizuku user services must survive shrinking');
+assert.ok(!sizeKeepRules.includes('DaemonActivationService')&&!sizeKeepRules.includes('rikka.shizuku'));
+assert.ok(sizeKeepRules.includes('-keep class com.qtools.** { *; }'),'Native engine and manifest components must survive shrinking');
 console.log('PASS: opt-in daemon route, loopback binding, authenticated operation allowlist and provider checks');
 
-const activationService=read('native/DaemonActivationService.kt'), activationPolicy=read('native/DaemonActivationPolicy.kt'), providerUI=read('src/PrivilegeProviderScreen.tsx');
-assert.ok(activationService.includes('Binder.getCallingUid()==context.applicationInfo.uid')&&activationService.includes('Process.myUid()==2000'));
-assert.ok(activationService.includes('proc.outputStream.use')&&activationService.includes('key.fill(0)')&&!activationService.includes('sh","-c'));
+const activationPolicy=read('native/DaemonActivationPolicy.kt'),providerUI=read('src/PrivilegeProviderScreen.tsx');
 assert.ok(activationPolicy.includes('"--key-stdin"')&&daemonMain.includes('FileDescriptor.`in`'));
-assert.ok(module.includes('service.launch(key)')&&module.includes('DaemonProvider.selectActivated(context)')&&module.includes('activationAccess.disconnectAndWait()')&&module.includes('activationAccess.disconnect()'));
-assert.ok(!module.includes('fun showDaemonKey')&&!providerUI.includes('showDaemonKey')&&!providerUI.includes('Clipboard'));
-assert.ok(providerUI.includes('bridge.startDaemon()')&&providerUI.includes('Grant Shizuku permission'));
-console.log('PASS: one-tap activation, fixed launcher, native credential pipe and themed controls');
-// Access Domain subpages share the header and hardware back handler; no extra in-card Back.
-assert.ok(!providerUI.includes('<Action title="Back"'));
-assert.ok(providerUI.includes("headerLeft:subpage==='dashboard'?undefined:")&&providerUI.includes('onPress={backToParent}'));
-assert.ok(providerUI.includes("BackHandler.addEventListener('hardwareBackPress',()=>{backToParent();return true;})"));
-assert.ok(providerUI.includes("subpage==='details'?'troubleshoot':subpage==='shizuku'?shizukuParent:'dashboard'"));
-assert.ok(providerUI.includes("setShizukuParent('dashboard');setSubpage('shizuku')")&&providerUI.includes("setShizukuParent('provider');setSubpage('shizuku')"));
-for(const [title,icon] of [['Check connection','refresh'],['Recover Domain','wrench'],['Reset Domain','reset'],['Connection details','info']]){
- assert.ok(providerUI.includes('title="'+title+'" icon="'+icon+'" iconColor={p.accent}'),title);
-}
-for(const row of providerUI.matchAll(/<Row [^\n]*? icon="[^"]+"/g)){
- assert.ok(providerUI.slice(row.index+row[0].length).startsWith(' iconColor={p.accent}'),row[0]);
-}
-assert.ok(read('src/Design.tsx').includes("reset:'")&&read('src/Design.tsx').includes("wrench:'"));
-assert.ok(providerUI.includes('onPress={reset}')&&providerUI.includes('recovery();'));
-console.log('PASS: accent icons, independent recovery/reset glyphs, one back control and correct subpage parents');
+assert.ok(module.includes('WirelessAdbTransport.launch(context,conn,key)')&&module.includes('DaemonProvider.selectActivated(context)'));
+assert.ok(!module.includes('fun showDaemonKey')&&!providerUI.includes('Clipboard')&&!providerUI.includes('subpage'));
+assert.ok(providerUI.includes('bridge.startWirelessDaemon()')&&providerUI.includes('domainSetupStep'));
+console.log('PASS: wireless-only fixed launcher, key pipe and single-page setup');
 
 
 assert.ok(daemonMain.includes('if(stopAfterReply)closeListener()')&&daemonMain.includes('Daemon busy; request was not executed'));
@@ -251,7 +234,7 @@ const packageProxy=read('native/DaemonPackageProxy.kt'), packageContext=read('na
 assert.ok(packageService.includes('PackagePolicy.denied(action,risk,system')&&packageService.includes('if(!standalone)check(Binder.getCallingUid()==context.applicationInfo.uid)'));
 assert.ok(packageContext.includes('ctx.applicationInfo.uid==owner&&ctx.applicationInfo.sourceDir==apk'));
 assert.ok(packageProxy.includes('package.chunk')&&packageProxy.includes('package.dbCommit')&&dbUpload.includes('out.size()==size'));
-assert.ok(toolModule.includes('DaemonProvider.selected(context))daemonPackages()')&&toolModule.includes('DaemonProvider.endGame()'));
+assert.ok(toolModule.includes('val s=daemonPackages()')&&toolModule.includes('DaemonProvider.endGame()'));
 assert.ok(networkModule.includes('NetworkLockTransaction.launch(store')&&networkModule.includes('NetworkLockTransaction.recover(store)')&&networkModule.includes('call("network.grant")'));
 assert.ok(manager.includes('daemon={daemon}')&&networkScreen.includes('status?.connected'));
 assert.ok(!daemonWire.includes('"shell"')&&!daemonWire.includes('"exec"'));
@@ -262,13 +245,13 @@ assert.ok(daemonMain.includes('Expected NetworkState assistant is no longer sele
 assert.ok(packageService.includes('1048576L')&&packageProxy.includes('1048576'));
 assert.ok(toolModule.includes('Daemon database differs from local state')&&toolModule.includes('Open QTools in the foreground to manage applications'));
 
-const recoveryPolicy=read('native/DaemonRecoveryPolicy.kt'),recoveryEngine=read('native/DaemonRecovery.kt'),recoveryAidl=read('native/IDaemonActivationService.aidl');
-assert.ok(recoveryAidl.includes('String stopAllDaemons() = 1;')&&activationService.includes('DaemonRecovery.stopAll()'));
+const recoveryPolicy=read('native/DaemonRecoveryPolicy.kt'),recoveryEngine=read('native/DaemonRecovery.kt');
+assert.ok(read('native/QToolsAdbLauncher.kt').includes('DaemonRecovery.stopAll()')&&recoveryEngine.includes('fun requireAbsent()'));
 assert.ok(recoveryPolicy.includes('processName==name')&&recoveryPolicy.includes('it=="2000"')&&recoveryPolicy.includes('app_process64'));
 assert.ok(recoveryEngine.includes('actual==expected')&&recoveryEngine.includes('OsConstants.SIGTERM')&&recoveryEngine.includes('OsConstants.SIGKILL')&&recoveryEngine.includes('survivors.isEmpty()'));
-assert.ok(module.includes('forceStopDaemons(consent:Boolean')&&module.includes('check(consent)')&&module.includes('service.stopAllDaemons()')&&module.includes('daemon_activation_v2'));
-assert.ok(providerUI.includes('Recover Domain?')&&providerUI.includes('bridge.forceStopDaemons(true)')&&!daemonWire.includes('stopAllDaemons'));
-console.log('PASS: explicit, Shizuku-only exact-process daemon recovery');
+assert.ok(module.includes('forceStopDaemons(consent:Boolean')&&module.includes('check(consent)')&&module.includes('WirelessAdbTransport.recover(context,conn)')&&module.includes('if(reset)DaemonKey.clearAfterStop(context)'));
+assert.ok(providerUI.includes('Recover Domain?')&&providerUI.includes('bridge.recoverWirelessDaemon(true)')&&!daemonWire.includes('stopAllDaemons'));
+console.log('PASS: explicit wireless exact-process Domain recovery');
 
 assert.ok(module.includes('fun selectedProviderStatus')&&controller.includes('refreshProviderStatus')&&gameModeUI.includes('uid={authorized?2000:undefined}')&&!gameModeUI.includes('uid={state?.uid}'));
 assert.ok(shellScreen.includes("useToolVisible('Shell')")&&shellScreen.includes("connectedProvider==='daemon'&&selected==='daemon'")&&shellScreen.includes('!q.providerStatus.connected||!q.providerStatus.authorized))detach()'));
@@ -296,7 +279,7 @@ assert.ok(controller.includes('current.generation!==providerGeneration.current')
 assert.ok(gameModeUI.includes('readyRef.current&&target.current')&&gameModeUI.includes('providerRef.current===startedProvider'));
 assert.ok(shellScreen.includes('q.providerStatus.connected&&q.providerStatus.authorized')&&!shellScreen.includes('shizukuOnly'));
 assert.ok(networkScreen.includes('Network changes may interrupt calls')&&networkScreen.includes("if(canOpen&&(target==='rat'?status?.rat:status?.band))void run(target)")&&!networkScreen.includes("Open NR Lock?")&&!networkScreen.includes("Open Band Lock?")&&networkScreen.includes("Restore assistant?"));
-assert.ok(providerUI.includes('shizukuStatus')&&providerUI.includes('void q.refreshProviderStatus()'));
+assert.ok(providerUI.includes('void q.refreshProviderStatus()')&&!providerUI.includes('shizukuStatus'));
 assert.ok(controller.includes('const invalidateProviderStatus=useCallback')&&providerUI.includes('q.invalidateProviderStatus()'));
 assert.ok(!controller.includes('providerGeneration.current++;providerPending.current=false;setProviderStatus(null);\n    providerVisible.current='),'Navigation must not erase verified provider status');
 const ramLoading=read('src/RamMonitorScreen.tsx');
@@ -314,7 +297,7 @@ assert.ok(read('native/QToolsPackage.kt').includes('RamMonitorModule(context)'))
 assert.ok(daemonWire.includes('"ram.processes","ram.boost"')&&daemonMain.includes('"ram.boost"->'));
 assert.ok(ramEngine.includes('listOf("/system/bin/am","kill-all")')&&!ramEngine.includes('force-stop')&&!ramEngine.includes('trim-caches'));
 assert.ok(ramModule.includes('check(consent)')&&ramModule.includes('foreground();idleMonitor()')&&ramModule.includes('DaemonProvider.beginGame()'));
-assert.ok(ramModule.includes('val domain=DaemonProvider.selected(react)')&&ramModule.includes('ToolsAccess(react,RamMonitorService::class.java')&&ramModule.includes('if(domain)DaemonClient(react).call("ram.processes")else access.get().processes()')&&ramModule.includes('if(domain)DaemonClient(react).call("ram.boost")else access.get().boost()'));
+assert.ok(ramModule.includes('DaemonClient(react).call("ram.processes")')&&ramModule.includes('DaemonClient(react).call("ram.boost")')&&!ramModule.includes('ToolsAccess'));
 assert.ok(daemonMain.includes('ramReadBusy.compareAndSet(false,true)')&&daemonMain.includes('try{RamEngine.processes()}')&&daemonMain.includes('finally{ramReadBusy.set(false)}'));
 assert.ok(daemonClient.includes('"ram.processes"->ramReadPool'));
 assert.ok(ramUI.includes("navigation.navigate('PrivilegeProvider')")&&ramUI.includes('!domainReady||q.running||working!==null'));
@@ -367,8 +350,8 @@ for(const key of ['folder','file','image','archive','bookmark','transfer','searc
 assert.ok(!/\bFiles\.(?:readString|writeString)\s*\(/.test(read('tests/DaemonFilesTest.kt')),'File Manager fixtures must use Android-compatible file APIs');
 
 
-assert.ok(providerUI.includes('title="Recover Domain"')&&providerUI.includes('title="Reset Domain"')&&providerUI.includes('bridge.rotateDaemonKey()'));
-assert.ok(providerUI.includes('title="UID"')&&providerUI.includes("subpage==='details'")&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
+assert.ok(providerUI.includes('title="Recover Domain"')&&providerUI.includes('title="Reset Domain"')&&providerUI.includes('bridge.resetWirelessDomain(true)'));
+assert.ok(!providerUI.includes('subpage')&&!providerUI.includes('title="Authentication"')&&!networkScreen.includes('title="Secure settings"'));
 const redesignedTools=screens.slice(screens.indexOf('function Tools('),screens.indexOf('export function GamesPage'));
 assert.ok(redesignedTools.includes("layout:'featured',names:['Ultra Monster Mode']")&&redesignedTools.includes("name:'Monitoring',layout:'grid'")&&redesignedTools.includes("name:'Gaming & performance',layout:'list'")&&redesignedTools.includes("name:'System utilities',layout:'grid'"));
 assert.ok(redesignedTools.includes('matches=cards.filter(c=>toolMatches(c,query))')&&!redesignedTools.includes("name:'File Manager',icon:'folder',tag:'BETA'"));
@@ -485,8 +468,8 @@ assert.ok(!ramUI.includes('Boost history')&&!ramModule.includes('appendHistory')
 assert.ok(!gameModeUI.includes('title="Current configuration"')&&!main.includes('label="Share report image"'));
 assert.ok(!read('src/SystemTweaksScreen.tsx').includes('title="Status Bar Icons"')&&read('native/TweaksModule.kt').includes('require(feature!="icons")')&&read('native/TweaksModule.kt').includes('TweaksPolicy.features.keys.toList()'));
 const wirelessService=read('native/WirelessAdbPairingService.kt'),wirelessTransport=read('native/WirelessAdbTransport.kt'),wirelessCredentials=read('native/WirelessAdbCredentials.kt'),wirelessLauncher=read('native/QToolsAdbLauncher.kt'),wirelessPolicy=read('native/WirelessAdbPolicy.kt');
-assert.ok(providerUI.includes('accessibilityLabel="QTools logo"')&&providerUI.indexOf('title="Wireless ADB"')<providerUI.indexOf('title="Shizuku"'));
-assert.ok(providerUI.includes("await wireless.beginPairing()")&&providerUI.includes('openedStep.current===1||openedStep.current===3')&&providerUI.includes('bridge.startWirelessDaemon()'));
+assert.ok(providerUI.includes('domainSetupStep')&&providerUI.includes('names.map')&&!providerUI.includes('Shizuku'));
+assert.ok(providerUI.includes('await wireless.beginPairing()')&&providerUI.includes('bridge.startWirelessDaemon()'));
 assert.ok(wirelessService.includes('RemoteInput.Builder(CODE)')&&wirelessService.includes('SERVICE_TYPE_TLS_PAIRING')&&wirelessService.includes('START_NOT_STICKY')&&wirelessService.includes('stopForeground(STOP_FOREGROUND_REMOVE)'));
 assert.ok(wirelessService.includes('WirelessAdbTransport.exclusive(this)')&&wirelessService.includes('client.start()')&&wirelessService.indexOf('client.start()')<wirelessService.indexOf('WirelessAdbCredentials.save(this,identity)'));
 assert.ok(wirelessTransport.includes('WirelessAdbPolicy.LOOPBACK')&&wirelessTransport.includes('SERVICE_TYPE_TLS_CONNECT')&&wirelessTransport.includes('uid=="2000"'));
@@ -495,21 +478,21 @@ assert.ok(wirelessLauncher.includes('readFully(key)')&&wirelessLauncher.includes
 assert.ok(module.includes('WirelessAdbTransport.connected(context)')&&module.includes('fun disableDebugging(target:String,consent:Boolean')&&!module.includes('WirelessAdbTransport.cleanup')&&module.includes('val verified=awaitDaemon()'));
 assert.ok(wirelessPolicy.includes('const val LOOPBACK="127.0.0.1"')&&wirelessPolicy.includes('require(mode in setOf("--launch","--recover","--verify"))'));
 assert.ok(read('scripts/bootstrap.sh').includes('com.qtools.WirelessAdbPairingService" android:exported="false"')&&read('scripts/prepare-wireless-adb.sh').includes('c849886ebc6d48e7b46d967e78a6bb65c90c3b74'));
-console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity, fixed launch/recovery and Shizuku fallback');
+console.log('PASS: Wireless ADB guided setup, notification pairing, local-only transport, encrypted identity and fixed launch/recovery');
 
 const wirelessModule=read('native/WirelessAdbModule.kt'),wirelessSettings=read('native/WirelessAdbSettings.kt');
 assert.ok(wirelessModule.includes('WirelessAdbSettings.candidates(react,step,shutdown)')&&wirelessModule.includes('Toast.makeText'));
 assert.ok(wirelessSettings.includes('DevelopmentSettingsDisabled')&&wirelessSettings.includes('ACTION_DEVICE_INFO_SETTINGS')&&wirelessSettings.includes('directWireless(c,dev)')&&!wirelessSettings.includes('QS_TILE_PREFERENCES')&&wirelessSettings.includes('PackageManager.GET_ACTIVITIES')&&wirelessSettings.includes('FLAG_SYSTEM'));
 assert.ok(wirelessService.includes('WirelessAdbSettings.notificationIntent(c,step)'));
 assert.ok(wirelessSettings.includes('com.vivo.settings.VivoSubSettings')&&wirelessSettings.includes('com.android.settings.development.AdbWirelessDebuggingFragment')&&wirelessSettings.includes('resolve(c,origin)')&&wirelessSettings.indexOf('resolve(c,origin)')<wirelessSettings.indexOf('for(pkg in packages)'));
-assert.ok(providerUI.includes('onPress={startWireless}')&&providerUI.includes("void beginSetup('activate')")&&providerUI.includes("setSetup(active?'inspect':'activate')")&&providerUI.includes('onPress={completeSetup}'));
-assert.ok(providerUI.includes('onShow={()=>setModalShown(true)}')&&providerUI.includes('if(!adb.developer)void openStep(1)')&&providerUI.includes('openedStep.current===1||openedStep.current===3'));
-assert.ok(!providerUI.includes('title="1. Enable Developer Options" subtitle=')&&!providerUI.includes('title="2. Enable Wireless Debugging" subtitle='));
-console.log('PASS: two-step modal first, system Settings routing, Device Info fallback, Toast instructions and foreground transition');
+assert.ok(providerUI.includes('domainSetupStep')&&providerUI.includes('onPress={pair}')&&providerUI.includes('intent?repair(intent):activate()'));
+assert.ok(providerUI.includes('open(1)')&&providerUI.includes('open(2)')&&providerUI.includes('open(3)')&&providerUI.includes('AppState.addEventListener'));
+assert.ok(!providerUI.includes('ModalFrame')&&!providerUI.includes('subpage'));
+console.log('PASS: single-page setup, Settings routing and foreground refresh');
 
 assert.ok(!providerUI.includes('manualPort')&&!providerUI.includes('Manual connection port')&&!providerUI.includes('portValue()'));
 assert.ok(!wirelessPolicy.includes('manual:Int')&&!wirelessService.includes('Enter port + code')&&wirelessService.includes('phase=="code"&&WirelessAdbPolicy.validPort(port)'));
-assert.ok(wirelessTransport.includes('current==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(platformPort(),discovered)')&&wirelessTransport.includes('verifyShell(c,opened)')&&wirelessTransport.indexOf('verifyShell(c,opened)')<wirelessTransport.indexOf('return opened')&&wirelessTransport.includes('witness.verify(receipt')&&wirelessLauncher.includes('manualCall("verifyWireless"'));
+assert.ok(wirelessTransport.includes('current==port')&&wirelessTransport.includes('verifiedConnection(c,identity).use')&&wirelessTransport.includes('WirelessAdbPolicy.connectionPort(platformPort(),discovered)')&&wirelessTransport.includes('verifyShell(c,opened)')&&wirelessTransport.indexOf('verifyShell(c,opened)')<wirelessTransport.indexOf('return opened')&&wirelessTransport.includes('witness.verify(receipt')&&wirelessLauncher.includes('witnessCall(DaemonWire.hex(nonce))'));
 assert.ok(read('native/DebuggingDisablePolicy.kt').includes('listOf(WIRELESS,DEVELOPER)')&&read('native/QToolsDaemonMain.kt').includes('DebuggingDisablePolicy.OP->')&&module.includes('client.status(2500);true')&&!wirelessLauncher.includes('--disable-debugging'));
 assert.ok(read('native/DebuggingDisablePolicy.kt').includes('unset CLASSPATH QTOOLS_DAEMON_APK QTOOLS_DAEMON_TOKEN')&&read('native/DebuggingDisablePolicy.kt').includes('settings put global')&&module.includes('optJSONArray("results")')&&module.includes('put("detail"'));
 console.log('PASS: code-only pairing, bounded rediscovery, verified automatic connection, no manual port input');
@@ -517,8 +500,8 @@ console.log('PASS: code-only pairing, bounded rediscovery, verified automatic co
 // Persistent-engine integration: activation proof is checked in the engine, and
 // the UI and engine cannot race pairing credential writes or APK handovers.
 const engineRpc=read('native/QpeMonitorRpc.kt');
-assert.ok(engineRpc.includes('"startWirelessDaemon"->r.startDaemon(p,foreground,true')&&engineRpc.includes('"recoverWirelessDaemon"->r.forceStopDaemons(a.getBoolean("consent"),p,foreground,true)'));
-assert.ok(module.includes('setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon","prepareCommandActivation","disableDebugging")')&&module.includes('activationForeground(foreground)'));
+assert.ok(engineRpc.includes('"startWirelessDaemon"->r.startDaemon(p,foreground')&&engineRpc.includes('"recoverWirelessDaemon"->r.forceStopDaemons(a.getBoolean("consent"),p,foreground)'));
+assert.ok(module.includes('setOf("startWirelessDaemon","recoverWirelessDaemon","disableDebugging","resetWirelessDomain")')&&module.includes('activationForeground(foreground)'));
 assert.ok(wirelessTransport.includes('qtools-wireless-adb.lock')&&wirelessTransport.includes('file.channel.tryLock()')&&wirelessTransport.includes('exclusive(c)'));
 assert.ok(daemonClient.includes('qtools-domain-handover.lock')&&daemonClient.includes('ensureCurrentDomain()'));
 assert.ok(daemonMain.includes('check(compiler?.busy()!=true){"Waiting for the ART compilation job to finish"}')&&daemonMain.includes('hardwareLane.run { cpuAppsLane.run { tweaksLane.run {'));
@@ -528,34 +511,16 @@ console.log('PASS: Wireless ADB and Domain continuity integrated with private na
 // Shell command activation: explicit foreground ticket issuance, exact UID check,
 // no permanent Domain key in copied command or shell arguments, single claim,
 // verified selection before opening the installed QTools activity.
-const manualPolicy=read('native/ManualActivationPolicy.kt'),manualProvider=read('native/ManualDomainActivation.kt');
-assert.ok(manualPolicy.includes('const val MODE="--manual-activate-stdin"')&&manualPolicy.includes('adb shell -T')&&manualPolicy.includes('pm path --user 0'));
-assert.ok(manualPolicy.includes('now<deadline')&&manualPolicy.includes('used=true')&&manualPolicy.includes('token.fill(0)'));
-assert.ok(manualProvider.includes('Binder.getCallingUid()==2000')&&manualProvider.includes('Binder.clearCallingIdentity()')&&manualProvider.includes('method in setOf("claim","complete","abort","verifyWireless")'));
-assert.ok(manualProvider.includes('DaemonWire.seal(token,"response"')&&manualProvider.includes('DaemonProvider.beginGame();gateHeld=true')&&manualProvider.includes('DaemonProvider.selectActivated(c)'));
-assert.ok(wirelessLauncher.includes('DaemonWire.open(token,"response"')&&wirelessLauncher.includes('manualCall("complete"')&&wirelessLauncher.indexOf('manualCall("complete"')<wirelessLauncher.indexOf('"/system/bin/am","start"'));
-assert.ok(module.includes('android.content.ClipData.newPlainText("QTools activation command",command)')&&module.includes('android.content.extra.IS_SENSITIVE'));
-assert.ok(engineRpc.includes('"prepareCommandActivation"->r.prepareCommandActivation(str("mode"),p,foreground)'));
+const witnessProvider=read('native/WirelessWitnessProvider.kt');
+assert.ok(witnessProvider.includes('Binder.getCallingUid()==2000')&&witnessProvider.includes('method=="verifyWireless"')&&witnessProvider.includes('Binder.clearCallingIdentity()'));
+assert.ok(!wirelessLauncher.includes('--manual-activate-stdin')&&!module.includes('prepareCommandActivation')&&!engineRpc.includes('prepareCommandActivation'));
 assert.ok(read('scripts/bootstrap.sh').includes('android:permission="android.permission.DUMP" android:grantUriPermissions="false"'));
-assert.ok(providerUI.includes('title="Activate Domain"')&&providerUI.includes('title="Manual activation"')&&providerUI.includes('bridge.prepareCommandActivation(manualMode)')&&providerUI.includes('bridge.cancelCommandActivation()'));
-assert.ok(providerUI.includes('onRequestClose={dismissManual}')&&providerUI.includes('title="Cancel command"')&&providerUI.includes('Math.ceil(commandState.remainingMs/1000)')&&!providerUI.includes('{manualCommand}'));
-assert.ok(manualPolicy.includes('class Failure')&&manualProvider.includes('putString("status",(e as? ManualActivationPolicy.Failure)')&&wirelessLauncher.includes('ManualActivationPolicy.stage("input_invalid")'));
-assert.ok(providerUI.includes('shutdownSnapshot.connected&&')&&providerUI.includes('setShutdownSnapshot(null);setShutdownLaunching(true)')&&providerUI.includes("if(setup==='pair'||adb?.running)try"));
-assert.ok(providerUI.includes('visible={shutdown!==null}')&&providerUI.includes('openShutdownSettings(step)')&&providerUI.includes("shutdown.target==='both'&&shutdownSnapshot.debugging")&&providerUI.includes('epoch===shutdownEpoch.current')&&wirelessSettings.includes('Turn off Developer Options, then return to QTools.'));
-assert.ok(providerUI.includes('title="QTools Domain"')&&providerUI.includes('showDebugging=active&&adb?.supported===true')&&providerUI.includes('bridge.disableDebugging(target,true)')&&providerUI.includes('Turn off both')&&providerUI.includes('ModalFrame sheet onDismiss={dismissManual}')&&!providerUI.includes('<ScreenContext')&&!providerUI.includes('title="Advanced"'));
-console.log('PASS: manual command activation, shell-only ticket handoff, encrypted credentials, native clipboard, and verified QTools auto-open');
+assert.ok(providerUI.includes("bridge.disableDebugging('both',true)")&&providerUI.includes('openShutdownSettings')&&providerUI.includes('Reset Domain'));
+console.log('PASS: shell-only one-use witness, manual command activation removed, verified debugging shutdown');
 
 assert.ok(sizeKeepRules.includes('-dontwarn com.android.org.conscrypt.SSLParametersImpl')&&sizeKeepRules.includes('-dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl'));
 console.log('PASS: exact legacy Conscrypt R8 compatibility rules');
 
- // Explicit activation paths are independent; Shizuku permission must resolve before starting.
- assert.ok(providerUI.includes('title="Wireless ADB"')&&providerUI.includes('onPress={startWireless}')&&providerUI.includes('title="Shizuku"')&&providerUI.includes("onPress={()=>void action('start')}")&&providerUI.includes('title="Manual activation"')&&providerUI.includes('onPress={openManual}'));
- assert.ok(providerUI.includes("disabled={blocked||!state||state.updatePending||!adb?.supported}")&&!providerUI.includes('onPress={()=>adb?.supported?start()'));
- const shizukuStart=providerUI.slice(providerUI.indexOf("if(kind==='start'){"),providerUI.indexOf("const s=JSON.parse(kind==='wirelessStart'"));
- assert.ok(shizukuStart.includes('await bridge.authorizeDomainActivation()')&&shizukuStart.includes('if(!granted)throw Error')&&shizukuStart.includes("activationBridge==='wrong_uid'")&&shizukuStart.includes("activationBridge==='offline'")&&shizukuStart.includes("activationBridge!=='ready'")&&!shizukuStart.includes('beginSetup'));
- assert.ok(providerUI.includes('if(s.connected!==true)throw Error')&&providerUI.includes('if(startConfirmed&&!s.connected)')&&providerUI.includes('Promise.allSettled'));
- assert.ok(module.includes('fun authorizeDomainActivation(promise: Promise)')&&module.includes('Shizuku.OnRequestPermissionResultListener')&&module.includes('if(requestCode==code)')&&module.includes('Shizuku.removeRequestPermissionResultListener(listener)')&&module.includes('main.postDelayed(timeout,30_000L)')&&module.includes('domainPermissionCancel?.invoke()'));
- console.log('PASS: separate Domain activation methods, explicit permission result, bounded cleanup, ADB UID guard and authenticated success');
 
 // Decorative container outlines are removed without deleting interactive boundaries.
 const designSurface=read('src/Design.tsx').split('export function Surface(')[1].split('export function ')[0];

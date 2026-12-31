@@ -17,7 +17,6 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
     private val worker=Executors.newSingleThreadExecutor()
     private val inventoryWorker=Executors.newSingleThreadExecutor()
     private val busy=AtomicBoolean(false)
-    private val access=ToolsAccess(react,GameModeService::class.java,"game_mode_v2"){IGameModeService.Stub.asInterface(it)}
     private val prefs=react.getSharedPreferences("qtools_game_mode",android.content.Context.MODE_PRIVATE)
     private fun validate(pkg:String){
         require(GameModePolicy.validPackage(pkg)){"Invalid package"}
@@ -27,14 +26,14 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
         check(info.category==ApplicationInfo.CATEGORY_GAME||(info.flags and ApplicationInfo.FLAG_IS_GAME)!=0||
             QpeProcess.call(react,"games.contains",android.os.Bundle().apply{putString("pkg",pkg)}).getBoolean("included")){"Select a game from your QTools game library"}
     }
-    private fun provider():IGameModeService=if(DaemonProvider.selected(react))DaemonGameProxy(DaemonClient(react))else access.get()
+    private fun provider():IGameModeService=DaemonGameProxy(DaemonClient(react))
     private fun submit(p:Promise,work:()->String){
         if(!busy.compareAndSet(false,true)){p.reject("BUSY","Game Mode operation in progress");return}
         try{DaemonProvider.beginGame()}catch(e:Exception){busy.set(false);p.reject("BUSY",e);return}
         try{worker.execute{
             var value:String?=null;var failure:Exception?=null
             try{value=work()}catch(e:Exception){failure=e}
-            finally{try{access.idleAfter()}finally{DaemonProvider.endGame();busy.set(false)}}
+            finally{run{DaemonProvider.endGame();busy.set(false)}}
             if(failure!=null)p.reject("GAME_MODE",failure)else p.resolve(value)
         }}catch(e:Exception){DaemonProvider.endGame();busy.set(false);p.reject("GAME_MODE",e)}
     }
@@ -87,5 +86,5 @@ class GameModeModule(private val react:ReactApplicationContext):ReactContextBase
             }catch(e:Exception){p.reject("INSTALLED_APPS",e)}
         }}catch(e:Exception){p.reject("INSTALLED_APPS",e)}
     }
-    override fun invalidate(){access.close();worker.shutdown();inventoryWorker.shutdownNow();super.invalidate()}
+    override fun invalidate(){worker.shutdown();inventoryWorker.shutdownNow();super.invalidate()}
 }

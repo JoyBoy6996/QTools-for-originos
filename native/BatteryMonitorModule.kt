@@ -25,7 +25,6 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
     private val worker=Executors.newSingleThreadExecutor()
     private val usageBusy=AtomicBoolean(false)
     private val main=Handler(Looper.getMainLooper())
-    private val access=ToolsAccess(react,BatteryUsageService::class.java,"battery_usage_v1"){IBatteryUsageService.Stub.asInterface(it)}
     @Volatile private var closed=false
     private var usageCache:String?=null
     private var usageCacheAt=0L
@@ -118,11 +117,11 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
                 val now=android.os.SystemClock.elapsedRealtime()
                 val cached=usageCache
                 if(cached!=null&&usageCacheDaemon==daemon&&now-usageCacheAt in 0L..60000L){p.resolve(cached);return@execute}
-                val raw=if(daemon){
+                val raw=run{
                     val client=DaemonClient(react);val capabilities=client.status(2500).optJSONArray("capabilities")?:JSONArray()
                     check((0 until capabilities.length()).any{capabilities.optString(it)=="Battery Monitor"}){"Restart QTools Domain to load Battery Monitor support"}
                     client.call("battery.usage",timeoutOverrideMs=30000)
-                }else access.get().usage()
+                }
                 val data=JSONObject(raw);val rows=data.getJSONArray("rows")
                 @Suppress("DEPRECATION")
                 val apps=react.packageManager.getInstalledApplications(0).groupBy{it.uid}
@@ -139,8 +138,8 @@ class BatteryMonitorModule(private val react:ReactApplicationContext):ReactConte
                 }
                 val result=data.toString();usageCache=result;usageCacheAt=android.os.SystemClock.elapsedRealtime();usageCacheDaemon=daemon;p.resolve(result)
             }catch(e:Exception){p.reject("BATTERY_USAGE",e)}
-            finally{access.idleAfter();usageBusy.set(false)}
+            finally{usageBusy.set(false)}
         }}catch(e:Exception){usageBusy.set(false);p.reject("BATTERY_USAGE",e)}
     }
-    override fun invalidate(){closed=true;react.removeActivityEventListener(events);main.post{restorePromise?.reject("CLOSED","Battery Monitor closed");restorePromise=null};access.close();worker.shutdownNow();engineWorker.shutdownNow();super.invalidate()}
+    override fun invalidate(){closed=true;react.removeActivityEventListener(events);main.post{restorePromise?.reject("CLOSED","Battery Monitor closed");restorePromise=null};worker.shutdownNow();engineWorker.shutdownNow();super.invalidate()}
 }

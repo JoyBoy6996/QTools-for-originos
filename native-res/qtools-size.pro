@@ -1,5 +1,5 @@
 # First shrinking pass: remove unused dependency classes without obfuscating or optimizing
-# bytecode. The shell process, Shizuku user services and RN/JNI enter Java by name.
+# bytecode. The shell process, RN/JNI enter Java by name.
 -dontobfuscate
 -dontoptimize
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
@@ -8,11 +8,8 @@
 # engine providers, manifest components, app_process entry and service constructors.
 -keep class com.qtools.** { *; }
 -keep class com.qtools.QToolsDaemonMain { public static void main(java.lang.String[]); }
--keep class com.qtools.DaemonActivationService { public <init>(android.content.Context); }
 
-# Shizuku / hidden API reflection and ADB user-service loading.
--keep class rikka.shizuku.** { *; }
--keep class moe.shizuku.** { *; }
+# Hidden API reflection and wireless shell loading.
 -keep class org.lsposed.hiddenapibypass.** { *; }
 
 # Keep the existing APK parsing/rewriting/signing engines intact.

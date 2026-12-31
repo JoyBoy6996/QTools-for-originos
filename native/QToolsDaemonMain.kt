@@ -25,10 +25,7 @@ object QToolsDaemonMain {
             val inherited=if(args.contentEquals(arrayOf(DaemonContinuityPolicy.MODE)))DaemonContinuity.receive(apk) else null
             val key=inherited?.key?:if(args.contentEquals(arrayOf("--key-stdin")))
                 java.io.FileInputStream(java.io.FileDescriptor.`in`).use{DaemonActivationPolicy.readKey(it)}
-            else {
-                require(args.isEmpty()){"Unknown activation mode"}
-                DaemonWire.key(System.getenv("QTOOLS_DAEMON_TOKEN")?:error("Missing activation credential"))
-            }
+            else error("Unknown activation mode")
             try{
                 val installed=DaemonContinuity.installed()
                 check(installed.apk==apk&&(inherited==null||installed.uid==inherited.uid)){"Installed APK mismatch"}

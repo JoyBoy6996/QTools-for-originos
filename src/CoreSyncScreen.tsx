@@ -94,7 +94,7 @@ export function CoreSyncPage(){
    const raw=action==='start'?await native.start(snapshot.profile,snapshot.minutes):action==='stop'?await native.stop(snapshot.state?.sessionId):action==='test'?await native.checkCompatibility(snapshot.profile):await native.status(snapshot.profile);
    const next=decodeCore(raw);
    if(action!=='status')diagnosticEvent('CoreSync','operation',action==='start'?(next.state==='active'?'success':'unverified'):action==='stop'?(next.state==='idle'?'success':'unverified'):next.supported?'success':'unverified');
-   if(live.current&&current.current.selected===snapshot.selected&&next.provider===(snapshot.selected==='daemon'?'Domain':'Shizuku')){
+   if(live.current&&current.current.selected===snapshot.selected&&next.provider==='Domain'){
     anchor.current={ms:next.remainingMs??0,at:performance.now()};setRemaining(anchor.current.ms);
     setState(next);lastRead.current=performance.now();
    }
@@ -117,7 +117,7 @@ export function CoreSyncPage(){
  },[q.refreshProviderStatus,read,refresh,onDrag]));
  useEffect(()=>{setState(null);lastRead.current=0;if(authorized&&live.current)read();},[selected,authorized,read]);
  useEffect(()=>{if(authorized&&live.current&&(!current.current.state||current.current.state.state==='idle'))read();},[profile,authorized,read]);
- const matching=!!state&&state.provider===(selected==='daemon'?'Domain':'Shizuku');
+ const matching=!!state&&state.provider==='Domain';
  const usable=authorized&&matching&&!busy;
  const active=matching&&state?.state==='active';
  const session=matching&&state?.state!=='idle'&&!!state;

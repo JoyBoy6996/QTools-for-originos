@@ -43,6 +43,6 @@ internal class DaemonPackageContext(private val owner:Int,private val apk:String
             },"qtools-package-context").apply{isDaemon=true;start()}
         }
         return try{future.get(8,TimeUnit.SECONDS)}
-        catch(e:Exception){throw IllegalStateException("Daemon package context unavailable; use Shizuku for App Manager",e)}
+        catch(e:Exception){throw IllegalStateException("Daemon package context unavailable; check Domain and retry App Manager",e)}
     }
 }

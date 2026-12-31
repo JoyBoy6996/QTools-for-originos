@@ -151,7 +151,7 @@ internal class BatteryEngine private constructor(private val context:Context){
                 val current=store.session(key)?:return@post
                 val state=current.optString("state")
                 if((final&&state in setOf("completed","stopped"))||(!final&&state=="active"&&id==key&&pendingGap==null)){
-                    val result=if(data==null)SessionUsageMath.unavailable("Connect Domain or Shizuku for battery accounting")
+                    val result=if(data==null)SessionUsageMath.unavailable("Activate Domain for battery accounting")
                         else if(baseline==null){
                             if(SessionUsageMath.partialBaseline(data,current))store.saveUsage(key,"baseline",data)
                             SessionUsageMath.unavailable("Collecting app usage from the first available snapshot")

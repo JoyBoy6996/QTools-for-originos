@@ -23,7 +23,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react){
     override fun getName()="QToolsRamMonitor"
     private val worker=Executors.newSingleThreadExecutor()
-    private val access=ToolsAccess(react,RamMonitorService::class.java,"ram_monitor_v1"){IRamMonitorService.Stub.asInterface(it)}
     private val busy=AtomicBoolean(false)
     private val releaseQueued=AtomicBoolean(false)
     @Volatile private var closed=false
@@ -77,7 +76,7 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
                 idleMonitor()
                 value=work()
             }catch(e:Exception){failure=e}
-            finally{try{access.idleAfter()}finally{try{DaemonProvider.endGame()}finally{busy.set(false)}}}
+            finally{run{try{DaemonProvider.endGame()}finally{busy.set(false)}}}
             if(failure!=null)p.reject("RAM_MONITOR",failure)else p.resolve(value)
         }}catch(e:Exception){DaemonProvider.endGame();busy.set(false);p.reject("RAM_MONITOR",e)}
     }
@@ -117,15 +116,15 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
     }
     @ReactMethod fun processes(p:Promise)=submit(p){
         val domain=DaemonProvider.selected(react)
-        val raw=if(domain)DaemonClient(react).call("ram.processes")else access.get().processes()
-        JSONObject(decorate(raw)).put("provider",if(domain)"daemon" else "shizuku").toString()
+        val raw=DaemonClient(react).call("ram.processes")
+        JSONObject(decorate(raw)).put("provider","daemon").toString()
     }
     @ReactMethod fun quickBoost(consent:Boolean,p:Promise)=submit(p){
         check(consent){"Quick Boost requires explicit consent"}
         foreground();idleMonitor()
         val domain=DaemonProvider.selected(react)
         val before=memory().getLong("availableBytes")
-        val accepted=if(domain)DaemonClient(react).call("ram.boost")else access.get().boost()
+        val accepted=DaemonClient(react).call("ram.boost")
         check(accepted=="Accepted"){"Unexpected Quick Boost response; refresh to review outcome"}
         Thread.sleep(750)
         val after=memory().getLong("availableBytes")
@@ -143,7 +142,7 @@ class RamMonitorModule(private val react:ReactApplicationContext):ReactContextBa
         closed=true
         react.removeActivityEventListener(events)
         // Finish the one already-dispatched bounded request so the provider gate is released.
-        try{worker.execute{access.close()}}catch(_:Exception){access.close()}
+
         worker.shutdown()
         super.invalidate()
     }

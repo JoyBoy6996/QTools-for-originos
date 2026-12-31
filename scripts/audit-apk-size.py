@@ -11,7 +11,7 @@ from zipfile import ZipFile
 BASELINE = 36_942_136
 PRE_FILE_MANAGER = 28_993_416
 REQUIRED_CLASSES = {
-    "MainApplication", "MainActivity", "QToolsDaemonMain", "DaemonActivationService",
+    "MainApplication", "MainActivity", "QToolsDaemonMain", "WirelessWitnessProvider",
     "QToolsPackage", "QToolsModule", "QToolsUtilities", "QpeStateProvider",
     "QToolsService", "HardwareService", "PackageService", "ShellEngine",
     "GameModeService", "RamMonitorModule", "BatteryUsageService", "FrameEngineService",

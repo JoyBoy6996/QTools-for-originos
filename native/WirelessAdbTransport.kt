@@ -16,7 +16,7 @@ import org.json.JSONObject
 internal object WirelessAdbTransport {
     private val gate=ReentrantLock()
     @Volatile private var pendingWitness:WirelessAdbPolicy.Witness?=null
-    /** Called only after ManualActivationProvider has verified the Binder caller is shell UID. */
+    /** Called only after WirelessWitnessProvider has verified the Binder caller is shell UID. */
     fun answerWitness(raw:String):String = checkNotNull(pendingWitness){"No active Wireless ADB verification"}
         .answer(raw,android.os.SystemClock.elapsedRealtime())
     fun developer(c:Context)=Settings.Global.getInt(c.contentResolver,Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,0)==1

@@ -43,14 +43,12 @@ assert s.count(needle)==1, 'MainApplication onCreate template changed'
 s=s.replace(needle,'''override fun attachBaseContext(base: android.content.Context) {
     super.attachBaseContext(base)
     DaemonProvider.initialize(this)
-    rikka.shizuku.ShizukuProvider.enableMultiProcessSupport(QpeProcess.isEngine(this))
   }
   '''+needle,1)
 needle='super.onCreate()'
 assert s.count(needle)==1, 'MainApplication super.onCreate template changed'
 s=s.replace(needle,needle+'''
     if (QpeProcess.isEngine(this)) return
-    rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(this)
 ''',1)
 p.write_text(s)
 p=Path('android/app/src/main/java/com/qtools/MainActivity.kt')
@@ -69,7 +67,7 @@ with p.open('a') as out:
     out.write('\nallprojects { repositories { maven { url "https://jitpack.io"; content { includeGroup "com.github.MuntashirAkon"; includeGroup "com.github.MuntashirAkon.spake2-java" } } } }\n')
 p=Path('android/app/build.gradle')
 s=p.read_text()
-s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "dev.rikka.shizuku:api:13.1.5"\n    implementation "dev.rikka.shizuku:provider:13.1.5"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"\n    implementation "io.github.reandroid:ARSCLib:1.4.0"\n    implementation "com.github.MuntashirAkon:apksig-android:4.4.0"\n    implementation "org.bouncycastle:bcprov-jdk15to18:1.81"\n    implementation "org.bouncycastle:bcpkix-jdk15to18:1.81"\n    implementation "com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1"\n    implementation "org.conscrypt:conscrypt-android:2.5.3"',1)
+s=s.replace('dependencies {','dependencies {\n    testImplementation "junit:junit:4.13.2"\n    testImplementation "org.json:json:20240303"\n    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"\n    implementation "io.github.reandroid:ARSCLib:1.4.0"\n    implementation "com.github.MuntashirAkon:apksig-android:4.4.0"\n    implementation "org.bouncycastle:bcprov-jdk15to18:1.81"\n    implementation "org.bouncycastle:bcpkix-jdk15to18:1.81"\n    implementation "com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1"\n    implementation "org.conscrypt:conscrypt-android:2.5.3"',1)
 # Explicit size modes permit same-source staged release APK comparisons.
 needle='def enableProguardInReleaseBuilds = false'
 assert s.count(needle)==1, 'React Native release shrinker template changed'
@@ -99,11 +97,7 @@ keep=Path('android/app/src/main/res/raw/qtools_size_keep.xml')
 keep.parent.mkdir(parents=True,exist_ok=True)
 keep.write_text(Path('../native-res/qtools_size_keep.xml').read_text())
 p=Path('android/app/src/main/AndroidManifest.xml')
-s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon').replace(
-    '<application',
-    '<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />\n    <application',
-    1,
-)
+s = p.read_text().replace('@mipmap/ic_launcher_round', '@drawable/qtools_icon').replace('@mipmap/ic_launcher', '@drawable/qtools_icon')
 permissions = '''    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -128,15 +122,6 @@ queries = '''    <queries>
     </queries>
 '''
 s = s.replace('    <application', queries + '    <application', 1)
-provider = '''        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:process=":engine"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-'''
 overlay = '''        <service
             android:name="com.qtools.FpsOverlayService"
             android:process=":engine"
@@ -182,7 +167,7 @@ ram_tile = '''        <service android:name="com.qtools.RamBoostTileService" and
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
 '''
-command_provider = '''        <provider android:name="com.qtools.ManualActivationProvider" android:authorities="${applicationId}.command-activation" android:process=":engine" android:exported="true" android:permission="android.permission.DUMP" android:grantUriPermissions="false" />
+witness_provider = '''        <provider android:name="com.qtools.WirelessWitnessProvider" android:authorities="${applicationId}.wireless-witness" android:process=":engine" android:exported="true" android:permission="android.permission.DUMP" android:grantUriPermissions="false" />
 '''
 wireless_service = '''        <service android:name="com.qtools.WirelessAdbPairingService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">\n            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated temporary local Wireless Debugging pairing" />\n        </service>\n'''
 closing_tag = '    </application>'
@@ -190,5 +175,5 @@ assert closing_tag in s, 'QTools Android manifest is missing its closing applica
 file_manager = '''        <activity android:name="com.qtools.FileManagerActivity" android:exported="false" />
         <provider android:name="com.qtools.DomainFileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true" />
 '''
-p.write_text(s.replace(closing_tag, provider + qpe_provider + command_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + closing_tag, 1))
+p.write_text(s.replace(closing_tag, qpe_provider + witness_provider + overlay + battery_service + frame_service + wireless_service + export_provider + tool_receiver + refresh_receiver + file_manager + ram_tile + closing_tag, 1))
 PY

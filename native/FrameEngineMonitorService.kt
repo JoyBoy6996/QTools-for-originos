@@ -24,7 +24,6 @@ import java.util.concurrent.TimeUnit
 class FrameEngineMonitorService:Service(){
     private val main=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadScheduledExecutor()
-    private val access by lazy{ToolsAccess(this,FrameEngineService::class.java,"frame_engine_v1"){IFrameEngineService.Stub.asInterface(it)}}
     private var started=false
     @Volatile private var destroyed=false
     @Volatile private var selected:Boolean?=null
@@ -116,8 +115,7 @@ class FrameEngineMonitorService:Service(){
         }
     }
     private fun heartbeat(daemon:Boolean,cfg:FrameEngineConfig,interactive:Boolean):String=
-        if(daemon)DaemonClient(this).call("frame.heartbeat",JSONObject().put("config",cfg.json().toString()).put("interactive",interactive),7000)
-        else access.get().let{check(!destroyed){"Frame Interpolation & Super Resolution stopped"};it.heartbeat(cfg.json().toString(),interactive)}
+        DaemonClient(this).call("frame.heartbeat",JSONObject().put("config",cfg.json().toString()).put("interactive",interactive),7000)
     private fun tick(){
         if(destroyed)return
         try{
@@ -137,7 +135,6 @@ class FrameEngineMonitorService:Service(){
                 // Do not silently fall back. Ask the former provider to stop;
                 // the shared lock/lease protects against an unreachable former provider.
                 runCatching{heartbeat(previous,cfg.copy(enabled=false),false)}
-                if(!previous)access.disconnect()
             }
             selected=daemon
             val interactive=(getSystemService(POWER_SERVICE) as PowerManager).isInteractive&&
@@ -164,7 +161,6 @@ class FrameEngineMonitorService:Service(){
         if(registered)runCatching{unregisterReceiver(screenReceiver)}
         worker.shutdownNow()
         // The shell lease handles lost clients; do not wait on Binder on the main thread.
-        if(selected==false)access.close()
         super.onDestroy()
     }
     private companion object{const val CHANNEL="qtools_frame_engine";const val NOTICE=4731}

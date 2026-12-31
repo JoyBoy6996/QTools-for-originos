@@ -43,34 +43,11 @@ internal object DaemonProvider {
     private var gateFile:java.io.RandomAccessFile?=null
     private var gateLock:java.nio.channels.FileLock?=null
     fun initialize(c:Context){gateContext=c}
-    fun selected(c:Context):Boolean=if(QpeProcess.isEngine(c))prefs(c).getBoolean("daemon",false)
-        else QpeProcess.call(c,"provider.get").getBoolean("daemon")
-    private fun prefs(c:Context)=c.getSharedPreferences("qtools_privilege",Context.MODE_PRIVATE)
-    internal fun persistSelection(c:Context,daemon:Boolean,notBefore:Long){
-        check(QpeProcess.isEngine(c))
-        check(prefs(c).edit().putBoolean("daemon",daemon).putLong("notBefore",notBefore).commit()){"Could not save provider"}
-    }
-    internal fun notBefore(c:Context):Long=if(QpeProcess.isEngine(c))prefs(c).getLong("notBefore",0L)
-        else QpeProcess.call(c,"provider.get").getLong("notBefore")
-    @Synchronized fun set(c:Context,daemon:Boolean,offlineSwitch:Boolean=false) {
-        beginGame()
-        try{save(c,daemon,offlineSwitch)}finally{endGame()}
-    }
-    // Activation holds the same exclusive mutation gate until authentication succeeds.
-    @Synchronized fun selectActivated(c:Context){
-        check(gameBusy){"Activation gate is not held"}
-        save(c,true,false)
-    }
-    private fun save(c:Context,daemon:Boolean,offlineSwitch:Boolean){
-        if(selected(c)!=daemon)CoreSyncProviderGuard.checkSwitch(c)
-        val notBefore=if(offlineSwitch)SystemClock.elapsedRealtime()+20000 else 0L
-        if(QpeProcess.isEngine(c))persistSelection(c,daemon,notBefore)
-        else QpeProcess.call(c,"provider.set",android.os.Bundle().apply{putBoolean("daemon",daemon);putLong("notBefore",notBefore)})
-    }
-    fun checkMonitorStart(c:Context){
-        val remaining=notBefore(c)-SystemClock.elapsedRealtime()
-        check(remaining !in 1L..20000L){"Wait for the prior daemon monitor lease to expire, then retry"}
-    }
+    // Domain is the only provider; old installs may have saved a different selection.
+    fun selected(c:Context):Boolean=true
+    internal fun notBefore(c:Context):Long=0L
+    @Synchronized fun selectActivated(c:Context){check(gameBusy){"Activation gate is not held"}}
+    fun checkMonitorStart(c:Context){}
     @Synchronized fun beginGame(){
         check(!gameBusy){"Another privilege operation is active; retry after it finishes"}
         val c=checkNotNull(gateContext){"Privilege gate not initialized"}
@@ -252,7 +229,7 @@ internal class DaemonClient(private val context:Context) {
 }
 internal class DaemonFpsProxy(private val client:DaemonClient):IQToolsService.Stub(){
     override fun layers()=client.call("fps.layers")
-    override fun captureFrameTimes(packageName:String):String=error("Use Shizuku for the legacy capture diagnostic")
+    override fun captureFrameTimes(packageName:String):String=error("Legacy timestamp capture is unavailable; use live FPS monitoring")
     override fun startMonitoring(packageName:String)=client.call("fps.start",JSONObject().put("pkg",packageName))
     override fun startAutoMonitoring(gamePackages:Array<String>)=client.call("fps.auto",JSONObject().put("packages",org.json.JSONArray(gamePackages)))
     override fun startSystemMonitoring()=client.call("fps.system")

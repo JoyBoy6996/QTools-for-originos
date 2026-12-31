@@ -29,7 +29,7 @@ class PackageService private constructor(private val context:Context,private val
     private var reverse:Map<String,Set<String>>?=null
     private fun db()=updated?:base
     private fun guard(target:Int=user){
-        check(Process.myUid()==2000){"Start Shizuku using wireless debugging (shell UID 2000)"}
+        check(Process.myUid()==2000){"Activate Domain (shell UID 2000)"}
         if(!standalone)check(Binder.getCallingUid()==context.applicationInfo.uid){"Unauthorized caller"}
         else {
             check(user==0&&runner.run(listOf("/system/bin/am","get-current-user")).trim()=="0"){"Android owner profile must be active"}
@@ -130,8 +130,8 @@ class PackageService private constructor(private val context:Context,private val
                 val manager=shellContext.getSystemService(android.app.usage.StorageStatsManager::class.java)?:error("Storage service unavailable")
                 val stats=manager.queryStatsForPackage(info.storageUuid,pkg,android.os.UserHandle.getUserHandleForUid(user*100000))
                 out.put("storage",JSONObject().put("appBytes",stats.appBytes).put("dataBytes",stats.dataBytes).put("cacheBytes",stats.cacheBytes))
-                out.put("storageSource",if(standalone)"QTools Daemon" else "Shizuku")
-            }catch(e:Exception){out.put("storageError",(if(standalone)"QTools Daemon" else "Shizuku")+": "+e.javaClass.simpleName)}
+                out.put("storageSource","QTools Domain")
+            }catch(e:Exception){out.put("storageError",("QTools Domain")+": "+e.javaClass.simpleName)}
             finally{Binder.restoreCallingIdentity(identity)}
         }
         return out.toString()

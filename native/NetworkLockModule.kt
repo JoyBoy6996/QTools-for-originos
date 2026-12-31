@@ -24,9 +24,6 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.common.LifecycleState
 import org.json.JSONObject
 import org.lsposed.hiddenapibypass.HiddenApiBypass
-import rikka.shizuku.Shizuku
-import rikka.shizuku.ShizukuBinderWrapper
-import rikka.shizuku.SystemServiceHelper
 import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.Executors
@@ -49,10 +46,9 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
         private val active=AtomicBoolean(false)
     }
     private fun owner()=Build.VERSION.SDK_INT>=28&&Process.myUserHandle()==UserHandle.getUserHandleForUid(1000)
-    private fun authorized()=try{Shizuku.pingBinder()&&!Shizuku.isPreV11()&&Shizuku.getUid()==2000&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
     private fun daemonSelected()=DaemonProvider.selected(app)
     private fun daemonState()=try{DaemonClient(app).status(1800)}catch(_:Exception){null}
-    private fun providerReady()=if(daemonSelected())daemonState()!=null else authorized()
+    private fun providerReady()=daemonState()!=null
     private fun secure()=app.checkSelfPermission(WSS)==PackageManager.PERMISSION_GRANTED
     private fun foreground(){
         check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open QTools in the foreground first"}
@@ -68,9 +64,9 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
     private fun status():String {
         val version=try{app.packageManager.getPackageInfo(PACKAGE,0).versionName}catch(_:Exception){null}
         val daemon=daemonSelected()
-        val state=if(daemon)daemonState() else null
-        return JSONObject().put("owner",owner()).put("shizuku",authorized()).put("provider",if(daemon)"daemon" else "shizuku")
-            .put("connected",if(daemon)state!=null else authorized()).put("monitoring",state?.optBoolean("monitoring")==true).put("secure",secure())
+        val state=daemonState()
+        return JSONObject().put("owner",owner()).put("provider","daemon")
+            .put("connected",state!=null).put("monitoring",state?.optBoolean("monitoring")==true).put("secure",secure())
             .put("version",version?:JSONObject.NULL).put("rat",owner()&&available(Target.RAT))
             .put("band",owner()&&available(Target.BAND)).put("recovery",store.pending())
             .put("busy",active.get()).toString()
@@ -102,38 +98,15 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
         try{return method.invoke(receiver,*args)}
         catch(e:InvocationTargetException){throw (e.targetException as? Exception?:e)}
     }
-    private fun remote(name:String,service:String):Pair<Class<*>,Any>{
-        check(authorized()){"Connect and authorize Shizuku (shell UID 2000)"}
-        val binder=checkNotNull(SystemServiceHelper.getSystemService(service)){"System service unavailable"}
-        val iface=Class.forName(name)
-        val stub=Class.forName(name+"\$Stub")
-        val target=checkNotNull(invoke(stub.getMethod("asInterface",IBinder::class.java),null,ShizukuBinderWrapper(binder)))
-        return iface to target
-    }
     private fun grant(){
         if(secure())return
-        if(daemonSelected())DaemonClient(app).call("network.grant")
-        else {
-            val (type,service)=remote("android.content.pm.IPackageManager","package")
-            invoke(type.getMethod("grantRuntimePermission",String::class.java,String::class.java,Int::class.javaPrimitiveType!!),service,app.packageName,WSS,0)
-        }
+        DaemonClient(app).call("network.grant")
         check(secure()){"Secure settings grant was rejected"}
     }
     private fun primary(){
         val manager=checkNotNull(app.getSystemService(SearchManager::class.java))
         val method=SearchManager::class.java.getMethod("launchAssist",Bundle::class.java)
         invoke(method,manager,Bundle())
-    }
-    private fun assistKey(){
-        val (type,service)=remote("android.hardware.input.IInputManager","input")
-        val method=type.getMethod("injectInputEvent",InputEvent::class.java,Int::class.javaPrimitiveType!!)
-        val mode=Class.forName("android.os.InputEventInjectionSync").getField("WAIT_FOR_FINISHED").getInt(null)
-        val down=SystemClock.uptimeMillis()
-        fun send(action:Int){
-            val key=KeyEvent(down,SystemClock.uptimeMillis(),action,KeyEvent.KEYCODE_ASSIST,0)
-            check(invoke(method,service,key,mode)==true){"Assist input rejected"}
-        }
-        try{send(KeyEvent.ACTION_DOWN)}finally{send(KeyEvent.ACTION_UP)}
     }
     private fun trigger():String{
         try{return try{primary();"SearchManager"}catch(e:Exception){
@@ -142,7 +115,7 @@ class NetworkLockModule(private val react:ReactApplicationContext):ReactContextB
             if(e !is NoSuchMethodException&&e !is IllegalAccessException&&e !is SecurityException)throw e
             check(providerReady()){"Primary assist unavailable and selected provider disconnected"}
             foreground()
-            if(daemonSelected())DaemonClient(app).call("network.assist") else assistKey()
+            DaemonClient(app).call("network.assist")
             "Assist key"
         }}finally{SystemClock.sleep(500)}
     }

@@ -44,9 +44,15 @@ class WirelessAdbPairingService:Service(){
         internal fun markStarting(){if(!running){phase="starting";message="Preparing pairing…";port=0}}
         internal fun markStartFailed(){if(!running){phase="error";message="Pairing setup could not start."}}
         internal fun markCancelled(){if(!running){phase="cancelled";message="Pairing cancelled.";port=0}}
+        private fun wifi(c:Context):Any=try{
+            val manager=c.getSystemService(android.net.ConnectivityManager::class.java)
+            if(manager==null)JSONObject.NULL else manager.allNetworks.any{network->
+                manager.getNetworkCapabilities(network)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)==true
+            }
+        }catch(_:Exception){JSONObject.NULL}
         internal fun status(c:Context)=JSONObject().put("supported",WirelessAdbTransport.supported())
             .put("developer",WirelessAdbTransport.developer(c)).put("debugging",WirelessAdbTransport.debugging(c))
-            .put("developerPage",WirelessAdbSettings.developerPage(c))
+            .put("developerPage",WirelessAdbSettings.developerPage(c)).put("wifi",wifi(c))
             .put("saved",WirelessAdbCredentials.saved(c)).put("running",running).put("phase",phase)
             .put("message",message).put("notifications",notifications(c))
         internal fun settingsIntent(c:Context,step:Int):Intent=WirelessAdbSettings.notificationIntent(c,step)

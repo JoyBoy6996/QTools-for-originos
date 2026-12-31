@@ -18,7 +18,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AppCompilerModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react){
     override fun getName()="QToolsAppCompiler"
     private val worker=Executors.newSingleThreadExecutor()
-    private val access=ToolsAccess(react,AppCompilerService::class.java,"app_compiler_v1"){IAppCompilerService.Stub.asInterface(it)}
     private val busy=AtomicBoolean(false)
     private val cancelled=AtomicBoolean(false)
     private val prefs=react.getSharedPreferences("qtools_app_compiler",Context.MODE_PRIVATE)
@@ -56,21 +55,10 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
             .put("version",p.longVersionCode.toString()).put("updated",p.lastUpdateTime)
             .put("game",a.category==ApplicationInfo.CATEGORY_GAME)
     }
-    private fun selected()=if(DaemonProvider.selected(react))"daemon" else "shizuku"
+    private fun selected()="daemon"
     private fun rpc(provider:String,op:String,args:JSONObject=JSONObject()):JSONObject{
-        check(provider==selected()){"Selected provider changed; reselect original provider to recover"}
-        val raw=if(provider=="daemon")DaemonClient(react).call("compiler."+op,args,60000L)else{
-            val service=access.get()
-            when(op){
-                "capabilities"->service.capabilities()
-                "inspect"->service.inspect(args.getString("pkg"))
-                "start"->service.start(args.getString("id"),args.getString("pkg"),args.getString("mode"))
-                "poll"->service.poll(args.getString("id"))
-                "cancel"->service.cancel(args.getString("id"))
-                else->error("Unsupported operation")
-            }
-        }
-        return JSONObject(raw)
+        check(provider==selected()){"This job belonged to legacy access. Reboot, then review the unfinished job."}
+        return JSONObject(DaemonClient(react).call("compiler."+op,args,60000L))
     }
     private fun launch(p:Promise,resetCancel:Boolean=false,work:()->String){
         if(closed||!busy.compareAndSet(false,true)){p.reject("BUSY","Compiler operation already active");return}
@@ -79,7 +67,7 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
         try{worker.execute{
             var result:String?=null;var failure:Exception?=null
             try{guard();result=work()}catch(e:Exception){failure=e;note=(e.message?:"Compiler error").take(300)}
-            finally{try{access.idleAfter()}finally{try{DaemonProvider.endGame()}finally{busy.set(false)}}}
+            finally{run{try{DaemonProvider.endGame()}finally{busy.set(false)}}}
             if(failure!=null)p.reject("COMPILER",failure)else p.resolve(result)
         }}catch(e:Exception){DaemonProvider.endGame();busy.set(false);p.reject("COMPILER",e)}
     }
@@ -169,7 +157,7 @@ class AppCompilerModule(private val react:ReactApplicationContext):ReactContextB
     }
     override fun invalidate(){
         closed=true;cancelled.set(true)
-        try{worker.execute{access.close()}}catch(_:Exception){access.close()}
+
         worker.shutdown();super.invalidate()
     }
 }

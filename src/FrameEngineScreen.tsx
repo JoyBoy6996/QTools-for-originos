@@ -21,7 +21,7 @@ type Snapshot={config:Config;pending:boolean;notificationsAllowed?:boolean|null;
 type Edit={op:'enabled'|'boot'|'thermal'|'hot'|'cool';value:boolean|number}|{op:'add'|'remove';pkg:string}|{op:'fi'|'sr';pkg:string;value:boolean}|{op:'preset'|'customPreset';pkg:string;source:number;target:number};
 
 const temperature=(v:number|null|undefined)=>v==null?'Unavailable':(v/10).toFixed(1)+'°C';
-const provider=(s:Snapshot)=>s.provider==='daemon'?'QTools Domain':'Shizuku';
+const provider=(s:Snapshot)=>'QTools Domain';
 const summary=(a:Profile)=>(a.fg?a.source+' → '+a.target+' FPS'+(a.custom?' · Custom':''):'FI off')+' · SR '+(a.sr?'on':'off');
 function statusLabel(s:Snapshot){
  if(!s.config.enabled)return s.pending?'Restoring settings':'Disabled';

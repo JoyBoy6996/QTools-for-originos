@@ -106,7 +106,6 @@ internal object SessionUsageMath {
 
 /** One bounded, low-priority worker; no periodic jobs. Callback always returns to engine. */
 internal class BatterySessionUsage(private val context:Context){
-    private val access=ToolsAccess(context,BatteryUsageService::class.java,"battery_session_usage"){IBatteryUsageService.Stub.asInterface(it)}
     private val worker=ThreadPoolExecutor(1,1,15,TimeUnit.SECONDS,ArrayBlockingQueue<Runnable>(1)){r->
         Thread({android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);r.run()},"qtools-session-usage")
     }.apply{allowCoreThreadTimeOut(true)}
@@ -117,13 +116,13 @@ internal class BatterySessionUsage(private val context:Context){
                 try{
                     check(android.os.Process.myUid()/100000==0)
                     val daemon=DaemonProvider.selected(context)
-                    val raw=if(daemon)DaemonClient(context).call("battery.usage",timeoutOverrideMs=30000)else access.get().usage()
-                    val data=JSONObject(raw).put("provider",if(daemon)"domain"else "shizuku")
+                    val raw=DaemonClient(context).call("battery.usage",timeoutOverrideMs=30000)
+                    val data=JSONObject(raw).put("provider","domain")
                     check(SessionUsageMath.valid(data))
                     resolve(data)
                     data.remove("components");data.remove("period")
                     result=data
-                }catch(_:Exception){}finally{try{access.idleAfter(0)}catch(_:Exception){};done(result)}
+                }catch(_:Exception){}finally{done(result)}
             }
             true
         }catch(_:java.util.concurrent.RejectedExecutionException){false}

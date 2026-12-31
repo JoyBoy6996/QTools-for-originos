@@ -59,7 +59,7 @@ internal object FrameEngineRuntime {
         }.getOrNull()
         return JSONObject().put("config",cfg.json()).put("pending",pending)
             .put("notificationsAllowed",notifications?:JSONObject.NULL)
-            .put("provider",if(DaemonProvider.selected(c))"daemon" else "shizuku")
+            .put("provider","daemon")
             .put("status",JSONObject(live)).toString()
     }
     private val ensureWorker=java.util.concurrent.ThreadPoolExecutor(1,1,15,java.util.concurrent.TimeUnit.SECONDS,

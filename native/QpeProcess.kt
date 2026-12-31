@@ -64,9 +64,6 @@ class QpeStateProvider:ContentProvider(){
             "provider.get"->Bundle().apply{
                 putBoolean("daemon",DaemonProvider.selected(c));putLong("notBefore",DaemonProvider.notBefore(c))
             }
-            "provider.set"->{
-                DaemonProvider.persistSelection(c,a.getBoolean("daemon"),a.getLong("notBefore"));Bundle()
-            }
             "frame.config"->Bundle().apply{
                 putString("value",FrameEngineRuntime.config(c).json().toString());putBoolean("pending",FrameEngineRuntime.pending(c))
             }

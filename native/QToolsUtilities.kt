@@ -37,7 +37,6 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     private val packageWorker=Executors.newSingleThreadExecutor()
     private val shellWorker=Executors.newSingleThreadExecutor()
     private val storageWorker=Executors.newSingleThreadExecutor()
-    private val packages=ToolsAccess(context,PackageService::class.java,"package_tools"){IPackageService.Stub.asInterface(it)}
     private val user=Process.myUid()/100000
     private val pm=context.packageManager
     private val prefs=context.getSharedPreferences("qtools_tools",android.content.Context.MODE_PRIVATE)
@@ -79,25 +78,6 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
         try{worker.execute{try{p.resolve(work())}catch(e:Exception){p.reject("TOOLS",e.message?:e.javaClass.simpleName,e)}}}
         catch(e:Exception){p.reject("TOOLS",e)}
     }
-    private fun packageService():IPackageService{
-        var s=packages.get();var rev=UadUpdate.revision(context)
-        if(configuredBinder!=s.asBinder()||configuredRevision!=rev){
-            if(rev!=null){
-                val candidate=rev
-                try{
-                    val file=UadUpdate.file(context,candidate)
-                    require(file.isFile&&file.length() in 100..4_000_000)
-                    ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,candidate)}
-                }catch(_:Exception){
-                    // Invalid local update must never leave operations without the bundled baseline.
-                    UadUpdate.prefs(context).edit().remove("uadRevision").commit()
-                    packages.disconnect();s=packages.get();rev=null
-                }
-            }
-            configuredBinder=s.asBinder();configuredRevision=rev
-        }
-        return s
-    }
     private fun daemonPackages():DaemonPackageProxy{
         val s=DaemonPackageProxy(DaemonClient(context))
         val revision=UadUpdate.revision(context)
@@ -113,9 +93,9 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     private fun packageCall(p:Promise,work:(IPackageService)->Any?)=submit(packageWorker,p){
         DaemonProvider.beginGame()
         try{
-            val s=if(DaemonProvider.selected(context))daemonPackages() else packageService()
+            val s=daemonPackages()
             work(s)
-        }finally{packages.idleAfter();DaemonProvider.endGame()}
+        }finally{DaemonProvider.endGame()}
     }
     private fun localInfo(pkg:String,permissions:Boolean=false):PackageInfo?=try{
         pm.getPackageInfo(pkg,PackageManager.MATCH_UNINSTALLED_PACKAGES or (if(permissions)PackageManager.GET_PERMISSIONS else 0))
@@ -193,14 +173,14 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
             DaemonProvider.beginGame()
             try{
                 val daemon=DaemonProvider.selected(context)
-                val s:IPackageService=if(daemon)DaemonPackageProxy(DaemonClient(context)) else packages.get()
+                val s:IPackageService=DaemonPackageProxy(DaemonClient(context))
                 val result=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use{s.loadDatabase(it,revision)}
                 UadUpdate.commit(context,revision,file)
                 if(!daemon){configuredBinder=s.asBinder();configuredRevision=revision}
                 result
             }finally{DaemonProvider.endGame()}
-        }catch(e:Exception){configuredBinder=null;configuredRevision=null;packages.disconnect();throw e}
-        finally{temp?.delete();packages.idleAfter()}
+        }catch(e:Exception){configuredBinder=null;configuredRevision=null;throw e}
+        finally{temp?.delete();}
     }
     @ReactMethod fun databaseNotice(p:Promise)=submit(storageWorker,p){
         context.assets.open("uad/NOTICE.txt").bufferedReader().use{it.readText()}+"\n"+context.assets.open("uad/LICENSE").bufferedReader().use{it.readText()}
@@ -291,6 +271,6 @@ class QToolsUtilities(private val context:ReactApplicationContext):ReactContextB
     override fun invalidate(){
         closed=true;context.removeActivityEventListener(activityEvents)
         watchPackages(false);main.post{installRequest?.reject("CLOSED","QTools closed");installRequest=null}
-        packages.close();packageWorker.shutdownNow();shellWorker.shutdown();storageWorker.shutdownNow();super.invalidate()
+        packageWorker.shutdownNow();shellWorker.shutdown();storageWorker.shutdownNow();super.invalidate()
     }
 }

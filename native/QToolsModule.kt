@@ -31,7 +31,6 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import rikka.shizuku.Shizuku
 
 class QToolsModule(private val react: ReactApplicationContext) : ReactContextBaseJavaModule(react) {
     private val runtime = QToolsRuntime.get(react)
@@ -47,24 +46,12 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
         "listHistory","historyDetail","getIncludedGames","listLaunchableApps","overlaySettings")
     private fun rpc(method:String,p:Promise,args:Bundle=Bundle()){
         if(!uiAvailable){p.reject("CLOSED","QTools UI closed");return}
-        if(method in setOf("startDaemon","forceStopDaemons","startWirelessDaemon","recoverWirelessDaemon","prepareCommandActivation","disableDebugging"))args.putBinder("ui",uiProof)
+        if(method in setOf("startWirelessDaemon","recoverWirelessDaemon","disableDebugging","resetWirelessDomain"))args.putBinder("ui",uiProof)
         val worker=if(method in readOps)readWorker else controlWorker
         try{worker.execute{
             try{
                 val result=QpeMonitorRpc.client(react,method,args)
-                if(method=="prepareCommandActivation"){
-                    val command=result as? String?:error("Command unavailable")
-                    react.runOnUiQueueThread{
-                        try{
-                            check(uiAvailable&&react.lifecycleState==com.facebook.react.common.LifecycleState.RESUMED&&currentActivity!=null){"Open QTools to copy the command"}
-                            val clipboard=react.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clip=android.content.ClipData.newPlainText("QTools activation command",command)
-                            clip.description.extras=android.os.PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
-                            clipboard.setPrimaryClip(clip)
-                            p.resolve(command)
-                        }catch(e:Exception){p.reject("COMMAND_COPY",e)}
-                    }
-                }else p.resolve(result)
+                p.resolve(result)
             }catch(e:Exception){p.reject("QPE_ENGINE",e)}
         }}catch(e:Exception){p.reject("BUSY",e)}
     }
@@ -141,9 +128,6 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun saveOverlaySettings(raw: String, promise: Promise) { rpc("saveOverlaySettings",promise,Bundle().apply{putString("raw",raw)}) }
     @ReactMethod fun requestOverlayPermission(promise: Promise) { runtime.requestOverlayPermission(QpeResult.react(promise)) }
     @ReactMethod fun connectionStatus(promise: Promise) { runtime.connectionStatus(QpeResult.react(promise)) }
-    @ReactMethod fun status(promise: Promise) { runtime.status(QpeResult.react(promise)) }
-    @ReactMethod fun authorize(promise: Promise) { runtime.authorize(QpeResult.react(promise)) }
-    @ReactMethod fun authorizeDomainActivation(promise: Promise) { runtime.authorizeDomainActivation(QpeResult.react(promise)) }
     @ReactMethod fun timeStats(packageName: String, promise: Promise) { rpc("timeStats",promise,Bundle().apply{putString("packageName",packageName)}) }
     @ReactMethod fun layers(promise: Promise) { rpc("layers",promise) }
     @ReactMethod fun captureFrameTimes(packageName: String, promise: Promise) { rpc("captureFrameTimes",promise,Bundle().apply{putString("packageName",packageName)}) }
@@ -167,13 +151,8 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun selectedProviderStatus(promise:Promise) { rpc("selectedProviderStatus",promise) }
     @ReactMethod fun monitorConnectionStatus(promise:Promise) { rpc("monitorConnectionStatus",promise) }
     @ReactMethod fun daemonStatus(promise:Promise) { rpc("daemonStatus",promise) }
-    @ReactMethod fun selectDaemon(enabled:Boolean,promise:Promise) { rpc("selectDaemon",promise,Bundle().apply{putBoolean("enabled",enabled)}) }
     @ReactMethod fun stopDaemon(promise:Promise) { rpc("stopDaemon",promise) }
-    @ReactMethod fun rotateDaemonKey(promise:Promise) { rpc("rotateDaemonKey",promise) }
-    @ReactMethod fun forceStopDaemons(consent:Boolean,promise:Promise) { rpc("forceStopDaemons",promise,Bundle().apply{putBoolean("consent",consent)}) }
-    @ReactMethod fun startDaemon(promise:Promise) { rpc("startDaemon",promise) }
-    @ReactMethod fun prepareCommandActivation(mode:String,promise:Promise){rpc("prepareCommandActivation",promise,Bundle().apply{putString("mode",mode)})}
-    @ReactMethod fun cancelCommandActivation(promise:Promise){rpc("cancelCommandActivation",promise)}
+    @ReactMethod fun resetWirelessDomain(consent:Boolean,promise:Promise){rpc("resetWirelessDomain",promise,Bundle().apply{putBoolean("consent",consent)})}
     @ReactMethod fun startWirelessDaemon(promise:Promise){rpc("startWirelessDaemon",promise)}
     @ReactMethod fun disableDebugging(target:String,consent:Boolean,promise:Promise){rpc("disableDebugging",promise,Bundle().apply{putString("target",target);putBoolean("consent",consent)})}
     @ReactMethod fun recoverWirelessDaemon(consent:Boolean,promise:Promise){rpc("recoverWirelessDaemon",promise,Bundle().apply{putBoolean("consent",consent)})}
@@ -214,33 +193,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         ((appCpuEndMs ?: android.os.Process.getElapsedCpuTime()) - appCpuStartMs).coerceAtLeast(0)
     private var monitorRemote: IQToolsService? = null
     private var checkpointTask: ScheduledFuture<*>? = null
-    private var service: IQToolsService? = null
-    private var pending: ServiceRequest? = null
-    private val activationAccess by lazy{ToolsAccess(context,DaemonActivationService::class.java,"daemon_activation_v2"){IDaemonActivationService.Stub.asInterface(it)}}
     private var lastDaemonLaunch=Long.MIN_VALUE
-    private val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, QToolsService::class.java.name))
-        .daemon(false)
-        .processNameSuffix("qtools")
-        .version(16)
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            if (closed && pending==null && OverlayRuntime.reading==null) return
-            val remote = IQToolsService.Stub.asInterface(binder)
-            service = remote
-            val request = pending
-            pending = null
-            if (request != null) dispatch(remote, request)
-        }
-
-        override fun onServiceDisconnected(name: ComponentName) {
-            service = null
-            pending?.promise?.reject("DISCONNECTED", "Shizuku service disconnected")
-            pending = null
-        }
-    }
-
-    private var domainPermissionCancel:(()->Unit)?=null
-    private var nextDomainPermissionCode=0x5200
     private var folderRequest:QpeResult?=null
     private var awakeRequested=false
     private val folderCode=0x5147
@@ -287,14 +240,11 @@ internal class QToolsRuntime private constructor(private val context: android.co
     private fun detachNow(react:ReactApplicationContext){
         if(bridge!==react)return
         applyAwake(false);awakeRequested=false
-        domainPermissionCancel?.invoke()
         folderRequest?.reject("CLOSED","QTools UI closed");folderRequest=null
         react.removeActivityEventListener(activityEvents)
         react.removeLifecycleEventListener(lifecycle)
-        pending?.promise?.reject("CLOSED","QTools UI closed");pending=null
         bridge=null
         // Do not tear down an active session when React Native is destroyed.
-        // The UI never owns or unbinds the engine's Shizuku FPS service.
     }
     fun detach(react:ReactApplicationContext){main.post{detachNow(react)}}
     fun backgroundStatus(promise:QpeResult){
@@ -658,76 +608,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
     }
 
-    fun connectionStatus(promise: QpeResult) {
-        try {
-            val connected = try{Shizuku.pingBinder()}catch(_:Exception){false}
-            val authorized=connected&&try{isAuthorized()}catch(_:Exception){false}
-            promise.resolve(JSONObject().put("connected",connected)
-                .put("authorized",authorized).put("provider",if(DaemonProvider.selected(context))"daemon" else "shizuku").toString())
-        } catch (error: Exception) { promise.reject("SHIZUKU",error) }
-    }
-
-    fun status(promise: QpeResult) {
-        try {
-            promise.resolve(when {
-                !Shizuku.pingBinder() -> "Shizuku connection unavailable. Check that Shizuku is running."
-                isAuthorized() -> "Shizuku connected and authorized"
-                else -> "Shizuku connected; permission required"
-            })
-        } catch (error: Exception) {
-            promise.reject("SHIZUKU", error)
-        }
-    }
-
-    fun authorize(promise: QpeResult) {
-        try {
-            when {
-                !Shizuku.pingBinder() -> promise.reject("OFFLINE", "Start Shizuku first")
-                isAuthorized() -> promise.resolve("Already authorized")
-                else -> {
-                    Shizuku.requestPermission(101)
-                    promise.resolve("Permission requested. Grant access, then check status.")
-                }
-            }
-        } catch (error: Exception) {
-            promise.reject("PERMISSION", error)
-        }
-    }
-
-    // Only explicit Domain activation waits for a permission result. Ordinary
-    // Shizuku authorization retains its original non-blocking behavior.
-    fun authorizeDomainActivation(promise:QpeResult){
-        main.post{
-            if(bridge==null){promise.reject("CLOSED","QTools UI closed");return@post}
-            if(domainPermissionCancel!=null){promise.reject("BUSY","Shizuku permission request already pending");return@post}
-            try{
-                if(!Shizuku.pingBinder()){promise.reject("OFFLINE","Start Shizuku first");return@post}
-                if(isAuthorized()){promise.resolve(true);return@post}
-                val code=nextDomainPermissionCode++
-                var completed=false
-                lateinit var listener:Shizuku.OnRequestPermissionResultListener
-                lateinit var timeout:Runnable
-                fun finish(granted:Boolean){
-                    if(completed)return
-                    completed=true
-                    main.removeCallbacks(timeout)
-                    Shizuku.removeRequestPermissionResultListener(listener)
-                    domainPermissionCancel=null
-                    promise.resolve(granted)
-                }
-                listener=Shizuku.OnRequestPermissionResultListener{requestCode,result->
-                    if(requestCode==code)main.post{finish(result==PackageManager.PERMISSION_GRANTED)}
-                }
-                timeout=Runnable{finish(false)}
-                domainPermissionCancel={finish(false)}
-                try{
-                    Shizuku.addRequestPermissionResultListener(listener)
-                    main.postDelayed(timeout,30_000L)
-                    Shizuku.requestPermission(code)
-                }catch(_:Exception){finish(false)}
-            }catch(e:Exception){promise.reject("PERMISSION",e)}
-        }
-    }
+    fun connectionStatus(promise:QpeResult)=selectedProviderStatus(promise)
 
     fun timeStats(packageName: String, promise: QpeResult) = withService(promise) {
         check(!checkpoint.isActive()) { "Stop monitoring before TimeStats diagnostics." }
@@ -1123,17 +1004,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
         monitorRemote = null
         OverlayRuntime.clear(overlayToken)
         overlayToken = 0L
-        releaseIdleBinding()
     }
 
-    private fun releaseIdleBinding(){
-        if(QpeProcess.isEngine(context)&&!checkpoint.isActive())main.post{
-            if(bridge==null&&OverlayRuntime.reading==null&&pending==null){
-                try{Shizuku.unbindUserService(args,connection,true)}catch(_:Exception){}
-                service=null
-            }
-        }
-    }
     private fun clearRecovery(){
         recoveryPrefs.edit().clear().commit()
         lastRecoveryWrite=0L
@@ -1175,8 +1047,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }}catch(_:Exception){main.post{done(0L)}}
     }
 
-    private fun isAuthorized() = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    private fun remoteReady(remote:IQToolsService)=remote is DaemonFpsProxy||(Shizuku.pingBinder()&&isAuthorized()&&remote.asBinder().isBinderAlive)
+    private fun remoteReady(remote:IQToolsService)=remote is DaemonFpsProxy
     // Status probes must not block FPS checkpoints or acquire a mutation gate.
     fun selectedProviderStatus(promise:QpeResult){
         if(closed){promise.reject("CLOSED","QTools module closed");return}
@@ -1187,13 +1058,11 @@ internal class QToolsRuntime private constructor(private val context: android.co
             var result:String?=null
             var failure:Exception?=null
             try{
-                val daemon=DaemonProvider.selected(context)
                 var statusFailure:ProviderProbePolicy.Failure?=null
-                val connected=if(daemon)try{DaemonClient(context).status(5000);true}catch(e:Exception){statusFailure=ProviderProbePolicy.classify(e);false}
-                    else try{Shizuku.pingBinder()}catch(_:Exception){false}
-                val authorized=connected&&(daemon||try{isAuthorized()&&Shizuku.getUid()==2000}catch(_:Exception){false})
-                check(!closed&&daemon==DaemonProvider.selected(context)){"Provider changed or module closed; refresh status"}
-                val out=JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected)
+                val connected=try{DaemonClient(context).status(5000);true}catch(e:Exception){statusFailure=ProviderProbePolicy.classify(e);false}
+                val authorized=connected
+                check(!closed){"Provider changed or module closed; refresh status"}
+                val out=JSONObject().put("provider","daemon").put("connected",connected)
                     .put("authorized",authorized).put("uid",if(authorized)2000 else JSONObject.NULL)
                 statusFailure?.let{out.put("reason",it.reason).put("detail",it.detail)}
                 result=out.toString()
@@ -1202,68 +1071,48 @@ internal class QToolsRuntime private constructor(private val context: android.co
             if(failure!=null)promise.reject("PROVIDER_STATUS",failure)else promise.resolve(result)
         }}catch(e:Exception){providerStatusBusy.set(false);promise.reject("PROVIDER_STATUS",e)}
     }
-    fun monitorConnectionStatus(promise:QpeResult)=submitCheckpoint(promise){
-        val daemon=DaemonProvider.selected(context)
-        val connected=if(daemon)try{DaemonClient(context).status();true}catch(_:Exception){false}else Shizuku.pingBinder()
-        JSONObject().put("provider",if(daemon)"daemon" else "shizuku").put("connected",connected).put("authorized",connected&&(daemon||isAuthorized())).toString()
-    }
-    private fun activationBridgeState():String=try{
-        when{
-            !Shizuku.pingBinder()->"offline"
-            !isAuthorized()->"permission"
-            Shizuku.getUid()!=2000->"wrong_uid"
-            else->"ready"
-        }
-    }catch(_:Exception){"offline"}
-    fun prepareCommandActivation(mode:String,promise:QpeResult,foreground:()->Boolean)=submitCheckpoint(promise){
-        activationForeground(foreground)
-        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before activating"}
-        ManualDomainActivation.prepare(context,mode)
-    }
-    fun cancelCommandActivation(promise:QpeResult)=submitCheckpoint(promise){ManualDomainActivation.cancel(context)}
+    fun monitorConnectionStatus(promise:QpeResult)=selectedProviderStatus(promise)
     fun daemonStatus(promise:QpeResult)=submitCheckpoint(promise){
-        val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(e:DaemonUpdatePending){JSONObject().put("connected",false).put("updatePending",true).put("error",(e.message?:"Automatic Domain update pending").take(200))}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("error",(e.message?:e.javaClass.simpleName).take(200))}
-        out.put("selected",DaemonProvider.selected(context)).put("activationBridge",activationBridgeState()).put("commandActivation",ManualDomainActivation.status()).toString()
+        val out=try{DaemonClient(context).status(2500).put("connected",true)}catch(e:DaemonUpdatePending){JSONObject().put("connected",false).put("updatePending",true).put("error",(e.message?:"Automatic Domain update pending").take(200))}catch(_:java.io.FileNotFoundException){JSONObject().put("connected",false).put("error","No activation key yet")}catch(e:Exception){JSONObject().put("connected",false).put("reason",ProviderProbePolicy.classify(e).reason).put("error",(e.message?:e.javaClass.simpleName).take(200))}
+        out.put("selected",DaemonProvider.selected(context)).toString()
     }
-    fun selectDaemon(enabled:Boolean,promise:QpeResult)=submitCheckpoint(promise){
-        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before switching"}
-        val previous=DaemonProvider.selected(context)
-        if(previous==enabled)return@submitCheckpoint "Provider unchanged"
-        val daemon=if(enabled)DaemonClient(context).status() else try{DaemonClient(context).status()}catch(_:Exception){null}
-        check(daemon?.optBoolean("monitoring")!=true){"Prior daemon monitor is still active; wait for its lease to expire"}
-        DaemonProvider.set(context,enabled,!enabled&&daemon==null)
-        if(!enabled&&daemon==null)"Provider saved. Allow 20 seconds before starting FPS." else "Provider saved"
-    }
-    private fun stopDaemonInternal(rotate:Boolean):String {
+    private fun stopDaemonInternal():String {
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring first"}
-        ManualDomainActivation.invalidatePending(context)
         DaemonProvider.beginGame()
         try{
             DaemonClient(context).call("stop")
             lastDaemonLaunch=Long.MIN_VALUE
-            if(rotate)DaemonKey.clearAfterStop(context)
-            return if(rotate)"Stop acknowledged; activation key cleared. Generate a new key when needed." else "Stop acknowledged. Refresh status to confirm."
+            return "Stop acknowledged. Refresh status to confirm."
         }finally{DaemonProvider.endGame()}
     }
-    fun stopDaemon(promise:QpeResult)=submitCheckpoint(promise){stopDaemonInternal(false)}
-    fun rotateDaemonKey(promise:QpeResult)=submitCheckpoint(promise){stopDaemonInternal(true)}
-    fun forceStopDaemons(consent:Boolean,promise:QpeResult,foreground:()->Boolean,viaWireless:Boolean=false)=submitCheckpoint(promise){
-        check(consent){"Explicit force-stop consent required"}
+    fun stopDaemon(promise:QpeResult)=submitCheckpoint(promise){stopDaemonInternal()}
+
+    fun forceStopDaemons(consent:Boolean,promise:QpeResult,foreground:()->Boolean,reset:Boolean=false)=submitCheckpoint(promise){
+        check(consent){"Explicit recovery consent required"}
+        check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring first"}
         activationForeground(foreground)
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
-        if(!viaWireless)check(activationBridgeState()=="ready"){"Start and authorize Shizuku in ADB shell mode first"}
-        ManualDomainActivation.invalidatePending(context)
         DaemonProvider.beginGame()
         try{
-            // This is intentionally independent of the daemon protocol and key.
-            val result=if(viaWireless)WirelessAdbTransport.connected(context){conn->
-                activationForeground(foreground);WirelessAdbTransport.recover(context,conn)
-            }else{
-                val service=activationAccess.get()
+            CoreSyncProviderGuard.checkSwitch(context)
+            // Authenticate wireless transport before stopping a healthy Domain;
+            // revoked pairing must never disconnect an otherwise working session.
+            val result=WirelessAdbTransport.connected(context){conn->
                 activationForeground(foreground)
-                JSONObject(service.stopAllDaemons())
+                val client=DaemonClient(context)
+                val previous=try{client.status(2500)}catch(e:DaemonUpdatePending){throw e}catch(e:Exception){
+                    if(ProviderProbePolicy.classify(e).reason=="busy")throw e
+                    null
+                }
+                if(previous!=null){
+                    check(!previous.optBoolean("monitoring")){"Stop FPS monitoring first"}
+                    client.call("stop")
+                }
+                // Only exact shell-owned QTools processes can be recovered.
+                WirelessAdbTransport.recover(context,conn)
             }
             check(result.getInt("remaining")==0){"Daemon recovery incomplete"}
+            if(reset)DaemonKey.clearAfterStop(context)
             lastDaemonLaunch=Long.MIN_VALUE
             if(monitorRemote is DaemonFpsProxy){
                 try{checkpoint.disconnect();persistCheckpoint(true)}
@@ -1271,21 +1120,19 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 finally{endCheckpointPolling()}
             }
             val count=result.getInt("stopped")
-            if(count==0)"No QTools daemon processes found. You can try Start daemon." else "Stopped "+count+" QTools daemon process(es). You can start the new daemon now."
+            if(reset)"Domain reset. Activate Domain again." else if(count==0)"No Domain processes found." else "Stopped "+count+" Domain process(es)."
         }finally{
-            activationAccess.disconnect()
             DaemonProvider.endGame()
         }
     }
     private fun activationForeground(foreground:()->Boolean){
         check(foreground()){"Open QTools in the foreground to activate"}
     }
-    fun startDaemon(promise:QpeResult,foreground:()->Boolean,viaWireless:Boolean=false)=submitCheckpoint(promise){
+    fun startDaemon(promise:QpeResult,foreground:()->Boolean)=submitCheckpoint(promise){
         activationForeground(foreground)
         check(android.os.Process.myUid()/100000==0){"Only the Android owner profile is supported"}
-        check(android.os.Build.VERSION.SDK_INT>=26){"Daemon activation requires Android 8 or newer"}
+        check(WirelessAdbTransport.supported()){"Wireless Debugging requires Android 11 or newer"}
         check(!checkpoint.isActive()&&monitorRemote==null){"Stop FPS monitoring before activating"}
-        ManualDomainActivation.invalidatePending(context)
         DaemonProvider.beginGame()
         try{
             val client=DaemonClient(context)
@@ -1295,7 +1142,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 check(!existing.optBoolean("monitoring")){"The daemon already has a monitor session; wait for its lease to expire"}
                 activationForeground(foreground)
                 DaemonProvider.selectActivated(context)
-                return@submitCheckpoint existing.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState()).toString()
+                return@submitCheckpoint existing.put("connected",true).put("selected",true).toString()
             }
             val now=SystemClock.elapsedRealtime()
             check(lastDaemonLaunch==Long.MIN_VALUE||now-lastDaemonLaunch>=DaemonActivationPolicy.START_TIMEOUT_MS){"Previous activation is still settling; refresh status"}
@@ -1313,7 +1160,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 }
                 return checkNotNull(verified){"Daemon startup failed: "+lastFailure.take(200)+". Refresh status or use Recovery before retrying."}
             }
-            if(viaWireless){
+            run {
                 WirelessAdbTransport.connected(context){conn->
                     activationForeground(foreground)
                     val key=DaemonKey.getOrCreate(context)
@@ -1322,27 +1169,15 @@ internal class QToolsRuntime private constructor(private val context: android.co
                     val verified=awaitDaemon()
                     check(!verified.optBoolean("monitoring")){"Daemon already has a monitor session"}
                 }
-            }else{
-                check(Shizuku.pingBinder()){"Start Shizuku first"}
-                check(isAuthorized()){"Grant Shizuku access first"}
-                check(Shizuku.getUid()==2000){"Shizuku must be started in ADB shell mode, not root mode"}
-                val service=activationAccess.get()
-                activationForeground(foreground)
-                val key=DaemonKey.getOrCreate(context)
-                try{lastDaemonLaunch=SystemClock.elapsedRealtime();service.launch(key)}
-                finally{key.fill(0)}
-                awaitDaemon()
-                activationAccess.disconnectAndWait()
             }
             Thread.sleep(DaemonActivationPolicy.START_RETRY_MS)
             val ready=try{client.status(2500)}catch(e:Exception){error("Daemon connection lost after activation transport release: "+(e.message?:e.javaClass.simpleName))}
             check(!ready.optBoolean("monitoring")){"Daemon already has a monitor session"}
             activationForeground(foreground)
             DaemonProvider.selectActivated(context)
-            ready.put("connected",true).put("selected",true).put("activationBridge",activationBridgeState())
-                .put("wirelessActivation",viaWireless).toString()
+            ready.put("connected",true).put("selected",true)
+                .put("wirelessActivation",true).toString()
         }finally{
-            activationAccess.disconnect()
             DaemonProvider.endGame()
         }
     }
@@ -1394,41 +1229,9 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }finally{DaemonProvider.endGame()}
     }
 
-    private fun withService(promise: QpeResult, call: (IQToolsService) -> String) {
-        main.post {
-            if (closed) {
-                promise.reject("CLOSED", "QTools module closed")
-                return@post
-            }
-            if (pending != null) {
-                promise.reject("BUSY", "Shizuku service connection pending")
-                return@post
-            }
-            try {
-                val request = ServiceRequest(promise, call)
-                if(DaemonProvider.selected(context)){
-                    dispatch(DaemonFpsProxy(DaemonClient(context)),request)
-                    return@post
-                }
-                check(Shizuku.pingBinder() && isAuthorized()) { "Start Shizuku and grant permission first" }
-                val remote = service
-                if (remote != null && remote.asBinder().isBinderAlive) {
-                    dispatch(remote, request)
-                    return@post
-                }
-                pending = request
-                Shizuku.bindUserService(args, connection)
-                main.postDelayed({
-                    if (pending === request) {
-                        pending = null
-                        promise.reject("TIMEOUT", "Shizuku service connection timed out")
-                    }
-                }, 10_000)
-            } catch (error: Exception) {
-                pending = null
-                promise.reject("BIND_FAILED", error)
-            }
-        }
+    private fun withService(promise:QpeResult,call:(IQToolsService)->String){
+        if(closed){promise.reject("CLOSED","QTools module closed");return}
+        dispatch(DaemonFpsProxy(DaemonClient(context)),ServiceRequest(promise,call))
     }
 
     private fun dispatch(remote: IQToolsService, request: ServiceRequest) {
@@ -1439,7 +1242,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 request.promise.resolve(request.call(remote))
             } catch (error: Exception) {
                 request.promise.reject("DUMP_FAILED", error)
-            }finally{if(!checkpoint.isActive())releaseIdleBinding()}
+            }
         } } catch (error: Exception) { request.promise.reject("CLOSED",error) }
     }
 

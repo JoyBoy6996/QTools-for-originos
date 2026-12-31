@@ -43,7 +43,6 @@ QTools is designed for 64-bit ARM devices. Wireless ADB requires Android 11 or l
 | Usage access | Provides supported app storage and battery usage information. |
 | Install unknown apps | Lets Android open APK installation requests from QTools. |
 | Storage folder access | Allows saving exports to a folder you choose. |
-| Shizuku | Optional alternative for activating Domain or using compatible tools directly. |
 
 Do not grant unrelated permissions or disable security features just to make a tool work.
 
@@ -51,34 +50,16 @@ Do not grant unrelated permissions or disable security features just to make a t
 
 Access Domain is QTools' authorized background shell connection. It provides access to system information and supported settings that ordinary apps cannot normally read or change. The Domain runs with Android shell privileges, not root.
 
-### Method 1: Wireless ADB (recommended)
+### Wireless Debugging
 
-1. Open **Home → Access Domain → Wireless ADB**.
+1. Open **Home → Access Domain**.
 2. If Developer Options are unavailable, open Device Info from QTools and tap the build/version number seven times until Developer Options are enabled.
 3. Open Developer Options and enable Wireless Debugging while connected to a trusted Wi-Fi network.
 4. Tap **Pair device** in QTools and use Android's **Pair device with pairing code** option.
 5. Follow the in-app pairing notification or prompts and enter the code shown by Android when requested.
-6. Wait for QTools to verify the connection and show Domain as active.
+6. Tap **Activate Domain** and wait for QTools to verify the connection.
 
 Once the Domain is running, QTools can perform supported operations independently of the initial pairing connection. Saved pairing may help reconnect, but Android may require you to pair again.
-
-### Method 2: Shizuku
-
-1. Install and start Shizuku in ADB mode.
-2. Open QTools' **Access Domain → Other activation methods → Shizuku**.
-3. Grant Shizuku permission and check that the service is connected.
-4. Tap **Activate Domain**. Alternatively, select **Use Shizuku directly** for compatible tools.
-
-Direct Shizuku access does not support every Domain-only feature. Root-mode Shizuku is not the supported activation path.
-
-### Method 3: Manual activation
-
-1. Open **Access Domain → Manual activation**.
-2. Select **Computer ADB** or **Android Shell**, depending on your available authorized shell.
-3. Copy the generated command and execute it in the appropriate shell before it expires.
-4. Wait for QTools to open and verify Domain activation.
-
-An ordinary unprivileged Termux session cannot activate Domain by itself. Do not share the generated activation command, pairing code or credentials.
 
 ### Managing the connection
 
@@ -88,7 +69,7 @@ An ordinary unprivileged Termux session cannot activate Domain by itself. Do not
 - **Reset Domain:** stops Domain and clears its activation credentials; activation will be needed again.
 - **Turn off debugging:** lets you manage debugging settings after you have finished using access.
 
-Stop monitoring, CoreSync and active tweaks before changing providers or resetting access. Domain may survive closing QTools, but it is not guaranteed to survive Android process termination or a reboot. Reactivate it when needed. If turning off debugging disconnects access, reactivate through an authorized method.
+Stop monitoring, CoreSync and active tweaks before recovering or resetting access. Domain may survive closing QTools, but it is not guaranteed to survive Android process termination or a reboot. Reactivate it when needed. If turning off debugging disconnects access, reactivate through Wireless Debugging.
 
 ## Home and navigation
 
@@ -408,7 +389,7 @@ Use this option for multi-part applications (APKS, XAPK, APKM or multiple APK fi
 - **Efficiency:** select the monitoring preset that balances responsiveness and resource use for your needs.
 - **Keep screen awake:** prevents the screen from sleeping while live FPS monitoring is visible, if enabled.
 - **Recording notifications:** control available recording notifications.
-- **Permissions:** review overlay, notification, background and optional Shizuku access.
+- **Permissions:** review overlay, notification, background and Domain access.
 - **Hardware, Display and Network:** open detailed system information screens.
 - **About QTools:** view app version, developer, contributors and official community links.
 - **Advanced diagnostics:** inspect available resource, sampling and rendering information when troubleshooting. Do not share raw output containing personal data.
@@ -441,7 +422,7 @@ The optional diagnostic feature does not collect shell commands, package names, 
 
 | Problem | What to try |
 | --- | --- |
-| Domain is inactive after restarting the phone | Reactivate using Wireless ADB, Shizuku or a fresh manual activation command. |
+| Domain is inactive after restarting the phone | Enable Wireless Debugging and reactivate using your saved pairing. |
 | Wireless pairing fails | Use a trusted Wi-Fi connection, reopen the pairing prompt, check notifications and enter the current code. Reset pairing if needed. |
 | Domain is connected but a tool is unavailable | Refresh connection status, check that the correct provider is selected and review the tool's compatibility message. |
 | Monitoring stops when leaving QTools | Allow notifications and background usage in Android settings. Avoid force-stop or aggressive background cleanup. Reconnect and restart monitoring if needed. |

@@ -29,7 +29,7 @@ internal class SessionCheckpoint {
                 if(recording.optBoolean("active"))recording.put("active",false).put("historyStatus","interrupted")
             }
             next.put("state","disconnected").put("fps",JSONObject.NULL)
-                .put("error","Shizuku disconnected. Showing the last saved session snapshot.")
+                .put("error","Domain disconnected. Showing the last saved session snapshot.")
             value=Value(next.toString(),next,"disconnected")
         }
         return value.raw

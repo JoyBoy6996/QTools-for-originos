@@ -205,7 +205,7 @@ internal class HardwareProbe(private val clock: () -> Long, private val source: 
         val all=JSONArray(sensors.toString())
         for(t in fallback) {
             val kind=when(t.type){0->"CPU";1->"GPU";2->"Battery";3->"Skin";else->"Other"}
-            all.put(JSONObject().put("name",t.name).put("kind",kind).put("c",t.c).put("source","Shizuku · thermal HAL").put("sampledAt",fallbackAt.takeIf{it>0}?:now))
+            all.put(JSONObject().put("name",t.name).put("kind",kind).put("c",t.c).put("source","Shell · thermal HAL").put("sampledAt",fallbackAt.takeIf{it>0}?:now))
         }
         r.put("thermalSensors",all)
         fun maxTemp(kind:String)= (0 until all.length()).map { all.getJSONObject(it) }.filter { it.optString("kind")==kind }.maxByOrNull { it.optDouble("c") }

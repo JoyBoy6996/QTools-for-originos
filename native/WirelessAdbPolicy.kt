@@ -1,6 +1,10 @@
 package com.qtools.originos
 
 internal object WirelessAdbPolicy {
+    private fun witnessHex(raw:String):ByteArray{
+        require(raw.length==64&&raw.all{it in "0123456789abcdef"}){"Invalid wireless witness"}
+        return ByteArray(32){raw.substring(it*2,it*2+2).toInt(16).toByte()}
+    }
     const val PAIR_TIMEOUT_MS=300000L
     const val LOOPBACK="127.0.0.1"
     const val START_MARKER="QTOOLS_ADB_LAUNCHED"
@@ -24,7 +28,7 @@ internal object WirelessAdbPolicy {
         }
         @Synchronized fun answer(raw:String,now:Long):String{
             check(!closed&&!answered&&now<deadline){"Wireless ADB verification expired or already used"}
-            val supplied=ManualActivationPolicy.hex(raw,32)
+            val supplied=witnessHex(raw)
             try{check(DaemonWire.equal(challenge,supplied)){"Wireless ADB challenge mismatch"}}
             finally{supplied.fill(0)}
             answered=true
@@ -33,7 +37,7 @@ internal object WirelessAdbPolicy {
         @Synchronized fun verify(raw:String,now:Long){
             try{
                 check(!closed&&answered&&now<deadline){"Wireless ADB shell was not verified"}
-                val supplied=ManualActivationPolicy.hex(raw,32)
+                val supplied=witnessHex(raw)
                 try{check(DaemonWire.equal(receipt,supplied)){"Wireless ADB shell receipt mismatch"}}
                 finally{supplied.fill(0)}
             }finally{erase()}

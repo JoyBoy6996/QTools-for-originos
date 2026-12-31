@@ -131,7 +131,7 @@ export function SystemTweaksPage(){
   <ErrorText text={error}/>
   {technical?<Surface style={{padding:10}}>
     <Row title="Technical details" onPress={()=>setDetailsOpen(v=>!v)}/>
-    {detailsOpen?<><Copy muted style={{fontSize:12}}>Provider: {selected==='daemon'?'Domain':'Shizuku'}</Copy><Copy style={{fontSize:12,lineHeight:18}}>{technical}</Copy></>:null}
+    {detailsOpen?<><Copy muted style={{fontSize:12}}>Provider: {'Domain'}</Copy><Copy style={{fontSize:12,lineHeight:18}}>{technical}</Copy></>:null}
   </Surface>:null}
   {notice?<Copy muted style={{fontSize:13}}>{notice}</Copy>:null}
   <Section>Gaming &amp; performance</Section>

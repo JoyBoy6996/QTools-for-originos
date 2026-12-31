@@ -21,8 +21,8 @@ assert.ok(reset.includes('DaemonContinuity.installed().uid==owner')&&reset.inclu
 assert.ok(reset.indexOf('canResetForeignJournal')<reset.indexOf('save(fresh)')&&!reset.includes('releaseArgs')&&!reset.includes('file.delete'));
 assert.ok(journal.includes('private fun emptyJournal()=JSONObject().put("version",2).put("owner",owner)')&&policy.includes('id.matches(it)&&it!=boot'));
 assert.ok(runtime.includes('Binder.getCallingUid()==owner')&&runtime.includes('15,TimeUnit.SECONDS')&&!runtime.includes('acquireArgs'));
-assert.ok(module.includes('CoreSyncProviderGuard.mark(react)')&&module.includes('DaemonProvider.beginGame()')&&module.includes('ToolsAccess(react,CoreSyncService::class.java'));
-assert.ok(read('native/DaemonClient.kt').includes('CoreSyncProviderGuard.checkSwitch(c)'));
+assert.ok(module.includes('CoreSyncProviderGuard.mark(react)')&&module.includes('DaemonProvider.beginGame()')&&module.includes('client.call("coresync.exchange"')&&!module.includes('ToolsAccess'));
+assert.ok(read('native/QToolsModule.kt').includes('CoreSyncProviderGuard.checkSwitch(context)'));
 assert.ok(wire.includes('"coresync.exchange"')&&daemon.includes('coreSync.exchange(args.getString("raw"))'));
 assert.ok(read('native/QToolsPackage.kt').includes('CoreSyncModule(context)'));
 assert.ok(app.includes('name="CoreSync"')&&app.includes('name="CoreSyncHistory"')&&tools.includes("'Frame Interpolation & Super Resolution','CoreSync'"));

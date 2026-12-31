@@ -13,11 +13,10 @@ import java.util.concurrent.Executors
 class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJavaModule(react){
     override fun getName()="QToolsTweaks"
     private val worker=Executors.newSingleThreadExecutor()
-    private val access=ToolsAccess(react,TweaksService::class.java,"system_tweaks"){ITweaksService.Stub.asInterface(it)}
     // Reuse the old preference file so an active request remains recoverable after upgrade.
     private val retired=RetiredTouchRecovery(react)
     private val ratePrefs=react.getSharedPreferences("touch_engine_rate_v1",Context.MODE_PRIVATE)
-    private fun rateOwner()=ratePrefs.getString("backend",null)
+    private fun rateOwner()=ratePrefs.getString("backend",null)?.let{if(it=="Shizuku")"Domain" else it}
     private fun clearRate(){check(ratePrefs.edit().clear().commit()){"Could not clear sampling recovery record"}}
     private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open System Tweaks in the foreground"}}
     private fun submit(p:Promise,work:(Backend)->String){
@@ -29,19 +28,15 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
                 foreground()
                 DaemonProvider.beginGame();held=true
                 val daemon=DaemonProvider.selected(react)
-                val send:(String)->String=if(daemon){
+                val send:(String)->String=run{
                     val client=DaemonClient(react)
                     val invoke:(String)->String={raw->client.call("tweaks.exchange",JSONObject().put("raw",raw),timeoutOverrideMs=30000L)}
-                    invoke
-                }else{
-                    val service=access.get()
-                    val invoke:(String)->String={raw->service.exchange(raw)}
                     invoke
                 }
                 result=work(Backend(daemon,send))
             }catch(e:Exception){failure=e}
             finally{
-                try{try{access.idleAfter()}finally{if(held)DaemonProvider.endGame()}}
+                try{run{if(held)DaemonProvider.endGame()}}
                 catch(e:Exception){if(failure==null)failure=e}
             }
             // Release the provider gate before resolving/rejecting: the UI can
@@ -53,7 +48,7 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     private class Backend(val daemon:Boolean,private val send:(String)->String):TweaksTransaction.Settings,RetiredTouchRecovery.IO{
         private fun request(j:JSONObject)=JSONObject(send(j.toString()))
         private fun value(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
-        val name get()=if(daemon)"Domain" else "Shizuku"
+        val name get()="Domain"
         fun snapshot()=request(JSONObject().put("action","snapshot"))
         fun enhancedStatus()=request(JSONObject().put("action","enhancedStatus"))
         fun enhancedSet(enabled:Boolean)=request(JSONObject().put("action","enhancedSet").put("enabled",enabled))
@@ -172,5 +167,5 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         check(complete){"Some settings could not be restored; external changes were preserved"}
         decorate(backend)
     }
-    override fun invalidate(){worker.shutdown();access.close();super.invalidate()}
+    override fun invalidate(){worker.shutdown();super.invalidate()}
 }
