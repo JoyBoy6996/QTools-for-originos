@@ -50,7 +50,7 @@ console.log('PASS: renamed graphics tool, graph icon, wrapping card title and co
 
 for(const route of ['FrameProfile','FrameThermal','FrameDiagnostics'])assert.ok(app.includes('<Stack.Screen name="'+route+'"'));
 assert.ok(screen.includes('native.edit(JSON.stringify(action))')&&screen.includes('Changes saved automatically'));
-assert.ok(!screen.includes('Save profiles and preferences')&&!screen.includes('SolCube')&&!screen.includes('SOLCUBE'));
+assert.ok(!screen.includes('Save profiles and preferences')&&screen.includes('Ported from SolCube with experimental presets')&&!screen.includes('SOLCUBE'));
 assert.ok(screen.includes('Device presets')&&screen.includes('Experimental presets')&&screen.includes('Copy diagnostics'));
 assert.ok(module.includes('FrameEngineRuntime.edit(react)')&&!module.includes('cfg.profiles.any{it.fg||it.sr}'));
 assert.ok(read('native/FrameEngineEdit.kt').includes('old.copy(profiles=old.profiles.filterNot'));
@@ -79,3 +79,5 @@ assert.ok(!engine.includes('failures>=3')&&engine.includes('hardConflict==next')
 assert.ok(service.includes('FOREGROUND_SERVICE_IMMEDIATE')&&service.includes('stopSelfResult(latestStartId)'));
 assert.ok(runtime.includes('ensureFromApp')&&runtime.includes('try{startMonitor(c)}'));
 console.log('PASS: independent target policy, bounded uncertainty, PID identity, retry and notification lifecycle');
+
+assert.ok(screen.includes("Ported from SolCube with experimental presets")&&screen.includes("<Waiting f={f} attribution/>")&&screen.indexOf("<FramePortNote/>",screen.indexOf("export function FrameEnginePage"))<screen.indexOf("<Surface style={{gap:12}}>",screen.indexOf("export function FrameEnginePage")));

@@ -74,8 +74,9 @@ function useFrame(inventory=false){
  return {snap,apps,busy,error,refresh,edit,label:(pkg:string)=>apps.find(a=>a.packageName===pkg)?.label??pkg};
 }
 type FrameState=ReturnType<typeof useFrame>;
-function Waiting({f}:{f:FrameState}){
- return <PageScroll>{f.error?<><ErrorText text={f.error}/><Action title="Retry" onPress={()=>void f.refresh()}/></>:<Loading/>}</PageScroll>;
+function FramePortNote(){return <Copy muted style={{fontSize:11,textAlign:'center'}}>Ported from SolCube with experimental presets</Copy>;}
+function Waiting({f,attribution=false}:{f:FrameState;attribution?:boolean}){
+ return <PageScroll>{attribution?<FramePortNote/>:null}{f.error?<><ErrorText text={f.error}/><Action title="Retry" onPress={()=>void f.refresh()}/></>:<Loading/>}</PageScroll>;
 }
 function Saved({busy,error}:{busy:boolean;error:string}){
  return <Copy muted style={{fontSize:12,textAlign:'center'}}>{busy?'Saving changes…':error?'Check the error above':'Changes saved automatically'}</Copy>;
@@ -90,7 +91,7 @@ function Remove({f,pkg,after}:{f:FrameState;pkg:string;after?:()=>void}){
 
 export function FrameEnginePage({navigation}:NativeStackScreenProps<Routes,'FrameEngine'>){
  const f=useFrame(true),{p,showDialog}=useUI(),[picker,setPicker]=useState(false);
- if(!f.snap)return <Waiting f={f}/>;
+ if(!f.snap)return <Waiting f={f} attribution/>;
  const s=f.snap,c=s.config;
  const enable=(value:boolean)=>{
   if(!value){void f.edit({op:'enabled',value:false});return;}
@@ -99,6 +100,7 @@ export function FrameEnginePage({navigation}:NativeStackScreenProps<Routes,'Fram
   ]);
  };
  return <PageScroll>
+  <FramePortNote/>
   <Surface style={{gap:12}}>
    <Row title="Frame Interpolation & Super Resolution" tail={<ThemedSwitch accessibilityLabel="Frame Interpolation & Super Resolution" value={c.enabled} disabled={f.busy} onValueChange={enable}/>}/>
    <View style={{flexDirection:'row',alignItems:'center',gap:7}}><View style={{height:7,width:7,borderRadius:4,backgroundColor:s.status.state==='requested'&&c.enabled?p.good:s.status.state==='conflict'||s.status.state==='error'?p.warning:p.muted}}/><Copy style={{fontSize:13,fontWeight:'600'}}>{statusLabel(s)}</Copy></View>
