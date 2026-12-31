@@ -320,6 +320,18 @@ function OverlayControls({onDrag}:{onDrag:(active:boolean)=>void}){
  <ErrorText text={q.overlayError}/></>;
 }
 
+function StorageSettings({enabled}:{enabled:boolean}){
+ const {p,showDialog}=useUI();
+ const [folder,setFolder]=useState<{granted:boolean;selected:boolean;location:string|null}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const locked=useRef(false);
+ const read=useCallback(async()=>{try{setFolder(JSON.parse(await bridge.reportFolderStatus()));setError('');}catch(e){setFolder(null);setError(String(e));}},[]);
+ useEffect(()=>{if(!enabled)return;void read();const sub=AppState.addEventListener('change',s=>{if(s==='active'&&!locked.current)void read();});return()=>sub.remove();},[enabled,read]);
+ const change=async(reset=false)=>{if(locked.current)return;locked.current=true;setBusy(true);setError('');try{if(reset)await bridge.resetReportFolder();else await bridge.chooseReportFolder();await read();}catch(e){setError(String(e));}finally{locked.current=false;setBusy(false);}};
+ return <><Section>Storage</Section><Surface><Row title="Save location" icon="folder" subtitle={folder?.location??"Choose a writable folder"} disabled={busy} onPress={()=>void change()}/><Divider/>
+ <Row title="Folder access" tail={<Copy style={{color:folder?.granted?p.good:p.muted}}>{folder==null?'Checking…':folder.granted?'Granted':folder.selected?'Access lost':'Not granted'}</Copy>}/><Divider/>
+ <Row title="Change save location" icon="folder" disabled={busy} onPress={()=>void change()}/><Divider/>
+ <Row title="Reset folder access" icon="refresh" disabled={busy||!folder?.selected} onPress={()=>showDialog('Reset folder access?','Saved files will not be deleted. Choose a folder again before exporting.',[{text:'Cancel',style:'cancel'},{text:'Reset',style:'destructive',onPress:()=>void change(true)}])}/><ErrorText text={error}/></Surface></>;
+}
 function Settings({nav,enabled}:{nav:Nav;enabled:boolean}){
  const {p,prefs,save,quality,saveQuality,error}=useUI(),q=useQ(),{selected:font}=useAppFont();
  const [version,setVersion]=useState('');useEffect(()=>{let alive=true;void bridge.appVersion().then((v:string)=>{if(alive)setVersion(v);}).catch(()=>{});return()=>{alive=false;};},[]);
@@ -328,6 +340,7 @@ function Settings({nav,enabled}:{nav:Nav;enabled:boolean}){
  <Section>Efficiency</Section><Surface><View style={{flexDirection:'row',backgroundColor:p.bg,borderRadius:12,padding:4,gap:4}}>{efficiencyModes.map(mode=>{const active=quality.efficiencyMode===mode,modeColor=accentColor(mode==='eco'?'Mint':mode==='balanced'?'Ice':'Rose',p.light);return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{checked:active}} onPress={()=>saveQuality({efficiencyMode:mode})} style={{flex:1,minWidth:0,minHeight:56,backgroundColor:active?modeColor:'transparent',borderRadius:9,alignItems:'center',justifyContent:'center',gap:4,padding:4}}><Glyph name={mode==='eco'?'leaf':mode==='balanced'?'balance':'zap'} color={active?p.onAccent:modeColor}/><Copy style={{color:active?p.onAccent:modeColor,fontSize:12,textAlign:'center'}}>{mode==='eco'?'Eco':mode==='balanced'?'Balanced':'Precision'}</Copy></Pressable>;})}</View><Copy muted>{quality.efficiencyMode==='eco'?'Less frequent live hardware refreshes':quality.efficiencyMode==='balanced'?'Balanced (default) · Responsive live readings with moderate overhead':'High Precision · Faster visible hardware refreshes'}</Copy></Surface>
  <Section>Monitoring</Section><Surface><Row title="Keep screen awake" subtitle="Only while live FPS monitoring is visible" tail={<TabSwipeGuard><ThemedSwitch accessibilityLabel="Keep screen awake" value={quality.keepAwake} onValueChange={keepAwake=>saveQuality({keepAwake})}/></TabSwipeGuard>}/><Divider/><Row title="Recording notifications" subtitle={q.notificationAllowed===false?'Android notification permission required':'Notify when a completed session is saved'} tail={<TabSwipeGuard><ThemedSwitch accessibilityLabel="Recording notifications" value={quality.recordingNotifications} onValueChange={recordingNotifications=>{saveQuality({recordingNotifications});if(recordingNotifications&&q.notificationAllowed===false)void q.requestConnection('notifications');}}/></TabSwipeGuard>}/></Surface><ErrorText text={error}/>
 
+ <StorageSettings enabled={enabled}/>
  <Section>Privacy</Section><DiagnosticsConsent/>
  <Section>System</Section><Surface><Row title="Hardware" icon="phosphor:cpu" onPress={()=>nav.navigate('Hardware',{group:'processor'})}/><Divider/><Row title="Display" icon="phosphor:monitor" onPress={()=>nav.navigate('Hardware',{group:'display'})}/><Divider/><Row title="Network" icon="phosphor:wifi-high" onPress={()=>nav.navigate('Hardware',{group:'network'})}/><Divider/><Row title="Permissions" icon="phosphor:shield-check" onPress={()=>nav.navigate('Permissions')}/><Divider/><Row title="About QTools" icon="phosphor:info" tail={version?<Copy muted style={{fontSize:12}}>{version}</Copy>:null} onPress={()=>nav.navigate('About')}/><Divider/><UpdateRow enabled={enabled}/></Surface>
  </PageScroll>;

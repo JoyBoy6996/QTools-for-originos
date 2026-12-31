@@ -146,7 +146,7 @@ Open **FPS → Overlay customization**.
 
 Use **More metrics** and tap graphs to inspect details. Open **Compare sessions** to compare two recordings, preferably on the same game, graphics settings, duration and similar device temperature.
 
-You can rename a report, add a note, export it as PDF, PNG, CSV or JSON, or delete it. On the first local save, select or create the QTools folder in internal storage when asked. **Share session link** is explained in [Updates, privacy and sharing](#updates-privacy-and-sharing).
+You can rename a report, add a note, export it as PDF, PNG, CSV or JSON, or delete it. On the first local save, select any writable folder (the QTools folder in internal storage is recommended) when asked. Change or reset access from Settings → Storage. **Share session link** is explained in [Updates, privacy and sharing](#updates-privacy-and-sharing).
 
 **Troubleshooting:** If readings are missing, check Domain, permissions and firmware support. Keep recording services running and avoid force-stopping the app. Interrupted or incomplete sessions may contain gaps; missing readings are not estimated or guaranteed to be recoverable.
 

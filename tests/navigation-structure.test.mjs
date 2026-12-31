@@ -49,7 +49,7 @@ assert.ok(module.includes('FLAG_KEEP_SCREEN_ON'));
 assert.ok(module.includes('override fun onHostPause(){applyAwake(false)}'));
 assert.ok(module.includes('ACTION_OPEN_DOCUMENT_TREE'));
 assert.ok(local.includes('takePersistableUriPermission'));
-assert.ok(local.includes('primary:QTools'));
+assert.ok(module.includes('primary:QTools')&&local.includes('ReportFolderPolicy.allowed')&&local.includes('FLAG_DIR_SUPPORTS_CREATE')&&local.includes('fun reset(c:Context)'));
 assert.ok(!local.includes('MANAGE_EXTERNAL_STORAGE'));
 assert.ok(module.includes('CompletionNotice.post(context,copy)'));
 assert.ok(app.includes('consumeCompletedSession'));

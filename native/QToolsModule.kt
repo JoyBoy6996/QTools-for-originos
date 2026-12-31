@@ -98,6 +98,8 @@ class QToolsModule(private val react: ReactApplicationContext) : ReactContextBas
     @ReactMethod fun setScreenAwake(enabled:Boolean) { runtime.setScreenAwake(enabled) }
     @ReactMethod fun consumeCompletedSession(promise:Promise) { runtime.consumeCompletedSession(QpeResult.react(promise)) }
     @ReactMethod fun getReportFolder(promise:Promise) { runtime.getReportFolder(QpeResult.react(promise)) }
+    @ReactMethod fun reportFolderStatus(promise:Promise) { runtime.reportFolderStatus(QpeResult.react(promise)) }
+    @ReactMethod fun resetReportFolder(promise:Promise) { runtime.resetReportFolder(QpeResult.react(promise)) }
     @ReactMethod fun chooseReportFolder(promise:Promise) { runtime.chooseReportFolder(QpeResult.react(promise)) }
     @ReactMethod fun saveReportToDevice(id:String,format:String,promise:Promise) { runtime.saveReportToDevice(id, format, QpeResult.react(promise)) }
     @ReactMethod fun saveVisualReportToDevice(id:String,format:String,presentation:String,promise:Promise) { runtime.saveReportToDevice(id,format,QpeResult.react(promise),presentation) }
@@ -271,6 +273,8 @@ internal class QToolsRuntime private constructor(private val context: android.co
         }
     }
     fun getReportFolder(promise:QpeResult){try{promise.resolve(LocalReports.tree(context)?.toString())}catch(e:Exception){promise.reject("FOLDER",e)}}
+    fun reportFolderStatus(promise:QpeResult){try{promise.resolve(LocalReports.status(context))}catch(e:Exception){promise.reject("FOLDER",e)}}
+    fun resetReportFolder(promise:QpeResult){main.post{try{check(folderRequest==null){"Finish folder selection first"};LocalReports.reset(context);promise.resolve(true)}catch(e:Exception){promise.reject("FOLDER",e)}}}
     fun chooseReportFolder(promise:QpeResult){
         main.post {
             if(folderRequest!=null){promise.reject("FOLDER","Folder picker already open");return@post}
@@ -278,7 +282,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
                 val activity=currentActivity?:error("Open QTools first")
                 folderRequest=promise
                 val intent=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-                if(Build.VERSION.SDK_INT>=26)intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:QTools"))
+                if(Build.VERSION.SDK_INT>=26)intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,LocalReports.tree(context)?:android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:QTools"))
                 activity.startActivityForResult(intent,folderCode)
             }catch(e:Exception){folderRequest=null;promise.reject("FOLDER",e)}
         }
@@ -287,7 +291,7 @@ internal class QToolsRuntime private constructor(private val context: android.co
         try{worker.execute{
             try{
                 val item=JSONObject(QpeMonitorRpc.client(context,"historyDetail",Bundle().apply{putString("id",id)}) as String)
-                val tree=LocalReports.tree(context)?:error("Select the QTools folder again")
+                val tree=LocalReports.tree(context)?:error("Select a writable export folder again")
                 exportWorker.execute{
                     var temp:java.io.File?=null
                     try{

@@ -14,7 +14,7 @@ import java.util.UUID
 
 internal class ToolStorage(private val context:Context){
     private val resolver=context.contentResolver
-    private val root:Uri get()=LocalReports.tree(context)?:error("Authorize internal storage/QTools first")
+    private val root:Uri get()=LocalReports.tree(context)?:error("Choose a writable export folder first")
     private fun rootDoc(tree:Uri)=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree))
     private fun folder(tree:Uri,parent:Uri,name:String):Uri{
         val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getDocumentId(parent))
@@ -42,7 +42,7 @@ internal class ToolStorage(private val context:Context){
         require(kind=="Shell Logs"||kind=="App Reports");val bytes=content.toByteArray(Charsets.UTF_8);require(bytes.size<=2_500_000){"Export exceeds size limit"}
         val tree=root;val dir=folder(tree,rootDoc(tree),kind);val name=(if(kind=="Shell Logs")"Shell_"else "Apps_")+stamp()+".txt"
         val doc=create(dir,"text/plain",name)
-        try{write(doc,bytes);check(verify(doc).first==bytes.size.toLong()){"Export incomplete"};return "Internal storage/QTools/"+kind+"/"+name}
+        try{write(doc,bytes);check(verify(doc).first==bytes.size.toLong()){"Export incomplete"};return LocalReports.location(context,tree)+"/"+LocalReports.name(context,dir,kind)+"/"+LocalReports.name(context,doc,name)}
         catch(e:Exception){delete(doc);throw e}
     }
     fun backup(service:IPackageService,pkg:String,user:Int,stillSame:()->Boolean):String{
@@ -64,7 +64,7 @@ internal class ToolStorage(private val context:Context){
             check(service.apkParts(pkg,user)==parts.toString()&&stillSame()){"Installed APK set or version changed during backup"}
             val doc=create(dir,"application/json","manifest.json");created.add(doc)
             write(doc,JSONObject().put("package",pkg).put("user",user).put("parts",manifest).put("complete",true).put("note","APK files only; no private application data").toString(2).toByteArray())
-            return "Internal storage/QTools/APK Backups/"+name
+            return LocalReports.location(context,tree)+"/"+LocalReports.name(context,parent,"APK Backups")+"/"+LocalReports.name(context,dir,name)
         }catch(e:Exception){created.forEach{delete(it)};delete(dir);throw IllegalStateException("Backup incomplete; partial files removed where possible. "+(e.message?:""),e)}
     }
 }
