@@ -65,8 +65,9 @@ function Navigator(){
  const onNavigatorReady=useCallback(async()=>{
   const offer=!welcomeOffered;welcomeOffered=true;flushDiagnostics(true);
   const recovery=checkNetworkRecovery();
-  await Promise.all([openCompleted(),openBattery(),openRamBoost(),openDownloads()]);
+  await Promise.all([openCompleted(),openBattery(),openRamBoost()]);
   const blocked=await recovery;
+  if(!blocked)await openDownloads();
   if(offer&&!blocked&&!recoverySeen.current&&navigationRef.isReady()&&navigationRef.getCurrentRoute()?.name==='Root'&&AppState.currentState!=='background'&&AppState.currentState!=='inactive')setWelcomeVisible(true);
  },[checkNetworkRecovery,openCompleted,openBattery,openRamBoost,openDownloads]);
  if(!ready||!fontReady)return <View style={{flex:1,backgroundColor:p.bg,justifyContent:'center'}}><StatusBar barStyle={p.light?'dark-content':'light-content'}/><Loading text="Opening QTools…"/></View>;
