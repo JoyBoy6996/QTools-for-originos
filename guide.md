@@ -337,11 +337,11 @@ df -h
 
 ### Download Manager
 
-Open **Tools → Download Manager**, choose **New download**, paste a direct HTTP(S) file URL, choose the number of connections, then tap **Download**. Text links can also be shared from a browser. Files are exported to **Download/QTools** on Android 10 or newer.
+Open **Tools → Download Manager**, choose **New download**, paste a direct HTTP(S) file URL, choose the number of connections, then tap **Download**. Text links can also be shared from a browser. Files are exported to **Download/QTools** by default on Android 10 or newer, or to a folder you select using Android’s folder picker. Custom folders must support safe file creation and renaming. You can set a per-file or global speed limit, queue multiple downloads, choose a priority, move queued jobs up/down, or schedule a download for a later time.
 
 Use **Pause** and **Resume** for supported servers. A valid server range response and resource validator are required to safely reuse parallel segments. Single-stream downloads may restart from zero. If a signed URL expires, pause the task, edit the URL, and resume; a mismatched file is rejected. Select **Restart** only to intentionally discard the old partial data.
 
-Android can stop background work; persisted jobs can be resumed from the app. The foreground notification offers Pause all. Actual speeds depend on the server and connection.
+Android can stop background work; persisted jobs can be resumed from the app. The foreground notification offers Pause all. On newer Android, automatic start after reboot or an inexact scheduled time may require tapping the notification or reopening QTools. If notification access is denied, reopen QTools to start the queued work. Direct HTTP downloads remain subject to Android’s cleartext network policy; prefer HTTPS. Actual speeds depend on the server and connection. Select an active download to inspect its speed history, retries and individual segments. A verified download whose export was interrupted can be saved again without downloading the bytes again.
 
 ### File Manager
 

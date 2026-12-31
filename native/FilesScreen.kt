@@ -134,13 +134,16 @@ private sealed interface Ask {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
+fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) = FilesScreen(bottomPadding, Internal, onBack)
+
+@Composable
+fun FilesScreen(bottomPadding: Dp, initialPath:String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val tap=fileTap()
     val compactHeight=LocalConfiguration.current.screenHeightDp<480
-    var path by rememberSaveable { mutableStateOf(Internal) }
+    var path by rememberSaveable { mutableStateOf(initialPath) }
     var storage by remember { mutableStateOf<PrivilegedFiles.Listing?>(null) }
     var properties by remember { mutableStateOf<Pair<String,PrivilegedFiles.Entry>?>(null) }
     var listingPath by remember { mutableStateOf<String?>(null) }

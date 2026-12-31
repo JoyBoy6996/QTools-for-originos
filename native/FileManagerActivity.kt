@@ -100,7 +100,7 @@ class FileManagerActivity:ComponentActivity(){
         shapes=Shapes(extraSmall=FileActionShape,small=FileActionShape,medium=FileCardShape,large=FileCardShape,extraLarge=FileCardShape)){
      Surface(Modifier.fillMaxSize(),color=scheme.background){
       Column(Modifier.fillMaxSize().systemBarsPadding()){
-       FilesScreen(16.dp){finish()}
+       if(intent.getBooleanExtra("qtools.downloadFolder",false))FilesScreen(16.dp,"/storage/emulated/0/Download/QTools"){finish()} else FilesScreen(16.dp){finish()}
       }
      }
     }

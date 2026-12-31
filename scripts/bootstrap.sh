@@ -172,6 +172,9 @@ witness_provider = '''        <provider android:name="com.qtools.WirelessWitness
 '''
 wireless_service = '''        <service android:name="com.qtools.WirelessAdbPairingService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">\n            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated temporary local Wireless Debugging pairing" />\n        </service>\n'''
 download_service = '''        <service android:name="com.qtools.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false" />
+        <receiver android:name="com.qtools.DownloadWakeReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
 '''
 # The existing exported launcher receives standard text shares; no new exported service.
 activity_close = '</activity>'
