@@ -38,14 +38,6 @@ object QToolsAdbLauncher {
                         println(WirelessAdbPolicy.START_MARKER)
                     }finally{key.fill(0)}
                 }
-                "--verify"->{
-                    val nonce=ByteArray(32)
-                    try{
-                        DataInputStream(FileInputStream(FileDescriptor.`in`)).readFully(nonce)
-                        val result=witnessCall(DaemonWire.hex(nonce))
-                        println(result)
-                    }finally{nonce.fill(0)}
-                }
                 "--recover"->println(DaemonRecovery.stopAll())
                 else->error("Unsupported activation mode")
             }
@@ -53,16 +45,6 @@ object QToolsAdbLauncher {
             System.err.println("QTools ADB helper failed")
             kotlin.system.exitProcess(1)
         }
-    }
-    private fun witnessCall(arg:String):String{
-        val runner=DumpRunner(7000,4096)
-        try{
-            val output=runner.run(listOf("/system/bin/content","call","--user","0","--uri",
-                "content://com.qtools"+".originos.wireless-witness","--method","verifyWireless","--arg",arg))
-            val result=output.lineSequence().map{it.trim()}.filter{it.startsWith("Result: Bundle[")}.single()
-            val match=Regex("Result: Bundle\\[\\{status=([0-9a-f]{64})}\\]").matchEntire(result)
-            return checkNotNull(match){"Invalid wireless witness response"}.groupValues[1]
-        }finally{runner.close()}
     }
     private fun detached(apk:String,command:List<String>):java.lang.Process{
         val builder=ProcessBuilder(command).directory(File("/data/local/tmp"))

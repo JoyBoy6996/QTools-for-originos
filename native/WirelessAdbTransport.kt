@@ -62,7 +62,8 @@ internal object WirelessAdbTransport {
         val nonce=witness.nonce()
         pendingWitness=witness
         try{
-            val receipt=readLine(connection,command(c,"--verify"),nonce)
+            val output=readResponse(connection,WirelessAdbPolicy.witnessCommand(c.packageName,nonce),null)
+            val receipt=WirelessAdbPolicy.witnessReceipt(output)
             witness.verify(receipt,android.os.SystemClock.elapsedRealtime())
         }finally{
             pendingWitness=null
@@ -82,7 +83,7 @@ internal object WirelessAdbTransport {
                 opened.setDeviceName("QTools")
                 check(opened.connect(10,TimeUnit.SECONDS,true)){"Wireless ADB connection timed out"}
                 check(opened.usesTls()){"Wireless ADB TLS required; refusing a plaintext ADB connection"}
-                val uid=readLine(opened,"exec:/system/bin/id -u",null)
+                val uid=readResponse(opened,"exec:/system/bin/id -u",null).trim()
                 check(uid=="2000"){"Wireless ADB shell UID mismatch"}
                 val current=platformPort()
                 if(WirelessAdbPolicy.validPort(current)){
@@ -111,21 +112,32 @@ internal object WirelessAdbTransport {
         // Retry only connection setup, never an already-submitted privileged operation.
         verifiedConnection(c,identity).use{conn->work(conn)}
     }
-    private fun readLine(connection:AdbConnection,command:String,key:ByteArray?):String{
+    private fun readResponse(connection:AdbConnection,command:String,key:ByteArray?):String{
         connection.open(command).use{stream->
             if(key!=null){stream.openOutputStream().write(key);stream.openOutputStream().flush()}
             val input=stream.openInputStream()
             val output=java.io.ByteArrayOutputStream()
             val end=android.os.SystemClock.elapsedRealtime()+20000
-            while(output.size()<8192){check(android.os.SystemClock.elapsedRealtime()<end){"ADB response deadline"};val b=input.read();if(b<0||b==10)break;output.write(b)}
-            check(output.size()<8192){"ADB response too large"}
+            while(output.size()<WirelessAdbPolicy.MAX_RESPONSE_BYTES){
+                check(android.os.SystemClock.elapsedRealtime()<end){"ADB response deadline"}
+                val b=input.read()
+                if(b<0)break
+                output.write(b)
+            }
+            check(output.size()<WirelessAdbPolicy.MAX_RESPONSE_BYTES){"ADB response too large"}
             return output.toString("UTF-8").trim()
         }
     }
     private fun command(c:Context,mode:String)=WirelessAdbPolicy.command(c.applicationInfo.sourceDir,QToolsAdbLauncher::class.java.name,mode)
     fun launch(c:Context,connection:AdbConnection,key:ByteArray){
         require(key.size==DaemonActivationPolicy.KEY_BYTES)
-        check(readLine(connection,command(c,"--launch"),key)==WirelessAdbPolicy.START_MARKER){"Daemon launcher did not acknowledge"}
+        WirelessAdbPolicy.uniqueResponse(readResponse(connection,command(c,"--launch"),key)){it==WirelessAdbPolicy.START_MARKER}
     }
-    fun recover(c:Context,connection:AdbConnection)=JSONObject(readLine(connection,command(c,"--recover"),null))
+    fun recover(c:Context,connection:AdbConnection):JSONObject{
+        val output=readResponse(connection,command(c,"--recover"),null)
+        val row=WirelessAdbPolicy.uniqueResponse(output){it.startsWith("{")&&it.endsWith("}")}
+        return JSONObject(row).also{
+            require(it.length()==2&&it.getInt("stopped")>=0&&it.getInt("remaining")>=0){"Invalid Domain recovery response"}
+        }
+    }
 }

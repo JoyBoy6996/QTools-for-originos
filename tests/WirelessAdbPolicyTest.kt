@@ -49,13 +49,46 @@ class WirelessAdbPolicyTest {
         val reply=late.answer(DaemonWire.hex(late.nonce()),99)
         try{late.verify(reply,100);fail("Expired receipt accepted")}catch(_:IllegalStateException){}
     }
+    @Test fun warningLinesDoNotBreakRealReceipt(){
+        val witness=WirelessAdbPolicy.Witness(100)
+        val nonce=witness.nonce()
+        val command=WirelessAdbPolicy.witnessCommand("com.qtools"+".originos",nonce)
+        assertEquals("exec:/system/bin/content call --user 0 --uri content://com.qtools"+".originos.wireless-witness --method verifyWireless --arg "+DaemonWire.hex(nonce),command)
+        val receipt=witness.answer(DaemonWire.hex(nonce),10)
+        val result="Result: Bundle[{status="+receipt+"}]"
+        val output="Warning: app_process diagnostic\r\n"+result+"\r\nVendor log after result\n"
+        witness.verify(WirelessAdbPolicy.witnessReceipt(output),12)
+    }
+    @Test fun receiptParserRejectsMalformedAndAmbiguousResults(){
+        val token="ab".repeat(32)
+        val valid="Result: Bundle[{status="+token+"}]"
+        for(raw in listOf("",token,"Warning: "+token,"QTools ADB helper failed",valid+"\n"+valid,
+            "Result: Bundle[{status=bad}]\n"+valid,"Result: Bundle[{status="+token+", other=x}]",
+            valid+"\n"+"x".repeat(WirelessAdbPolicy.MAX_RESPONSE_BYTES))){
+            try{WirelessAdbPolicy.witnessReceipt(raw);fail("Malformed receipt accepted")}catch(_:IllegalStateException){}catch(_:IllegalArgumentException){}
+        }
+        assertEquals(token,WirelessAdbPolicy.witnessReceipt(valid))
+    }
+    @Test fun commandRejectsArbitraryTargetsAndChallengeSizes(){
+        for(pkg in listOf("com.example.fake","com.qtools"+".originos; id")){
+            try{WirelessAdbPolicy.witnessCommand(pkg,ByteArray(32));fail("Invalid target accepted")}catch(_:IllegalArgumentException){}
+        }
+        try{WirelessAdbPolicy.witnessCommand("com.qtools"+".originos",ByteArray(31));fail("Invalid challenge accepted")}catch(_:IllegalArgumentException){}
+    }
+    @Test fun launcherMarkerRequiresUniqueLine(){
+        val marker=WirelessAdbPolicy.START_MARKER
+        assertEquals(marker,WirelessAdbPolicy.uniqueResponse("diagnostic\n"+marker+"\r\n"){it==marker})
+        for(raw in listOf("Warning: "+marker,marker+"\n"+marker,"")){
+            try{WirelessAdbPolicy.uniqueResponse(raw){it==marker};fail("Invalid marker accepted")}catch(_:IllegalStateException){}
+        }
+    }
     @Test fun launcherCommandIsFixed(){
         val apk="/data/app/~~AbCd==/com.qtools.originos-EfGh==/base.apk"
         val entry="com.qtools.QToolsAdbLauncher"
         val launch=WirelessAdbPolicy.command(apk,entry,"--launch")
         assertTrue(launch.startsWith("exec:CLASSPATH="))
         assertTrue(launch.endsWith(" --launch"))
-        assertTrue(WirelessAdbPolicy.command(apk,entry,"--verify").endsWith(" --verify"))
+        assertTrue(WirelessAdbPolicy.command(apk,entry,"--recover").endsWith(" --recover"))
         assertFalse(launch.contains("QTOOLS_DAEMON_TOKEN"))
         for(bad in listOf("/sdcard/base.apk","/data/app/a';id;'/base.apk","/data/app/a\n/base.apk")){
             try{WirelessAdbPolicy.command(bad,entry,"--launch");fail("Unsafe APK accepted")}catch(_:IllegalArgumentException){}

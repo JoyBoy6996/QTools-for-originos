@@ -8,6 +8,29 @@ internal object WirelessAdbPolicy {
     const val PAIR_TIMEOUT_MS=300000L
     const val LOOPBACK="127.0.0.1"
     const val START_MARKER="QTOOLS_ADB_LAUNCHED"
+    const val MAX_RESPONSE_BYTES=8192
+    private val receiptLine=Regex("""Result: Bundle\[\{status=([0-9a-f]{64})}\]""")
+    /** Send only the public, one-use challenge to the fixed shell-only provider.
+     * The persistent Domain key is never part of this command. */
+    fun witnessCommand(packageName:String,challenge:ByteArray):String{
+        require(packageName=="com.qtools"+".originos"&&challenge.size==32){"Invalid wireless witness target"}
+        return "exec:/system/bin/content call --user 0 --uri content://"+packageName+
+            ".wireless-witness --method verifyWireless --arg "+DaemonWire.hex(challenge)
+    }
+    /** Android may print diagnostic lines before or after the result. Require one
+     * unambiguous structured receipt, not just the first line or any hex token. */
+    fun witnessReceipt(output:String):String{
+        require(output.length<MAX_RESPONSE_BYTES){"Wireless verification response too large"}
+        val results=output.lineSequence().map{it.trim()}.filter{it.startsWith("Result:")}.toList()
+        val line=results.singleOrNull()?.let{receiptLine.matchEntire(it)}
+            ?:error("Android did not return a valid wireless verification receipt. Retry activation.")
+        return line.groupValues[1]
+    }
+    fun uniqueResponse(output:String,accept:(String)->Boolean):String{
+        require(output.length<MAX_RESPONSE_BYTES){"ADB response too large"}
+        return output.lineSequence().map{it.trim()}.filter(accept).singleOrNull()
+            ?:error("ADB helper did not return a unique response. Retry or recover Domain.")
+    }
     fun validCode(code:String)=code.length==6&&code.all{it in '0'..'9'}
     fun validPort(port:Int)=port in 1..65535
     /** Prefer Android's own port. mDNS supplies only a candidate, never authentication. */
@@ -54,7 +77,7 @@ internal object WirelessAdbPolicy {
     fun command(apk:String,entry:String,mode:String):String{
         require(apk.startsWith("/data/app/")&&apk.endsWith("/base.apk")&&apk.all{it.isLetterOrDigit()||it in "/._-+=~"}){"Unexpected installed APK path"}
         require(entry in setOf("com.qtools.QToolsAdbLauncher","com.qtools"+".originos.QToolsAdbLauncher"))
-        require(mode in setOf("--launch","--recover","--verify"))
+        require(mode in setOf("--launch","--recover"))
         return "exec:CLASSPATH='"+apk+"' QTOOLS_DAEMON_APK='"+apk+"' /system/bin/app_process /system/bin --nice-name=qtools-adb-activation "+entry+" "+mode
     }
 }
