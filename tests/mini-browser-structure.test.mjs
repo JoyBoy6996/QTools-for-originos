@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const browser=read('native/MiniBrowserActivity.kt'),policy=read('native/BrowserPolicy.kt'),handoff=read('native/BrowserHandoff.kt'),engine=read('native/DownloadEngine.kt'),bridge=read('native/DownloadModule.kt'),screen=read('src/DownloadManagerScreen.tsx'),bootstrap=read('scripts/bootstrap.sh');
+for(const k of ['setDownloadListener','shouldInterceptRequest','evaluateJavascript','setMultiChoiceItems','onReceivedSslError','handler.cancel()','request.deny()','allowFileAccess=false','allowContentAccess=false','MIXED_CONTENT_NEVER_ALLOW','onRenderProcessGone','PrivateMiniBrowserActivity','setAcceptThirdPartyCookies(view,false)'])assert.ok(browser.includes(k),k);
+assert.ok(!browser.includes('addJavascriptInterface')&&!browser.includes('DaemonClient'));
+assert.ok(bootstrap.includes('android:process=":browserprivate"')&&bootstrap.includes('setDataDirectorySuffix("qtools_browser_private")'));
+assert.ok(policy.includes('samePath(url,target)')&&policy.includes('6*60*60*1000L')&&policy.includes('MAX_BLOB=8L*1024*1024'));
+assert.ok(handoff.includes('Opaque JS tokens')&&handoff.includes('canonicalFile')&&handoff.includes('TTL=30*60*1000L'));
+assert.ok(engine.includes('browserSessions')&&engine.includes('session?.headersFor(current.toString())')&&engine.includes('session=browserSessions[id]')&&engine.includes('importBlob')&&engine.includes('refreshBrowser'));
+assert.ok(!engine.includes('.put("cookie"')&&!engine.includes('.put("agent"'));
+for(const k of ['openBrowser','enqueueBrowser','refreshBrowser','discardBrowser'])assert.ok(bridge.includes(k)&&screen.includes(k),k);
+assert.ok(screen.includes('Mini browser')&&screen.includes('Refresh link in Mini Browser'));
+console.log('PASS: isolated browser, bounded file detection, secure session handoff, local import and download manager integration');

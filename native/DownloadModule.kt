@@ -16,9 +16,18 @@ class DownloadModule(private val ctx:ReactApplicationContext):ReactContextBaseJa
  private val work=Executors.newSingleThreadExecutor()
  private var folderPromise:Promise?=null
  private val folderRequest=41873
+ private var browserPromise:Promise?=null
+ private val browserRequest=41876
  private var ownsKeepAwake=false
  init{ctx.addActivityEventListener(object:BaseActivityEventListener(){
   override fun onActivityResult(activity:Activity,requestCode:Int,resultCode:Int,data:Intent?){
+   if(requestCode==browserRequest){
+    val p=browserPromise?:return;browserPromise=null
+    val raw=data?.getStringExtra(BrowserHandoff.RESULT)
+    if(resultCode!=Activity.RESULT_OK||raw==null){p.resolve("[]");return}
+    run(p){BrowserHandoff.register(ctx,raw)}
+    return
+   }
    if(requestCode!=folderRequest)return
    val p=folderPromise?:return;folderPromise=null
    val uri=data?.data
@@ -36,6 +45,21 @@ class DownloadModule(private val ctx:ReactApplicationContext):ReactContextBaseJa
   require(limit.isFinite()&&scheduledAt.isFinite());val id=engine.add(url,name,connections,wifi,checksum,queued,folder,limit.toLong(),scheduledAt.toLong())
   DownloadWake.schedule(ctx)
   if(!queued&&scheduledAt<=System.currentTimeMillis()){try{DownloadService.start(ctx)}catch(e:Exception){engine.action(id,"pause");throw e}};id
+ }
+ @ReactMethod fun openBrowser(appearance:String,start:String,p:Promise){UiThreadUtil.runOnUiThread{
+  try{require(browserPromise==null){"Browser already open"};val activity=currentActivity?:error("Open QTools first");FileThemeSpec.parse(appearance);browserPromise=p;activity.startActivityForResult(Intent(activity,MiniBrowserActivity::class.java).putExtra(FileThemeSpec.EXTRA,appearance).putExtra(BrowserHandoff.START,start),browserRequest)}
+  catch(e:Exception){if(browserPromise===p)browserPromise=null;p.reject("DOWNLOAD_BROWSER",e.message?:"Unable to open browser")}
+ }}
+ @ReactMethod fun discardBrowser(token:String,p:Promise)=run(p){BrowserHandoff.discard(ctx,token);true}
+ @ReactMethod fun enqueueBrowser(token:String,url:String,name:String,connections:Int,wifi:Boolean,checksum:String,queued:Boolean,folder:String,limit:Double,scheduledAt:Double,p:Promise)=run(p){
+  require(limit.isFinite()&&scheduledAt.isFinite());val item=BrowserHandoff.peek(ctx,token)
+  val id=if(item.blobId!=null)engine.importBlob(item,BrowserHandoff.blobFile(ctx,item.blobId),name,checksum,queued,folder,scheduledAt.toLong()) else engine.add(url,name.ifBlank{item.name},connections,wifi,checksum,queued,folder,limit.toLong(),scheduledAt.toLong(),item)
+  BrowserHandoff.discard(ctx,token);DownloadWake.schedule(ctx)
+  if(!queued&&scheduledAt<=System.currentTimeMillis()){try{DownloadService.start(ctx)}catch(e:Exception){engine.action(id,"pause")}};id
+ }
+ @ReactMethod fun refreshBrowser(id:String,token:String,p:Promise)=run(p){
+  val item=BrowserHandoff.peek(ctx,token);engine.refreshBrowser(id,item);BrowserHandoff.discard(ctx,token);engine.action(id,"resume");DownloadWake.schedule(ctx)
+  try{DownloadService.start(ctx)}catch(e:Exception){engine.action(id,"pause")};true
  }
  @ReactMethod fun action(id:String,action:String,value:String,p:Promise)=run(p){
   engine.action(id,action,value);DownloadWake.schedule(ctx)

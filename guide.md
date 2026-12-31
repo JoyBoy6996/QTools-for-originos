@@ -337,6 +337,8 @@ df -h
 
 ### Download Manager
 
+If you only know a webpage, tap **Mini browser**, enter its address or search, then tap its download button or **Detect files**. Select up to eight HTTP(S) files, review their names and download settings, and start or queue them. Browser login cookies are kept in memory for the selected file path; if a temporary link or session expires, pause the task and choose **Refresh link in Mini Browser**. Existing byte ranges are retained only when the server proves the file is unchanged. Browser-generated blob files up to 8 MiB can be captured one at a time; POST-only, protected streaming, and unsupported schemes are not replayed. Private browsing isolates browser data on Android 9+; files you explicitly download still appear in the Download Manager.
+
 Open **Tools → Download Manager**, choose **New download**, paste a direct HTTP(S) file URL, choose the number of connections, then tap **Download**. Text links can also be shared from a browser. Files are exported to **Download/QTools** by default on Android 10 or newer, or to a folder you select using Android’s folder picker. Custom folders must support safe file creation and renaming. You can set a per-file or global speed limit, queue multiple downloads, choose a priority, move queued jobs up/down, or schedule a download for a later time.
 
 Use **Pause** and **Resume** for supported servers. A valid server range response and resource validator are required to safely reuse parallel segments. Single-stream downloads may restart from zero. If a signed URL expires, pause the task, edit the URL, and resume; a mismatched file is rejected. Select **Restart** only to intentionally discard the old partial data.

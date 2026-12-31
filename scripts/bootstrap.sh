@@ -42,12 +42,17 @@ needle='override fun onCreate() {'
 assert s.count(needle)==1, 'MainApplication onCreate template changed'
 s=s.replace(needle,'''override fun attachBaseContext(base: android.content.Context) {
     super.attachBaseContext(base)
+    if (android.os.Build.VERSION.SDK_INT >= 28 && android.app.Application.getProcessName() == base.packageName + ":browserprivate") return
     DaemonProvider.initialize(this)
   }
   '''+needle,1)
 needle='super.onCreate()'
 assert s.count(needle)==1, 'MainApplication super.onCreate template changed'
 s=s.replace(needle,needle+'''
+    if (android.os.Build.VERSION.SDK_INT >= 28 && android.app.Application.getProcessName() == packageName + ":browserprivate") {
+      android.webkit.WebView.setDataDirectorySuffix("qtools_browser_private")
+      return
+    }
     if (QpeProcess.isEngine(this)) return
 ''',1)
 p.write_text(s)
@@ -171,7 +176,9 @@ ram_tile = '''        <service android:name="com.qtools.RamBoostTileService" and
 witness_provider = '''        <provider android:name="com.qtools.WirelessWitnessProvider" android:authorities="${applicationId}.wireless-witness" android:process=":engine" android:exported="true" android:permission="android.permission.DUMP" android:grantUriPermissions="false" />
 '''
 wireless_service = '''        <service android:name="com.qtools.WirelessAdbPairingService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">\n            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated temporary local Wireless Debugging pairing" />\n        </service>\n'''
-download_service = '''        <service android:name="com.qtools.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false" />
+download_service = '''        <activity android:name="com.qtools.MiniBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name="com.qtools.PrivateMiniBrowserActivity" android:exported="false" android:process=":browserprivate" android:configChanges="orientation|screenSize|keyboardHidden" />
+        <service android:name="com.qtools.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false" />
         <receiver android:name="com.qtools.DownloadWakeReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>

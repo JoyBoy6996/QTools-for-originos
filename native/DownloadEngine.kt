@@ -30,6 +30,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
  }
  private val root=File(context.filesDir,"downloads").apply{mkdirs()}
  private val tasks=linkedMapOf<String,JSONObject>()
+ private val browserSessions=ConcurrentHashMap<String,BrowserRequestSession>()
  private val running=ConcurrentHashMap<String,AtomicBoolean>()
  private val jobs=Executors.newFixedThreadPool(3)
  private val partsPool=Executors.newFixedThreadPool(32)
@@ -68,8 +69,9 @@ internal class DownloadEngine private constructor(private val context:Context) {
   try{out.write(j.toString().toByteArray(Charsets.UTF_8));f.finishWrite(out)}catch(e:Exception){f.failWrite(out);throw e}
  }
  @Synchronized private fun state(j:JSONObject,value:String,message:String=""){j.put("state",value).put("error",message);save(j)}
- @Synchronized fun add(url:String,name:String,connections:Int,wifi:Boolean,checksum:String,queued:Boolean,folder:String="",limit:Long=0,scheduledAt:Long=0):String{
+ @Synchronized fun add(url:String,name:String,connections:Int,wifi:Boolean,checksum:String,queued:Boolean,folder:String="",limit:Long=0,scheduledAt:Long=0,browser:BrowserSelection?=null):String{
   val link=DownloadPolicy.url(url)
+  require(browser==null||browser.blobId==null&&browser.url==link){"Browser link changed; detect it again"}
   require(connections==0||connections in 1..32)
   require(limit in 0..1000000000L && scheduledAt>=0L){"Invalid download settings"}
   require(storage.folderValid(folder)){"Choose a writable download folder"}
@@ -79,7 +81,34 @@ internal class DownloadEngine private constructor(private val context:Context) {
   val id=UUID.randomUUID().toString()
   val j=JSONObject().put("id",id).put("url",link).put("name",if(name.isBlank())"" else DownloadPolicy.name(name))
    .put("connections",connections).put("wifi",wifi).put("checksum",hash).put("size",-1L).put("state",if(scheduledAt>System.currentTimeMillis())"scheduled" else "queued").put("created",System.currentTimeMillis()).put("folder",folder).put("limit",limit).put("scheduledAt",scheduledAt).put("manualQueue",queued&&scheduledAt==0L).put("priority","normal").put("order",maxOf(System.currentTimeMillis(),(tasks.values.maxOfOrNull{it.optLong("order",it.optLong("created"))}?:0L)+1))
-  save(j);tasks[id]=j;return id
+  if(browser!=null){j.put("browserPage",browser.page).put("browserAuth",!browser.cookie.isNullOrEmpty());browser.session()?.let{browserSessions[id]=it}}
+  try{save(j);tasks[id]=j;return id}catch(e:Exception){browserSessions.remove(id);throw e}
+ }
+ @Synchronized fun importBlob(browser:BrowserSelection,file:File,name:String,checksum:String,queued:Boolean,folder:String,scheduledAt:Long):String{
+  require(browser.blobId!=null&&file.isFile&&file.length()==browser.size&&browser.size in 0..BrowserPolicy.MAX_BLOB){"Browser temporary file expired"}
+  require(scheduledAt>=0&&storage.folderValid(folder)){"Choose a writable download folder"}
+  val hash=checksum.trim().lowercase();require(hash.isEmpty()||hash.matches(Regex("[0-9a-f]{32}|[0-9a-f]{64}"))){"Invalid checksum"}
+  val id=UUID.randomUUID().toString();val target=dir(id).apply{mkdirs()}
+  try{
+   require(file.length()<=target.usableSpace){"Not enough free storage"}
+   val sha=MessageDigest.getInstance("SHA-256");val md5=if(hash.length==32)MessageDigest.getInstance("MD5")else null
+   var size=0L
+   file.inputStream().use{input->part(id,0).outputStream().use{out->val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;size+=n;require(size<=browser.size);sha.update(b,0,n);md5?.update(b,0,n);out.write(b,0,n)};out.fd.sync()}}
+   require(size==browser.size){"Browser file changed"}
+   val actual=sha.digest().joinToString(""){"%02x".format(it)}
+   require(hash.isEmpty()||hash==(md5?.digest()?.joinToString(""){"%02x".format(it)}?:actual)){"Checksum mismatch"}
+   val now=System.currentTimeMillis()
+   val j=JSONObject().put("id",id).put("url","").put("localBlob",true).put("name",DownloadPolicy.name(name.ifBlank{browser.name})).put("mime",browser.mime).put("size",size).put("sha256",actual).put("connections",1).put("wifi",false).put("resumable",false).put("state",if(scheduledAt>now)"scheduled" else "queued").put("created",now).put("folder",folder).put("scheduledAt",scheduledAt).put("manualQueue",queued&&scheduledAt==0L).put("priority","normal").put("order",maxOf(now,(tasks.values.maxOfOrNull{it.optLong("order",it.optLong("created"))}?:0L)+1))
+   save(j);tasks[id]=j;return id
+  }catch(e:Exception){target.deleteRecursively();throw e}
+ }
+ @Synchronized fun refreshBrowser(id:String,browser:BrowserSelection){
+  val j=tasks[id]?:error("Download not found")
+  require(!running.containsKey(id)&&!j.optBoolean("localBlob")&&browser.blobId==null&&j.optString("state") in listOf("paused","failed","waiting","queued","scheduled")&&j.optString("pending").isEmpty()){"Pause the download before refreshing its link"}
+  val link=DownloadPolicy.url(browser.url)
+  require(tasks.values.none{it!==j&&it.optString("url")==link&&it.optString("state") !in listOf("completed","cancelled","failed")}){"This link is already in the queue"}
+  j.put("url",link).put("browserPage",browser.page).put("browserAuth",!browser.cookie.isNullOrEmpty()).put("manualQueue",false).put("scheduledAt",0)
+  state(j,"paused");browser.session()?.let{browserSessions[id]=it}
  }
  @Synchronized fun settings():String=JSONObject().put("concurrent",prefs.getInt("concurrent",3)).put("limit",prefs.getLong("limit",0)).put("retries",prefs.getInt("retries",5)).put("autoResume",prefs.getBoolean("autoResume",true)).put("clipboard",prefs.getBoolean("clipboard",true)).put("notifications",prefs.getBoolean("notifications",true)).put("folder",prefs.getString("folder","")).put("keepAwake",prefs.getBoolean("keepAwake",false)).toString()
  @Synchronized fun configure(concurrent:Int,limit:Long,retries:Int,autoResume:Boolean,clipboard:Boolean,notifications:Boolean,folder:String,keepAwake:Boolean){
@@ -94,12 +123,12 @@ internal class DownloadEngine private constructor(private val context:Context) {
   when(action){
    "pause"->{if(current in listOf("queued","scheduled","waiting","connecting","downloading","verifying")){if(running.containsKey(id)){state(j,"pausing");running[id]?.set(true)}else state(j,"paused")}}
    "resume"->{if(!running.containsKey(id)&&current in listOf("paused","failed","waiting","queued","scheduled")){j.put("manualQueue",false).put("scheduledAt",0);state(j,"queued")}}
-   "cancel"->{if(current!="completed"&&current!="publishing"){if(running.containsKey(id)){state(j,"cancelling");running[id]?.set(true)}else{require(j.optString("pending").isEmpty()){"Recover the interrupted export before cancelling"};clearParts(dir(id));state(j,"cancelled")}}}
-   "restart"->{require(!running.containsKey(id)&&current!="completed"&&j.optString("pending").isEmpty());clearParts(dir(id));j.remove("validator");j.remove("ranges");j.remove("sha256");j.put("manualQueue",false).put("scheduledAt",0).put("size",-1).put("retriesUsed",0).put("elapsed",0).put("sessionBytes",0).put("peak",0);j.remove("speedHistory");history.remove(id);state(j,"queued")}
-   "url"->{require(!running.containsKey(id)&&current in listOf("paused","failed","waiting","queued","scheduled","cancelled")&&j.optString("pending").isEmpty());j.put("url",DownloadPolicy.url(value));save(j)}
+   "cancel"->{if(current!="completed"&&current!="publishing"){if(running.containsKey(id)){state(j,"cancelling");running[id]?.set(true)}else{require(j.optString("pending").isEmpty()){"Recover the interrupted export before cancelling"};clearParts(dir(id));browserSessions.remove(id);state(j,"cancelled")}}}
+   "restart"->{require(!j.optBoolean("localBlob")&&!running.containsKey(id)&&current!="completed"&&j.optString("pending").isEmpty());clearParts(dir(id));j.remove("validator");j.remove("ranges");j.remove("sha256");j.put("manualQueue",false).put("scheduledAt",0).put("size",-1).put("retriesUsed",0).put("elapsed",0).put("sessionBytes",0).put("peak",0);j.remove("speedHistory");history.remove(id);state(j,"queued")}
+   "url"->{require(!j.optBoolean("localBlob")&&!running.containsKey(id)&&current in listOf("paused","failed","waiting","queued","scheduled","cancelled")&&j.optString("pending").isEmpty());j.put("url",DownloadPolicy.url(value));j.remove("browserAuth");j.remove("browserPage");browserSessions.remove(id);save(j)}
    "rename"->{require(!running.containsKey(id)&&current!="completed"&&j.optString("pending").isEmpty());j.put("name",DownloadPolicy.name(value));save(j)}
-   "delete"->{require(!running.containsKey(id)&&j.optString("pending").isEmpty());if(current=="completed"){val uri=j.optString("uri");if(uri.isNotEmpty())require(storage.delete(uri)){"File could not be deleted; use Remove history instead"}};require(dir(id).deleteRecursively());tasks.remove(id);samples.remove(id);history.remove(id);segmentSamples.remove(id);lastCheckpoint.remove(id)}
-   "forget"->{require(!running.containsKey(id)&&current in listOf("completed","cancelled")&&j.optString("pending").isEmpty());require(dir(id).deleteRecursively());tasks.remove(id);history.remove(id);samples.remove(id)}
+   "delete"->{require(!running.containsKey(id)&&j.optString("pending").isEmpty());if(current=="completed"){val uri=j.optString("uri");if(uri.isNotEmpty())require(storage.delete(uri)){"File could not be deleted; use Remove history instead"}};require(dir(id).deleteRecursively());tasks.remove(id);browserSessions.remove(id);samples.remove(id);history.remove(id);segmentSamples.remove(id);lastCheckpoint.remove(id)}
+   "forget"->{require(!running.containsKey(id)&&current in listOf("completed","cancelled")&&j.optString("pending").isEmpty());require(dir(id).deleteRecursively());tasks.remove(id);browserSessions.remove(id);history.remove(id);samples.remove(id)}
    "priority"->{require(value in listOf("low","normal","high"));j.put("priority",value);save(j)}
    "limit"->{val n=value.toLong();require(n in 0..1000000000L);j.put("limit",n);localDeadline.remove(id);limitRevision++;save(j)}
    "folder"->{require(!running.containsKey(id)&&current!="completed"&&j.optString("pending").isEmpty()&&storage.folderValid(value));j.put("folder",value);save(j)}
@@ -167,12 +196,13 @@ internal class DownloadEngine private constructor(private val context:Context) {
  private class Stopped:IOException("Stopped")
  private class NetworkUnavailable:IOException("Network unavailable")
  private fun check(stop:AtomicBoolean){if(stop.get()||Thread.currentThread().isInterrupted)throw Stopped()}
- private fun request(link:String,range:String?,validator:String?=null):HttpURLConnection{
+ private fun request(link:String,range:String?,validator:String?=null,session:BrowserRequestSession?=null):HttpURLConnection{
   var current=URL(link)
   repeat(8){
    val c=current.openConnection() as HttpURLConnection
    c.instanceFollowRedirects=false;c.connectTimeout=15000;c.readTimeout=15000
    c.setRequestProperty("Accept-Encoding","identity")
+   session?.headersFor(current.toString())?.forEach{(key,value)->c.setRequestProperty(key,value)}
    if(range!=null)c.setRequestProperty("Range",range)
    if(range!=null&&!validator.isNullOrEmpty())c.setRequestProperty("If-Range",validator)
    try{
@@ -187,12 +217,12 @@ internal class DownloadEngine private constructor(private val context:Context) {
   throw IOException("Too many redirects")
  }
  private data class Meta(val size:Long,val range:Boolean,val validator:String,val name:String,val mime:String,val source:String)
- private fun probe(link:String,tryRange:Boolean=true):Meta{
-  val c=request(link,if(tryRange)"bytes=0-0" else null)
+ private fun probe(link:String,tryRange:Boolean=true,session:BrowserRequestSession?=null):Meta{
+  val c=request(link,if(tryRange)"bytes=0-0" else null,session=session)
   try{
    val code=c.responseCode
    val r=DownloadPolicy.range(c.getHeaderField("Content-Range"))
-   if(tryRange&&((code==416&&c.getHeaderField("Content-Range")!="bytes */0")||(code==206&&(r==null||r.first!=0L||r.last!=0L)))){c.disconnect();return probe(link,false)}
+   if(tryRange&&((code==416&&c.getHeaderField("Content-Range")!="bytes */0")||(code==206&&(r==null||r.first!=0L||r.last!=0L)))){c.disconnect();return probe(link,false,session)}
    if(code!=200&&!(tryRange&&code==206)&&!(tryRange&&code==416&&c.getHeaderField("Content-Range")=="bytes */0"))throw HttpFailure(code,DownloadPolicy.retryAfter(c.getHeaderField("Retry-After")))
    val size=if(code==206)r!!.total else if(code==416)0L else c.contentLengthLong
    val validator=DownloadPolicy.validator(c.getHeaderField("ETag"),c.getHeaderField("Last-Modified"))
@@ -233,7 +263,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
    if(range!=null&&existing==range.length)return@retry
    if(range!=null&&existing>range.length)throw Changed()
    val start=range?.let{it.start+existing}
-   val c=request(link,range?.let{"bytes=$start-${it.end}"},meta.validator)
+   val c=request(link,range?.let{"bytes=$start-${it.end}"},meta.validator,browserSessions[id])
    try{
     val code=c.responseCode
     if(range!=null&&code==200)throw RangeRejected()
@@ -279,7 +309,7 @@ internal class DownloadEngine private constructor(private val context:Context) {
    }
    val link=j.getString("url")
    var found:Meta?=null
-   retry(stop,id){found=probe(link)}
+   retry(stop,id){found=probe(link,session=browserSessions[id])}
    var meta=found!!
    val previous=j.optString("validator")
    val priorBytes=folder.listFiles()?.any{it.name.startsWith("part-")&&it.length()>0}==true
@@ -356,9 +386,9 @@ internal class DownloadEngine private constructor(private val context:Context) {
     if(current=="completed"){}else if(current=="cancelling"){if(runCatching{clearParts(folder)}.isSuccess)state(j,"cancelled") else state(j,"failed","Could not remove partial data; retry cancel")}
     else if(stop.get())state(j,"paused")
     else if(e is NetworkUnavailable||j.optString("sha256").isEmpty()&&!connected(j.optBoolean("wifi")))state(j,"waiting","Waiting for connection")
-    else state(j,"failed",when(e){is HttpFailure,is Changed,is RangeRejected,is ResumeUnavailable,is IllegalArgumentException->e.message.orEmpty();is SecurityException->"Storage access denied; choose the folder again";is javax.net.ssl.SSLException->"TLS verification failed";else->"Download interrupted; retry or check storage"})
+    else state(j,"failed",when(e){is HttpFailure->if(e.code in listOf(401,403,410)&&j.optString("browserPage").isNotEmpty())"Link or browser session expired; refresh link in Mini Browser" else e.message.orEmpty();is Changed,is RangeRejected,is ResumeUnavailable,is IllegalArgumentException->e.message.orEmpty();is SecurityException->"Storage access denied; choose the folder again";is javax.net.ssl.SSLException->"TLS verification failed";else->"Download interrupted; retry or check storage"})
    }
-  }finally{synchronized(this){val begin=started.remove(id);if(begin!=null){val done=if(j.optString("state")=="completed")j.optLong("size") else folder.listFiles()?.filter{it.name.startsWith("part-")}?.sumOf{it.length()}?:0L;j.put("sessionBytes",j.optLong("sessionBytes")+(done-begin.first).coerceAtLeast(0));j.put("elapsed",j.optLong("elapsed")+(android.os.SystemClock.elapsedRealtime()-begin.second).coerceAtLeast(0))};j.put("activeConnections",0).put("speedHistory",JSONArray(history[id]?.toList()?:emptyList<Long>()));running.remove(id);localDeadline.remove(id);lastCheckpoint.remove(id);segmentSamples.remove(id);runCatching{save(j)}}}
+  }finally{synchronized(this){val begin=started.remove(id);if(begin!=null){val done=if(j.optString("state")=="completed")j.optLong("size") else folder.listFiles()?.filter{it.name.startsWith("part-")}?.sumOf{it.length()}?:0L;j.put("sessionBytes",j.optLong("sessionBytes")+(done-begin.first).coerceAtLeast(0));j.put("elapsed",j.optLong("elapsed")+(android.os.SystemClock.elapsedRealtime()-begin.second).coerceAtLeast(0))};j.put("activeConnections",0).put("speedHistory",JSONArray(history[id]?.toList()?:emptyList<Long>()));running.remove(id);if(j.optString("state") in listOf("completed","cancelled"))browserSessions.remove(id);localDeadline.remove(id);lastCheckpoint.remove(id);segmentSamples.remove(id);runCatching{save(j)}}}
  }
  private fun completeExport(j:JSONObject,files:List<File>,stop:AtomicBoolean){
   val result=storage.publish(j,files,{check(stop)}){uri,phase,name->synchronized(this){j.put("pending",uri).put("publishPhase",phase).put("publishName",name);save(j)}}

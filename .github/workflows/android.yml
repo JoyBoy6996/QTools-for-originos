@@ -47,6 +47,7 @@ jobs:
           if git grep -il 'HatchZip' -- native src scripts; then echo 'Legacy archive engine remains'; exit 1; fi
           node tests/frame-engine-structure.test.mjs
           node tests/download-manager-structure.test.mjs
+          node tests/mini-browser-structure.test.mjs
           node tests/v1-reliability-structure.test.mjs
           node tests/app-compiler-structure.test.mjs
           node tests/session-visual-structure.test.mjs

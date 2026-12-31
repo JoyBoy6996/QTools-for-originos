@@ -70,7 +70,7 @@ Whether you want to understand frame pacing during a game, investigate battery d
 | **App Compiler** | Run supported Android ART compilation modes for selected apps. |
 | **ADB Shell** | Run commands through the authenticated Access Domain, with streamed output, command history, TXT export and background execution. |
 | **File Manager** | Browse supported storage locations, manage files and archives, and perform authorized file operations. |
-| **Download Manager** | Parallel HTTP(S) downloads, validated resume, scheduled queue, custom SAF folders, global/per-file limits and speed graphs. No Domain required. |
+| **Download Manager** | Built-in mini browser and file detection, parallel HTTP(S) downloads, validated resume, scheduled queue, custom SAF folders, global/per-file limits and speed graphs. No Domain required. |
 | **APK Editor** | Inspect and edit supported APK resources and metadata, handle split APK sets, rebuild and sign output. |
 | **Network Lock** | Access supported Vivo/iQOO network RAT and band-lock screens. |
 | **Access Domain** | Set up and manage rootless privileged access through Wireless Debugging. |
