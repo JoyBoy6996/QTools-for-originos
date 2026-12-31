@@ -97,7 +97,7 @@ internal class CoreSyncJournal(private val owner:Int):AutoCloseable {
             require(c.getString("config").matches(Regex("[0-9a-f]{64}"))&&c.getLong("testedAt")>0)
             val ids=c.getJSONArray("resourceIds").let{a->List(a.length()){a.getString(it)}}
             require(ids.size<=9)
-            if(ids.isNotEmpty())CoreSyncPolicy.resolve(c.getString("fingerprint"),ids)
+            if(ids.isNotEmpty())CoreSyncPolicy.resolveRecord(c.optString("deviceId").takeIf{it.isNotBlank()},c.getString("fingerprint"),ids)
         }
         return j
     }
@@ -114,7 +114,7 @@ internal class CoreSyncJournal(private val owner:Int):AutoCloseable {
         require(elapsed>=0&&uptime>=0&&deadline>=uptime+duration&&deadline<=uptime+duration+120_000)
         require(s.getLong("startedAt")>0)
         val ids=s.optJSONArray("resourceIds")?.let{a->List(a.length()){a.getString(it)}}?:CoreSyncPolicy.resources.map{it.path}
-        val map=CoreSyncPolicy.resolve(s.getString("fingerprint"),ids)
+        val map=CoreSyncPolicy.resolveRecord(s.optString("deviceId").takeIf{it.isNotBlank()},s.getString("fingerprint"),ids)
         for(key in listOf("before","targets")){
             val arr=s.getJSONArray(key);require(arr.length()==map.size)
             for(i in 0 until arr.length())require(arr.getInt(i) in 1..10_000_000)

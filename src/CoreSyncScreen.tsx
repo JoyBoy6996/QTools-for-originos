@@ -7,16 +7,15 @@ import type {Routes} from './Routes';
 import {Action,Copy,Divider,ErrorText,Glyph,Section,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {RangeSlider} from './RangeSlider';
-import {SegmentedPill} from './SegmentedPill';
 import {ToolConnection,ToolIcon,errorText,useToolVisible} from './ToolCommon';
 import {useQ} from './Controller';
-import {canStartCore,canStopCore,coreMHz,coreProfiles,coreColors,coreTime,decodeCore,defaultCoreDuration,durationFromPercent,percentFromDuration,swipeComplete,type CoreHistory,type CoreProfile,type CoreState,type CoreResource} from './CoreSyncModel';
+import {canStartCore,canStopCore,coreMHz,coreColors,coreTime,decodeCore,defaultCoreDuration,durationFromPercent,percentFromDuration,swipeComplete,type CoreHistory,type CoreProfile,type CoreState,type CoreResource} from './CoreSyncModel';
 // Hermes provides this monotonic clock; RN 0.79's ambient types omit it.
 declare const performance: {now():number};
 const native=NativeModules.QToolsCoreSync;
 const notes=[
  'Higher FPS or better performance is not guaranteed.',
- 'Use an external phone cooler, especially for High or longer sessions. Stop if the device becomes unusually hot.',
+ 'Use an external phone cooler, especially for MAX or longer sessions. Stop if the device becomes unusually hot.',
  'CoreSync can increase power consumption and heat. It does not stop automatically based on temperature; native thermal and frequency protections remain in control.',
  'If release or expiry is uncertain, do not start another session. Reconnect the original provider or restart the device.'
 ];
@@ -39,7 +38,7 @@ function SwipeControl({title,stop,disabled,onSubmit,onDrag}:{title:string;stop:b
  }),[reset,tap,x]);
  const color=stop?p.danger:p.accent;
  return <View accessible accessibilityRole="button" accessibilityLabel={title} accessibilityState={{disabled}} accessibilityActions={[{name:'activate'}]}
-  onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate'&&!disabled)showDialog(stop?'Stop CoreSync?':'Activate CoreSync?',stop?'Release the current performance request.':'Start the selected profile and duration.',[{text:'Cancel',style:'cancel'},{text:stop?'Stop':'Activate',onPress:()=>latest.current.disabled?undefined:latest.current.onSubmit()}]);}}
+  onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate'&&!disabled)showDialog(stop?'Stop CoreSync?':'Activate CoreSync?',stop?'Release the current performance request.':'Start MAX for the selected duration.',[{text:'Cancel',style:'cancel'},{text:stop?'Stop':'Activate',onPress:()=>latest.current.disabled?undefined:latest.current.onSubmit()}]);}}
   onLayout={e=>{if(dragging.current)reset();travel.current=Math.max(0,e.nativeEvent.layout.width-60);}}
   style={{minHeight:60,borderRadius:999,backgroundColor:color+'20',justifyContent:'center',overflow:'hidden',opacity:disabled ? .45 : 1}}>
   <Copy style={{fontWeight:'600',color,textAlign:'center',marginLeft:54,marginRight:12}}>{title}</Copy>
@@ -52,7 +51,7 @@ function Frequencies({targets,resources,discovered}:{targets?:number[];resources
  const {p}=useUI(),{width,fontScale}=useWindowDimensions();
  const single=width/fontScale<300;
  const values=new Map((resources??[]).map((r,i)=>[r.id,targets?.[i]]));
- const rows=discovered?.length?discovered:resources??[];
+ const rows=resources?.length?resources:discovered??[];
  const cpu=rows.filter(r=>r.cpu),memory=rows.filter(r=>!r.cpu);
  const groups=Array.from({length:Math.ceil(cpu.length/2)},(_,i)=>cpu.slice(i*2,i*2+2));
  return <>
@@ -78,7 +77,8 @@ function useCoreConnection(){
 export function CoreSyncPage(){
  useToolVisible('CoreSync');
  const {q,selected,authorized}=useCoreConnection(),{p,showDialog}=useUI();
- const [profile,setProfile]=useState<CoreProfile>('Medium'),[minutes,setMinutes]=useState(defaultCoreDuration);
+ const profile:CoreProfile='Max';
+ const [minutes,setMinutes]=useState(defaultCoreDuration);
  const [state,setState]=useState<CoreState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[drag,setDrag]=useState(false);
  const [remaining,setRemaining]=useState(0);
  const live=useRef(false),working=useRef(false),dragging=useRef(false),lastRead=useRef(0),anchor=useRef({ms:0,at:0});
@@ -122,17 +122,21 @@ export function CoreSyncPage(){
  const active=matching&&state?.state==='active';
  const session=matching&&state?.state!=='idle'&&!!state;
  const idle=matching&&state?.state==='idle';
- const label=!matching?'Unverified':state?.state==='idle'?(busy?'Checking…':state.compatibility==='recovery'?'Recovery required':state.supported?(state.compatibility==='partial'?'Inactive · Partial support':'Inactive'):state.compatibility==='unchecked'?'Check compatibility':state.compatibility==='inconclusive'?'Inconclusive':'Unsupported'):state?.state==='active'?'Active':state?.state==='pending'?'Activating':state?.state==='stopping'?'Stopping':state?.state==='verifying'?'Verifying expiry':'Recovery required';
- const color=active?p.good:idle?p.danger:p.warning;
+ const label=!matching?'Unverified':state?.state==='idle'?(busy?'Checking…':state.compatibility==='recovery'?'Recovery required':state.supported?(state.compatibility==='partial'?'Inactive · Partial support':'Inactive'):state.compatibility==='unchecked'?'Check compatibility':state.compatibility==='partial'?'Partial verification':state.compatibility==='inconclusive'?'Recheck compatibility':'Unsupported'):state?.state==='active'?'Active':state?.state==='pending'?'Activating':state?.state==='stopping'?'Stopping':state?.state==='verifying'?'Verifying expiry':'Recovery required';
+ const color=active?p.good:idle&&state?.supported?p.muted:p.warning;
  const targets=matching&&(session||state?.profile===profile)?state?.targets:undefined;
  const start=()=>{const c=current.current;if(c.authorized&&canStartCore(c.state,c.profile,c.minutes))void execute('start');};
  const stop=()=>{const c=current.current;if(c.authorized&&canStopCore(c.state)&&anchor.current.ms-(performance.now()-anchor.current.at)>10000)void execute('stop');};
  return <PageScroll scrollEnabled={!drag}>
   {!authorized||!matching?<ToolConnection uid={matching?2000:undefined} daemon={selected==='daemon'} checking={busy} onRefresh={refresh}/>:null}
+  {matching&&state?.device?<Surface>
+   <View style={{flexDirection:'row',alignItems:'center',gap:12}}><Glyph name="phosphor:device-mobile" color={p.accent} size={26}/><View style={{flex:1,minWidth:0}}><Copy style={{fontSize:18,fontWeight:'600'}}>{state.device.name}</Copy><Copy muted>{state.device.soc} · {state.device.platform}</Copy></View><Copy style={{color:state.device.recognized?p.good:p.warning,fontSize:12}}>{state.device.recognized?'Supported':'Unsupported'}</Copy></View>
+   <Divider/><View style={{flexDirection:'row',justifyContent:'space-between'}}><Copy muted>Resources verified</Copy><Copy>{state.resources?.length??0}/{state.device.expectedResources}</Copy></View>
+  </Surface>:null}
   <Surface>
    <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
     <View style={{width:9,height:9,borderRadius:5,backgroundColor:color}}/><Copy style={{color,fontWeight:'600',fontSize:18,flex:1}}>{label}</Copy>
-    {session?<Copy style={{color:p.accent,fontWeight:'600'}}>{state?.profile}</Copy>:null}
+    {session?<Copy style={{color:p.accent,fontWeight:'600'}}>{state?.profile?.toUpperCase()}</Copy>:null}
    </View>
    {session?<>
     <Copy style={{textAlign:'center',color,fontSize:36,fontVariant:['tabular-nums']}}>{coreTime(remaining)}</Copy>
@@ -140,17 +144,17 @@ export function CoreSyncPage(){
     <View style={{height:5,borderRadius:5,backgroundColor:p.line,overflow:'hidden'}}><View style={{height:5,backgroundColor:color,width:(Math.max(0,Math.min(100,remaining/Math.max(1,(state?.minutes??1)*60000)*100))+'%') as `${number}%`}}/></View>
     <View style={{flexDirection:'row',justifyContent:'space-between'}}><Copy muted style={{fontSize:12}}>{coreTime(Math.max(0,(state?.minutes??0)*60000-remaining))} elapsed</Copy><Copy muted style={{fontSize:12}}>{state?.minutes} min</Copy></View>
    </>:<>
-    <SegmentedPill items={coreProfiles} selected={profile} onSelect={setProfile} disabled={!usable||!state?.supported}/>
+    <View style={{flexDirection:"row",gap:8,alignItems:"center"}}><Glyph name="zap" color={p.accent}/><Copy style={{fontSize:21,fontWeight:"600",color:p.accent}}>MAX</Copy></View><Copy muted>Maximum available CPU and memory frequencies</Copy>
     <RangeSlider label="Duration" value={percentFromDuration(minutes)} onCommit={v=>setMinutes(durationFromPercent(v))} formatValue={v=>durationFromPercent(v)+' min'} disabled={!usable||!state?.supported} onDrag={onDrag}/>
     <View style={{flexDirection:'row',justifyContent:'space-between'}}><Copy muted style={{fontSize:12}}>10 min</Copy><Copy muted style={{fontSize:12}}>90 min</Copy></View>
    </>}
-   {idle&&state?.canTest?<Action title={busy?'Checking compatibility…':state.supported?'Recheck compatibility':'Check compatibility'} disabled={busy||!usable} onPress={()=>showDialog('Check compatibility?','CoreSync will request a modest performance lock for 10 seconds, then verify native expiry. Keep the phone idle and cool. Only verified resources are enabled.',[{text:'Cancel',style:'cancel'},{text:'Check',onPress:()=>void execute('test')}])}/>:null}
+   {idle&&state?.canTest?<Action title={busy?'Checking compatibility…':state.supported?'Recheck compatibility':'Check compatibility'} disabled={busy||!usable} onPress={()=>showDialog('Check compatibility?','CoreSync will request maximum available frequency locks for 10 seconds, then verify native expiry. Keep the phone idle and cool. Every required resource must pass before MAX can be activated.',[{text:'Cancel',style:'cancel'},{text:'Check',onPress:()=>void execute('test')}])}/>:null}
    {state?.message?<Copy muted style={{fontSize:13}}>{state.message}</Copy>:null}
    {session&&state?.ownerProvider!==state?.provider?<Copy style={{color:p.warning}}>Reconnect {state?.ownerProvider} to stop this session.</Copy>:null}
    {error?<><ErrorText text={error}/><Action title="Retry status" disabled={busy} onPress={refresh}/></>:null}
   </Surface>
   <Frequencies targets={targets} resources={matching?state?.resources:undefined} discovered={matching?state?.discovered:undefined}/>
-  <SwipeControl title={busy?'Please wait…':session?'Slide to stop':'Slide to activate'} stop={session} disabled={!usable||busy||(session?!canStopCore(state)||remaining<=10000:!canStartCore(state,profile,minutes))} onSubmit={session?stop:start} onDrag={onDrag}/>
+  <SwipeControl title={busy?'Please wait…':session?'Slide to stop':'Slide to activate MAX'} stop={session} disabled={!usable||busy||(session?!canStopCore(state)||remaining<=10000:!canStartCore(state,profile,minutes))} onSubmit={session?stop:start} onDrag={onDrag}/>
   <Section>Notes</Section>
   <Surface>{notes.map(s=><View key={s} style={{flexDirection:'row',gap:8,alignItems:'flex-start'}}><Copy muted>•</Copy><Copy muted style={{flex:1,fontSize:13,lineHeight:20}}>{s}</Copy></View>)}</Surface>
  </PageScroll>;
@@ -166,7 +170,7 @@ export function CoreSyncHistoryPage({navigation}:NativeStackScreenProps<Routes,'
   try{
    if(!clear){try{const local=JSON.parse(await native.cachedHistory());if(live.current&&Array.isArray(local.history)){setHistory(local.history);setCached(true);}}catch{}}
    if(auth.current&&AppState.currentState==='active'){
-    const next=decodeCore(clear?await native.clearHistory():await native.status('Medium'));
+    const next=decodeCore(clear?await native.clearHistory():await native.status('Max'));
     if(live.current){setHistory(next.history);setCached(false);}
    }else if(clear)throw Error('Connect the original access provider before clearing history.');
   }catch(e){if(live.current)setError(errorText(e));}
@@ -183,7 +187,7 @@ export function CoreSyncHistoryPage({navigation}:NativeStackScreenProps<Routes,'
   {history.map((row,index)=><React.Fragment key={row.id}>
    {(index===0||new Date(row.startedAt).toDateString()!==new Date(history[index-1].startedAt).toDateString())?<Section>{new Date(row.startedAt).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}</Section>:null}
    <Surface>
-    <View style={{flexDirection:'row',alignItems:'center',gap:8}}><Copy style={{fontSize:18,fontWeight:'600',flex:1,color:row.profile==='High'?p.danger:row.profile==='Low'?p.good:p.accent}}>{row.profile}</Copy><Copy style={{color:['Active','Expired','Stopped'].includes(row.status)?p.good:p.warning,fontWeight:'500'}}>{row.status}</Copy></View>
+    <View style={{flexDirection:'row',alignItems:'center',gap:8}}><Copy style={{fontSize:18,fontWeight:'600',flex:1,color:row.profile==='High'?p.danger:row.profile==='Low'?p.good:p.accent}}>{row.profile==='Max'?'MAX':row.profile}</Copy><Copy style={{color:['Active','Expired','Stopped'].includes(row.status)?p.good:p.warning,fontWeight:'500'}}>{row.status}</Copy></View>
     <Divider/>
     {[['Started',new Date(row.startedAt).toLocaleTimeString()],['Duration',row.minutes+' min'],['Elapsed',typeof row.elapsedMs==='number'?coreTime(row.elapsedMs):'Unknown'],['Handle',row.handle==null?'Unknown':String(row.handle)]].map(([key,value])=><View key={key} style={{flexDirection:'row',gap:8,alignItems:'center'}}><Copy muted style={{flex:1}}>{key}</Copy><Copy style={{fontVariant:['tabular-nums']}}>{value}</Copy></View>)}
     {row.message?<Copy muted style={{fontSize:12}}>{row.message}</Copy>:null}

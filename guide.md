@@ -4,7 +4,7 @@ QTools is a rootless Android toolkit built for vivo and iQOO phones running Orig
 
 You do not need to root your phone or unlock its bootloader. Some tools require **Access Domain** before they can work.
 
-> CoreSync is an **iQOO Neo 10 exclusive** feature. Other vendor-specific tools may also be limited by your phone model, Android version and firmware.
+> CoreSync supports **iQOO Neo 10 (I2405) and iQOO 15 (I2501)** after an on-device compatibility check. Other vendor-specific tools may also be limited by your phone model, Android version and firmware.
 
 ## Contents
 
@@ -158,23 +158,17 @@ Open the Game Library from the app's game/library shortcut or supported game sel
 
 **Uses:** Helps QTools recognize and organize games for its gaming and monitoring features. Adding an app does not automatically boost it.
 
-### CoreSync (iQOO Neo 10 exclusive)
+### CoreSync (iQOO Neo 10 & iQOO 15)
 
 **What it does:** Requests higher CPU and memory frequency floors through the compatible OriginOS performance service for a limited time. This can reduce frequency ramp-up delays in some workloads; it does not guarantee higher FPS or lock the live clocks.
 
-1. On a supported iQOO Neo 10 firmware, open **Tools → CoreSync** with authorized access.
+1. On a supported iQOO Neo 10 or iQOO 15, open **Tools → CoreSync** with authorized access.
 2. Tap **Check compatibility** if requested and allow the short test to finish.
-3. Choose **Low**, **Medium** or **High** and a duration from 10 to 90 minutes.
+3. Select a duration from 10 to 90 minutes. MAX uses the currently permitted maximum frequency floors.
 4. Slide to activate. Check the state and remaining time.
 5. Slide to stop when finished, or allow the request to expire. Use the history icon to review previous sessions.
 
-| Profile | Recommended use |
-| --- | --- |
-| Low | Start here when testing lighter or sustained workloads. |
-| Medium | Try after comparing Low against normal gameplay. |
-| High | Short, monitored tests only; higher heat and battery use are possible. |
-
-Only supported firmware and validated resources can be used. Requested frequency floors are not measured live frequencies. Android and thermal limits may still reduce performance. Do not stack performance tweaks blindly or continue if the device becomes uncomfortably hot.
+A new firmware does not remove device eligibility. QTools rechecks its known hardware mappings and only enables MAX when every required resource responds and restores correctly. Requested frequency floors are not measured live frequencies. Android and thermal limits remain in control. Do not stack performance tweaks blindly or continue if the device becomes uncomfortably hot.
 
 **Troubleshooting:** If unsupported or unverified, do not force activation. Reconnect the original provider if a session needs stopping, wait for expiry when stop is unavailable near the end, and follow recovery instructions if the state is uncertain. A reboot may be needed for recovery.
 
@@ -430,7 +424,7 @@ The optional diagnostic feature does not collect shell commands, package names, 
 | Interpolation or refresh rate does not apply | Check compatibility, foreground app, current thermal conditions and vendor readback; restore defaults before retrying. |
 | CPU/GPU temperature or utilization is blank | The device may not expose that sensor or permit access. A missing value is not zero. |
 | Performance is worse or the phone is getting hot | Stop performance requests, restore defaults, lower in-game settings and let the phone cool. Test one feature at a time. |
-| CoreSync cannot activate | Confirm you are using the supported iQOO Neo 10 firmware, complete its compatibility test, and resolve any existing session or recovery state. |
+| CoreSync cannot activate | Confirm you are using a supported iQOO Neo 10 or iQOO 15, complete its compatibility test, and resolve any existing session or recovery state. |
 | App Manager cannot change a package | Read the protection/dependency warning; use supported actions only. |
 | APK cannot be installed | Check architecture, required split files, signing certificate, version compatibility and installation permission. |
 | A report link or update download fails | Check internet access, retry later or use the direct official GitHub release/local export instead. |

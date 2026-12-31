@@ -4,40 +4,46 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CoreSyncPolicyTest {
-    @Test fun adaptiveProfilesAndNativeUnits(){
-        val map=CoreSyncPolicy.resources
-        val bounds=map.map{CoreSyncPolicy.Bounds(1,it.referenceMax,listOf(it.referenceMax/4,it.referenceMax/2,it.referenceMax))}
-        val low=CoreSyncPolicy.targets(map,bounds,CoreSyncPolicy.Profile.Low)
-        val medium=CoreSyncPolicy.targets(map,bounds,CoreSyncPolicy.Profile.Medium)
-        val high=CoreSyncPolicy.targets(map,bounds,CoreSyncPolicy.Profile.High)
-        assertTrue(low.indices.all{low[it]<=medium[it]&&medium[it]<=high[it]})
-        val args=CoreSyncPolicy.acquireArgs(map,5400000,high)
-        assertEquals("5400000",args[5]);assertEquals("18",args[7])
-        assertEquals((high[0]/1000).toString(),args[11])
-        assertEquals(high[4].toString(),args[27])
+    @Test fun maxTargetsAndNativeUnits(){
+        for(map in listOf(CoreSyncPolicy.resources,CoreSyncPolicy.iqoo15Resources)){
+            val bounds=map.map{CoreSyncPolicy.Bounds(1,it.referenceMax,listOf(it.referenceMax/4,it.referenceMax/2,it.referenceMax))}
+            val max=CoreSyncPolicy.targets(map,bounds)
+            assertEquals(map.map{it.referenceMax},max)
+            val args=CoreSyncPolicy.acquireArgs(map,5400000,max)
+            assertEquals("5400000",args[5]);assertEquals((map.size*2).toString(),args[7])
+            assertEquals((max[0]/1000).toString(),args[11])
+            assertEquals(max[map.indexOfFirst{!it.cpu}].toString(),args[11+4*map.indexOfFirst{!it.cpu}])
+        }
         assertEquals(600000L,CoreSyncPolicy.durationMs(10))
         assertEquals(5400000L,CoreSyncPolicy.durationMs(90))
         for(v in listOf(-1,0,9,11,91,Int.MAX_VALUE))assertTrue(runCatching{CoreSyncPolicy.durationMs(v)}.isFailure)
     }
-    @Test fun neo9PartialMappingAndProbe(){
-        val map=CoreSyncPolicy.candidates(CoreSyncPolicy.NEO9_FINGERPRINT)
-        assertEquals(1,map.size)
-        val r=map.single()
-        assertEquals("3 4 5 6",r.cores)
-        assertEquals(1082130432,r.opcode)
-        val b=CoreSyncPolicy.Bounds(614400,2803200,listOf(614400,729600,1056000,1920000,2803200))
-        assertEquals(1056000,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.Low))
-        assertEquals(1920000,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.Medium))
-        assertEquals(2803200,CoreSyncPolicy.target(r,b,CoreSyncPolicy.Profile.High))
-        assertEquals(729600,CoreSyncPolicy.testTarget(r,b))
-        val args=CoreSyncPolicy.acquireArgs(map,CoreSyncPolicy.TEST_MS,listOf(729600))
-        assertEquals("10000",args[5]);assertEquals("2",args[7])
-        assertEquals(listOf(0),CoreSyncPolicy.responsive(listOf(614400),listOf(729600),listOf(CoreSyncPolicy.Bounds(729600,2803200))))
-        assertTrue(CoreSyncPolicy.recovered(listOf(614400),listOf(b)))
-        assertFalse(CoreSyncPolicy.recovered(listOf(614400),listOf(CoreSyncPolicy.Bounds(729600,2803200))))
-        assertTrue(CoreSyncPolicy.candidates("unknown").isEmpty())
-        assertTrue(runCatching{CoreSyncPolicy.resolve(CoreSyncPolicy.NEO9_FINGERPRINT,listOf(CoreSyncPolicy.resources.first().path))}.isFailure)
-        assertTrue(runCatching{CoreSyncPolicy.target(r,CoreSyncPolicy.Bounds(1,1000000),CoreSyncPolicy.Profile.Low)}.isFailure)
+    @Test fun knownHardwareIndependentOfFirmwareAndLegacyRecovery(){
+        val neo10=CoreSyncPolicy.deviceId("I2405","SM8735","sun")
+        val iqoo15=CoreSyncPolicy.deviceId("I2501","SM8850","canoe")
+        assertEquals(9,CoreSyncPolicy.candidates(neo10).size)
+        assertEquals(8,CoreSyncPolicy.candidates(iqoo15).size)
+        assertNull(CoreSyncPolicy.deviceId("I2405","SM8850","sun"))
+        assertNull(CoreSyncPolicy.deviceId("I2501","SM8850","sun"))
+        assertNull(CoreSyncPolicy.deviceId("I2304","SM8550","kalama"))
+        val map=CoreSyncPolicy.iqoo15Resources
+        assertEquals(listOf(0x40800000,0x40800200,0x4303C000,0x41864000,0x41844000,0x43488000,0x43484000,0x4348C000),map.map{it.opcode})
+        assertEquals(map,CoreSyncPolicy.resolveRecord(iqoo15,"new firmware",map.map{it.path}))
+        assertEquals(CoreSyncPolicy.resources,CoreSyncPolicy.resolveRecord(neo10,"updated firmware",CoreSyncPolicy.resources.map{it.path}))
+        assertEquals(CoreSyncPolicy.resources,CoreSyncPolicy.resolveRecord(null,CoreSyncPolicy.FINGERPRINT,CoreSyncPolicy.resources.map{it.path}))
+        assertTrue(runCatching{CoreSyncPolicy.resolveRecord(iqoo15,"new firmware",listOf(CoreSyncPolicy.resources.last().path,CoreSyncPolicy.resources[1].path))}.isFailure)
+    }
+    @Test fun maxProbeAndRestoration(){
+        val r=CoreSyncPolicy.iqoo15Resources.first()
+        val b=CoreSyncPolicy.Bounds(537600,2361600,listOf(537600,691200,2361600))
+        assertEquals(2361600,CoreSyncPolicy.testTarget(r,b))
+        assertNull(CoreSyncPolicy.testTarget(r,CoreSyncPolicy.Bounds(2361600,2361600,listOf(2361600))))
+        assertEquals(listOf(0),CoreSyncPolicy.responsive(listOf(537600),listOf(2361600),listOf(CoreSyncPolicy.Bounds(2361600,2361600))))
+        assertTrue(CoreSyncPolicy.locksObserved(listOf(2361600),listOf(CoreSyncPolicy.Bounds(2361600,2361600))))
+        assertFalse(CoreSyncPolicy.locksObserved(listOf(2361600),listOf(b)))
+        assertTrue(CoreSyncPolicy.recovered(listOf(537600),listOf(b)))
+        assertFalse(CoreSyncPolicy.recovered(listOf(537600),listOf(CoreSyncPolicy.Bounds(2361600,2361600))))
+        assertTrue(runCatching{CoreSyncPolicy.target(r,CoreSyncPolicy.Bounds(1,1000000))}.isFailure)
         assertTrue(runCatching{CoreSyncPolicy.Bounds(300,200)}.isFailure)
     }
     @Test fun parseAndNeverGuessHandles(){

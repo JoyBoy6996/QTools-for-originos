@@ -1,6 +1,6 @@
 package com.qtools.originos
 
-/** Only the descriptor, transaction numbers and resource map verified on this firmware. */
+/** Fixed, empirically tested resource maps; firmware is cache metadata, not device eligibility. */
 internal object CoreSyncPolicy {
     const val FINGERPRINT="iQOO/I2405i/I2405:17/CP2A.260605.016_V000L1/261119180321:user/release-keys"
     const val NEO9_FINGERPRINT="iQOO/I2304T/I2304:16/BP2A.250605.031.A3/compiler260720100839:user/release-keys"
@@ -16,7 +16,7 @@ internal object CoreSyncPolicy {
         if(!id.matches(boot))return false
         return listOfNotNull(sessionBoot,probeBoot).all{id.matches(it)&&it!=boot}
     }
-    enum class Profile { Low, Medium, High }
+    enum class Profile { Low, Medium, High, Max } // legacy names are journal/history only
     data class Resource(val name:String,val path:String,val opcode:Int,val low:Int,val medium:Int,val referenceMax:Int,val cores:String?=null){
         val cpu get()=cores!=null
         val minFile get()=path+if(cpu) "/scaling_min_freq" else "/min_freq"
@@ -36,17 +36,38 @@ internal object CoreSyncPolicy {
         Resource("DDR Prime",BUS+"DDR/soc:qcom,memlat:ddr:prime",1128808448,1353600,1353600,4761600),
         Resource("LLCC Gold",BUS+"LLCC/soc:qcom,memlat:llcc:gold",1128841216,533000,600000,1211200)
     )
-    // Only empirically identified mappings are eligible for the timed probe.
-    // Neo 9 Pro's other opcodes have not been verified; never infer them by index.
-    val neo9Resources=listOf(Resource("CPU 3–6",CPU+"policy3",1082130432,1,1,1,"3 4 5 6"))
-    fun candidates(fingerprint:String):List<Resource> = when(fingerprint){
-        FINGERPRINT->resources
-        NEO9_FINGERPRINT->neo9Resources
+    val iqoo15Resources=listOf(
+        Resource("CPU 0–5",CPU+"policy0",0x40800000,1,1,2361600,"0 1 2 3 4 5"),
+        Resource("CPU 6–7",CPU+"policy6",0x40800200,1,1,2438400,"6 7"),
+        Resource("DDR",BUS+"DDR/31091000.qcom,bwmon-ddr",0x4303C000,1,1,3187000),
+        Resource("LLCC Gold BWMON",BUS+"LLCC/310b3400.qcom,bwmon-llcc-gold",0x41864000,1,1,806000),
+        Resource("LLCC Prime BWMON",BUS+"LLCC/310b7400.qcom,bwmon-llcc-prime",0x41844000,1,1,806000),
+        Resource("DDR Gold",BUS+"DDR/soc:qcom,memlat:ddr:gold",0x43488000,1,1,5333000),
+        Resource("DDR Prime",BUS+"DDR/soc:qcom,memlat:ddr:prime",0x43484000,1,1,5333000),
+        Resource("LLCC Gold",BUS+"LLCC/soc:qcom,memlat:llcc:gold",0x4348C000,1,1,1350000)
+    )
+    // Older Neo 9 Pro journals may still need decoding to safely finish a session.
+    private val neo9Resources=listOf(Resource("CPU 3–6",CPU+"policy3",1082130432,1,1,1,"3 4 5 6"))
+    fun deviceId(model:String,soc:String,platform:String):String?=when{
+        model=="I2405"&&soc.equals("SM8735",true)&&platform.equals("sun",true)->"neo10"
+        model=="I2501"&&soc.equals("SM8850",true)&&platform.equals("canoe",true)->"iqoo15"
+        else->null
+    }
+    fun candidates(deviceId:String?):List<Resource> = when(deviceId){
+        "neo10"->resources
+        "iqoo15"->iqoo15Resources
         else->emptyList()
     }
-    fun resolve(fingerprint:String,paths:List<String>):List<Resource>{
+    fun resolveRecord(deviceId:String?,fingerprint:String,paths:List<String>):List<Resource>{
         require(paths.isNotEmpty()&&paths.distinct().size==paths.size)
-        val known=candidates(fingerprint).associateBy{it.path}
+        // Old records used exact fingerprints and had no hardware ID. Never use
+        // legacy mappings to authorize a new acquisition.
+        val map=if(deviceId!=null)candidates(deviceId) else when(fingerprint){
+            FINGERPRINT->resources
+            NEO9_FINGERPRINT->neo9Resources
+            else->emptyList()
+        }
+        val known=map.associateBy{it.path}
         return paths.map{known[it]?:error("Unverified CoreSync resource")}
     }
     data class Bounds(val min:Int,val max:Int,val steps:List<Int> = emptyList()){
@@ -59,37 +80,22 @@ internal object CoreSyncPolicy {
     fun number(raw:String):Int=raw.trim().takeIf{it.matches(Regex("[0-9]{1,8}"))}?.toIntOrNull()
         ?.takeIf{it in 1..10_000_000}?:error("Invalid frequency value")
     fun steps(raw:String):List<Int> = raw.trim().split(Regex("\\s+")).map(::number).distinct().sorted()
-    fun target(r:Resource,b:Bounds,p:Profile):Int {
-        val desired=when {
-            p==Profile.High->b.max
-            r.cpu->(b.max.toLong()*(if(p==Profile.Low)40 else 70)/100).toInt()
-            else->{val reference=if(p==Profile.Low)r.low else r.medium
-                minOf(reference,(b.max.toLong()*reference/r.referenceMax).toInt(),b.max)}
-        }.coerceIn(1,b.max)
-        val available=b.steps.filter{it in 1..b.max}
-        val selected=if(available.isEmpty()){
-            check(!r.cpu){"CPU frequency steps unavailable"}
-            desired
-        } else available.lastOrNull{it<=desired}?:available.first()
-        check(selected in 1..b.max)
-        return selected
+    fun target(r:Resource,b:Bounds):Int{
+        val available=b.steps.filter{it in b.min..b.max}
+        if(r.cpu)check(available.isNotEmpty()){ "CPU frequency steps unavailable" }
+        return if(available.isEmpty())b.max else available.max()
     }
-    fun targets(map:List<Resource>,bounds:List<Bounds>,p:Profile):List<Int>{
+    fun targets(map:List<Resource>,bounds:List<Bounds>):List<Int>{
         require(map.isNotEmpty()&&bounds.size==map.size)
-        return map.zip(bounds).map{(r,b)->target(r,b,p)}
+        return map.zip(bounds).map{(r,b)->target(r,b)}
     }
-    fun testTarget(r:Resource,b:Bounds):Int?{
-        // Modest observable raise, no max-frequency stress test.
-        val cap=(b.max.toLong()*70/100).toInt()
-        val next=b.steps.filter{it>b.min&&it<=cap}.minOrNull()
-        if(next!=null)return next
-        if(r.cpu||b.steps.isNotEmpty())return null
-        return listOf(r.low,r.medium).firstOrNull{it>b.min&&it<=cap}
-    }
+    fun testTarget(r:Resource,b:Bounds):Int?=target(r,b).takeIf{it>b.min}
+    fun locksObserved(targets:List<Int>,active:List<Bounds>):Boolean =
+        targets.isNotEmpty()&&targets.size==active.size&&targets.indices.all{active[it].min>=targets[it]&&active[it].min<=active[it].max}
     fun acquireArgs(map:List<Resource>,duration:Long,values:List<Int>):List<String>{
         require(duration==TEST_MS||duration in 600_000L..5_400_000L&&duration%300_000L==0L)
         require(map.isNotEmpty()&&map.size==values.size&&map.map{it.opcode}.distinct().size==map.size)
-        require(map.all{it in resources||it in neo9Resources}&&values.all{it in 1..10_000_000})
+        require(map.all{it in resources||it in iqoo15Resources}&&values.all{it in 1..10_000_000})
         return listOf("/system/bin/service","call",SERVICE,"4","i32",duration.toString(),"i32",(map.size*2).toString())+
             map.zip(values).flatMap{(r,v)->listOf("i32",r.opcode.toString(),"i32",(if(r.cpu)v/1000 else v).also{require(it>0)}.toString())}
     }

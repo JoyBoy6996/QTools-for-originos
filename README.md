@@ -55,7 +55,7 @@ Whether you want to understand frame pacing during a game, investigate battery d
 
 | Tool | What it does |
 | :--- | :--- |
-| **CoreSync (iQOO Neo 10 exclusive)** | Time-limited CPU and memory performance requests on supported firmware, with selectable profiles and stop controls. |
+| **CoreSync (iQOO Neo 10 & iQOO 15)** | Time-limited MAX CPU and memory performance requests with device-specific compatibility checks and stop controls. |
 | **Game Library** | View recognized games and manually include apps for game-related utilities. |
 | **Game Mode Editor** | Configure supported per-game performance interventions, FPS caps and rendering options. |
 | **Frame Interpolation & Super Resolution** | Experimental vendor-backed graphics enhancements for compatible apps and firmware. |
