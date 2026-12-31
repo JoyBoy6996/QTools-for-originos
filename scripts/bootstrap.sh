@@ -4,7 +4,7 @@ ROOT="$(pwd)"
 npx --yes @react-native-community/cli@18.0.1 init QTools --version 0.79.5 --directory generated --skip-git-init --pm npm
 cd generated
 # Use patched RN 0.79-compatible CLI.
-npm pkg set 'version=1.0.0' 'devDependencies.@react-native-community/cli=18.0.1'
+npm pkg set 'version=1.0.1' 'devDependencies.@react-native-community/cli=18.0.1'
 # Patched parser releases; preserve RN 0.79.5 and all native library pins.
 npm pkg set 'overrides.metro.image-size=2.0.3' 'overrides.react-native-svg.css-select=7.0.0' 'overrides.domutils=4.1.0' 'overrides.css-what=8.1.0' 'overrides.fast-xml-parser=5.12.1' 'overrides.@typescript-eslint/typescript-estree.minimatch=11.0.10'
 npm install --save-exact react-native-safe-area-context@5.4.0 react-native-svg@15.13.0 @react-navigation/native@7.1.17 @react-navigation/native-stack@7.3.26 react-native-screens@4.14.0
@@ -87,8 +87,8 @@ s=s.replace('applicationId "com.qtools"','applicationId "com.qtools.originos"')
 assert 'applicationId "com.qtools.originos"' in s, 'Incorrect application ID'
 assert s.count('versionCode 1') == 1, 'Android versionCode template changed'
 assert s.count('versionName "1.0"') == 1, 'Android versionName template changed'
-s = s.replace('versionCode 1', 'versionCode 13', 1)
-s = s.replace('versionName "1.0"', 'versionName "1.0.0"', 1)
+s = s.replace('versionCode 1', 'versionCode 14', 1)
+s = s.replace('versionName "1.0"', 'versionName "1.0.1"', 1)
 p.write_text(s)
 rules=Path('android/app/proguard-rules.pro')
 with rules.open('a') as out:
