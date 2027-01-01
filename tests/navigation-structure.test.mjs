@@ -369,11 +369,11 @@ assert.ok(toolDescription.includes('gridTitleLines')&&toolDescription.includes('
 assert.ok(!redesignedTools.includes('tag(card)')&&!redesignedTools.includes('stackListBadge')&&!redesignedTools.includes('const tag=')&&redesignedTools.includes('{description(card,true)}'));
 assert.equal((redesignedTools.match(/\{card\.tag\}/g)||[]).length,1,'Only featured EXCLUSIVE may appear on the Tools tab');
 assert.ok(redesignedTools.includes("card.tag==='EXCLUSIVE'?', EXCLUSIVE':''"));
-for(const [route,status] of [['GameMode','BETA'],['ApkEditor','BETA'],['FrameEngine','EXPERIMENTAL']]){
+for(const [route,status] of [['GameMode','BETA'],['ApkEditor','BETA'],['FrameEngine','EXPERIMENTAL'],['OriginPlayerLab','EXPERIMENTAL']]){
  const entry=app.split('\n').find(line=>line.includes('<Stack.Screen name="'+route+'"'));
  assert.ok(entry?.includes('headerRight:()=> <ToolHeaderBadge status="'+status+'"/>'),route+' status must move to header');
 }
-assert.equal((app.match(/<ToolHeaderBadge status=/g)||[]).length,3);
+assert.equal((app.match(/<ToolHeaderBadge status=/g)||[]).length,4);
 assert.ok(app.includes('function FrameEngineHeaderTitle()')&&app.includes("?'FI & SR':'Frame Interpolation & Super Resolution'")&&app.includes('numberOfLines={2}'));
 
 
