@@ -5,7 +5,10 @@ const native=read('native/OriginPlayerLabModule.kt'),screen=read('src/OriginPlay
 assert.ok(read('native/QToolsPackage.kt').includes('OriginPlayerLabModule(context)'));
 assert.ok(read('src/Routes.ts').includes('OriginPlayerLab:undefined'));
 assert.ok(read('src/App.tsx').includes('<Stack.Screen name="OriginPlayerLab"'));
-assert.ok(read('src/Screens.tsx').includes("nav.navigate('OriginPlayerLab')"));
+const toolsScreen=read('src/Screens.tsx');
+assert.ok(toolsScreen.includes("nav.navigate('OriginPlayerLab')"));
+const systemUtilities=toolsScreen.split('\n').find(line=>line.includes('const groups='));
+assert.ok(systemUtilities?.includes("'Origin Player Lab'"),'Origin Player Lab must be visible in Tools');
 assert.ok(read('scripts/bootstrap.sh').includes('<package android:name="com.vivo.musicwidgetmix" />'));
 assert.ok(native.includes('app.bindService(intent, probe, 0)')&&native.includes('app.unbindService(probe)'));
 assert.ok(native.includes('AUDITED_VERSION = "17.0.12.0"')&&native.includes('sha == AUDITED_SHA256'));
