@@ -5,6 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -16,6 +22,8 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -187,7 +195,10 @@ class OriginPlayerLabModule(private val react: ReactApplicationContext) :
             val path = readString(binder, TX_ALBUM)
             when {
                 path.isNullOrBlank() -> "Not available"
-                path.startsWith("content:") -> "Content URI available"
+                path.startsWith("content:") -> {
+                    inspectArtwork(Uri.parse(path), pkg, cancelled, fields)
+                    "Content URI available"
+                }
                 path.startsWith("http:") || path.startsWith("https:") -> "Network URI available (not fetched)"
                 else -> "Local artwork reference available (not opened)"
             }
@@ -195,8 +206,132 @@ class OriginPlayerLabModule(private val react: ReactApplicationContext) :
         optional("playState") { readMetric(binder, Metric.STATE) }
         optional("position") { readMetric(binder, Metric.POSITION) }
         optional("duration") { readMetric(binder, Metric.DURATION) }
+        optional("bigCover") { readGlobalFlag("is_big_cover") }
+        optional("immersiveCover") { readGlobalFlag("is_big_cover_card_immersive") }
+        optional("mediaMetadata") { inspectMediaMetadata(pkg) }
+        optional("sourceConsistency") {
+            if (readString(binder, TX_PACKAGE) == pkg) "Same package at start and end"
+            else "Source changed during test; repeat for a reliable comparison"
+        }
         if (errors.isNotEmpty()) fields["optionalErrors"] = errors.joinToString("\n")
         return fields
+    }
+
+    // Only inspecting the header of a service-returned content URI. Never export its path,
+    // open a network/file URI, grant permissions, or allocate a decoded artwork bitmap.
+    private fun inspectArtwork(uri: Uri, pkg: String, cancelled: AtomicBoolean, fields: MutableMap<String, String>) {
+        val authority = uri.authority
+        if (uri.scheme != "content" || authority.isNullOrBlank() || authority.contains('@')) {
+            fields["artworkAccess"] = "Unsupported content authority"
+            return
+        }
+        fields["artworkAuthority"] = authority.take(255)
+        try {
+            val provider = app.packageManager.resolveContentProvider(authority, 0)
+            if (provider == null) {
+                fields["artworkAccess"] = "Provider not visible"
+                return
+            }
+            fields["artworkProvider"] = provider.packageName
+            val allowed = provider.packageName == PACKAGE || provider.packageName == pkg
+            if (!allowed) {
+                fields["artworkAccess"] = "Unrelated provider; not opened"
+                return
+            }
+            if (cancelled.get()) return
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val input = app.contentResolver.openInputStream(uri)
+            if (input == null) {
+                fields["artworkAccess"] = "Provider returned no stream"
+                return
+            }
+            input.use { stream ->
+                BitmapFactory.decodeStream(HeaderStream(stream, cancelled), null, options)
+            }
+            fields["artworkAccess"] = "Readable"
+            if (options.outWidth > 0 && options.outHeight > 0) {
+                fields["artworkDimensions"] = "${options.outWidth} × ${options.outHeight} px"
+                fields["artworkMime"] = options.outMimeType ?: "Unknown"
+            } else {
+                fields["artworkDimensions"] = "Header not recognized within read limit"
+            }
+        } catch (e: SecurityException) {
+            fields["artworkAccess"] = "Permission denied by provider"
+        } catch (e: Exception) {
+            fields["artworkAccess"] = "Read unavailable (${e.javaClass.simpleName})"
+        }
+    }
+
+    // Limit header reads, including skip(), so corrupt/large images are not fully consumed.
+    // A blocked Binder or provider call may still outlive the screen's timeout.
+    private class HeaderStream(input: InputStream, private val cancelled: AtomicBoolean) : FilterInputStream(input) {
+        private var remaining = 2L * 1024 * 1024
+        private fun availableBudget() = if (cancelled.get() || Thread.currentThread().isInterrupted) 0L else remaining
+        override fun read(): Int {
+            if (availableBudget() == 0L) return -1
+            val value = `in`.read()
+            if (value >= 0) remaining--
+            return value
+        }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length == 0) return 0
+            val limit = minOf(length.toLong(), availableBudget()).toInt()
+            if (limit == 0) return -1
+            val count = `in`.read(buffer, offset, limit)
+            if (count > 0) remaining -= count.toLong()
+            return count
+        }
+        override fun skip(count: Long): Long {
+            val amount = minOf(count.coerceAtLeast(0L), availableBudget())
+            if (amount == 0L) return 0L
+            val skipped = `in`.skip(amount)
+            remaining -= skipped
+            return skipped
+        }
+        override fun available(): Int = minOf(`in`.available().toLong(), availableBudget()).toInt()
+        override fun markSupported() = false
+    }
+
+    private fun readGlobalFlag(name: String): String {
+        return try {
+            when (Settings.Global.getString(app.contentResolver, name)) {
+                "1" -> "1 (enabled)"
+                "0" -> "0 (disabled)"
+                null -> "Not set or unavailable"
+                else -> "Other value"
+            }
+        } catch (_: SecurityException) { "Not readable" }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun inspectMediaMetadata(pkg: String): String {
+        // No new permissions or notification-listener access is requested by the lab.
+        if (app.checkSelfPermission("android.permission.MEDIA_CONTENT_CONTROL") != PackageManager.PERMISSION_GRANTED) {
+            return "Unavailable (Android has not granted media session access)"
+        }
+        val manager = app.getSystemService(MediaSessionManager::class.java) ?: return "Service unavailable"
+        val sessions = manager.getActiveSessions(null).filter { it.packageName == pkg }
+        val session = sessions.firstOrNull { it.playbackState?.state == 3 } ?: sessions.firstOrNull()
+            ?: return "No matching session"
+        val metadata = session.metadata ?: return "No metadata"
+        val lines = mutableListOf<String>()
+        for ((label, key) in listOf(
+            "Title" to MediaMetadata.METADATA_KEY_TITLE,
+            "Artist" to MediaMetadata.METADATA_KEY_ARTIST,
+            "Album" to MediaMetadata.METADATA_KEY_ALBUM,
+            "ART_URI" to MediaMetadata.METADATA_KEY_ART_URI,
+            "ALBUM_ART_URI" to MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+            "DISPLAY_ICON_URI" to MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI
+        )) lines.add("$label: " + if (metadata.getString(key).isNullOrBlank()) "absent" else "present")
+        for ((label, key) in listOf(
+            "ART" to MediaMetadata.METADATA_KEY_ART,
+            "ALBUM_ART" to MediaMetadata.METADATA_KEY_ALBUM_ART,
+            "DISPLAY_ICON" to MediaMetadata.METADATA_KEY_DISPLAY_ICON
+        )) {
+            val bitmap = metadata.getBitmap(key)
+            lines.add("$label: " + if (bitmap == null) "absent" else "${bitmap.width} × ${bitmap.height} px")
+        }
+        return lines.joinToString("\n")
     }
 
     private fun readString(binder: IBinder, code: Int): String? {

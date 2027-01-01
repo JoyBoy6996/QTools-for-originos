@@ -22,4 +22,11 @@ assert.ok(native.includes('main.removeCallbacks(probe.timeout)')&&native.include
 for(const term of ['Settings.Global.put','Settings.Secure.put','setPackageName','sendBroadcast','Runtime.getRuntime','DaemonClient','HttpURLConnection','registerMusicStateListener','action_play'])assert.ok(!native.includes(term),'Unexpected side effect: '+term);
 assert.ok(screen.includes('Run test')&&screen.includes('native?.cancel()')&&screen.includes('Share.share'));
 assert.ok(!screen.includes('diagnosticEvent')&&!screen.includes('setInterval'));
+assert.ok(native.includes('inJustDecodeBounds = true')&&native.includes('app.contentResolver.openInputStream(uri)'));
+assert.ok(native.includes('provider.packageName == PACKAGE || provider.packageName == pkg')&&native.includes("authority.contains('@')"));
+assert.ok(native.includes('2L * 1024 * 1024')&&native.includes('availableBudget()')&&native.includes('Permission denied by provider'));
+assert.ok(native.includes('Settings.Global.getString')&&!native.includes('Settings.Global.put'));
+assert.ok(native.includes('checkSelfPermission("android.permission.MEDIA_CONTENT_CONTROL")')&&native.includes('manager.getActiveSessions(null)'));
+assert.ok(native.includes('readString(binder, TX_PACKAGE) == pkg'));
+for(const key of ['artworkDimensions','artworkAccess','artworkProvider','artworkMime','bigCover','immersiveCover','mediaMetadata','sourceConsistency'])assert.ok(screen.includes(key)&&native.includes(key));
 console.log('PASS: Origin Player Lab route, version/hash and descriptor gates, fixed read-only calls, timeout and opt-in sharing (static checks)');
