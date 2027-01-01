@@ -33,7 +33,9 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
         val keys=TweaksPolicy.Key.entries.filter{it.table==table}
         return keys.associateWith{key->TweaksPolicy.listedValue(rows,key)}
     }
+    private fun density()=DpiPolicy.parse(command("/system/bin/wm","density"))
     private fun read(key:TweaksPolicy.Key):String? {
+        if(key==TweaksPolicy.Key.DPI)return density().overrideValue
         val raw=command("/system/bin/settings","--user","0","get",key.table,key.row)
         if(raw=="null"||raw.isEmpty()||key==TweaksPolicy.Key.CLOCK||key==TweaksPolicy.Key.ICONS){
             val listed=list(key.table)[key]
@@ -112,6 +114,9 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
                 require(j.length()==1)
                 val values=JSONObject()
                 for(table in listOf("system","secure","global"))for((key,value) in list(table))values.put(key.name,value?:JSONObject.NULL)
+                val dpi=runCatching{density()}
+                values.put("DPI",dpi.getOrNull()?.overrideValue?:JSONObject.NULL)
+                values.put("DPI_PHYSICAL",dpi.getOrNull()?.physical?.toString()?:JSONObject.NULL)
                 JSONObject().put("values",values).put("uid",Process.myUid()).toString()
             }
             "enhancedStatus"->{require(j.length()==1);enhancedStatus().toString()}
@@ -130,6 +135,14 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
                 require(TweaksPolicy.baseline(key,expected)&&TweaksPolicy.baseline(key,desired)){"Invalid settings value"}
                 require(TweaksPolicy.writable(key,expected,desired)){"Retired touch profile is recovery-only"}
                 check(!key.vendor||TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
+                if(key==TweaksPolicy.Key.DPI){
+                    guard()
+                    check(density().overrideValue==expected){"External density change preserved"}
+                    if(expected!=desired)command("/system/bin/wm","density",desired?:"reset")
+                    val actual=density().overrideValue
+                    check(actual==desired){"Density readback mismatch"}
+                    return JSONObject().put("value",actual?:JSONObject.NULL).toString()
+                }
                 val cli=TweaksWritePath.Method("settings"){guard()
                     if(desired==null)command("/system/bin/settings","--user","0","delete",key.table,key.row)
                     else command("/system/bin/settings","--user","0","put",key.table,key.row,desired)

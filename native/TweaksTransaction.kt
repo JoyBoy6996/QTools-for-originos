@@ -34,6 +34,28 @@ internal object TweaksTransaction {
         if(complete)journal.clear()
         return complete
     }
+    /** DPI changes persist until explicitly restored. No timer or automatic recovery write. */
+    fun applyDensity(settings:Settings,journal:Journal,desired:String?,expected:String?){
+        val key=TweaksPolicy.Key.DPI
+        require(desired==null||DpiPolicy.validInput(desired)){"DPI must be 320–600"}
+        val old=journal.load()
+        check(old?.pending!=true){"Restore the incomplete density change first"}
+        val before=settings.read(key)
+        check(before==expected){"Density changed externally; refresh first"}
+        check(TweaksPolicy.baseline(key,before)){"Invalid current density"}
+        val previous=old?.entries?.single()
+        check(previous==null||previous.requested==before){"Density changed externally; review the backup"}
+        if(before==desired)return
+        val entry=Entry(key,if(previous!=null)previous.original else before,desired,before)
+        journal.save(Record(listOf(entry),true))
+        try{
+            settings.writeChecked(key,before,desired)
+            check(settings.read(key)==desired){"Density readback mismatch"}
+        }catch(e:Exception){
+            throw IllegalStateException("Density change not confirmed; manual recovery required",e)
+        }
+        if(entry.original==desired)journal.clear() else journal.save(Record(listOf(entry),false))
+    }
     fun apply(settings:Settings,journal:Journal,desired:Map<TweaksPolicy.Key,String?>,expected:Map<TweaksPolicy.Key,String?>?=null){
         require(desired.isNotEmpty())
         val old=journal.load()

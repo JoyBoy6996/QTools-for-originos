@@ -15,13 +15,14 @@ internal object TweaksPolicy {
         TRANSITION("global","transition_animation_scale"),
         ANIMATOR("global","animator_duration_scale"),
         BRIGHTNESS("system","vico_brightness_nit",true),
-        TIMEOUT("system","screen_off_timeout")
+        TIMEOUT("system","screen_off_timeout"),
+        DPI("wm","density")
     }
     val features=linkedMapOf(
         "boost" to listOf(Key.POWER_TYPE,Key.GAME_PLUS,Key.POWER_SYSTEM,Key.POWER_SECURE),
         "clock" to listOf(Key.CLOCK),"icons" to listOf(Key.ICONS),
         "rotation" to listOf(Key.ROTATION),"animation" to listOf(Key.WINDOW,Key.TRANSITION,Key.ANIMATOR),
-        "brightness" to listOf(Key.BRIGHTNESS),"timeout" to listOf(Key.TIMEOUT))
+        "brightness" to listOf(Key.BRIGHTNESS),"timeout" to listOf(Key.TIMEOUT),"dpi" to listOf(Key.DPI))
     val slots=listOf("performance_mode","monster_mode","mute","volume","wifi","alarm_clock","vpn","vivo_headset","no_sim","zen","hd")
     // Retired feature key is retained solely to decode and restore existing journals.
     const val LEGACY_TOUCH="touch"
@@ -43,6 +44,7 @@ internal object TweaksPolicy {
             Key.WINDOW,Key.TRANSITION,Key.ANIMATOR->value.toDoubleOrNull()?.let{it.isFinite()&&it in 0.0..100.0}==true
             Key.BRIGHTNESS->value.toDoubleOrNull()?.let{it.isFinite()&&it>=0}==true
             Key.TIMEOUT->value.toLongOrNull()?.let{it in 1..Int.MAX_VALUE.toLong()}==true
+            Key.DPI->DpiPolicy.validStored(value)
             else->value.matches(Regex("[0-9]{1,6}"))
         }
     }
@@ -76,5 +78,24 @@ internal object TweaksPolicy {
         val ms=raw.toLongOrNull()
         require(ms!=null&&ms in 1000L..Int.MAX_VALUE.toLong()){"Invalid timeout"}
         return mapOf(Key.TIMEOUT to ms.toString())
+    }
+}
+
+/** Android's display-density override is distinct from the physical density. */
+internal object DpiPolicy {
+    const val MIN=320
+    const val MAX=600
+    data class State(val physical:Int,val overrideValue:String?)
+    fun validStored(raw:String)=raw.matches(Regex("[1-9][0-9]{0,3}"))&&raw.toIntOrNull()?.let{it in 72..2000}==true
+    fun validInput(raw:String)=raw.matches(Regex("[0-9]{3}"))&&raw.toIntOrNull()?.let{it in MIN..MAX}==true
+    fun parse(output:String):State {
+        val lines=output.lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toList()
+        val physical=lines.filter{it.startsWith("Physical density: ")}.single().substringAfter(": ")
+        require(validStored(physical)){"Invalid physical density"}
+        val overrides=lines.filter{it.startsWith("Override density: ")}
+        require(overrides.size<=1&&lines.size==1+overrides.size){"Unexpected density response"}
+        val overrideValue=overrides.singleOrNull()?.substringAfter(": ")
+        require(overrideValue==null||validStored(overrideValue)){"Invalid override density"}
+        return State(physical.toInt(),overrideValue)
     }
 }

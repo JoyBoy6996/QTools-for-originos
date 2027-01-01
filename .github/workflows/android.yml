@@ -53,6 +53,7 @@ jobs:
           node --experimental-strip-types tests/report-presentation.test.mjs
           node tests/enhanced-touch-structure.test.mjs
           node tests/firmware-compatibility-structure.test.mjs
+          node --experimental-strip-types tests/dpi-ui-structure.test.mjs
           node --experimental-strip-types tests/coresync-model.test.mjs
           node tests/coresync-structure.test.mjs
           node tests/domain-shell-structure.test.mjs

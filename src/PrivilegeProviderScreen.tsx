@@ -1,7 +1,7 @@
 import React,{useCallback,useRef,useState} from 'react';
 import {AppState,Linking,NativeModules,PermissionsAndroid,Platform,View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import {Action,Copy,Divider,ErrorText,Glyph,Row,Surface,useUI} from './Design';
+import {Action,Copy,Divider,ErrorText,Glyph,Row,Section,Surface,useUI} from './Design';
 import {PageScroll} from './HistoryScreen';
 import {useQ} from './Controller';
 import {useToolVisible,errorText} from './ToolCommon';
@@ -19,7 +19,7 @@ export function PrivilegeProviderPage(){
  const q=useQ(),{p,showDialog,quality}=useUI();
  const [domain,setDomain]=useState<Status|null>(null),[adb,setAdb]=useState<WirelessStatus|null>(null);
  const [busy,setBusy]=useState<Operation|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [help,setHelp]=useState(false),[intent,setIntent]=useState<'recover'|'reset'|null>(null),[failed,setFailed]=useState(false),[shutdown,setShutdown]=useState(false);
+ const [intent,setIntent]=useState<'recover'|'reset'|null>(null),[failed,setFailed]=useState(false),[shutdown,setShutdown]=useState(false);
  const live=useRef(false),generation=useRef(0),working=useRef(false),probing=useRef(false);
  const read=useCallback(async()=>{
   if(!live.current||working.current||probing.current||AppState.currentState!=='active')return;
@@ -70,7 +70,6 @@ export function PrivilegeProviderPage(){
   diagnosticEvent('PrivilegeProvider','activation','success');
  });
  const repair=(kind:'recover'|'reset')=>{
-  setHelp(true);
   if(!adb?.supported||!adb.developer||!adb.debugging||!adb.saved){
    setIntent(kind);setNotice('Complete the steps below to '+(kind==='reset'?'reset':'recover')+' Domain.');return;
   }
@@ -122,15 +121,13 @@ export function PrivilegeProviderPage(){
    </Surface>)}
   </>:null}
   {intent?<Action title="Cancel recovery setup" disabled={!!busy} onPress={()=>{setIntent(null);setNotice('');}}/>:null}
-  <Surface style={{padding:13,gap:9}}>
-   <Row title="Troubleshooting" icon="wrench" onPress={()=>setHelp(v=>!v)} tail={<Glyph name={help?'up':'down'} color={p.muted}/>}/>
-   {help||failed||domain?.reason==='authentication'||!!intent?<>
-    <Divider/><Row title="Check connection" icon="refresh" disabled={!!busy} onPress={()=>void read()}/>
+  <Section>Troubleshooting</Section>
+  <Surface>
+    <Row title="Check connection" icon="refresh" disabled={!!busy} onPress={()=>void read()}/>
     <Divider/><Row title="Recover Domain" subtitle="Repair an unresponsive Domain" icon="wrench" disabled={blocked||!!domain?.monitoring||!adb?.supported} onPress={()=>repair('recover')}/>
     <Divider/><Row title="Reset Domain" subtitle="Clear Domain credentials; keep pairing" icon="reset" iconColor={p.danger} disabled={blocked||!!domain?.monitoring||!adb?.supported} onPress={()=>repair('reset')}/>
     <Divider/><Row title="Reset device pairing" subtitle="Forget the saved pairing and pair again" icon="wifi" disabled={blocked||!adb?.saved} onPress={()=>confirm('Reset pairing?','Forget QTools in Android Wireless Debugging to revoke the previous authorization.',()=>void execute('resetPairing',async()=>{await wireless.resetPairing();setNotice('Pairing removed. Forget QTools in Wireless Debugging before pairing again.');}))}/>
     {domain?.error&&!active?<Copy muted style={{fontSize:12}}>{domain.error}</Copy>:null}
-   </>:null}
   </Surface>
  </PageScroll>;
 }

@@ -4,7 +4,7 @@ import {Text} from './Fonts';
 import {useUI} from './Design';
 import {sliderPercent} from './HardwareModel';
 
-export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=false,formatValue}: {label:string;value:number;formatValue?:(value:number)=>string;onCommit:(value:number)=>void|Promise<void>;onPreview?:(value:number)=>void;onDrag?:(active:boolean)=>void;disabled?:boolean}) {
+export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=false,formatValue,compact=false,hideLabel=false}: {label:string;value:number;formatValue?:(value:number)=>string;onCommit:(value:number)=>void|Promise<void>;onPreview?:(value:number)=>void;onDrag?:(active:boolean)=>void;disabled?:boolean;compact?:boolean;hideLabel?:boolean}) {
   const {p,tap}=useUI();
   const [width,setWidth] = useState(1);
   const [draft,setDraft] = useState(value);
@@ -27,7 +27,7 @@ export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=fals
     latest.current=next;setDraft(next);onPreview?.(next);
   }
   return <View style={s.wrap}>
-    <View style={s.row}><Text style={[s.label,{color:p.ink}]}>{label}</Text><Text style={[s.label,{color:p.ink}]} >{formatValue?formatValue(draft):draft+'%'}</Text></View>
+    {!hideLabel?<View style={s.row}><Text style={[s.label,{color:p.ink}]}>{label}</Text><Text style={[s.label,{color:p.ink}]} >{formatValue?formatValue(draft):draft+'%'}</Text></View>:null}
     <View accessible accessibilityRole="adjustable" accessibilityLabel={label}
       accessibilityValue={formatValue?{text:formatValue(draft)}:{min:0,max:100,now:draft}} accessibilityState={{disabled:locked}}
       accessibilityActions={[{name:'increment'},{name:'decrement'}]}
@@ -42,7 +42,7 @@ export function RangeSlider({label,value,onCommit,onPreview,onDrag,disabled=fals
       onResponderRelease={e=>{if(!dragging.current)return;update(e);dragging.current=false;onDrag?.(false);tap();void commit();}}
       onResponderTerminationRequest={()=>false}
       onResponderTerminate={()=>{if(!dragging.current)return;dragging.current=false;onDrag?.(false);void commit();}}
-      style={[s.touch,{opacity:locked ? 0.6 : 1}]}>
+      style={[s.touch,compact?{height:36}:null,{opacity:locked ? 0.6 : 1}]}>
       <View pointerEvents="none" style={[s.track,{backgroundColor:p.line}]}>
         <View style={[s.fill,{backgroundColor:p.accent,width:(draft+'%') as `${number}%`}]}/>
         <View style={[s.knob,{backgroundColor:p.accent,left:(draft+'%') as `${number}%`}]}/>

@@ -97,12 +97,18 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     private fun decorate(backend:Backend):String{
         val result=backend.snapshot()
         val values=result.getJSONObject("values");val features=JSONObject()
+        // Older connected Domain builds may not yet expose DPI. Keep other tweaks usable.
+        if(!values.has("DPI")||!values.has("DPI_PHYSICAL")){
+            values.put("DPI",JSONObject.NULL);values.put("DPI_PHYSICAL",JSONObject.NULL)
+        }
         val vendor=TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)
         for((feature,keys) in TweaksPolicy.features){
             val row=JSONObject()
             fun read(key:TweaksPolicy.Key):String?{require(values.has(key.name));return if(values.isNull(key.name))null else values.getString(key.name)}
             val invalid=keys.firstOrNull{(!vendor&&it.vendor)||!TweaksPolicy.baseline(it,read(it))}
-            row.put("supported",invalid==null)
+            val densityUnavailable=feature=="dpi"&&values.isNull("DPI_PHYSICAL")
+            row.put("supported",invalid==null&&!densityUnavailable)
+            if(densityUnavailable)row.put("reason","Display density could not be read")
             if(invalid!=null){
                 val reason=if(invalid.vendor&&!vendor)"Unsupported device vendor" else if(read(invalid)==null)"Required row is absent" else "Unexpected stored value"
                 row.put("reason",reason+": "+invalid.table+"/"+invalid.row)
@@ -111,13 +117,13 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
                 val store=journal(feature)
                 val record=store.load()?.let{saved->
                     // Re-read through the provider before clearing; never write settings here.
-                    if(saved.entries.all{read(it.key)==it.original}&&saved.entries.all{backend.read(it.key)==it.original}){
+                    if(!densityUnavailable&&saved.entries.all{read(it.key)==it.original}&&saved.entries.all{backend.read(it.key)==it.original}){
                         store.clear();null
                     }else saved
                 }
                 row.put("backup",record!=null).put("pending",record?.pending==true)
-                row.put("external",record?.entries?.any{read(it.key)!=it.requested}==true)
-                row.put("canReset",record?.let{saved->saved.entries.any{!TweaksTransaction.recoverable(it,read(it.key),saved.pending)}}==true)
+                row.put("external",!densityUnavailable&&record?.entries?.any{read(it.key)!=it.requested}==true)
+                row.put("canReset",!densityUnavailable&&record?.let{saved->saved.entries.any{!TweaksTransaction.recoverable(it,read(it.key),saved.pending)}}==true)
             }catch(e:Exception){row.put("backup",true).put("pending",true).put("canReset",true).put("journalError",e.message?: "Backup unreadable")}
             features.put(feature,row)
         }
@@ -141,6 +147,14 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         val j=JSONObject(raw);val feature=j.getString("feature");require(feature!="icons"){"Icon hiding is retired; use Restore all to recover original settings"};val keys=TweaksPolicy.keys(feature)
         check(keys.none{it.vendor}||TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)){"Unsupported vendor"}
         val store=journal(feature)
+        if(feature=="dpi"){
+            require(j.has("density")&&j.has("expected")&&j.length()==3)
+            val desired=if(j.isNull("density"))null else j.getString("density")
+            val expected=if(j.isNull("expected"))null else j.getString("expected")
+            foreground()
+            TweaksTransaction.applyDensity(backend,store,desired,expected)
+            return@submit decorate(backend)
+        }
         val desired=when(feature){
             "boost","brightness"->{
                 if(!j.getBoolean("enabled")){

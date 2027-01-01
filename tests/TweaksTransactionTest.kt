@@ -22,9 +22,43 @@ class TweaksTransactionTest {
             values[key]=desired
         }
     }
+    @Test fun densityParsingAndValidation(){
+        assertEquals(DpiPolicy.State(480,"400"),DpiPolicy.parse("Physical density: 480\nOverride density: 400"))
+        assertEquals(DpiPolicy.State(480,null),DpiPolicy.parse("Physical density: 480"))
+        for(raw in listOf("Permission denied","Override density: 400","Physical density: 480\nOverride density: 0","Physical density: 480\nOverride density: 400\nOverride density: 450"))assertTrue(runCatching{DpiPolicy.parse(raw)}.isFailure)
+        for(raw in listOf("320","400","600"))assertTrue(DpiPolicy.validInput(raw))
+        for(raw in listOf("319","601","4e2","400; reboot"," 400","0"))assertFalse(DpiPolicy.validInput(raw))
+    }
+    @Test fun densityManualResetAndOriginalRestore(){
+        val s=Settings();val j=Store();val key=TweaksPolicy.Key.DPI
+        s.values[key]="450"
+        TweaksTransaction.applyDensity(s,j,"400","450")
+        assertEquals("400",s.read(key));assertEquals("450",j.record!!.entries.single().original)
+        TweaksTransaction.applyDensity(s,j,null,"400")
+        assertNull(s.read(key))
+        assertTrue(TweaksTransaction.restore(s,j));assertEquals("450",s.read(key));assertNull(j.record)
+        s.values[key]=null
+        TweaksTransaction.applyDensity(s,j,"400",null)
+        TweaksTransaction.applyDensity(s,j,null,"400")
+        assertNull(s.read(key));assertNull(j.record)
+    }
+    @Test fun densityFailureNeverAutomaticallyRestores(){
+        val key=TweaksPolicy.Key.DPI;val j=Store()
+        var actual:String?="450";var writes=0
+        val s=object:TweaksTransaction.Settings{
+            override fun read(key:TweaksPolicy.Key)=actual
+            override fun writeChecked(key:TweaksPolicy.Key,expected:String?,desired:String?){writes++;actual=desired;if(writes==1)error("Lost response")}
+        }
+        assertTrue(runCatching{TweaksTransaction.applyDensity(s,j,"400","450")}.isFailure)
+        assertEquals(1,writes);assertEquals("400",actual);assertTrue(j.record!!.pending)
+        assertTrue(TweaksTransaction.restore(s,j));assertEquals("450",actual);assertEquals(2,writes)
+        actual="500"
+        assertTrue(runCatching{TweaksTransaction.applyDensity(s,j,"400","450")}.isFailure)
+        assertEquals(2,writes);assertNull(j.record)
+    }
     @Test fun mappings(){
-        assertEquals(13,TweaksPolicy.Key.entries.size)
-        assertEquals(7,TweaksPolicy.features.size)
+        assertEquals(14,TweaksPolicy.Key.entries.size)
+        assertEquals(8,TweaksPolicy.features.size)
         assertFalse("touch" in TweaksPolicy.features)
         assertTrue(runCatching{TweaksPolicy.keys("touch")}.isFailure)
         assertTrue(runCatching{TweaksPolicy.toggle("touch",true)}.isFailure)

@@ -1,4 +1,4 @@
-export const featureIds=['boost','enhancedTouch','clock','icons','rotation','animation','brightness','timeout'] as const;
+export const featureIds=['boost','enhancedTouch','clock','icons','rotation','animation','brightness','timeout','dpi'] as const;
 export type Feature=typeof featureIds[number];
 export type SettingFeature=Exclude<Feature,'enhancedTouch'>;
 export type FeatureState={supported:boolean;backup?:boolean;pending?:boolean;external?:boolean;journalError?:string;reason?:string;canReset?:boolean};
@@ -35,3 +35,15 @@ export function durationText(raw:string|null|undefined):string{
 export function verifiedProviderUid(provider:{connected:boolean;authorized:boolean;uid?:number|null;provider:string}|null|undefined,selected:string|undefined):number|undefined{
  return provider?.connected&&provider.authorized&&provider.provider===selected&&provider.uid===2000?2000:undefined;
 }
+
+export const dpiMin=320,dpiMax=600;
+export function validDpi(raw:string){return /^[0-9]{3}$/.test(raw)&&Number(raw)>=dpiMin&&Number(raw)<=dpiMax;}
+export function densityValue(values:Record<string,string|null>|undefined):string|null{
+ const physical=values?.DPI_PHYSICAL;
+ if(!physical||!/^\d+$/.test(physical)||Number(physical)<72||Number(physical)>2000)return null;
+ const override=values?.DPI;
+ if(override!=null&&(!/^\d+$/.test(override)||Number(override)<72||Number(override)>2000))return null;
+ return override??physical;
+}
+export const dpiFromPercent=(n:number)=>Math.round(dpiMin+Math.max(0,Math.min(100,n))*(dpiMax-dpiMin)/100);
+export const dpiToPercent=(n:number)=>Math.max(0,Math.min(100,(n-dpiMin)*100/(dpiMax-dpiMin)));
