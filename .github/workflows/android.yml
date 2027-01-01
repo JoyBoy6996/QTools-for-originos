@@ -38,6 +38,7 @@ jobs:
           node --experimental-strip-types tests/ui-model.test.mjs
           node --experimental-strip-types tests/ui-refinement.test.mjs
           node tests/navigation-structure.test.mjs
+          node tests/origin-player-lab-structure.test.mjs
           node --experimental-strip-types tests/domain-setup.test.mjs
           node --experimental-strip-types tests/overlay-layout.test.mjs
           node --experimental-strip-types tests/community-verification.test.mjs

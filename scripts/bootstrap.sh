@@ -115,6 +115,7 @@ if 'android.permission.INTERNET' not in s:
 s = s.replace('    <application', permissions + '    <application', 1)
 queries = '''    <queries>
         <package android:name="com.vivo.networkstate" />
+        <package android:name="com.vivo.musicwidgetmix" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

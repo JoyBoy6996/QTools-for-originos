@@ -16,6 +16,7 @@ import {ShellPage} from './ShellScreen';
 import {NetworkLockPage} from './NetworkLockScreen';
 import {RefreshRatePage} from './RefreshRateScreen';
 import {GameModePage} from './GameModeScreen';
+import {OriginPlayerLabPage} from './OriginPlayerLabScreen';
 import {FrameEnginePage,FrameProfilePage,FrameThermalPage,FrameDiagnosticsPage} from './FrameEngineScreen';
 import {MonsterModePage} from './MonsterModeScreen';
 import {SystemTweaksPage} from './SystemTweaksScreen';
@@ -84,6 +85,7 @@ function Navigator(){
  <Stack.Screen name="Shell" component={ShellPage} options={{title:"ADB Shell",headerShown:false}}/>
  <Stack.Screen name="NetworkLock" component={NetworkLockPage} options={{title:"Network Lock"}}/>
  <Stack.Screen name="RefreshRate" component={RefreshRatePage} options={{title:"Force Refresh Rate"}}/>
+ <Stack.Screen name="OriginPlayerLab" component={OriginPlayerLabPage} options={{title:"Origin Player Lab",headerRight:()=> <ToolHeaderBadge status="EXPERIMENTAL"/>}}/>
  <Stack.Screen name="GameMode" component={GameModePage} options={{title:"Game Mode Editor",headerRight:()=> <ToolHeaderBadge status="BETA"/>}}/>
  <Stack.Screen name="FrameEngine" component={FrameEnginePage} options={{title:"Frame Interpolation & Super Resolution",headerTitle:()=> <FrameEngineHeaderTitle/>,headerRight:()=> <ToolHeaderBadge status="EXPERIMENTAL"/>}}/>
  <Stack.Screen name="FrameProfile" component={FrameProfilePage} options={{title:'Application settings'}}/>
