@@ -1,8 +1,8 @@
 package com.qtools.originos
 
-/** Firmware-specific fixed Binder contract for System Tweaks. */
+/** Known hardware Binder contract; the live service and capability must also match. */
 internal object EnhancedTouchPolicy {
-    const val FINGERPRINT="iQOO/I2405i/I2405:17/CP2A.260605.016_V000L1/261119180321:user/release-keys"
+    fun knownHardware(model:String,soc:String,platform:String)=model=="I2405"&&soc.equals("SM8735",true)&&platform.equals("sun",true)
     const val SERVICE="bbk_touch_screen_service"
     const val DESCRIPTOR="vivo.app.touchscreen.ITouchScreen"
     const val CAPABILITY=16

@@ -13,6 +13,7 @@ internal object TweaksTransaction {
         fun save(record:Record)
         fun clear()
     }
+    fun recoverable(entry:Entry,actual:String?,pending:Boolean)=actual==entry.original||actual==entry.requested||(pending&&actual==entry.previous)
     /** Pending records are saved before writing. Recovery never overwrites unexpected values. */
     fun restore(settings:Settings,journal:Journal):Boolean {
         val record=journal.load()?:return true

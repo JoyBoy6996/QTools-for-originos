@@ -96,11 +96,17 @@ export function SystemTweaksPage(){
  function issue(id:SettingFeature){
   const f=state?.features[id];
   if(!f)return null;
-  const message=f.journalError??(f.pending?'Recovery required. Restore original settings before editing.':f.external?'Settings changed externally. Restore only if ownership can be confirmed.':!f.supported?(f.reason??'Setting unavailable or incompatible on this firmware.'):null);
+  const message=f.journalError??(f.pending?'Recovery required. Restore original settings before editing.':f.external?'Settings changed externally. Restore only if ownership can be confirmed.':!f.supported?(f.reason??'Setting unavailable on this device.'):null);
   return message?<Copy muted style={{fontSize:12,lineHeight:17}}>{message}</Copy>:null;
  }
+ function resetBackup(id:SettingFeature|'touch'|'retiredTouch'|'enhancedTouch'){
+  showDialog('Reset recovery record?','The existing backup will be archived privately. This does not restore any settings or turn off a system effect. Use only when restoration is unavailable.',[
+   {text:'Cancel',style:'cancel'},{text:'Reset backup',style:'destructive',onPress:()=>void execute(()=>native.resetBackup(id),'Recovery record archived. Current system settings unchanged.')}
+  ]);
+ }
  function restoreRow(id:SettingFeature){
-  return state?.features[id]?.backup?<Action title="Restore original" disabled={!available||!!state.features[id].journalError} onPress={()=>restore(id)}/>:null;
+  const f=state?.features[id];
+  return f?.backup?<><Action title="Restore original" disabled={!available||!!f.journalError} onPress={()=>restore(id)}/>{f.canReset?<Action title="Reset backup" disabled={!available} onPress={()=>resetBackup(id)}/>:null}</>:null;
  }
  function toggleRow(id:ToggleFeature){
   const [title,subtitle,icon]=descriptions[id];const status=toggleState(state,id);
@@ -137,10 +143,11 @@ export function SystemTweaksPage(){
   <Section>Gaming &amp; performance</Section>
   <Surface>{toggleRow('boost')}<Divider/>
    <Row title="Enhanced Touch" subtitle="High-rate touch mode · Manual ON/OFF" icon="sliders" tail={<ThemedSwitch accessibilityLabel="Enhanced Touch" value={enhancedOn} disabled={!available||!(enhancedOn?enhanced?.canDisable:enhanced?.canEnable)} onValueChange={toggleEnhanced}/>}/>
-   {enhanced?.backup&&enhancedOn&&!enhanced.sameBackend?<Copy muted style={{fontSize:12}}>Reconnect the original provider and firmware to turn off this request.</Copy>:null}
+   {enhanced?.backup&&enhancedOn&&!enhanced.sameBackend?<Copy muted style={{fontSize:12}}>Reconnect the original provider on this device to turn off this request.</Copy>:null}
    {enhanced?.game?<Copy muted style={{fontSize:12}}>Close games before changing Enhanced Touch.</Copy>:null}
    {enhancedOn&&!enhanced?.backup?<Copy muted style={{fontSize:12}}>External high-rate mode is active; QTools will not reset it.</Copy>:null}
-   {enhanced?.reason?<Copy muted style={{fontSize:12}}>{enhanced.reason}</Copy>:enhanced&&!enhanced.supported?<Copy muted style={{fontSize:12}}>High-rate mode is not supported on this firmware.</Copy>:enhanced&&enhanced.status!=='0'&&enhanced.status!=='1'?<Copy muted style={{fontSize:12}}>High-rate service state is unknown. Refresh before retrying.</Copy>:null}
+   {enhanced?.canReset?<Action title="Reset Enhanced Touch backup" disabled={!available} onPress={()=>resetBackup('enhancedTouch')}/>:null}
+   {enhanced?.reason?<Copy muted style={{fontSize:12}}>{enhanced.reason}</Copy>:enhanced&&!enhanced.supported?<Copy muted style={{fontSize:12}}>High-rate capability is unavailable on this device.</Copy>:enhanced&&enhanced.status!=='0'&&enhanced.status!=='1'?<Copy muted style={{fontSize:12}}>High-rate service state is unknown. Refresh before retrying.</Copy>:null}
   </Surface>
   <Section>System customization</Section>
   <Surface>
@@ -174,7 +181,9 @@ export function SystemTweaksPage(){
    <Row title="Previous touch profile recovery" subtitle="Restore the old System Tweaks profile if needed."/>
    {state.legacyTouch.journalError||state.legacyTouch.external?<Copy muted>{state.legacyTouch.journalError??'External changes detected; the old backup is retained.'}</Copy>:null}
    <Action title="Restore previous touch profile" disabled={!available||!!state.legacyTouch.journalError||!!state.legacyTouch.external} onPress={()=>restore('touch')}/>
+   {state.legacyTouch.journalError||state.legacyTouch.external?<Action title="Reset backup" disabled={!available} onPress={()=>resetBackup('touch')}/>:null}
   </Surface>:null}
+  {state?.retiredTouchBackup?<Surface><Row title="Legacy touch settings recovery"/><Action title="Restore legacy touch settings" disabled={!available} onPress={()=>restore('retiredTouch')}/>{state.retiredTouchCanReset?<Action title="Reset backup" disabled={!available} onPress={()=>resetBackup('retiredTouch')}/>:null}</Surface>:null}
   <Action title="Restore Original Settings" icon="reset" disabled={!available||!anyBackup} onPress={()=>restore('all')}/>
  </PageScroll>;
 }

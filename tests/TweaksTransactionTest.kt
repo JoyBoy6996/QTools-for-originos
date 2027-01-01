@@ -102,6 +102,14 @@ class TweaksTransactionTest {
         assertNotNull(failure);assertEquals(1,writes)
         assertTrue(failure!!.message!!.contains("stop retries"))
     }
+    @Test fun recoveryClassification(){
+        val entry=TweaksTransaction.Entry(clock,"0","1",null)
+        assertTrue(TweaksTransaction.recoverable(entry,"0",false))
+        assertTrue(TweaksTransaction.recoverable(entry,"1",false))
+        assertTrue(TweaksTransaction.recoverable(entry,null,true))
+        assertFalse(TweaksTransaction.recoverable(entry,null,false))
+        assertFalse(TweaksTransaction.recoverable(entry,"external",true))
+    }
     @Test fun numericBounds(){
         assertEquals("600000",TweaksPolicy.timeout("600000")[TweaksPolicy.Key.TIMEOUT])
         assertTrue(runCatching{TweaksPolicy.timeout("2147483648")}.isFailure)

@@ -165,8 +165,10 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
         if(s.getString("boot")!=boot()){
             finish(j,s,"Interrupted","Device restarted");store.save(j);return
         }
-        if(s.getString("fingerprint")!=Build.FINGERPRINT){
-            if(s.getString("state")!="unknown")mark(store,j,s,"unknown","Firmware changed; restart to reset the session")
+        // OTA revisions are not session ownership. Keep boot and native service
+        // identity checks, and additionally reject a different device identity.
+        if(!DeviceCompatibility.sameDevice(s.getString("fingerprint"),Build.FINGERPRINT)){
+            if(s.getString("state")!="unknown")mark(store,j,s,"unknown","Session belongs to a different device; restart to recover")
             return
         }
         val state=s.getString("state")
@@ -237,7 +239,7 @@ internal class CoreSyncShell(private val owner:Int,private val provider:String):
     }
     private fun stop(store:CoreSyncJournal,j:JSONObject,s:JSONObject){
         check(s.getString("state")=="active"&&!s.isNull("handle")){"Session cannot be released safely"}
-        check(s.getString("provider")==provider){"Reconnect the original CoreSync provider"}
+        check(s.getString("provider")==provider||s.getString("provider")=="Shizuku"&&provider=="Domain"){"Reconnect the original CoreSync provider"}
         if(!CoreSyncPolicy.canRelease(now(),s.getLong("startElapsed"),s.getInt("minutes"))){
             mark(store,j,s,"verifying","Waiting for native expiry");return
         }

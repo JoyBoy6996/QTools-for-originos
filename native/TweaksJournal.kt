@@ -17,12 +17,12 @@ internal class TweaksJournal(context:Context,private val feature:String):TweaksT
     private fun value(j:JSONObject,k:String):String?{require(j.has(k));return if(j.isNull(k))null else j.getString(k)}
     override fun load():TweaksTransaction.Record? {
         val bytes=try{file.readFully()}catch(_:FileNotFoundException){
-            check(!file.baseFile.exists()&&!File(file.baseFile.path+".bak").exists()){"Backup unreadable"}
+            check(!file.baseFile.exists()&&!File(file.baseFile.path+".bak").exists()&&!File(file.baseFile.path+".new").exists()){"Backup unreadable"}
             return null
         }
         require(bytes.size in 1..65536)
         val j=JSONObject(String(bytes,Charsets.UTF_8))
-        check(j.getInt("version")==1&&j.getInt("user")==user&&j.getString("fingerprint")==Build.FINGERPRINT&&j.getString("feature")==feature){"Backup belongs to another user or firmware; manual recovery required"}
+        check(j.getInt("version")==1&&j.getInt("user")==user&&DeviceCompatibility.sameDevice(j.getString("fingerprint"),Build.FINGERPRINT)&&j.getString("feature")==feature){"Backup belongs to another user or device; recovery required"}
         val rows=j.getJSONArray("entries")
         require(rows.length() in 1..keys.size)
         val entries=(0 until rows.length()).map{i->
@@ -43,5 +43,6 @@ internal class TweaksJournal(context:Context,private val feature:String):TweaksT
         catch(e:Exception){file.failWrite(out);throw e}
         check(load()==record){"Backup verification failed"}
     }
+    fun archive(){RecoveryArchive.archive(file)}
     override fun clear(){file.delete();check(load()==null){"Backup deletion failed"}}
 }

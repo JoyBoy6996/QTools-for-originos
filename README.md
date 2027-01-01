@@ -36,7 +36,7 @@ Whether you want to understand frame pacing during a game, investigate battery d
 - **Real measurements** — live hardware readings, presentation FPS, frame pacing and recorded session telemetry.
 - **Native monitoring** — background engine processes separate monitoring from the main interface where supported.
 - **Local-first reports** — record, compare and export sessions without automatically uploading them.
-- **Designed for OriginOS** — OEM-specific tools validate available device and firmware capabilities.
+- **Designed for OriginOS** — OEM-specific tools validate available hardware and runtime capabilities, not firmware version allowlists.
 
 ## Features
 
@@ -134,7 +134,7 @@ Optional diagnostics do not include your shell commands, package names, session 
 ## Important limitations
 
 - **FPS:** measured presentation activity is not necessarily identical to a game's internal FPS counter. Floating windows and OEM behavior can affect detection.
-- **Performance controls:** CoreSync, frame interpolation, refresh rate and Game Mode settings depend on verified firmware support. Higher settings can increase heat and battery drain; they do not guarantee an FPS improvement.
+- **Performance controls:** CoreSync, frame interpolation, refresh rate and Game Mode settings depend on verified device and runtime capabilities. Higher settings can increase heat and battery drain; they do not guarantee an FPS improvement.
 - **System operations:** shell commands, package changes, APK editing and network settings can affect device behavior. Review changes, keep backups and restore temporary controls before removing QTools.
 - **Network Lock:** changing RAT or bands can affect cellular calls and connectivity. Use the native interface to restore the previous settings.
 - **Background execution:** Android force-stop, system process termination and battery restrictions cannot be bypassed. Continuous recording is not guaranteed after an engine process is killed.

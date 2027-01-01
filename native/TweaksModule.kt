@@ -17,6 +17,7 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     private val retired=RetiredTouchRecovery(react)
     private val ratePrefs=react.getSharedPreferences("touch_engine_rate_v1",Context.MODE_PRIVATE)
     private fun rateOwner()=ratePrefs.getString("backend",null)?.let{if(it=="Shizuku")"Domain" else it}
+    private fun rateRecordMatchesDevice()=runCatching{DeviceCompatibility.sameDevice(ratePrefs.getString("fingerprint",null),Build.FINGERPRINT)&&ratePrefs.getInt("user",android.os.Process.myUid()/100000)==android.os.Process.myUid()/100000}.getOrDefault(false)
     private fun clearRate(){check(ratePrefs.edit().clear().commit()){"Could not clear sampling recovery record"}}
     private fun foreground(){check(react.lifecycleState==LifecycleState.RESUMED&&currentActivity!=null){"Open System Tweaks in the foreground"}}
     private fun submit(p:Promise,work:(Backend)->String){
@@ -66,9 +67,9 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
     private fun journal(feature:String)=TweaksJournal(react,feature)
     private fun enhancedState(backend:Backend):JSONObject{
         val row=try{backend.enhancedStatus()}catch(e:Exception){JSONObject().put("status","").put("capability",JSONObject.NULL).put("game",JSONObject.NULL).put("reason",e.message?:"Enhanced Touch unavailable")}
-        if(rateOwner()==backend.name&&row.optString("status")=="0")clearRate()
+        if(rateOwner()==backend.name&&rateRecordMatchesDevice()&&row.optString("status")=="0")clearRate()
         val marker=rateOwner()
-        val same=marker==backend.name&&ratePrefs.getString("fingerprint",null)==Build.FINGERPRINT
+        val same=marker==backend.name&&rateRecordMatchesDevice()
         val supported=EnhancedTouchPolicy.supported(row.optInt("capability",-1))
         val status=row.optString("status")
         val noGame=row.has("game")&&!row.isNull("game")&&row.getString("game").isEmpty()
@@ -76,13 +77,14 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
             .put("canEnable",supported&&noGame&&status=="0"&&marker==null)
             .put("canDisable",supported&&noGame&&status=="1"&&same)
             .put("backend",marker?:JSONObject.NULL).put("sameBackend",same)
+            .put("canReset",marker!=null&&(!rateRecordMatchesDevice()||!supported||status !in setOf("0","1")))
     }
     private fun setEnhanced(backend:Backend,enabled:Boolean){
         foreground()
         val state=enhancedState(backend)
         if(enabled){
             check(state.getBoolean("canEnable")){"Enhanced Touch unavailable or external state active"}
-            check(ratePrefs.edit().putString("backend",backend.name).putString("fingerprint",Build.FINGERPRINT).commit()){"Could not save sampling recovery record"}
+            check(ratePrefs.edit().putString("backend",backend.name).putString("fingerprint",Build.FINGERPRINT).putInt("user",android.os.Process.myUid()/100000).commit()){"Could not save sampling recovery record"}
         }else{
             if(rateOwner()==null&&state.optString("status")=="0")return
             check(state.getBoolean("canDisable")){"Reconnect the original provider and close games before turning Enhanced Touch off"}
@@ -106,10 +108,17 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
                 row.put("reason",reason+": "+invalid.table+"/"+invalid.row)
             }
             try{
-                val record=journal(feature).load()
+                val store=journal(feature)
+                val record=store.load()?.let{saved->
+                    // Re-read through the provider before clearing; never write settings here.
+                    if(saved.entries.all{read(it.key)==it.original}&&saved.entries.all{backend.read(it.key)==it.original}){
+                        store.clear();null
+                    }else saved
+                }
                 row.put("backup",record!=null).put("pending",record?.pending==true)
                 row.put("external",record?.entries?.any{read(it.key)!=it.requested}==true)
-            }catch(e:Exception){row.put("backup",true).put("pending",true).put("journalError",e.message?: "Backup unreadable")}
+                row.put("canReset",record?.let{saved->saved.entries.any{!TweaksTransaction.recoverable(it,read(it.key),saved.pending)}}==true)
+            }catch(e:Exception){row.put("backup",true).put("pending",true).put("canReset",true).put("journalError",e.message?: "Backup unreadable")}
             features.put(feature,row)
         }
         val legacy=JSONObject()
@@ -118,12 +127,12 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
             legacy.put("backup",record!=null)
             if(record!=null){
                 val actual=if(values.isNull("TOUCH"))null else values.getString("TOUCH")
-                legacy.put("external",record.entries.any{actual!=it.original&&actual!=it.requested&&(!record.pending||actual!=it.previous)})
+                legacy.put("external",record.entries.any{!TweaksTransaction.recoverable(it,actual,record.pending)})
             }
         }catch(e:Exception){legacy.put("backup",true).put("journalError",e.message?:"Legacy backup unreadable")}
         val enhanced=enhancedState(backend)
         features.put("enhancedTouch",JSONObject().put("supported",enhanced.getBoolean("supported")).put("backup",enhanced.getBoolean("backup")))
-        return result.put("daemon",backend.daemon).put("features",features).put("legacyTouch",legacy).put("retiredTouchBackup",retired.hasBackup()).put("enhancedTouch",enhanced).toString()
+        return result.put("daemon",backend.daemon).put("features",features).put("legacyTouch",legacy).put("retiredTouchBackup",retired.hasBackup()).put("retiredTouchCanReset",retired.hasBackup()&&retired.canReset(backend)).put("enhancedTouch",enhanced).toString()
     }
     @ReactMethod fun status(p:Promise)=submit(p){decorate(it)}
     @ReactMethod fun enhancedTouch(enabled:Boolean,p:Promise)=submit(p){backend->setEnhanced(backend,enabled);decorate(backend)}
@@ -149,6 +158,31 @@ class TweaksModule(private val react:ReactApplicationContext):ReactContextBaseJa
         }
         foreground()
         TweaksTransaction.apply(backend,store,desired)
+        decorate(backend)
+    }
+    @ReactMethod fun resetBackup(feature:String,p:Promise)=submit(p){backend->
+        foreground()
+        if(feature=="retiredTouch"){
+            check(retired.canReset(backend)){"Restore the previous touch settings instead"}
+            retired.archive(backend)
+        }else if(feature=="enhancedTouch"){
+            val state=enhancedState(backend)
+            check(rateOwner()!=null&&(!rateRecordMatchesDevice()||!state.getBoolean("supported")||state.optString("status") !in setOf("0","1"))){"Restore Enhanced Touch instead"}
+            val marker=android.util.AtomicFile(java.io.File(react.noBackupFilesDir,"enhanced-touch-recovery-"+java.util.UUID.randomUUID()+".json"))
+            val bytes=JSONObject(ratePrefs.all).toString().toByteArray(Charsets.UTF_8)
+            val out=marker.startWrite()
+            try{out.write(bytes);marker.finishWrite(out)}catch(e:Exception){marker.failWrite(out);throw e}
+            check(marker.readFully().contentEquals(bytes)){"Recovery archive verification failed"}
+            clearRate()
+        }else{
+            val store=journal(feature)
+            val loaded=runCatching{store.load()}
+            if(loaded.isSuccess){
+                val record=loaded.getOrNull()?:error("No backup to reset")
+                check(record.entries.any{!TweaksTransaction.recoverable(it,backend.read(it.key),record.pending)}){"Restore original settings instead"}
+            }
+            store.archive()
+        }
         decorate(backend)
     }
     @ReactMethod fun restore(feature:String,p:Promise)=submit(p){backend->

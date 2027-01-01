@@ -38,6 +38,11 @@ class EnhancedTouchTest {
         assertTrue(runCatching{EnhancedTouchControl.set(io,false)}.isFailure)
         assertEquals("1",io.state)
     }
+    @Test fun hardwareCompatibilityDoesNotDependOnFirmware(){
+        assertTrue(EnhancedTouchPolicy.knownHardware("I2405","SM8735","sun"))
+        assertFalse(EnhancedTouchPolicy.knownHardware("I2501","SM8850","canoe"))
+        assertFalse(EnhancedTouchPolicy.knownHardware("I2405","SM8850","sun"))
+    }
     @Test fun exactDeviceParcelContract(){
         assertEquals(1,EnhancedTouchPolicy.capability("Result: Parcel(\t00000000 00000001   '........')"))
         EnhancedTouchPolicy.checkSetter("Result: Parcel(\t00000000    '....')")

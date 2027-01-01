@@ -46,7 +46,7 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
         return raw
     }
     private fun enhancedCompatible():Boolean{
-        if(!TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)||Build.FINGERPRINT!=EnhancedTouchPolicy.FINGERPRINT)return false
+        if(!TweaksPolicy.vendorDevice(Build.MANUFACTURER,Build.BRAND)||!EnhancedTouchPolicy.knownHardware(Build.MODEL,command("/system/bin/getprop","ro.soc.model").trim(),command("/system/bin/getprop","ro.board.platform").trim()))return false
         return command("/system/bin/service","list").lineSequence().any{
             it.trim().matches(Regex("""\d+\s+bbk_touch_screen_service:\s*\[vivo\.app\.touchscreen\.ITouchScreen\]"""))
         }
@@ -55,12 +55,12 @@ internal class TweaksShell(private val owner:Int):AutoCloseable {
         override fun status()=command("/system/bin/getprop","persist.vivo.game.high.rate.status").trim()
         override fun game()=command("/system/bin/settings","--user","0","get","secure","current_game_package").trim().let{if(it=="null")"" else it}
         override fun capability():Int{
-            check(enhancedCompatible()){"High-rate mapping not validated for this firmware"}
+            check(enhancedCompatible()){"High-rate service or hardware mapping unavailable"}
             return EnhancedTouchPolicy.capability(command("/system/bin/service","call",EnhancedTouchPolicy.SERVICE,EnhancedTouchPolicy.CAPABILITY.toString()))
         }
         override fun mode(value:Int){
             require(value in 0..2);guard()
-            check(enhancedCompatible()){"High-rate mapping not validated for this firmware"}
+            check(enhancedCompatible()){"High-rate service or hardware mapping unavailable"}
             EnhancedTouchPolicy.checkSetter(command("/system/bin/service","call",EnhancedTouchPolicy.SERVICE,EnhancedTouchPolicy.SET_MODE.toString(),"i32",value.toString()))
         }
     }

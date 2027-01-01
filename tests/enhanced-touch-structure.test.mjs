@@ -8,10 +8,10 @@ for(const p of ['src/App.tsx','src/Routes.ts','src/Screens.tsx','native/QToolsPa
 assert.ok(!read('native/DaemonWire.kt').includes('"touch.exchange"')&&!read('native/QToolsDaemonMain.kt').includes('"touch.exchange"'));
 assert.ok(ui.includes('title="Enhanced Touch"')&&ui.includes('native.enhancedTouch(on)')&&read('src/TweaksModel.ts').includes("'enhancedTouch'"));
 assert.ok(bridge.includes('DaemonProvider.beginGame()')&&bridge.includes('DaemonProvider.endGame()')&&bridge.includes('"tweaks.exchange"'));
-assert.ok(backend.includes('Build.FINGERPRINT!=EnhancedTouchPolicy.FINGERPRINT')&&backend.includes('EnhancedTouchPolicy.checkSetter'));
+assert.ok(backend.includes('EnhancedTouchPolicy.knownHardware(Build.MODEL')&&!backend.includes('Build.FINGERPRINT!=EnhancedTouchPolicy.FINGERPRINT')&&backend.includes('EnhancedTouchPolicy.checkSetter'));
 assert.ok(policy.includes('CAPABILITY=16')&&policy.includes('SET_MODE=17')&&control.includes('io.mode(if(enabled)capability else 0)'));
 assert.ok(!control.includes('schedule')&&!control.includes('deadline')&&!backend.includes('"/system/bin/setprop"'));
-assert.ok(bridge.includes('getSharedPreferences("touch_engine_rate_v1"')&&bridge.includes('rateOwner()==backend.name')&&bridge.includes('ratePrefs.getString("fingerprint",null)==Build.FINGERPRINT'));
+assert.ok(bridge.includes('getSharedPreferences("touch_engine_rate_v1"')&&bridge.includes('rateOwner()==backend.name')&&bridge.includes('DeviceCompatibility.sameDevice(ratePrefs.getString("fingerprint",null),Build.FINGERPRINT)'));
 assert.ok(read('native/RetiredTouchRecovery.kt').includes('External change preserved')&&bridge.includes('retired.restoreAll(backend)'));
 assert.ok(!ui.includes('Super Touch Control')&&!ui.includes('Touch Tester')&&!ui.includes('Micro-Control Accuracy'));
 console.log('PASS: Enhanced Touch in System Tweaks, fixed Binder operations, manual recovery and complete standalone tool removal');

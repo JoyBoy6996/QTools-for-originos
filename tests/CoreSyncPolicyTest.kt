@@ -30,7 +30,9 @@ class CoreSyncPolicyTest {
         assertEquals(listOf(0x40800000,0x40800200,0x4303C000,0x41864000,0x41844000,0x43488000,0x43484000,0x4348C000),map.map{it.opcode})
         assertEquals(map,CoreSyncPolicy.resolveRecord(iqoo15,"new firmware",map.map{it.path}))
         assertEquals(CoreSyncPolicy.resources,CoreSyncPolicy.resolveRecord(neo10,"updated firmware",CoreSyncPolicy.resources.map{it.path}))
-        assertEquals(CoreSyncPolicy.resources,CoreSyncPolicy.resolveRecord(null,CoreSyncPolicy.FINGERPRINT,CoreSyncPolicy.resources.map{it.path}))
+        assertEquals(CoreSyncPolicy.resources,CoreSyncPolicy.resolveRecord(null,"iQOO/I2405i/I2405:17/NEW/12345:user/release-keys",CoreSyncPolicy.resources.map{it.path}))
+        assertEquals(map,CoreSyncPolicy.resolveRecord(null,"iQOO/I2501i/I2501:18/NEW/12345:user/release-keys",map.map{it.path}))
+        assertTrue(runCatching{CoreSyncPolicy.resolveRecord(null,"iQOO/I9999/I9999:18/NEW/12345:user/release-keys",map.map{it.path})}.isFailure)
         assertTrue(runCatching{CoreSyncPolicy.resolveRecord(iqoo15,"new firmware",listOf(CoreSyncPolicy.resources.last().path,CoreSyncPolicy.resources[1].path))}.isFailure)
     }
     @Test fun maxProbeAndRestoration(){

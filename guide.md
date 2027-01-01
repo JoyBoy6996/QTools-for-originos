@@ -4,7 +4,7 @@ QTools is a rootless Android toolkit built for vivo and iQOO phones running Orig
 
 You do not need to root your phone or unlock its bootloader. Some tools require **Access Domain** before they can work.
 
-> CoreSync supports **iQOO Neo 10 (I2405) and iQOO 15 (I2501)** after an on-device compatibility check. Other vendor-specific tools may also be limited by your phone model, Android version and firmware.
+> CoreSync supports **iQOO Neo 10 (I2405) and iQOO 15 (I2501)** after an on-device compatibility check. Other vendor-specific tools may also be limited by your phone model, Android APIs and available vendor capabilities. Firmware versions alone do not block features.
 
 ## Contents
 
@@ -30,7 +30,7 @@ You do not need to root your phone or unlock its bootloader. Some tools require 
 5. Open **Home → Access Domain** to enable privileged tools.
 6. Grant additional permissions only when a feature needs them.
 
-QTools is designed for 64-bit ARM devices. Wireless ADB requires Android 11 or later and the device's main owner profile. A feature marked unsupported may not work on your firmware even if another iQOO or vivo phone supports it.
+QTools is designed for 64-bit ARM devices. Wireless ADB requires Android 11 or later and the device's main owner profile. After an update, refresh the feature to recheck its live capabilities. A genuinely unavailable service or hardware mapping may still prevent an operation.
 
 ### Permissions explained
 

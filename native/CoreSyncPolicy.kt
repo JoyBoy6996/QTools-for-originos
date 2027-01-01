@@ -2,8 +2,6 @@ package com.qtools.originos
 
 /** Fixed, empirically tested resource maps; firmware is cache metadata, not device eligibility. */
 internal object CoreSyncPolicy {
-    const val FINGERPRINT="iQOO/I2405i/I2405:17/CP2A.260605.016_V000L1/261119180321:user/release-keys"
-    const val NEO9_FINGERPRINT="iQOO/I2304T/I2304:16/BP2A.250605.031.A3/compiler260720100839:user/release-keys"
     const val TEST_MS=10_000L
     const val SERVICE="vendor.vivoperfservice"
     const val DESCRIPTOR="com.vivo.framework.vperf.IVivoPerfManager"
@@ -60,11 +58,12 @@ internal object CoreSyncPolicy {
     }
     fun resolveRecord(deviceId:String?,fingerprint:String,paths:List<String>):List<Resource>{
         require(paths.isNotEmpty()&&paths.distinct().size==paths.size)
-        // Old records used exact fingerprints and had no hardware ID. Never use
-        // legacy mappings to authorize a new acquisition.
-        val map=if(deviceId!=null)candidates(deviceId) else when(fingerprint){
-            FINGERPRINT->resources
-            NEO9_FINGERPRINT->neo9Resources
+        // Old journals lack a hardware ID. Decode only known device identities,
+        // and never use a legacy map to authorize a new acquisition.
+        val map=if(deviceId!=null)candidates(deviceId) else when(DeviceCompatibility.deviceKey(fingerprint)){
+            "iqoo/i2405"->resources
+            "iqoo/i2501"->iqoo15Resources
+            "iqoo/i2304"->neo9Resources
             else->emptyList()
         }
         val known=map.associateBy{it.path}

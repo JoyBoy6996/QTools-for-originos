@@ -20,7 +20,7 @@ internal class RetiredTouchRecovery(context:Context){
         val bytes=backup.readFully()
         require(bytes.size in 1..150000){"Legacy touch backup exceeds limit"}
         val j=JSONObject(String(bytes,Charsets.UTF_8))
-        check(j.getInt("version")==1&&j.getInt("user")==Process.myUid()/100000&&j.getString("fingerprint")==Build.FINGERPRINT&&j.getString("key")==key.name){"Legacy touch backup belongs to another user or firmware"}
+        check(j.getInt("version")==1&&j.getInt("user")==Process.myUid()/100000&&DeviceCompatibility.sameDevice(j.getString("fingerprint"),Build.FINGERPRINT)&&j.getString("key")==key.name){"Legacy touch backup belongs to another user or device"}
         fun value(name:String):String?{require(j.has(name));return if(j.isNull(name))null else j.getString(name)}
         val record=Record(value("original"),value("requested"),value("previous"),j.getBoolean("pending"))
         RetiredTouchProfilePolicy.checkedChange(key,record.original,record.requested)
@@ -30,6 +30,22 @@ internal class RetiredTouchRecovery(context:Context){
             RetiredTouchProfilePolicy.preserveOriginalGames(record.original,record.previous)
         }
         return record
+    }
+    private fun blocked(key:RetiredTouchProfilePolicy.Key,io:IO):Boolean{
+        if(!exists(file(key)))return false
+        val loaded=runCatching{load(key)}
+        if(loaded.isFailure)return true
+        val r=loaded.getOrNull()?:return false
+        val actual=runCatching{io.read(key)}
+        if(actual.isFailure)return false // transient provider error is not a conflict
+        val value=actual.getOrNull()
+        return value!=r.original&&value!=r.requested&&(!r.pending||value!=r.previous)
+    }
+    fun canReset(io:IO)=RetiredTouchProfilePolicy.Key.entries.any{blocked(it,io)}
+    fun archive(io:IO){
+        val targets=RetiredTouchProfilePolicy.Key.entries.filter{blocked(it,io)}
+        check(targets.isNotEmpty()){"Restore the previous touch settings instead"}
+        for(key in targets)RecoveryArchive.archive(file(key))
     }
     interface IO{
         fun read(key:RetiredTouchProfilePolicy.Key):String?
