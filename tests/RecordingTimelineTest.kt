@@ -113,4 +113,16 @@ class RecordingTimelineTest {
         assertEquals(32,t.page(7168,7200).size)
         try{t.page(0,257);fail("Oversized page accepted")}catch(_:IllegalArgumentException){}
     }
+    @Test fun longMeasuredFreezeRetainsActualDurationWithoutInventingFrames() {
+        val t=RecordingTimeline(250)
+        t.add("game",0,250_000_000)
+        t.add("game",250_000_000,20_250_000_000)
+        t.add("game",20_250_000_000,20_500_000_000)
+        t.finish(20_500)
+        val points=t.page(0,t.through())
+        assertEquals(3L,points.sumOf{it.frames})
+        assertEquals(20_500.0,points.sumOf{it.observedMs},0.001)
+        assertEquals(20_000.0,points.maxOf{it.peakMs},0.001)
+        assertEquals(listOf(0,80,81),points.map{it.index})
+    }
 }

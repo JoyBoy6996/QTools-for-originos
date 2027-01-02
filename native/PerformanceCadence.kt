@@ -6,6 +6,7 @@ internal object PerformanceCadence {
     const val CHECKPOINT_MS=1000L
     const val LAYER_REFRESH_NS=8_000_000_000L
     const val FOREGROUND_MS=750L
+    const val SYSTEM_FOREGROUND_MS=500L
     const val FOREGROUND_DUMP_MS=1500L
     const val FOREGROUND_FALLBACK_BUDGET_MS=300L
     // Retain the existing recovery bound; detailed FPS pages are incremental.

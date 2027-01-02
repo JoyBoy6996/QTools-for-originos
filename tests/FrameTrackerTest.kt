@@ -101,4 +101,38 @@ class FrameTrackerTest {
         assertEquals(144.0,t.fps!!,0.001)
         assertNull(t.low)
     }
+    @Test fun systemForegroundHistoryUsesOnlyFreshIntervals() {
+        val t = FrameTracker()
+        val accepted = mutableListOf<Pair<Long,Long>>()
+        t.acceptForeground(frames(0,10),frames(5,5).single()) { a,b -> accepted.add(a to b) }
+        assertEquals(5L,t.frames)
+        assertEquals(60.0,t.fps!!,0.001)
+        assertEquals(frames(5,5).single(),accepted.first().first)
+        t.acceptForeground(frames(0,12),frames(5,5).single())
+        assertEquals(7L,t.frames)
+        t.resetLayer()
+        t.acceptForeground(frames(0,12),frames(5,5).single())
+        assertNull(t.fps)
+        assertEquals(7L,t.frames)
+        t.acceptForeground(frames(10,16),frames(5,5).single())
+        assertEquals(10L,t.frames)
+    }
+    @Test fun foregroundStaticPollsDoNotInventFramesOrDiscardMeasuredFreeze() {
+        val t=FrameTracker()
+        val first=frames(0,2)
+        t.acceptForeground(first,first.first())
+        repeat(10){t.acceptForeground(first,first.first())}
+        assertEquals(2L,t.frames)
+        assertEquals(0.0,t.fps!!,0.0)
+        t.acceptForeground(first+listOf(first.last()+2_000_000_000L),first.first())
+        assertEquals(3L,t.frames)
+        assertEquals(0.5,t.fps!!,0.001)
+        assertEquals(2000.0,t.graph.last(),0.001)
+    }
+    @Test fun aFreezeCannotInflateRingSamplingBudget() {
+        val ordinary=(0..62).map{1_000_000_000L+it*6_944_444L}
+        val stalled=ordinary.mapIndexed{i,v->if(i>=10)v+5_000_000_000L else v}
+        assertEquals(430.555528,SamplingPolicy.effectiveSpanMs(stalled),0.001)
+        assertTrue(SamplingPolicy.delayMs("monitoring",SamplingPolicy.effectiveSpanMs(stalled),20,false)<200)
+    }
 }

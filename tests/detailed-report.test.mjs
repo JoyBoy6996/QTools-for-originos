@@ -4,7 +4,7 @@ registerHooks({resolve(specifier,context,nextResolve){
  if(context.parentURL?.endsWith('/src/ReportModel.ts')&&specifier==='./UIModel')return nextResolve(specifier+'.ts',context);
  return nextResolve(specifier,context);
 }});
-const {fpsSeries,hasDetailedFps,fpsResolution,pointAt,tooltipPointAt,connected,renderRuns,domains,chartTicks,reportSummary}=await import('../src/ReportModel.ts');
+const {fpsSeries,hasDetailedFps,fpsResolution,pointAt,tooltipPointAt,connected,renderRuns,domains,chartTicks,reportSummary,analysis}=await import('../src/ReportModel.ts');
 const item={id:'new',packageName:'game',startedAt:0,updatedAt:5000,historyStatus:'completed',recordingElapsedMs:5000,detailVersion:1,detailThrough:5,detailStoredThrough:5,detailLimitMs:7200000,sampleStatistics:{count:3,minimum:30,maximum:120,jitter:18},frameStatistics:{jitter:55,low5:22},minimum:3,maximum:130,minimumKind:'interval',points:[{ms:500,fps:60,startMs:0,endMs:1000}],fpsDetail:[
  [0,120,1000,8,16,0,1000,1000,0,true,'game'],
  [1,30,1000,8,300,1000,2000,1000,0,true],
@@ -104,3 +104,9 @@ assert.equal(tooltipPointAt(fpsSeries(fine,true),625),undefined);
 assert.equal(tooltipPointAt(fpsSeries(fine),625),undefined);
 assert.equal(tooltipPointAt({...temperature,points:[{...temperature.points[0],sampleStart:100,sampleEnd:400}]},250).sampleAt,250);
 console.log('PASS: shared cursor for recorded metric families, bounded gaps, real frame windows and sample timestamps');
+
+const diagnosticNotes=analysis({...item,captureDiagnostics:{overlapLosses:2}});
+assert.ok(diagnosticNotes.some(note=>note.includes('incomplete or mixed-source')));
+assert.ok(diagnosticNotes.some(note=>note.includes('Missing frames are not estimated')));
+assert.ok(!analysis({...item,fpsDetail:item.fpsDetail.filter(p=>p[9])}).some(note=>note.includes('incomplete or mixed-source')));
+console.log('PASS: measured intervals outside qualified FPS windows and rollover diagnostics are disclosed');

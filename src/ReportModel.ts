@@ -254,6 +254,11 @@ export function analysis(s:ReportSession,socThreshold=90,batteryThreshold=45):st
  const gpu=metric(s,'gpuUsage',1);
  if(gpu&&low.length){const matches=low.filter(p=>(pointAt(gpu,(p.start+p.end)/2)?.avg??-1)>=90).length;if(matches)notes.push(matches+' low-FPS bucket(s) coincided with ≥90% measured GPU load. Possible GPU pressure; not proof of causation.');}
  if(s.recordingElapsedMs&&finite(s.observedMs)&&s.observedMs/s.recordingElapsedMs<.8)notes.push('Presentation coverage is below 80%. Treat averages and comparisons cautiously.');
+ if(hasDetailedFps(s)){
+  const rejected=(s.fpsDetail??[]).filter(row=>Array.isArray(row)&&row[9]!==true&&finite(row[1])&&row[1]>0);
+  if(rejected.length) notes.push('Some measured intervals fall in incomplete or mixed-source FPS windows. Full-session averages and frame lows include accepted intervals; the FPS graph only shows windows with sufficient coverage. Inspect the frame interval graph for measured stalls.');
+ }
+ if((s.captureDiagnostics?.overlapLosses??0)>0)notes.push('Timestamp history rolled over before collection. Missing frames are not estimated.');
  return notes;
 }
 export function efficiency(s:ReportSession):number|null{

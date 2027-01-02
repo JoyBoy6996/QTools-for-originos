@@ -78,16 +78,34 @@ internal class FrameTracker {
         fps = null
     }
 
-    fun accept(raw: List<Long>, onInterval: ((Long, Long) -> Unit)? = null) {
+    fun accept(raw: List<Long>, onInterval: ((Long, Long) -> Unit)? = null) =
+        acceptInternal(raw, null, onInterval)
+
+    /** Only use history proven to belong to the current foreground epoch.
+     * Never bridge a previous layer/epoch or count the same presentation twice. */
+    fun acceptForeground(raw: List<Long>, since: Long, onInterval: ((Long, Long) -> Unit)? = null) =
+        acceptInternal(raw, since, onInterval)
+
+    private fun acceptInternal(raw: List<Long>, since: Long?, onInterval: ((Long, Long) -> Unit)?) {
         // The service already supplies sorted distinct timestamps. Preserve the
         // defensive fallback for injected tests and noncanonical providers.
         var canonical=true
         var lastRaw=0L
         for(time in raw){if(time<=lastRaw||time==Long.MAX_VALUE){canonical=false;break};lastRaw=time}
-        val times=if(canonical)raw else raw.filter { it > 0 && it != Long.MAX_VALUE }.distinct().sorted()
+        val sorted=if(canonical)raw else raw.filter { it > 0 && it != Long.MAX_VALUE }.distinct().sorted()
+        val times=if(since!=null) sorted.dropWhile { it < since } else sorted
         if (times.isEmpty()) { fps = null; return }
-        val old = previous
+        var old = previous
+        if (old == null && since != null) {
+            // Initial history is safe only inside the confirmed epoch and above the watermark.
+            old = times.firstOrNull { it > watermark }
+            if (old != null) {
+                previous = old; watermark = old
+                if (old == times.last()) { fps = null; return }
+            }
+        }
         if (old == null) {
+            if (since != null) { fps = null; return }
             // Do not establish a new baseline behind an already measured timeline.
             if (times.last() >= watermark) {
                 previous = times.last()

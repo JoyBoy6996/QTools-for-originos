@@ -86,4 +86,48 @@ class LiveMonitorTest {
             assertEquals(0, calls.get())
         } finally { m.close() }
     }
+    @Test fun systemSwitchRejectsOldEpochAndRecoversAfterFailures() {
+        val focus=java.util.concurrent.atomic.AtomicReference("game.first")
+        val fail=AtomicBoolean(false)
+        val switchAt=java.util.concurrent.atomic.AtomicLong(System.nanoTime())
+        val m=LiveMonitor({pkg->if(fail.get())error("temporary service failure") else listOf(pkg)},
+            {pkg->
+                val step=if(pkg=="game.first")16_666_667L else 8_333_333L
+                val base=switchAt.get()
+                val now=System.nanoTime()
+                val n=((now-base)/step).coerceAtLeast(0L)
+                (maxOf(0L,n-62L)..n).map{base+it*step}
+            },0,10,{focus.get()},10)
+        try {
+            m.startSystem()
+            val first=await(m){it.packageName=="game.first"&&it.state=="monitoring"&&it.frames>=2}
+            assertEquals(60.0,first.fps!!,0.001)
+            switchAt.set(System.nanoTime());focus.set("game.second")
+            val second=await(m){it.packageName=="game.second"&&it.state=="monitoring"}
+            assertEquals(120.0,second.fps!!,0.001)
+            assertEquals(1,second.gameSwitches)
+            // Force rediscovery on another foreground epoch, then fail several times.
+            fail.set(true);focus.set("game.third");switchAt.set(System.nanoTime())
+            await(m){it.state=="unavailable"}
+            Thread.sleep(100)
+            assertNotEquals("error",m.current().state)
+            fail.set(false)
+            await(m){it.packageName=="game.third"&&it.state=="monitoring"}
+        } finally {m.close()}
+    }
+    @Test fun systemIgnoresFailedCandidateAndUsesFreshSurface() {
+        val base=System.nanoTime()
+        val m=LiveMonitor({listOf("broken","working")},{name->
+            if(name=="broken")error("surface was destroyed")
+            val step=16_666_667L
+            val n=((System.nanoTime()-base)/step).coerceAtLeast(0L)
+            (maxOf(0L,n-62)..n).map{base+it*step}
+        },0,10,{"game.example"},10)
+        try {
+            m.startSystem()
+            val result=await(m){it.state=="monitoring"}
+            assertEquals("working",result.layer)
+            assertEquals(60.0,result.fps!!,0.001)
+        } finally {m.close()}
+    }
 }
